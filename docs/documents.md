@@ -32,6 +32,32 @@ await TextDocumentConverter.ConvertAsync(input, output,
   Supported physical units are pt, in, cm, mm and pc, rounded to native half-points/twips.
   Font sizes are limited to 1–1638 points. Relative lengths are unsupported; fallback font lists
   fail in strict mode and retain only their diagnosed first family in lossy mode.
+- Native numbered and bulleted lists, list headers, multiple paragraphs per item and nesting
+  through the nine DOCX levels. The first direct paragraph receives the label; remaining
+  paragraphs and headers retain text alignment without advancing a counter. Items containing
+  only sublists introduce no paragraph or parent label/counter increment. Each sublist starts
+  its own counter unless continuation is requested. Decimal, repeated Latin letters (a…z,
+  aa, bb…), lower/upper Roman numerals, suppressed labels and Unicode bullets are mapped.
+- List styles use the same named/automatic scopes and declaring-part font aliases as text
+  styles. Enclosing styles and lower-level definitions supply missing levels. Paragraph-style
+  list references are discovered before output, including a later paragraph that determines an
+  unstyled list's default. Modern label alignment maps margins, first-line/hanging indents,
+  label tabs, separators and label fonts. Legacy before/width positioning with zero minimum
+  label distance is mapped. List display names preserve XML attribute whitespace.
+- Item restarts, style starts and discontinuous continuation through `text:continue-list`
+  and matching-style `text:continue-numbering` use native numbering instances. Explicit list
+  references take precedence over the Boolean flag. Counter values use the DOCX integer range;
+  exceeding it or the nine-level bound fails with FormatLimit, not a processing quota.
+
+Ordinary hierarchy and continuation share a native numbering instance. A restart, changed
+style or discontinuous ancestor context can require a new instance with level overrides.
+Ancestor symbols that cannot refer to an emitted paragraph in that instance are bound into
+the level template, while the current counter remains live. This preserves labels without
+inventing hidden paragraphs; editing earlier lists does not automatically update such bound
+ancestor text. Bullet labels with affixes or supplementary-plane glyphs use a constant label
+template in a numbered definition, since readers can truncate a native bullet to one UTF-16
+character. Its visible label survives, while its editor classification differs from a plain
+single-character bullet. These are representation limits, not normalization exceptions.
 
 Effective source inheritance is resolved and flattened into native style definitions. Paragraph
 and character style names and references remain editable, and runs carry resolved direct
@@ -53,11 +79,21 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Lists, tables/merges, hyperlinks, bookmarks, images, headings/outline semantics, sections,
+Tables/merges, hyperlinks, bookmarks, images, headings/outline semantics, sections,
 page layouts, headers/footers, notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
 content.xml/styles.xml are diagnosed. This is the first M4 production path; those features remain
 required follow-up work, alongside the spreadsheet profile and qualification milestones.
+
+Unsupported list behavior includes image labels, deprecated numbered-paragraph markup,
+per-item style overrides, consecutive counters across levels, synchronized Latin letters
+(a…z, aa, ab…), relative bullet sizing other than 100%, literal percent-number affixes and
+legacy minimum label distance. Strict mode fails. Lossy mode diagnoses the changed behavior
+and keeps list paragraph text: counters become independent, alphabetic overflow uses repeated
+letters, unrepresented numbering sequences suppress the label, ambiguous affixes are omitted
+and legacy distance uses a native separator space. Continuing an active ancestor list is
+diagnosed and uses a new counter in lossy mode. List XML identities map counter references;
+general bookmark/field behavior is not implemented.
 
 ## Ownership and qualification
 
@@ -70,6 +106,13 @@ of live storage, not processed-input quotas. Admission refusal is immediate and 
 invalid input, cancellation and actual allocation failure. All outstanding I/O and disposal
 complete before their storage reservations are released. No mutable state is shared across
 conversions.
+
+List storage admits style definitions, compiled patterns, native instances, referenced XML
+identities and implicit-style hints. The active list stack is bounded by DOCX's nine levels.
+Sequential items reuse an instance; retained storage is proportional to definitions and
+required numbering segments rather than processed item count. Scratch admission includes
+overlapping builders, bound ancestor symbols and all retained level-template copies before
+materialization, and refunds temporary storage after the retained representation is admitted.
 
 The first fixture is the frozen, ODF-schema-valid `paragraphs.odt`. Independent expectations
 check paragraph count/order, exact whitespace, Unicode and bold text; target validation checks
@@ -93,6 +136,16 @@ weight. The reference exports the paragraph size and italic character style whil
 the default bold property. The converter fills that absent weight from the character default;
 an independent public test also checks that it cannot replace the explicit paragraph size.
 The probe and raw reference are retained. This discrepancy is not normalized or copied.
+
+The supplementary ODF-schema-valid list fixture checks 22 ordered paragraphs, 17 item
+paragraphs and exact labels through an independent reader of native DOCX numbering. Native
+schema/OPC and source-intent checks pass, including controls for changed starts, levels,
+formats and literal tabs. Output raw/payload bytes match on .NET 10 and prerelease .NET 11 RC3.
+The revised list and separate child-restart renderings were inspected; bound ancestors and
+complete affixed bullets survive. Page pixels still differ, including default margins/tabs.
+Pinned-reference discrepancies and the source-counter interpretation are recorded with the
+[feature fixture](../tests/fixtures/features/README.md). Tables remain outside this increment;
+the frozen list-table input still requires their implementation.
 
 Mapping references: [ODF 1.3 Part 3, whitespace §6.1.2 and style inheritance §16.2](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html),
 [WordprocessingML document structure](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document),

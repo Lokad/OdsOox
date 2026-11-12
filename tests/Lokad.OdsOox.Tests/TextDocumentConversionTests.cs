@@ -108,7 +108,7 @@ public sealed class TextDocumentConversionTests
     }
 
     [Theory]
-    [InlineData("<text:list><text:list-item><text:p>lost</text:p></text:list-item></text:list>")]
+    [InlineData("<text:numbered-paragraph><text:p>lost</text:p></text:numbered-paragraph>")]
     [InlineData("<text:p><text:a xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"https://example.com/\">lost</text:a></text:p>")]
     [InlineData("<text:h text:outline-level=\"1\">lost</text:h>")]
     public async Task UnsupportedContentRequiresExplicitLossPolicy(string content)
@@ -256,5 +256,5 @@ public sealed class TextDocumentConversionTests
     }
 
     internal static string Text(XElement element) => string.Concat(element.DescendantsAndSelf().Select(e =>
-        e.Name == W + "t" ? e.Value : e.Name == W + "tab" ? "\t" : e.Name == W + "br" ? "\n" : ""));
+        e.Name == W + "t" ? e.Value : e.Name == W + "tab" && e.Parent?.Name == W + "r" ? "\t" : e.Name == W + "br" ? "\n" : ""));
 }

@@ -21,6 +21,9 @@ switch (args)
         var differences = ContentExpectations.Check(path, expectations, fixture);
         Console.WriteLine(JsonSerializer.Serialize(differences, json));
         return differences.Count == 0 ? 0 : 1;
+    case ["list-labels", var path]:
+        Console.WriteLine(JsonSerializer.Serialize(DocumentNumbering.Labels(path), json));
+        return 0;
     case [var command, var input, var output, var policy] when command is "convert-ods" or "convert-odt" && policy is "strict" or "lossy":
         await using (var source = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous))
         await using (var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
@@ -44,7 +47,7 @@ switch (args)
         }
         return 0;
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | semantic <xlsx|docx> <expectations.json> <fixture> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
         return 2;
 }
 

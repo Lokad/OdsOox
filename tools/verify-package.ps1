@@ -58,6 +58,8 @@ foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks')) {
 $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/authored/paragraphs.odt.xml') (Join-Path $consumerRoot 'paragraphs.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/lists.odt.xml') (Join-Path $consumerRoot 'lists.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT list consumer fixture packaging failed.' }
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
@@ -84,6 +86,8 @@ $receipt = @{
     odsFormulasAndScopedNames = $true
     odsHyperlinks = $true
     odtParagraphsWhitespaceAndBold = $true
+    odtListsAndCounters = $true
+    odtListsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'lists.odt') -Algorithm SHA256).Hash
     odtFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'paragraphs.odt') -Algorithm SHA256).Hash
     sourceFixtures = 'Schema-valid authored variants; source schema audit recorded separately.'
     odsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'typed.ods') -Algorithm SHA256).Hash
@@ -97,5 +101,5 @@ $receipt = @{
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, seven ODS inputs and paragraph/whitespace/bold ODT conversion: $packagePath"
+Write-Output "Qualified local package, seven ODS inputs and paragraph/list ODT conversion: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

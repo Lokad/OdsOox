@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtStyleReader(TextStyles styles, ConversionContext context)
+internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, ConversionContext context)
 {
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -32,6 +32,10 @@ internal sealed class OdtStyleReader(TextStyles styles, ConversionContext contex
             {
                 await ReadStyleAsync(xml, scope, document).ConfigureAwait(false);
             }
+            else if (container is "styles" or "automatic-styles" && xml.Is(OdfPackage.Text, "list-style"))
+            {
+                await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This document style family or layout has no preservation mapping.");
@@ -54,8 +58,10 @@ internal sealed class OdtStyleReader(TextStyles styles, ConversionContext contex
         var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var display = xml.Reader.GetAttribute("display-name", Style);
+        var list = xml.Reader.GetAttribute("list-style-name", Style);
+        if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         string? alias = null;
@@ -89,10 +95,11 @@ internal sealed class OdtStyleReader(TextStyles styles, ConversionContext contex
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style."); }
             }
         }
-        styles.Add(new(family == "paragraph", scope, name), parent, display, new(run, paragraph), alias, document, isDefault);
+        styles.Add(new(family == "paragraph", scope, name), parent, display,
+            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list) }, alias, document, isDefault);
     }
 
-    private (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
+    public (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
     {
         var format = new WordRunFormat();
         string? alias = null;
@@ -162,7 +169,7 @@ internal sealed class OdtStyleReader(TextStyles styles, ConversionContext contex
         return format;
     }
 
-    private int? Length(string value, int unitsPerPoint, bool negative)
+    public int? Length(string value, int unitsPerPoint, bool negative)
     {
         if (value.Length < 3) { context.Invalid("A physical text length is invalid."); }
         var factor = value[^2..] switch { "pt" => 1m, "in" => 72m, "cm" => 72m / 2.54m, "mm" => 72m / 25.4m, "pc" => 12m, _ => 0m };

@@ -38,10 +38,12 @@ internal sealed record WordParagraphFormat
 
 internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Paragraph)
 {
+    public TextStyleReference? ListStyle { get; init; }
     public static WordStyleFormat Empty { get; } = new(new(), new());
-    public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph));
+    public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph)) { ListStyle = child.ListStyle ?? ListStyle };
 }
 
+internal sealed record TextStyleReference(bool StylesDocument, string Name);
 internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct TextStyleKey(bool Paragraph, TextStyleScope Scope, string Name);
 internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string displayName, WordStyleFormat patch, string? fontAlias, bool stylesDocument, string id, string part)
@@ -70,6 +72,7 @@ internal sealed class TextStyles : IDisposable
     private readonly Dictionary<(bool Document, string Name), string> fonts = [];
     private readonly Dictionary<bool, TextStyleDefinition> defaults = [];
     private long retained;
+    public bool HasListReferences { get; private set; }
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
     private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
@@ -89,7 +92,8 @@ internal sealed class TextStyles : IDisposable
 
     public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, string? alias, bool document, bool isDefault)
     {
-        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0));
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0));
+        HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, alias, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)
@@ -106,9 +110,12 @@ internal sealed class TextStyles : IDisposable
     }
 
     public TextStyleDefinition? Find(bool paragraph, string? name)
+        => Find(paragraph, name, false);
+
+    public TextStyleDefinition? Find(bool paragraph, string? name, bool stylesDocument)
     {
         if (name is null) { return null; }
-        if (definitions.TryGetValue(new(paragraph, TextStyleScope.ContentAutomatic, name), out var value)
+        if (definitions.TryGetValue(new(paragraph, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value)
             || definitions.TryGetValue(new(paragraph, TextStyleScope.Named, name), out value)) { return value; }
         context.Invalid("A referenced text style is missing or belongs to another family.");
         return null;
@@ -164,5 +171,10 @@ internal sealed class TextStyles : IDisposable
     public WordStyleFormat Format(TextStyleDefinition value) => Resolve(value);
     public WordStyleFormat ParagraphFormat(TextStyleDefinition value) => Default.Overlay(Resolve(value));
     public WordRunFormat ParagraphSourceFont(TextStyleDefinition? value) => value is null ? SourceDefault.Run : SourceDefault.Run.Overlay(Resolve(value).Run);
+    public string FontName(bool document, string alias)
+    {
+        if (!fonts.TryGetValue((document, alias), out var family)) { context.Invalid("A referenced font-face declaration is missing."); }
+        return family;
+    }
     public void Dispose() => reservation.Dispose();
 }

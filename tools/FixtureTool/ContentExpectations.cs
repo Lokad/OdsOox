@@ -231,8 +231,12 @@ public static class ContentExpectations
             }
             if (intent.TryGetProperty("numberedItems", out var numbered))
             {
-                Require(document.Descendants(w + "pPr").Count(p => p.Element(w + "numPr")?.Element(w + "numId") is not null) == numbered.GetInt32(), "Numbered item count differs.");
+                Require(document.Descendants(w + "pPr").Count(p => (string?)p.Element(w + "numPr")?.Element(w + "numId")?.Attribute(w + "val") is { } id && id != "0") == numbered.GetInt32(), "Numbered item count differs.");
                 Require(zip.GetEntry("word/numbering.xml") is not null, "Missing numbering definitions.");
+            }
+            if (intent.TryGetProperty("labels", out var labels))
+            {
+                Require(DocumentNumbering.Labels(document, ReadXml("word/numbering.xml")).SequenceEqual(labels.EnumerateArray().Select(l => l.GetString())), "Native list labels/counters/levels differ.");
             }
             if (intent.TryGetProperty("tableRows", out var rows))
             {
@@ -247,7 +251,7 @@ public static class ContentExpectations
             }
 
             string ParagraphText(XElement paragraph) => string.Concat(paragraph.Descendants()
-                .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" ? "\t" : e.Name == w + "br" ? "\n" : ""));
+                .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "br" ? "\n" : ""));
         }
 
         XDocument ReadXml(string name)

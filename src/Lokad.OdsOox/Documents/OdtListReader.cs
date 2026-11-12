@@ -1,0 +1,197 @@
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, ConversionContext context)
+{
+    private const string Text = OdfPackage.Text;
+    private const string Xml = "http://www.w3.org/XML/1998/namespace";
+    private readonly SourceListState?[] previous = new SourceListState?[9];
+    private long ordinal;
+
+    // Scan only the same block grammar that the conversion visits. An unstyled root list
+    // can inherit a list style from a later paragraph, so discover those hints before output.
+    public async Task ReadHintsAsync(XmlPart xml)
+    {
+        numbering.AdmitScratch(64 * 1024);
+        var active = new List<(int Depth, long Ordinal, bool Unstyled, int ItemDepth)>();
+        long index = 0;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement && active.Count != 0 && active[^1].Depth == reader.Depth)
+            {
+                active.RemoveAt(active.Count - 1);
+            }
+            else if (reader.NodeType == XmlNodeType.EndElement && active.Count != 0 && active[^1].ItemDepth == reader.Depth)
+            {
+                active[^1] = active[^1] with { ItemDepth = -1 };
+            }
+            else if (xml.Is(OdfPackage.Office, "body") || xml.Is(OdfPackage.Office, "text")) { }
+            else if (xml.Is(Text, "list") && (active.Count == 0 && reader.Depth == 3
+                || active.Count != 0 && active[^1].ItemDepth >= 0 && reader.Depth == active[^1].ItemDepth + 1))
+            {
+                CheckDepth(active.Count);
+                var current = ++index;
+                if (!reader.IsEmptyElement) { active.Add((reader.Depth, current, reader.GetAttribute("style-name", Text) is null, -1)); }
+            }
+            else if (xml.Is(Text, "p"))
+            {
+                if (active.Count != 0 && active[^1].ItemDepth >= 0 && reader.Depth == active[^1].ItemDepth + 1)
+                {
+                    var style = styles.Find(true, reader.GetAttribute("style-name", Text));
+                    var reference = (style is null ? styles.Default : styles.ParagraphFormat(style)).ListStyle;
+                    if (reference is { Name.Length: > 0 })
+                    {
+                        foreach (var frame in active) { if (frame.Unstyled) { numbering.Hint(frame.Ordinal, reference); } }
+                    }
+                }
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if ((xml.Is(Text, "list-item") || xml.Is(Text, "list-header")) && active.Count != 0 && reader.Depth == active[^1].Depth + 1)
+            {
+                active[^1] = active[^1] with { ItemDepth = reader.IsEmptyElement ? -1 : reader.Depth };
+            }
+            else if (reader.NodeType == XmlNodeType.Element && reader.Depth != 0)
+            {
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+        }
+    }
+
+    public async Task WriteAsync(XmlPart xml, XmlWriter writer, Func<XmlPart, XmlWriter, WordListParagraph?, Task> paragraph)
+    {
+        numbering.AdmitScratch(64 * 1024);
+        var frames = new List<Frame>(9);
+        var counters = new List<ListCounter>(9);
+        Enter();
+        if (xml.Reader.IsEmptyElement) { Exit(); return; }
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            var frame = frames[^1];
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                if (reader.Depth == frame.Depth)
+                {
+                    Exit();
+                    if (frames.Count == 0) { return; }
+                }
+                else if (reader.Depth == frame.ItemDepth) { frame.ItemDepth = -1; }
+            }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (reader.Depth == frame.Depth + 1 && (xml.Is(Text, "list-item") || xml.Is(Text, "list-header")))
+                {
+                    var header = xml.Is(Text, "list-header");
+                    if (header && frame.SeenItem) { context.Invalid("A list header must precede all list items and occur once."); }
+                    frame.SeenItem = true;
+                    frame.Header = header;
+                    frame.FirstParagraph = true;
+                    frame.ItemDepth = reader.Depth;
+                    frame.Restart = null;
+                    if (reader.IsEmptyElement) { context.Invalid("A list item or header must contain a paragraph or nested list."); }
+                    if (header) { xml.CheckAttributes(); }
+                    else
+                    {
+                        var start = reader.GetAttribute("start-value", Text);
+                        if (start is not null)
+                        {
+                            if (frame.Levels[frame.Level].Format == "bullet") { context.Invalid("A numbering restart cannot be applied to a bullet item."); }
+                            frame.Restart = Integers().Integer(start, 0, int.MaxValue);
+                        }
+                        xml.CheckAttributes((Text, "start-value"));
+                    }
+                    if (reader.IsEmptyElement) { frame.ItemDepth = -1; }
+                }
+                else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(Text, "p"))
+                {
+                    if (frame.FirstParagraph && !frame.Header)
+                    {
+                        if (frame.Restart is { } restart) { frame.State.Counter.Value = restart; }
+                        else
+                        {
+                            if (frame.State.Counter.Value == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list counter exceeds the native DOCX integer bound."); }
+                            frame.State.Counter.Value++;
+                        }
+                        frame.State.Counter.HasNumber = true;
+                    }
+                    var number = frame.FirstParagraph && !frame.Header
+                        ? numbering.Numbering(frame.Pattern, counters) : (int?)null;
+                    await paragraph(xml, writer, new(number, frame.Level, frame.Levels[frame.Level].Layout)).ConfigureAwait(false);
+                    frame.FirstParagraph = false;
+                }
+                else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(Text, "list"))
+                {
+                    Enter();
+                    if (reader.IsEmptyElement) { Exit(); }
+                }
+                else
+                {
+                    context.Unsupported("This list block and its content have no preservation mapping and are omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("List character data requires a paragraph."); }
+        }
+
+        OdtListStyleReader Integers() => new(new(styles, numbering, context), numbering, context);
+
+        void Enter()
+        {
+            var reader = xml.Reader;
+            CheckDepth(frames.Count);
+            var parent = frames.Count == 0 ? null : frames[^1];
+            var level = frames.Count;
+            var current = ++ordinal;
+            var name = reader.GetAttribute("style-name", Text);
+            if (name is { Length: 0 }) { context.Invalid("The list style name is empty."); }
+            var style = name is not null ? numbering.Find(new(false, name)) : parent?.State.Style ?? numbering.Find(numbering.Hint(current));
+            var levels = numbering.ResolveLevels(style, parent?.Levels, level);
+            var pattern = numbering.Pattern(style?.DisplayName ?? "Default", levels);
+            var continuation = reader.GetAttribute("continue-list", Text);
+            var continued = reader.GetAttribute("continue-numbering", Text);
+            var implicitContinuation = continued is not null && Integers().Boolean(continued);
+            var state = continuation is not null ? numbering.Continued(continuation)
+                : implicitContinuation && previous[level] is { } preceding && ReferenceEquals(preceding.Style, style) ? preceding : null;
+            if (state is not null && frames.Any(f => ReferenceEquals(f.State.Counter, state.Counter)))
+            {
+                context.Unsupported("Continuation of an active ancestor list is replaced by a new counter.");
+                state = null;
+            }
+            var counter = state?.Counter ?? new ListCounter(levels[level].Start - 1, parent?.State.Counter.Domain ?? new());
+            var own = new SourceListState(style, counter);
+            numbering.Identify(reader.GetAttribute("id", Xml), own);
+            xml.CheckAttributes((Text, "style-name"), (Text, "continue-list"), (Text, "continue-numbering"), (Xml, "id"));
+            frames.Add(new(reader.Depth, level, own, levels, pattern));
+            counters.Add(counter);
+        }
+
+        void Exit()
+        {
+            var frame = frames[^1];
+            previous[frame.Level] = frame.State;
+            frames.RemoveAt(frames.Count - 1);
+            counters.RemoveAt(counters.Count - 1);
+        }
+    }
+
+    private void CheckDepth(int level)
+    {
+        if (level >= 9) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "DOCX numbering supports at most nine list levels."); }
+    }
+
+    private sealed class Frame(int depth, int level, SourceListState state, ListLevelSpec[] levels, WordListPattern pattern)
+    {
+        public int Depth { get; } = depth;
+        public int Level { get; } = level;
+        public SourceListState State { get; } = state;
+        public ListLevelSpec[] Levels { get; } = levels;
+        public WordListPattern Pattern { get; } = pattern;
+        public int ItemDepth { get; set; } = -1;
+        public bool SeenItem { get; set; }
+        public bool Header { get; set; }
+        public bool FirstParagraph { get; set; }
+        public int? Restart { get; set; }
+    }
+}

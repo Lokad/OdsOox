@@ -1,0 +1,62 @@
+using System.Globalization;
+using System.Xml;
+using static Lokad.OdsOox.DocxWriter;
+
+namespace Lokad.OdsOox;
+
+internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionContext context)
+{
+    public async Task WriteAsync(XmlWriter writer)
+    {
+        await Start(writer, "numbering").ConfigureAwait(false);
+        foreach (var pattern in numbering.Patterns)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await Start(writer, "abstractNum").ConfigureAwait(false);
+            await Attribute(writer, "abstractNumId", Invariant(pattern.Id)).ConfigureAwait(false);
+            await Value(writer, "multiLevelType", "multilevel").ConfigureAwait(false);
+            await Value(writer, "name", pattern.Name).ConfigureAwait(false);
+            for (var index = 0; index < pattern.Levels.Count; index++)
+            {
+                await WriteLevelAsync(writer, index, pattern.Levels[index]).ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        foreach (var instance in numbering.Instances)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await Start(writer, "num").ConfigureAwait(false);
+            await Attribute(writer, "numId", Invariant(instance.Id)).ConfigureAwait(false);
+            await Value(writer, "abstractNumId", Invariant(instance.AbstractId)).ConfigureAwait(false);
+            for (var level = 0; level < instance.Starts.Count; level++)
+            {
+                await Start(writer, "lvlOverride").ConfigureAwait(false);
+                await Attribute(writer, "ilvl", Invariant(level)).ConfigureAwait(false);
+                await Value(writer, "startOverride", Invariant(instance.Starts[level])).ConfigureAwait(false);
+                if (instance.Overrides[level] is { } definition) { await WriteLevelAsync(writer, level, definition).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level)
+    {
+        await Start(writer, "lvl").ConfigureAwait(false);
+        await Attribute(writer, "ilvl", Invariant(index)).ConfigureAwait(false);
+        await Value(writer, "start", Invariant(level.Start)).ConfigureAwait(false);
+        // Word readers treat native bullet labels as one UTF-16 character. A static
+        // decimal-format template preserves affixes and supplementary-plane glyphs.
+        var format = level.Format == "bullet" && level.Text.Length != 1 ? "decimal" : level.Format;
+        await Value(writer, "numFmt", format).ConfigureAwait(false);
+        await Value(writer, "suff", level.Layout.Suffix).ConfigureAwait(false);
+        await Value(writer, "lvlText", level.Text).ConfigureAwait(false);
+        await Value(writer, "lvlJc", level.Layout.Alignment).ConfigureAwait(false);
+        await WriteParagraphPropertiesAsync(writer, null, new() { Left = level.Layout.Left, FirstLine = level.Layout.FirstLine }, new(null, index, level.Layout)).ConfigureAwait(false);
+        await WriteRunPropertiesAsync(writer, level.Font, null).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

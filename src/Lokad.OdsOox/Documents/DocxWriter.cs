@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -30,7 +30,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await WriteRunPropertiesAsync(writer, styles.Default.Run, null).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
-            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph).ConfigureAwait(false);
+            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             foreach (var definition in styles.Definitions)
@@ -41,16 +41,21 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
                 await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
-                if (definition.Key.Paragraph) { await WriteParagraphPropertiesAsync(writer, null, format.Paragraph).ConfigureAwait(false); }
+                if (definition.Key.Paragraph) { await WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null).ConfigureAwait(false); }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
+        if (numbering.HasParts)
+        {
+            await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
+        }
         await WritePartAsync("word/_rels/document.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
+            if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("_rels/.rels", async writer =>
@@ -66,8 +71,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteAttributeStringAsync(null, "Extension", null, "rels").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-package.relationships+xml").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            foreach (var (part, type) in new[] { ("document", "document.main"), ("styles", "styles") })
+            foreach (var (part, type) in new[] { ("document", "document.main"), ("styles", "styles"), ("numbering", "numbering") })
             {
+                if (part == "numbering" && !numbering.HasParts) { continue; }
                 await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + part + ".xml").ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-officedocument.wordprocessingml." + type + "+xml").ConfigureAwait(false);
@@ -77,10 +83,26 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }).ConfigureAwait(false);
     }
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format)
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
+        if (list?.NumberingId is { } number)
+        {
+            await Start(writer, "numPr").ConfigureAwait(false);
+            await Value(writer, "ilvl", Invariant(list.Level)).ConfigureAwait(false);
+            await Value(writer, "numId", Invariant(number)).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (list?.Layout.Tab is { } tab)
+        {
+            await Start(writer, "tabs").ConfigureAwait(false);
+            await Start(writer, "tab").ConfigureAwait(false);
+            await Attribute(writer, "val", "num").ConfigureAwait(false);
+            await Attribute(writer, "pos", Invariant(tab)).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         if (format.Before is not null || format.After is not null)
         {
             await Start(writer, "spacing").ConfigureAwait(false);
@@ -125,8 +147,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static Task Start(XmlWriter writer, string element) => writer.WriteStartElementAsync("w", element, Main);
-    private static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
-    private static async Task Value(XmlWriter writer, string name, string value)
+    public static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
+    public static async Task Value(XmlWriter writer, string name, string value)
     {
         await Start(writer, name).ConfigureAwait(false);
         await Attribute(writer, "val", value).ConfigureAwait(false);

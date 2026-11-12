@@ -1,0 +1,249 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumbering numbering, ConversionContext context)
+{
+    private const string Text = OdfPackage.Text;
+    private const string Style = OdtStyleReader.Style;
+    private const string Fo = OdtStyleReader.Fo;
+
+    public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document)
+    {
+        numbering.AdmitScratch(64 * 1024);
+        var name = Required(xml.Reader.GetAttribute("name", Style));
+        var display = xml.Reader.GetAttribute("display-name", Style) ?? name;
+        var consecutive = xml.Reader.GetAttribute("consecutive-numbering", Text);
+        if (consecutive is not null && Boolean(consecutive))
+        {
+            context.Unsupported("Consecutive numbering across list levels is replaced by independent level counters.");
+        }
+        xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Text, "consecutive-numbering"));
+        var levels = new ListLevelSpec?[9];
+        long characters = name.Length + (long)display.Length;
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet"))
+                {
+                    var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, 9) - 1;
+                    if (levels[level] is not null) { context.Invalid("A list level style is duplicated."); }
+                    levels[level] = await ReadLevelAsync(xml, document).ConfigureAwait(false);
+                    var retained = levels[level];
+                    if (retained is not null)
+                    {
+                        characters = checked(characters + retained.Prefix.Length + retained.Suffix.Length + (retained.Font.Font?.Length ?? 0)
+                            + (retained.FontAlias?.Length ?? 0) + (retained.CharacterStyle?.Name.Length ?? 0));
+                        numbering.AdmitScratch(checked(64 * 1024 + characters * 4));
+                    }
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    context.Unsupported("This list level style, including an image label, has no preservation mapping and is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a list style."); }
+            }
+        }
+        numbering.Add(new(scope, name, display, levels, document, context.Part));
+        numbering.ResetScratch();
+    }
+
+    private async Task<ListLevelSpec> ReadLevelAsync(XmlPart xml, bool document)
+    {
+        var bullet = xml.Is(Text, "list-level-style-bullet");
+        var prefix = Affix(xml.Reader.GetAttribute("num-prefix", Style) ?? "");
+        var suffix = Affix(xml.Reader.GetAttribute("num-suffix", Style) ?? "");
+        var start = 1;
+        var displayLevels = 1;
+        var characterStyle = xml.Reader.GetAttribute("style-name", Text);
+        string format;
+        if (bullet)
+        {
+            var glyph = Required(xml.Reader.GetAttribute("bullet-char", Text));
+            if (!Rune.TryGetRuneAt(glyph, 0, out var rune) || rune.Utf16SequenceLength != glyph.Length) { context.Invalid("A bullet must be one Unicode character."); }
+            prefix = Affix(prefix + glyph + suffix);
+            suffix = "";
+            format = "bullet";
+            var relative = xml.Reader.GetAttribute("bullet-relative-size", Text);
+            if (relative is not null && relative != "100%") { context.Unsupported("Relative bullet sizing is omitted; the label uses its resolved font size."); }
+            xml.CheckAttributes((Text, "level"), (Text, "bullet-char"), (Text, "style-name"), (Text, "bullet-relative-size"), (Style, "num-prefix"), (Style, "num-suffix"));
+        }
+        else
+        {
+            format = xml.Reader.GetAttribute("num-format", Style) switch
+            {
+                null or "" => "none", "1" => "decimal", "a" => "lowerLetter", "A" => "upperLetter", "i" => "lowerRoman", "I" => "upperRoman", _ => "unsupported"
+            };
+            if (format == "unsupported") { context.Unsupported("This numbering sequence is omitted; list text and indentation are retained without a label."); format = "none"; }
+            var sync = xml.Reader.GetAttribute("num-letter-sync", Style);
+            if (sync is not null && Boolean(sync) && format is "lowerLetter" or "upperLetter")
+            {
+                context.Unsupported("Synchronized alphabetic numbering is replaced by the native repeated-letter sequence after z/Z.");
+            }
+            var initial = xml.Reader.GetAttribute("start-value", Text);
+            if (initial is not null) { start = Integer(initial, 1, int.MaxValue); }
+            var displayed = xml.Reader.GetAttribute("display-levels", Text);
+            if (displayed is not null) { displayLevels = DisplayLevels(displayed); }
+            if (format == "none" && (prefix.Length != 0 || suffix.Length != 0))
+            {
+                context.Unsupported("Number affixes on a suppressed numbering sequence are omitted.");
+                prefix = ""; suffix = "";
+            }
+            xml.CheckAttributes((Text, "level"), (Text, "style-name"), (Text, "start-value"), (Text, "display-levels"),
+                (Style, "num-format"), (Style, "num-letter-sync"), (Style, "num-prefix"), (Style, "num-suffix"));
+        }
+        var layout = new ListLevelLayout(0, 0, null, "nothing", "left");
+        var font = new WordRunFormat();
+        string? alias = null;
+        string? layoutAlias = null;
+        var seenLayout = false;
+        var seenFont = false;
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "list-level-properties"))
+                {
+                    if (seenLayout) { context.Invalid("List level layout is duplicated."); }
+                    seenLayout = true;
+                    (layout, layoutAlias) = await ReadLayoutAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Is(Style, "text-properties"))
+                {
+                    if (seenFont) { context.Invalid("List level text properties are duplicated."); }
+                    seenFont = true;
+                    (font, alias) = properties.ReadText(xml);
+                    await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    context.Unsupported("This list level property group has no preservation mapping and is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a list level style."); }
+            }
+        }
+        return new(format, prefix, suffix, displayLevels, start, layout, font,
+            alias ?? (font.Font is null ? layoutAlias : null), characterStyle is null ? null : new(document, characterStyle), document);
+    }
+
+    private async Task<(ListLevelLayout Layout, string? Alias)> ReadLayoutAsync(XmlPart xml)
+    {
+        var mode = xml.Reader.GetAttribute("list-level-position-and-space-mode", Text) ?? "label-width-and-position";
+        if (mode is not ("label-width-and-position" or "label-alignment")) { context.Invalid("The list positioning mode is invalid."); }
+        var before = Length(xml, "space-before", Text, true);
+        var width = Length(xml, "min-label-width", Text, false);
+        var distance = Length(xml, "min-label-distance", Text, false);
+        var alias = xml.Reader.GetAttribute("font-name", Style);
+        var alignment = xml.Reader.GetAttribute("text-align", Fo) ?? "start";
+        alignment = alignment switch { "start" => "left", "end" => "right", "left" or "right" or "center" => alignment, _ => "unsupported" };
+        if (alignment == "unsupported") { context.Unsupported("This list label alignment is replaced by left alignment."); alignment = "left"; }
+        xml.CheckAttributes((Text, "list-level-position-and-space-mode"), (Text, "space-before"), (Text, "min-label-width"),
+            (Text, "min-label-distance"), (Style, "font-name"), (Fo, "text-align"));
+        var left = (long)before + width;
+        if (left is < int.MinValue or > int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list indentation exceeds native Word units."); }
+        var layout = new ListLevelLayout((int)left, -width, null, "nothing", alignment);
+        if (mode == "label-width-and-position" && distance != 0)
+        {
+            context.Unsupported("The legacy minimum label distance is replaced by a native space after the label.");
+            layout = layout with { Suffix = "space" };
+        }
+        if (mode == "label-alignment") { layout = new(0, 0, null, "tab", alignment); }
+        var depth = xml.Reader.Depth;
+        var seen = false;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "list-level-label-alignment"))
+                {
+                    if (seen) { context.Invalid("List label alignment is duplicated."); }
+                    seen = true;
+                    var margin = Length(xml, "margin-left", Fo, true);
+                    var indent = Length(xml, "text-indent", Fo, true);
+                    var tab = xml.Reader.GetAttribute("list-tab-stop-position", Text);
+                    var position = tab is null ? (int?)null : properties.Length(tab, 20, false);
+                    var followed = xml.Reader.GetAttribute("label-followed-by", Text) ?? "listtab";
+                    var suffix = followed switch { "listtab" => "tab", "space" => "space", "nothing" => "nothing", _ => "invalid" };
+                    if (suffix == "invalid") { context.Invalid("The list label separator is invalid."); }
+                    xml.CheckAttributes((Fo, "margin-left"), (Fo, "text-indent"), (Text, "list-tab-stop-position"), (Text, "label-followed-by"));
+                    if (mode == "label-alignment") { layout = new(margin, indent, followed == "listtab" ? position : null, suffix, alignment); }
+                    await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    context.Unsupported("This list layout property is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in list layout."); }
+            }
+        }
+        return (layout, alias);
+    }
+
+    private int Length(XmlPart xml, string name, string ns, bool negative)
+        => xml.Reader.GetAttribute(name, ns) is { } value ? properties.Length(value, 20, negative) ?? 0 : 0;
+
+    private string Affix(string value)
+    {
+        for (var index = 0; index + 1 < value.Length; index++)
+        {
+            if (value[index] == '%' && char.IsAsciiDigit(value[index + 1]))
+            {
+                context.Unsupported("A literal percent-number affix cannot be represented by native DOCX numbering and is omitted.");
+                return "";
+            }
+        }
+        return value;
+    }
+
+    private string Required(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) { context.Invalid("A required list style attribute is missing."); }
+        return value;
+    }
+
+    public bool Boolean(string value)
+    {
+        if (value.Trim() is "true" or "1") { return true; }
+        if (value.Trim() is "false" or "0") { return false; }
+        context.Invalid("A list Boolean attribute is invalid.");
+        return false;
+    }
+
+    public int Integer(string value, int minimum, int maximum)
+    {
+        var digits = Digits(value, minimum != 0);
+        if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var result) || result > maximum)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A list number or level exceeds the native DOCX bound.");
+        }
+        return result;
+    }
+
+    private int DisplayLevels(string value)
+    {
+        var digits = Digits(value, true);
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var result) ? Math.Min(result, 9) : 9;
+    }
+
+    private ReadOnlySpan<char> Digits(string value, bool positive)
+    {
+        var digits = value.AsSpan().Trim();
+        if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
+        if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || positive && digits.IndexOfAnyExcept('0') < 0)
+        {
+            context.Invalid("A list integer attribute is invalid.");
+        }
+        return digits;
+    }
+}

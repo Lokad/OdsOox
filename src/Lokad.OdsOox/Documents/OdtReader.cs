@@ -3,13 +3,21 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, IMemoryBudget budget, ConversionContext context)
 {
+    private readonly OdtListReader lists = new(styles, numbering, context);
     public async Task ReadStylesAsync()
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         styles.Prepare();
+        numbering.Prepare();
+        if (styles.HasListReferences)
+        {
+            await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, context);
+            await lists.ReadHintsAsync(xml).ConfigureAwait(false);
+        }
     }
 
     private async Task ReadStylePartAsync(string part, bool document)
@@ -19,7 +27,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, IMemoryBu
         var root = false;
         var body = false;
         var containers = new HashSet<string>(StringComparer.Ordinal);
-        var styleReader = new OdtStyleReader(styles, context);
+        var styleReader = new OdtStyleReader(styles, numbering, context);
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -88,7 +96,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, IMemoryBu
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Is(OdfPackage.Text, "p")) { await WriteParagraphAsync(xml, writer).ConfigureAwait(false); }
+            if (xml.Is(OdfPackage.Text, "p")) { await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Text, "list")) { await lists.WriteAsync(xml, writer, WriteParagraphAsync).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This document block and its content have no preservation mapping and are omitted.");
@@ -98,13 +107,24 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, IMemoryBu
         }
     }
 
-    private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer)
+    private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list)
     {
         var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text));
         var format = definition is null ? styles.Default : styles.ParagraphFormat(definition);
+        if (list is not null)
+        {
+            // List alignment precedes paragraph defaults; explicit paragraph style properties
+            // override the matching list properties independently (ODF 17.20).
+            var explicitProperties = definition is null ? WordStyleFormat.Empty.Paragraph : styles.Format(definition).Paragraph;
+            format = format with { Paragraph = format.Paragraph with
+            {
+                Left = explicitProperties.Left ?? (list.NumberingId is null ? list.Layout.Left : null),
+                FirstLine = explicitProperties.FirstLine ?? (list.NumberingId is null ? 0 : null)
+            } };
+        }
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph).ConfigureAwait(false);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition), styles.Default.Run, styles.TextDefault, budget, context);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
@@ -130,14 +150,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, IMemoryBu
                     var spaces = count is null ? 1L : SpaceCount(count);
                     xml.CheckAttributes((OdfPackage.Text, "c"));
                     await paragraph.SpacesAsync(spaces).ConfigureAwait(false);
-                    await new OdtStyleReader(styles, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, numbering, context).ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";
                     xml.CheckAttributes();
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
-                    await new OdtStyleReader(styles, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, numbering, context).ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
                 {

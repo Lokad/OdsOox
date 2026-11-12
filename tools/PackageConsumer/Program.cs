@@ -170,7 +170,7 @@ using (var zip = new ZipArchive(textOutput, ZipArchiveMode.Read, true))
     using var relationshipsStream = (zip.GetEntry("word/_rels/document.xml.rels") ?? throw new InvalidDataException()).Open();
     var document = XDocument.Load(documentStream);
     var paragraphs = document.Descendants(w + "p").Select(p => string.Concat(p.Descendants().Select(e =>
-        e.Name == w + "t" ? e.Value : e.Name == w + "tab" ? "\t" : e.Name == w + "br" ? "\n" : ""))).ToArray();
+        e.Name == w + "t" ? e.Value : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "br" ? "\n" : ""))).ToArray();
     if (!paragraphs.SequenceEqual(new[] { "Hello 世界 🧮", " a  b\tbold\nend", "" })
         || !document.Descendants(w + "r").Any(run => run.Element(w + "t")?.Value == "bold" && (string?)run.Element(w + "rPr")?.Element(w + "b")?.Attribute(w + "val") == "1")
         || zip.GetEntry("word/styles.xml") is null
@@ -180,6 +180,35 @@ using (var zip = new ZipArchive(textOutput, ZipArchiveMode.Read, true))
     }
 }
 Console.WriteLine($"ODT -> DOCX: paragraph order, Unicode, explicit whitespace and bold verified; {textOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
+using var listInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "lists.odt"));
+using var listOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(listInput, listOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!listInput.CanRead || !listOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("List conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(listOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    using var documentStream = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    using var numberingStream = (zip.GetEntry("word/numbering.xml") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(documentStream);
+    var numbering = XDocument.Load(numberingStream);
+    var paragraphs = document.Descendants(w + "p").ToArray();
+    var instances = numbering.Descendants(w + "num").ToDictionary(n => (string?)n.Attribute(w + "numId") ?? "");
+    string? Id(int paragraph) => (string?)paragraphs[paragraph].Element(w + "pPr")?.Element(w + "numPr")?.Element(w + "numId")?.Attribute(w + "val");
+    var deep = instances[Id(7) ?? ""];
+    var deepDefinition = deep.Elements(w + "lvlOverride").Single(l => (string?)l.Attribute(w + "ilvl") == "2").Element(w + "lvl");
+    var deepTemplate = (string?)deepDefinition?.Element(w + "lvlText")?.Attribute(w + "val") ?? "";
+    if (paragraphs.Length != 22 || document.Descendants(w + "numPr").Count() != 17 || Id(1) is not null || Id(3) is not null
+        || Id(2) != Id(4) || Id(8) != Id(11) || Id(12) != Id(13)
+        || (string?)instances[Id(8) ?? ""].Elements(w + "lvlOverride").First().Element(w + "startOverride")?.Attribute(w + "val") != "7"
+        || !numbering.Descendants(w + "lvlText").Any(t => (string?)t.Attribute(w + "val") == "[•]")
+        || deepTemplate.Replace("%1", "1", StringComparison.Ordinal).Replace("%2", "a", StringComparison.Ordinal).Replace("%3", "i", StringComparison.Ordinal) != "1.a.i)"
+        || string.Concat(paragraphs[3].Descendants(w + "r").SelectMany(r => r.Elements()).Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" ? "\t" : "")) != "Continuation paragraph\tend")
+    {
+        throw new InvalidDataException("The installed package failed list labels, continuation, restarts, nested counters or literal tabs.");
+    }
+}
+Console.WriteLine($"ODT -> DOCX: nested lists, restarts, continuation, label definitions and literal tabs verified; {listOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {

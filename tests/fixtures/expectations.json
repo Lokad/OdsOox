@@ -41,6 +41,11 @@
     }
   },
   "documents": {
+    "lists": {
+      "paragraphs": ["Lists", "Header", "One", "Continuation paragraph\tend", "One a", "One b", "Unprinted parent a", "Deep i", "Seven", "Eight", "Interruption", "Nine continued", "Restart one", "Continue two", "Bullet", "Letters aa", "Letters bb", "Roman four", "Inferred before style", "Inferred from later paragraph", "No label", "End"],
+      "labels": [null, null, "1.", null, "1.a)", "1.b)", "1.a)", "1.a.i)", "7.", "8.", null, "9.", "1.", "2.", "[•]", "(AA)", "(BB)", "IV.", "1.", "2.", null, null],
+      "numberedItems": 17
+    },
     "paragraphs": { "paragraphs": ["Hello 世界 🧮", " a  b\tbold\nend", ""], "boldSubstring": "bold" },
     "list-table": { "paragraphs": ["First", "Second", "left", "right"], "numberedItems": 2, "tableRows": [["left", "right"]] }
   }

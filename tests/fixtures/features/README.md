@@ -1,5 +1,44 @@
 # Supplementary feature fixtures
 
+`lists.odt.xml` is an authored ODF 1.3 text fixture with 22 paragraphs and 17 labeled or
+suppressed-label item paragraphs. Independent expectations check text/order/whitespace and
+visible native labels: nested decimal/Latin/Roman counters, headers, continuation paragraphs,
+an item containing only a sublist, restarts, explicit/implicit continuation, Unicode bullets
+with affixes, repeated-letter overflow and later-paragraph default-style inference. Target
+controls mutate a start value, level, format and literal tab while preserving valid schemas;
+all must fail independent intent checks. Tab-stop definitions are not paragraph text tabs.
+
+The pinned LibreOffice 26.8.2.2 evidence is under `artifacts/conversion/m4-lists/`. Its source
+rendering, exported DOCX markup and native target rendering are separate observations.
+The source rendering continues the new sublist as `1.c)` and renders the explicit continuation
+as `1.` instead of `9.`. It ignores the bullet affixes and paragraph-inferred list style and
+renders synchronized alphabetic `AA, AB` despite `style:num-letter-sync="false"`. Its DOCX
+export separately assigns the paragraph after the restart to the earlier numbering instance.
+These disagree with the independent intent; no comparison exception hides them. The converter
+uses a fresh sublist counter, honors explicit-reference precedence and preserves `AA, BB`
+and the authored affixed label. ODF's numbered-paragraph equivalence informs the interpretation
+that an item with no direct paragraph does not advance the enclosing visible counter.
+
+The first target rendering also exposed implicit-ancestor and multi-character-bullet problems.
+The revised target uses bound ancestor templates and a constant numbered template for affixed
+bullets; both revised one-page images were inspected. A separate `2.e), 2.f)` child-restart
+probe verifies the bound ancestor. Default page margins and tab positioning still differ;
+full-page pixel equality fails. Semantic labels and editable native definitions have separate
+checks. See the [document profile](../../../docs/documents.md) for representation limits and
+unsupported behavior. These are not raw, payload or normalized package equality claims.
+
+The exact final-source reference export first timed out at 180 seconds and was terminated;
+a fresh profile with an explicit en-US locale completed on retry. Raw, payload and normalized
+reference equality remain false with eleven differing/absent parts. The SDK reports 63 logical
+`start` alignment values; all five Word XML parts pass the published transitional ECMA schemas
+after processing only the three `mc:Ignorable` attributes for base-schema validation. The
+raw reference, SDK failures and validation-only preprocessing receipt remain separate. No
+source package, target package or comparison allowlist is changed by that validation step.
+
+List rules follow [ODF 1.3 Part 3, §§5.3, 16.32–16.34, 17.19–17.20 and 19.784–19.786](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html).
+Target fields follow the [native numbering-level text](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.leveltext)
+and [restart semantics](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.levelrestart).
+
 These original MIT-licensed sources supplement the eight-input frozen study. They do not
 replace its files or change its historical counts. `conformant/` contains the source-schema
 variants documented in [SOURCE-SCHEMA.md](../SOURCE-SCHEMA.md).
