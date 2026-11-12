@@ -22,3 +22,9 @@ The converter accepts the historical column-omitting inputs as a compatibility c
 schema checks, source schema conformance, source intent, package equality and rendered-page
 evidence remain separate. Reference imports can repair missing structures, so historical
 reference output alone cannot establish source conformance.
+
+A fresh conversion of the schema-valid typed variant with the same pinned LibreOffice build
+retains native XLSX booleans (`C1`/`F1`, `t="b"`, values 1/0). The frozen column-omitting input
+produced numeric cells instead. That historical loss is a compatibility-import finding, not
+evidence that conforming typed inputs generally lose booleans. Original intent expectations
+and original reference files remain unchanged.

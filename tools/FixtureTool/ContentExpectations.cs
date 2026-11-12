@@ -109,6 +109,21 @@ public static class ContentExpectations
                     Require(text?.Elements(s + "r").Any(run => string.Concat(run.Descendants(s + "t").Select(t => t.Value)) == boldText.GetString()
                         && Enabled(run.Element(s + "rPr")?.Element(s + "b"), "val")) == true, $"{address}: rich bold run differs.");
                 }
+                if (spec.TryGetProperty("sourceType", out var sourceType))
+                {
+                    XNamespace data = "urn:lokad:odsoox:source-data:1";
+                    XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+                    var sources = cell?.Descendants(data + "scalar").ToArray() ?? [];
+                    Require(sources.Length == 1, $"{address}: source scalar record differs.");
+                    var source = sources.FirstOrDefault();
+                    Require((string?)source?.Attribute(office + "value-type") == sourceType.GetString(), $"{address}: source scalar type differs.");
+                    var attribute = sourceType.GetString() switch { "date" => "date-value", "time" => "time-value", _ => "value" };
+                    Require((string?)source?.Attribute(office + attribute) == spec.GetProperty("sourceValue").GetString(), $"{address}: exact source scalar differs.");
+                    if (spec.TryGetProperty("currency", out var currency))
+                    {
+                        Require((string?)source?.Attribute(office + "currency") == currency.GetString(), $"{address}: source currency differs.");
+                    }
+                }
                 if (spec.TryGetProperty("dateFormat", out var format))
                 {
                     var xf = xfs[int.Parse((string?)cell?.Attribute("s") ?? "0", CultureInfo.InvariantCulture)];

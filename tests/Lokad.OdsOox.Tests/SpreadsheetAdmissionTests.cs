@@ -8,10 +8,8 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetAdmissionTests
 {
     [Theory]
-    [InlineData("date", "office:date-value=\"2024-02-29\"")]
-    [InlineData("time", "office:time-value=\"PT1H\"")]
-    [InlineData("currency", "office:value=\"42\" office:currency=\"EUR\"")]
-    [InlineData("percentage", "office:value=\"0.5\"")]
+    [InlineData("error", "")]
+    [InlineData("unknown", "")]
     public async Task UnmappedValueTypesFailInEitherContentPolicy(string type, string attributes)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

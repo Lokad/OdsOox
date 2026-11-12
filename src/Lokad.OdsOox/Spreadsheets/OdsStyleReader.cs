@@ -32,6 +32,10 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             {
                 await ReadStyleAsync(xml, scope, stylesDocument).ConfigureAwait(false);
             }
+            else if (container is "styles" or "automatic-styles" && xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == OdsNumberStyleReader.Number)
+            {
+                await new OdsNumberStyleReader(styles.Numbers, context).ReadAsync(xml, scope).ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This style family, number format or page layout has no preservation mapping.");
@@ -58,13 +62,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var displayName = xml.Reader.GetAttribute("display-name", Style);
-        if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name")); }
+        var dataStyle = xml.Reader.GetAttribute("data-style-name", Style);
+        if (dataStyle is not null && family != StyleFamily.Cell) { context.Unsupported("Number styles on non-cell style families have no preservation mapping."); }
+        if (isDefault) { xml.CheckAttributes((Style, "family"), (Style, "data-style-name")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "data-style-name")); }
         if (displayName is not null && (scope != StyleScope.Named || family != StyleFamily.Cell))
         {
             context.Unsupported("Display names for automatic or non-cell styles have no target style-gallery mapping.");
         }
-        var patch = new StylePatch();
+        var patch = new StylePatch { DataStyle = dataStyle is null || family != StyleFamily.Cell ? null : new NumberStyleReference(document, dataStyle) };
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {

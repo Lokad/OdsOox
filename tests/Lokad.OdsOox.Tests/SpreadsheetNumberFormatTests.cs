@@ -1,0 +1,250 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetNumberFormatTests
+{
+    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static readonly XNamespace SourceData = "urn:lokad:odsoox:source-data:1";
+    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+
+    [Theory]
+    [InlineData("1900-01-01", "1")]
+    [InlineData("1900-02-28", "59")]
+    [InlineData("1900-03-01", "61")]
+    [InlineData("1904-01-01", "1462")]
+    [InlineData("2000-02-29", "36585")]
+    [InlineData("2024-02-29", "45351")]
+    [InlineData("2024-02-29T12:00:00", "45351.5")]
+    [InlineData("2024-02-29T24:00:00", "45352")]
+    [InlineData("2024-02-29T00:00:00.00000000000", "45351")]
+    [InlineData("9999-12-31", "2958465")]
+    public async Task CalendarDatesUseExplicit1900SystemWithoutInventingALeapDay(string date, string expected)
+    {
+        await WithOutput("", "", Table("<table:table-cell office:value-type=\"date\" office:date-value=\"" + date + "\"/>"), zip =>
+        {
+            var cell = Cell(zip);
+            Assert.Equal("n", cell.Attribute("t")?.Value);
+            Assert.Equal(expected, cell.Element(Main + "v")?.Value);
+            Assert.Equal("0", Read(zip, "xl/workbook.xml").Root?.Element(Main + "workbookPr")?.Attribute("date1904")?.Value);
+            Assert.Equal(date.Contains('T') ? "yyyy-mm-dd\"T\"hh:mm:ss.000" : "yyyy-mm-dd", Code(zip, cell));
+        });
+    }
+
+    [Theory]
+    [InlineData("PT0S", "0")]
+    [InlineData("PT12H", "0.5")]
+    [InlineData("PT90M", "0.0625")]
+    [InlineData("PT36H", "1.5")]
+    [InlineData("P1DT12H", "1.5")]
+    [InlineData("-PT0S", "0")]
+    [InlineData("PT000000000000000000000000000000000000000000000000000000000000000000012H", "0.5")]
+    public async Task DurationsRetainElapsedDaysAndReceiveAnElapsedFormat(string duration, string expected)
+    {
+        await WithOutput("", "", Table("<table:table-cell office:value-type=\"time\" office:time-value=\"" + duration + "\"/>"), zip =>
+        {
+            var cell = Cell(zip);
+            Assert.Equal(expected, cell.Element(Main + "v")?.Value);
+            Assert.Equal("[h]:mm:ss.000", Code(zip, cell));
+        });
+    }
+
+    [Fact]
+    public async Task PercentagesAndCurrenciesKeepOriginalNumericPrecisionAndCurrencyUnits()
+    {
+        await WithOutput("", """
+            <office:automatic-styles><number:currency-style style:name="Euro"><number:currency-symbol>€</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/></number:currency-style>
+            <style:style style:name="Money" style:family="table-cell" style:data-style-name="Euro"/></office:automatic-styles>
+            """, Table("""
+            <table:table-cell office:value-type="percentage" office:value="1e-4"/>
+            <table:table-cell office:value-type="currency" office:value="1234.5600" office:currency="USD"/>
+            <table:table-cell table:style-name="Money" office:value-type="currency" office:value="42.125" office:currency="EUR" table:number-columns-repeated="2"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(new[] { "1e-4", "1234.5600", "42.125", "42.125" }, cells.Select(c => c.Element(Main + "v")?.Value));
+            Assert.Equal("0.00%", Code(zip, cells[0]));
+            Assert.Equal("0.00 \"USD\"", Code(zip, cells[1]));
+            Assert.Equal("\"€\"\" \"#,##0.00", Code(zip, cells[2]));
+            Assert.Equal(new[] { null, "USD", "EUR", "EUR" }, cells.Select(c => c.Descendants(SourceData + "scalar").Single().Attribute(Office + "currency")?.Value));
+            Assert.All(cells, cell => Assert.Equal("urn:lokad:odsoox:source-scalar:1", cell.Descendants(Main + "ext").Single().Attribute("uri")?.Value));
+        });
+    }
+
+    [Theory]
+    [InlineData("number-style", "<number:number number:decimal-places=\"4\" number:min-decimal-places=\"2\" number:grouping=\"true\"/>", "#,##0.00##")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"0\" number:min-integer-digits=\"4\" number:grouping=\"true\"/>", "#,0,000")]
+    [InlineData("number-style", "<number:number number:decimal-places=\"2\" number:min-integer-digits=\"0\"/>", "#.00")]
+    [InlineData("number-style", "<number:scientific-number number:decimal-places=\"3\" number:min-exponent-digits=\"2\" number:forced-exponent-sign=\"false\"/>", "0.000E-00")]
+    [InlineData("percentage-style", "<number:number number:decimal-places=\"1\"/><number:text> %%</number:text>", "0.0\" \"%\"%\"")]
+    [InlineData("time-style", "<number:hours number:style=\"long\"/><number:text>:</number:text><number:minutes number:style=\"long\"/><number:text>:</number:text><number:seconds number:style=\"long\" number:decimal-places=\"3\"/>", "hh\":\"mm\":\"ss.000")]
+    [InlineData("text-style", "<number:text>pre;</number:text><number:text-content/><number:text>%post</number:text>", "\"pre;\"@\"%post\"")]
+    public async Task NumberFormatTokensCompileWithoutChangingCachedValues(string family, string fields, string expected)
+    {
+        var definitions = "<office:automatic-styles><number:" + family + " style:name=\"N\">" + fields + "</number:" + family
+            + "><style:style style:name=\"Cell\" style:family=\"table-cell\" style:data-style-name=\"N\"/></office:automatic-styles>";
+        var cell = family == "text-style" ? "<table:table-cell table:style-name=\"Cell\" office:value-type=\"string\"><text:p>value</text:p></table:table-cell>"
+            : "<table:table-cell table:style-name=\"Cell\" office:value-type=\"float\" office:value=\"1234.567890123456789\"/>";
+        await WithOutput("", definitions, Table(cell), zip =>
+        {
+            var result = Cell(zip);
+            Assert.Equal(expected, Code(zip, result));
+            if (family != "text-style") { Assert.Equal("1234.567890123456789", result.Element(Main + "v")?.Value); }
+        });
+    }
+
+    [Fact]
+    public async Task ElapsedTimeFieldsAndMonthMinuteContextsStayDistinct()
+    {
+        await WithOutput("", """
+            <office:automatic-styles>
+            <number:time-style style:name="Elapsed" number:truncate-on-overflow="false"><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/></number:time-style>
+            <number:date-style style:name="Stamp" number:format-source="fixed"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/><number:text> </number:text><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/></number:date-style>
+            <style:style style:name="Time" style:family="table-cell" style:data-style-name="Elapsed"/>
+            <style:style style:name="Date" style:family="table-cell" style:data-style-name="Stamp"/>
+            </office:automatic-styles>
+            """, Table("""
+            <table:table-cell table:style-name="Time" office:value-type="time" office:time-value="PT36H"/>
+            <table:table-cell table:style-name="Date" office:value-type="date" office:date-value="2024-02-29T12:30:00"/>
+            """), zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal("[hh]\":\"mm", Code(zip, cells[0]));
+            Assert.Equal("yyyy\"-\"mm\"-\"dd\" \"hh\":\"mm", Code(zip, cells[1]));
+            Assert.Equal("1.5", cells[0].Element(Main + "v")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task InheritedNumberReferencesRetainTheirOriginatingDocumentScope()
+    {
+        await WithOutput("""
+            <office:styles><number:number-style style:name="N"><number:number number:decimal-places="1"/></number:number-style>
+            <style:style style:name="Parent" style:family="table-cell" style:data-style-name="N"/></office:styles>
+            """, """
+            <office:automatic-styles><number:number-style style:name="N"><number:number number:decimal-places="3"/></number:number-style>
+            <style:style style:name="Inherited" style:family="table-cell" style:parent-style-name="Parent"/>
+            <style:style style:name="Local" style:family="table-cell" style:parent-style-name="Parent" style:data-style-name="N"/>
+            </office:automatic-styles>
+            """, Table("""
+            <table:table-cell table:style-name="Inherited" office:value-type="float" office:value="42"/>
+            <table:table-cell table:style-name="Local" office:value-type="float" office:value="42"/>
+            """), zip => Assert.Equal(new[] { "0.0", "0.000" }, Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").Select(c => Code(zip, c))));
+    }
+
+    [Theory]
+    [InlineData("date", "office:date-value=\"1900-02-29\"", ConversionFailure.InvalidInput)]
+    [InlineData("date", "office:date-value=\"2024-02-30\"", ConversionFailure.InvalidInput)]
+    [InlineData("date", "office:date-value=\"1899-12-31\"", ConversionFailure.UnsupportedInput)]
+    [InlineData("date", "office:date-value=\"10000-01-01\"", ConversionFailure.UnsupportedInput)]
+    [InlineData("date", "office:date-value=\"9999-12-31T23:59:59.9999999\"", ConversionFailure.UnsupportedInput)]
+    [InlineData("date", "office:date-value=\"2024-02-29T12:00:00Z\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("date", "office:date-value=\"2024-02-29T12:00:00+02:00\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("time", "office:time-value=\"-PT1H\"", ConversionFailure.UnsupportedInput)]
+    [InlineData("time", "office:time-value=\"P1M\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("time", "office:time-value=\"PT1M1H\"", ConversionFailure.InvalidInput)]
+    [InlineData("time", "office:time-value=\"P1DT\"", ConversionFailure.InvalidInput)]
+    [InlineData("time", "office:time-value=\"PT0.12345678S\"", ConversionFailure.UnsupportedInput)]
+    [InlineData("currency", "office:value=\"42\"", ConversionFailure.InvalidInput)]
+    [InlineData("currency", "office:value=\"42\" office:currency=\"eur\"", ConversionFailure.InvalidInput)]
+    [InlineData("percentage", "office:value=\"NaN\"", ConversionFailure.UnsupportedInput)]
+    public async Task InvalidAndUnmappedScalarsFailInBothPolicies(string type, string attributes, ConversionFailure failure)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = SpreadsheetStyleTests.Package("", "", Table("<table:table-cell office:value-type=\"" + type + "\" " + attributes + "/>"));
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget,
+                new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(failure, error.Failure);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("<number:minutes/>")]
+    [InlineData("<number:hours/><number:month/>")]
+    public async Task AmbiguousMonthMinuteFieldsAreDiagnosed(string fields)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "<office:automatic-styles><number:date-style style:name=\"N\">" + fields + "</number:date-style></office:automatic-styles>", Table(""));
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task ExactTemporalSourceRecordsSurviveNativeFloatingPointAndFormatLimits()
+    {
+        await WithOutput("", "", Table("""
+            <table:table-cell office:value-type="date" office:date-value="2024-02-29T12:00:00.1234567000"/>
+            <table:table-cell office:value-type="time" office:time-value="PT1.12500000S"/>
+            """), zip =>
+        {
+            var records = Read(zip, "xl/worksheets/sheet1.xml").Descendants(SourceData + "scalar").ToArray();
+            Assert.Equal("2024-02-29T12:00:00.1234567", records[0].Attribute(Office + "date-value")?.Value);
+            Assert.Equal("PT1.125S", records[1].Attribute(Office + "time-value")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task RepresentableClockFractionBeforeThe1900GapKeepsItsCalendarDay()
+    {
+        await WithOutput("", "", Table("<table:table-cell office:value-type=\"date\" office:date-value=\"1900-02-28T23:59:59.9999999\"/>"), zip =>
+        {
+            var cell = Cell(zip);
+            Assert.Equal(59, Math.Floor(double.Parse(cell.Element(Main + "v")?.Value ?? "", CultureInfo.InvariantCulture)));
+            Assert.Equal("1900-02-28T23:59:59.9999999", cell.Descendants(SourceData + "scalar").Single().Attribute(Office + "date-value")?.Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("60", "date-style", "<number:year/>")]
+    [InlineData("2958466", "date-style", "<number:year/>")]
+    [InlineData("-0.5", "time-style", "<number:hours/>")]
+    public async Task NumericCalendarAndTimeFormatsRejectUnrepresentableValues(string value, string family, string fields)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "<office:automatic-styles><number:" + family + " style:name=\"N\">" + fields + "</number:"
+            + family + "><style:style style:name=\"S\" style:family=\"table-cell\" style:data-style-name=\"N\"/></office:automatic-styles>",
+            Table("<table:table-cell table:style-name=\"S\" office:value-type=\"float\" office:value=\"" + value + "\"/>"));
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static string Table(string cells) => "<table:table table:name=\"Formats\"><table:table-row>" + cells + "</table:table-row></table:table>";
+    private static XDocument Read(ZipArchive zip, string name) => SpreadsheetConversionTests.ReadXml(zip, name);
+    private static XElement Cell(ZipArchive zip) => Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));
+    private static string Code(ZipArchive zip, XElement cell)
+    {
+        var styles = Read(zip, "xl/styles.xml");
+        var format = styles.Descendants(Main + "cellXfs").Single().Elements().ElementAt((int?)cell.Attribute("s") ?? 0);
+        var id = (int?)format.Attribute("numFmtId") ?? 0;
+        return id == 0 ? "General" : styles.Descendants(Main + "numFmt").Single(f => (int?)f.Attribute("numFmtId") == id).Attribute("formatCode")?.Value ?? throw new InvalidDataException();
+    }
+    private static async Task WithOutput(string named, string automatic, string tables, Action<ZipArchive> verify)
+    {
+        using var input = SpreadsheetStyleTests.Package(named, automatic, tables);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConversionTests.Convert(input, output, budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Read, true)) { verify(zip); }
+        var path = Path.Combine(Path.GetTempPath(), "OdsOox-number-formats-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            await File.WriteAllBytesAsync(path, output.ToArray());
+            Assert.Empty(TargetValidation.Validate(path));
+        }
+        finally { File.Delete(path); }
+    }
+}

@@ -60,13 +60,16 @@ Adjudicate disagreements with the original document, [ODF specifications](https:
 and [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/),
 with independent expected-value checks. Preserve the raw mismatch and document each justified
 deviation. The initial [frozen reference study](../tests/fixtures/REFERENCE.md) pins LibreOffice
-26.8.2.2 on Windows for eight authored ODF 1.3 inputs. It records 16/16 exact uncompressed
+26.8.2.2 on Windows for eight authored inputs declaring ODF 1.3. The later
+[source schema audit](../tests/fixtures/SOURCE-SCHEMA.md) distinguishes the six historical
+column-omitting ODS sources from schema-valid variants. The original study records 16/16 exact uncompressed
 repeat comparisons, 0/16 raw archive repeat matches, 7/8 schema checks, 6/8 independent source
 intent checks and 1/2 exact rendered-page checks. The metadata allowlist is empty. The recorded
 boolean-type loss, DOCX findings and default-font differences must remain visible. This is
 reference evidence only. The [spreadsheet converter profile](spreadsheets.md) now qualifies
-empty/typed/merge/whitespace conversions independently; reference raw, payload and normalized
-equality remain 0/4. It preserves native boolean types rather than the reference's numeric loss.
+empty/typed/merge/whitespace/date-style conversions independently; reference raw, payload and
+normalized equality remain 0/5. It preserves native boolean types on the historical compatibility
+input; the reference also preserves booleans on its schema-valid variant.
 Merge and whitespace renderings still differ. The initial whitespace target clipped multiline
 text; native wrapping/fitting now preserves hard breaks, while column/page geometry remains
 open. Content checks do not waive the remaining visual fidelity findings.

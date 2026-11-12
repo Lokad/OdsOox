@@ -11,6 +11,8 @@ from the six frozen ODS sources. Only the two ODT sources validate against the p
 ODF 1.3 schema. The originals and this historical evidence remain unchanged; schema-valid
 supplementary variants are tracked separately. Target schema/intent results below do not
 establish source conformance.
+Fresh reference evidence for the conforming typed variant retains booleans; the historical
+numeric boolean result below belongs to the column-omitting compatibility input.
 
 The exports use `xlsx:Calc Office Open XML` and `docx:Office Open XML Text`, producing
 transitional OOXML namespaces. Each run used a separate profile and output directory,

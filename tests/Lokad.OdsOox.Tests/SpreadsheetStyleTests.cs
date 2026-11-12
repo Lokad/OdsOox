@@ -16,6 +16,7 @@ public sealed class SpreadsheetStyleTests
         xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
         xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
         xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+        xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
         """;
 
     [Fact]

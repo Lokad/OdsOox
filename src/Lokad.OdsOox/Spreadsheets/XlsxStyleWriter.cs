@@ -10,6 +10,19 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
     public async Task WriteAsync(XmlWriter writer)
     {
         await writer.WriteStartElementAsync(null, "styleSheet", Main).ConfigureAwait(false);
+        if (styles.Numbers.Codes.Count != 0)
+        {
+            await StartTable("numFmts", styles.Numbers.Codes.Count).ConfigureAwait(false);
+            for (var index = 0; index < styles.Numbers.Codes.Count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "numFmt", Main).ConfigureAwait(false);
+                await Attribute(writer, "numFmtId", Invariant(index + 164)).ConfigureAwait(false);
+                await Attribute(writer, "formatCode", XlsxWriter.EscapeName(styles.Numbers.Codes[index])).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await StartTable("fonts", styles.Fonts.Count).ConfigureAwait(false);
         foreach (var font in styles.Fonts)
         {
@@ -94,7 +107,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
         async Task Format(CellFormat format, bool cell)
         {
             await writer.WriteStartElementAsync(null, "xf", Main).ConfigureAwait(false);
-            await Attribute(writer, "numFmtId", "0").ConfigureAwait(false);
+            await Attribute(writer, "numFmtId", Invariant(format.NumberFormat?.Id ?? 0)).ConfigureAwait(false);
             await Attribute(writer, "fontId", Invariant(format.Font)).ConfigureAwait(false);
             await Attribute(writer, "fillId", Invariant(format.Fill)).ConfigureAwait(false);
             await Attribute(writer, "borderId", Invariant(format.Border)).ConfigureAwait(false);
@@ -105,6 +118,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
                 await Attribute(writer, "applyFill", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyBorder", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyAlignment", "1").ConfigureAwait(false);
+                await Attribute(writer, "applyNumberFormat", "1").ConfigureAwait(false);
             }
             var alignment = format.Alignment;
             await writer.WriteStartElementAsync(null, "alignment", Main).ConfigureAwait(false);

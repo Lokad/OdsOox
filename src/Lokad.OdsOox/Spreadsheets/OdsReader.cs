@@ -239,28 +239,39 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat)
     {
         var type = xml.Reader.GetAttribute("value-type", Office);
-        if (type is not (null or "void" or "float" or "boolean" or "string"))
+        if (type is not (null or "void" or "float" or "boolean" or "string" or "date" or "time" or "percentage" or "currency"))
         {
             context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
                 "This cell value type has no implemented preservation mapping.");
         }
-        if (type != "float" && xml.Reader.GetAttribute("value", Office) is not null
+        if (type is not ("float" or "percentage" or "currency") && xml.Reader.GetAttribute("value", Office) is not null
             || type != "boolean" && xml.Reader.GetAttribute("boolean-value", Office) is not null
-            || type != "string" && xml.Reader.GetAttribute("string-value", Office) is not null)
+            || type != "string" && xml.Reader.GetAttribute("string-value", Office) is not null
+            || type != "date" && xml.Reader.GetAttribute("date-value", Office) is not null
+            || type != "time" && xml.Reader.GetAttribute("time-value", Office) is not null
+            || type != "currency" && xml.Reader.GetAttribute("currency", Office) is not null)
         {
             context.Invalid("A cell scalar attribute disagrees with its declared value type.");
         }
         var value = type switch
         {
-            "float" => xml.Reader.GetAttribute("value", Office),
+            "float" or "percentage" or "currency" => xml.Reader.GetAttribute("value", Office),
             "boolean" => xml.Reader.GetAttribute("boolean-value", Office),
             "string" => xml.Reader.GetAttribute("string-value", Office),
+            "date" => xml.Reader.GetAttribute("date-value", Office),
+            "time" => xml.Reader.GetAttribute("time-value", Office),
             _ => null
         };
+        var currency = xml.Reader.GetAttribute("currency", Office);
+        if (type == "currency" && (currency is null || currency.Length != 3 || currency.AsSpan().IndexOfAnyExceptInRange('A', 'Z') >= 0))
+        {
+            context.Invalid("A currency cell requires a three-letter uppercase ISO currency code.");
+        }
+        if (currency is not null) { row.Retain(currency.Length); }
         var styleName = xml.Reader.GetAttribute("style-name", Table);
         int? style = styleName is null ? null : styles.CellStyle(styleName);
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
-            (Office, "string-value"), (Table, "number-columns-repeated"),
+            (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
             (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"));
         var text = new CellTextBuilder(row, context);
         var keepRuns = true;
@@ -285,13 +296,16 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
         }
         CellKind kind;
-        if (type is "float" or "boolean" && text.HasFormatting)
+        string? sourceValue = null;
+        if (type is not (null or "void" or "string") && text.HasFormatting)
         {
             context.Unsupported("Rich formatting of a numeric or boolean display string has no preservation mapping.");
         }
         switch (type)
         {
             case "float":
+            case "percentage":
+            case "currency":
                 if (value is null) { context.Invalid("The numeric cell has no scalar value."); }
                 value = value.Trim();
                 if (value is "INF" or "-INF" or "NaN") { FormatLimit("Non-finite numeric values cannot be represented in XLSX numeric cells."); }
@@ -299,8 +313,20 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (!double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)) { context.Invalid("The numeric cell has no valid scalar value."); }
                 if (!double.IsFinite(number)) { FormatLimit("Non-finite numeric values cannot be represented in XLSX numeric cells."); }
                 // Preserve the numeric lexical precision, without a double round trip.
-                kind = CellKind.Number;
+                kind = type switch { "percentage" => CellKind.Percentage, "currency" => CellKind.Currency, _ => CellKind.Number };
+                if (kind is CellKind.Percentage or CellKind.Currency) { sourceValue = value; }
                 row.Retain(value.Length);
+                break;
+            case "date":
+                (kind, value, sourceValue) = OdsTemporalValues.Date(value, context);
+                row.Retain(value.Length);
+                row.Retain(sourceValue.Length);
+                break;
+            case "time":
+                (value, sourceValue) = OdsTemporalValues.Duration(value, context);
+                kind = CellKind.Time;
+                row.Retain(value.Length);
+                row.Retain(sourceValue.Length);
                 break;
             case "boolean":
                 value = value?.Trim();
@@ -312,7 +338,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             default:
                 if (type is null or "void" && text.Length == 0)
                 {
-                    if (style is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [])); }
+                    if (style is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [], null, null)); }
                     return;
                 }
                 if (type == "void") { context.Invalid("A void cell cannot contain a text value."); }
@@ -330,7 +356,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 kind = CellKind.String;
                 break;
         }
-        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : []));
+        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue));
     }
 
     private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text)

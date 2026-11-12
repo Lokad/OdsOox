@@ -39,7 +39,7 @@ using (var zip = new ZipArchive(output, ZipArchiveMode.Read, true))
         throw new InvalidDataException("The installed package failed the typed ODS conversion.");
     }
 }
-Console.WriteLine($"ODS -> XLSX: frozen typed fixture, blanks and empty strings verified; {output.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+Console.WriteLine($"ODS -> XLSX: conforming typed fixture, blanks and empty strings verified; {output.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
 using var multilineInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "whitespace.ods"));
 using var multilineOutput = new MemoryStream();
@@ -72,7 +72,35 @@ using (var zip = new ZipArchive(multilineOutput, ZipArchiveMode.Read, true))
         return XDocument.Load(stream);
     }
 }
-Console.WriteLine($"ODS -> XLSX: frozen multiline fixture, native wrapping and rich bold verified; {multilineOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+Console.WriteLine($"ODS -> XLSX: conforming multiline fixture, native wrapping and rich bold verified; {multilineOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
+foreach (var fixture in new[] { "date-style", "number-formats" })
+{
+    using var numericInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, fixture + ".ods"));
+    using var numericOutput = new MemoryStream();
+    await SpreadsheetConverter.ConvertAsync(numericInput, numericOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+    if (memory.LiveBytes != 0 || memory.IsDisposed || !numericInput.CanRead || !numericOutput.CanWrite) { throw new InvalidDataException("Numeric conversion ownership or cleanup failed."); }
+    using var zip = new ZipArchive(numericOutput, ZipArchiveMode.Read, true);
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XNamespace source = "urn:lokad:odsoox:source-data:1";
+    XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    using var sheetStream = (zip.GetEntry("xl/worksheets/sheet1.xml") ?? throw new InvalidDataException()).Open();
+    var sheet = XDocument.Load(sheetStream);
+    var cells = sheet.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
+    var date = cells[fixture == "date-style" ? "A1" : "A2"];
+    if (date.Element(s + "v")?.Value != "45351" || (string?)date.Attribute("t") != "n"
+        || date.Descendants(source + "scalar").Single().Attribute(office + "date-value")?.Value != "2024-02-29")
+    {
+        throw new InvalidDataException("The installed package failed Gregorian date conversion or exact source retention.");
+    }
+    if (fixture == "number-formats" && (cells["B2"].Element(s + "v")?.Value != "1.5"
+        || cells["C2"].Element(s + "v")?.Value != "0.125" || cells["D2"].Element(s + "v")?.Value != "1234.50"
+        || cells["D2"].Descendants(source + "scalar").Single().Attribute(office + "currency")?.Value != "CAD"))
+    {
+        throw new InvalidDataException("The installed package failed duration, percentage or currency-unit conversion.");
+    }
+    Console.WriteLine($"ODS -> XLSX: {fixture}, native numeric values and exact source scalar records verified; {numericOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+}
 
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {

@@ -66,6 +66,12 @@ DTD processing is prohibited and XML external resolution is disabled. No network
 fetched and no macro is executed. ZIP64 and encrypted input fail explicitly. Output is also
 ZIP32: 65,534 parts and sizes/offsets below the ZIP64 sentinel are format bounds, not work quotas.
 
+The runtime is not a complete ODF schema validator. In particular it accepts tables with omitted
+column declarations as a compatibility case. The historical corpus contains such inputs;
+[source schema findings and conforming variants](../tests/fixtures/SOURCE-SCHEMA.md) distinguish
+their provenance from schema-valid source evidence. Safe parsing and target schema checks do
+not establish full source conformance.
+
 Output uses transitional SpreadsheetML/OPC namespaces, fixed ZIP timestamps, deterministic
 part/relationship order and UTF-8 XML with fixed newline handling. Worksheet names are
 preserved; invalid names and case-insensitive duplicates fail instead of being renamed.
@@ -79,7 +85,10 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Strings and Unicode | Preserved | Frozen `typed`; Unicode and escape controls |
 | Blank versus explicit empty string | Preserved | Frozen `typed`, including the package consumer |
 | Finite numeric scalars | Original trimmed numeric lexical value, without a double round trip | Frozen `typed`; numeric mutation controls |
-| Boolean scalars | Native boolean cells, including false | Frozen `typed`; differs deliberately from the reference's numeric encoding |
+| Boolean scalars | Native boolean cells, including false | Historical `typed` reference uses numeric encoding; fresh conforming reference retains booleans |
+| Dates and clock values | Gregorian calendar mapped to the explicit XLSX 1900 date system; exact source records retained | Frozen `date-style`; leap-boundary and precision controls |
+| Durations | Nonnegative fixed-day/hour/minute/second values mapped to numeric days and elapsed formats | More-than-24-hour, canonical value and range controls |
+| Percentages and currencies | Original numeric lexical value, explicit/fallback formats and source units retained | Numeric feature grid; source-currency mutation control |
 | Paragraphs, repeated spaces, tabs, line breaks | ODF paragraph whitespace rules; explicit whitespace and hard breaks preserved | Frozen `whitespace`; chunk/span/token controls |
 | Literal OOXML escape patterns and scalar-string CR characters | Escaped to retain their literal value | Escape and scalar CR controls |
 | Repeated rows/cells and sparse blanks | Repeated values preserved; blank ranges advance coordinates without expansion | Million-row sparse case |
@@ -92,9 +101,10 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Nested rich spans | Text and relative font overrides preserved across row/column defaults | Frozen `whitespace`; nested/reset/repeated-column controls |
 | Absolute row heights and column widths | Supported units and Normal font metrics mapped; sparse defaults stay compact | Unit conversion, defaults and full-sheet blank-range controls |
 | Automatic row height and multiline display | Source row-sizing flags and cached heights retained; hard breaks request native wrapping/fitting | Row/default/inheritance controls and actual whitespace rendering |
-| Number formats, page styles and view/freeze settings | Diagnose and fail | Frozen date/style case; page geometry remains partial |
+| Basic number formats | Decimal/grouping/optional digits, scientific, Gregorian date/time, elapsed time, percentage, currency literals and text fields | Independent format-token checks and rendered feature grid |
+| Page styles and view/freeze settings | Diagnose and fail | Page geometry remains partial |
 | Formulas | Diagnose and fail | Frozen formula case |
-| Date/time/currency/percentage/error value types | Diagnose and fail; no preservation mapping yet | Unsupported type boundary |
+| Error/unknown value types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
 | Metadata, settings, images, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
 
 Rows are limited to 1,048,576, columns to 16,384 and cell text to 32,767 UTF-16 code units.
@@ -156,6 +166,52 @@ mapping is deterministic; it is not a claim of rendered page equality or font su
 parity. Automatic column sizing, relative widths/heights and unsupported units remain diagnosed.
 The target is not a layout or font measurement engine.
 
+## Numeric values and formats
+
+Calendar values use numeric serials with `date1904="0"`. January 1, 1900 is 1; February 28
+is 59 and March 1 is 61. The converter does not invent February 29, 1900. Calendar years
+1900–9999 and unzoned clock times are supported, including XML's end-of-day `24:00:00` form.
+Nonzero fractional precision is limited to 100 ns. A value that would round into another
+calendar day at XLSX numeric precision fails rather than changing its calendar label.
+Zoned dates, pre-1900 dates, negative durations and calendar-month/year durations remain
+unmapped in both policies. Fixed durations preserve days beyond 24 hours, with a range below
+2,958,466 days. Equivalent zero padding/trailing fractional zeros do not consume a quota.
+
+For numeric cells with calendar formats, only the common ODF-default/XLSX serial interval
+from March 1, 1900 through 9999 is supported: earlier values cannot keep both their number
+and calendar display across the 1900 discontinuity. Early typed calendar values with numeric
+or elapsed formats are also diagnosed. Custom calculation/null-date settings remain unsupported.
+
+`style:data-style-name` resolves through its originating document's automatic styles and
+common number styles, including inheritance/defaults. Explicit formats take precedence over
+typed-value fallbacks. Fallbacks use ISO dates, ISO clock values or elapsed hours with
+milliseconds, two-place percentages, and two-place amounts followed by the literal currency
+code. They do not replace the original numeric scalar with a rounded display value.
+Source currency codes require three uppercase letters; their syntax and original value are
+preserved without a currency-registry lookup.
+
+The compiled subset supports digit padding, grouping, maximum/minimum decimals, optional
+trailing zeros, ordinary scientific exponents, quoted literal text, Gregorian fields, English
+month/day names, clock fields, elapsed highest-unit fields, AM/PM, percentage scaling and
+text-content placeholders. Month/minute contexts are checked before emitting an ambiguous
+XLSX token. Explicit `en`/`US` locale requests carry the `409` locale tag. Other locales,
+automatic/language-dependent ordering, engineering intervals, fractions, conditional/colored
+formats, implicit currency symbols and unimplemented fields are diagnosed. Lossy mode can
+retain a usable cache/General fallback with warnings; unsupported temporal scalar domains still
+fail. Limits are 30 numeric digit/decimal positions, seven fractional-second format digits,
+255 decoded format-code characters and 250 custom format codes. Tables admit their retained
+capacity/strings and the bounded format-compilation scratch before use.
+
+XLSX native cells cannot independently retain every ODF scalar type, ISO unit or exact temporal
+value. For date/time/percentage/currency cells the produced package also contains a cell
+`extLst/ext` record with URI `urn:lokad:odsoox:source-scalar:1`. Its `scalar` child uses namespace
+`urn:lokad:odsoox:source-data:1` and original ODF `office:value-type`, scalar-value and optional
+`office:currency` attributes. Dates/durations use canonical calendar/ISO-duration values;
+percentage/currency values retain their trimmed numeric lexical value. This source data permits
+exact recovery from the produced package; ordinary spreadsheet display/calculation uses the
+native numeric value and format with the consumer's usual floating-point precision. These are
+meaningful source records, not volatile metadata eligible for normalization.
+
 `AllowLossy` permits dropping unsupported attributes, styles and unknown subtrees/parts, with
 a warning for every encountered omission. Formula attributes are omitted while typed cached
 values survive. Unsupported span properties are dropped while supported formatting and text survive; hyperlinks lose their
@@ -193,8 +249,8 @@ estimates, not measurements of all framework allocations or a claim of exact mem
 
 ## Qualification boundary
 
-The empty, typed, merge and whitespace frozen inputs pass independent source-intent, OPC and Open XML SDK checks
-through the public API. The exact local NuGet consumer converts frozen typed and multiline ODS inputs outside
+The empty, typed, merge, whitespace and date-style frozen inputs pass independent source-intent, OPC and Open XML SDK checks
+through the public API. The exact local NuGet consumer converts schema-valid typed, multiline, date and numeric inputs outside
 the checkout with an isolated cache. Focused tests inject refusal at every admission request,
 exercise malformed/duplicate/encrypted/broken packages, and hold parsing/finalization I/O open
 while testing cancellation and ownership. Concurrent conversions overlap on one shared budget.
@@ -208,7 +264,8 @@ raw bytes and uncompressed parts (2/2). Against LibreOffice: raw equality 0/2, p
 normalized equality 0/2 with the empty allowlist. The empty case has 9 differing/missing parts;
 the typed case has 10. Inline/shared strings, minimal styles, package structure and reference
 generated metadata are reported differences, not normalized exceptions. The reference's
-boolean type loss is deliberately not copied. Raw comparisons are retained under ignored
+boolean type loss on the column-omitting compatibility input is not copied; the conforming
+reference retains booleans. Raw comparisons are retained under ignored
 `artifacts/conversion/m2/`.
 
 The M3 merge case has 10 differing/missing parts against the frozen reference and no raw,
@@ -219,7 +276,7 @@ The comparison, source/target rendered pages and geometry qualification receipt 
 under ignored `artifacts/conversion/m3-geometry/`. No visual normalization or tolerance waives
 the mismatch. Page styles remain open work.
 
-The M3 style increment additionally qualifies all four supported frozen fixtures across
+The M3 style increment additionally qualified its four supported frozen fixtures across
 .NET 10 and .NET 11 RC3: raw and payload equality 4/4, independent content/schema checks 4/4.
 Against LibreOffice, raw/payload/normalized equality is 0/4, with 9/10/10/10 differing or missing
 parts for empty/typed/merge/whitespace respectively. No representation or metadata exception
@@ -231,7 +288,16 @@ and rendering are under `artifacts/conversion/m3-layout/`. Full-page pixel equal
 separate from the multiline display check, and default column/page spacing and the absent
 source-import header/footer remain open fidelity findings. No comparison allowlist changed.
 
-This evidence covers the declared typed-cell and basic style profile. Broader styled workbooks,
-number formats, formula translation and text-document conversion remain subsequent milestones.
+The numeric increment qualifies five frozen cases (adding date-style): cross-runtime raw and
+payload equality 5/5 and independent content/schema checks 5/5. Reference raw/payload/normalized
+equality remains 0/5, with 9/10/10/10/9 differing or missing parts. Five schema-valid variants
+preserve the same source intent and produce the same converter bytes as their historical
+compatibility inputs. The numeric feature grid separately passes target validation and its
+value/source-record checks; a schema-valid CAD→USD mutation is detected. Full-page grid equality
+fails, and its format disagreements are recorded in the [feature findings](../tests/fixtures/features/README.md).
+New comparison, conformance and rendering evidence is under `artifacts/conversion/m3-numbers/`.
+
+This evidence covers the declared typed-cell, basic style and number-format profile. Broader
+styled workbooks, formula translation and text-document conversion remain subsequent milestones.
 The existing Windows/Ubuntu CI
 configuration has not run on a remote repository; Linux execution is not yet locally qualified.

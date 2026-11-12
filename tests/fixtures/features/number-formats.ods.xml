@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <number:date-style style:name="ISO"><number:year number:style="long"/><number:text>-</number:text><number:month number:style="long"/><number:text>-</number:text><number:day number:style="long"/></number:date-style>
+    <number:date-style style:name="English" number:language="en" number:country="US"><number:month number:textual="true" number:style="long"/><number:text> </number:text><number:day number:style="long"/><number:text>, </number:text><number:year number:style="long"/></number:date-style>
+    <number:time-style style:name="Elapsed" number:truncate-on-overflow="false"><number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/></number:time-style>
+    <number:percentage-style style:name="Percent"><number:number number:decimal-places="1"/><number:text>%</number:text></number:percentage-style>
+    <number:currency-style style:name="Dollars"><number:currency-symbol number:language="en" number:country="US">$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/></number:currency-style>
+    <number:number-style style:name="Decimal"><number:number number:decimal-places="4" number:min-decimal-places="2" number:grouping="true"/></number:number-style>
+    <number:number-style style:name="Scientific"><number:scientific-number number:decimal-places="3" number:min-exponent-digits="2"/></number:number-style>
+    <number:number-style style:name="Literal"><number:text>q"\;</number:text><number:number number:decimal-places="0"/></number:number-style>
+    <style:style style:name="Date" style:family="table-cell" style:data-style-name="ISO"/>
+    <style:style style:name="EnglishDate" style:family="table-cell" style:data-style-name="English"/>
+    <style:style style:name="Time" style:family="table-cell" style:data-style-name="Elapsed"/>
+    <style:style style:name="Percentage" style:family="table-cell" style:data-style-name="Percent"/>
+    <style:style style:name="Currency" style:family="table-cell" style:data-style-name="Dollars"/>
+    <style:style style:name="Fixed" style:family="table-cell" style:data-style-name="Decimal"/>
+    <style:style style:name="Science" style:family="table-cell" style:data-style-name="Scientific"/>
+    <style:style style:name="Quoted" style:family="table-cell" style:data-style-name="Literal"/>
+    <style:style style:name="Column" style:family="table-column"><style:table-column-properties style:column-width="1.1in"/></style:style>
+    <style:style style:name="Wide" style:family="table-column"><style:table-column-properties style:column-width="1.8in"/></style:style>
+    <style:style style:name="Row" style:family="table-row"><style:table-row-properties style:row-height="22pt" style:use-optimal-row-height="false"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:spreadsheet><table:table table:name="Formats">
+    <table:table-column table:style-name="Column" table:number-columns-repeated="3"/><table:table-column table:style-name="Wide"/>
+    <table:table-row table:style-name="Row">
+      <table:table-cell office:value-type="string"><text:p>Date</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Elapsed</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Percent</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>CAD ($)</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row table:style-name="Row">
+      <table:table-cell table:style-name="Date" office:value-type="date" office:date-value="2024-02-29"/><table:table-cell table:style-name="Time" office:value-type="time" office:time-value="PT36H"/><table:table-cell table:style-name="Percentage" office:value-type="percentage" office:value="0.125"/><table:table-cell table:style-name="Currency" office:value-type="currency" office:value="1234.50" office:currency="CAD"/>
+    </table:table-row>
+    <table:table-row table:style-name="Row">
+      <table:table-cell office:value-type="string"><text:p>Decimal</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Scientific</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>Quoted</text:p></table:table-cell><table:table-cell office:value-type="string"><text:p>English date</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row table:style-name="Row">
+      <table:table-cell table:style-name="Fixed" office:value-type="float" office:value="12345.6789"/><table:table-cell table:style-name="Science" office:value-type="float" office:value="0.00012345"/><table:table-cell table:style-name="Quoted" office:value-type="float" office:value="42"/><table:table-cell table:style-name="EnglishDate" office:value-type="date" office:date-value="2024-02-29"/>
+    </table:table-row>
+  </table:table></office:spreadsheet></office:body>
+</office:document-content>

@@ -103,6 +103,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
                 var style = cell.Style ?? format.Style ?? geometry.ColumnStyle(cell.Column + repeat);
+                style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value);
                 if (multiline) { style = styles.MultilineStyle(style); }
                 // Explicit General (index zero) must override row/column defaults too.
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
@@ -138,6 +139,23 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 {
                     await writer.WriteElementStringAsync(null, "v", Main, cell.Value).ConfigureAwait(false);
                 }
+                if (cell.SourceValue is { } sourceValue)
+                {
+                    // Native numeric cells and number formats cannot retain all ODF scalar
+                    // types/units or exact temporal fractions. Keep that source data as well.
+                    await writer.WriteStartElementAsync(null, "extLst", Main).ConfigureAwait(false);
+                    await writer.WriteStartElementAsync(null, "ext", Main).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "uri", null, "urn:lokad:odsoox:source-scalar:1").ConfigureAwait(false);
+                    await writer.WriteStartElementAsync("odf", "scalar", "urn:lokad:odsoox:source-data:1").ConfigureAwait(false);
+                    var type = cell.Kind switch { CellKind.Date or CellKind.DateTime => "date", CellKind.Time => "time", CellKind.Percentage => "percentage", _ => "currency" };
+                    await writer.WriteAttributeStringAsync("office", "value-type", OdfPackage.Office, type).ConfigureAwait(false);
+                    var attribute = cell.Kind switch { CellKind.Date or CellKind.DateTime => "date-value", CellKind.Time => "time-value", _ => "value" };
+                    await writer.WriteAttributeStringAsync("office", attribute, OdfPackage.Office, sourceValue).ConfigureAwait(false);
+                    if (cell.Currency is { } currency) { await writer.WriteAttributeStringAsync("office", "currency", OdfPackage.Office, currency).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }
@@ -161,6 +179,9 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "workbook", Main).ConfigureAwait(false);
+            await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "sheets", Main).ConfigureAwait(false);
             for (var index = 0; index < sheets.Count; index++)
             {

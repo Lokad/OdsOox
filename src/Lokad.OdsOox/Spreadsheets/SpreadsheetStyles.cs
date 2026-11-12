@@ -10,7 +10,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
 internal sealed record BorderSide(string Style, string? Color);
 internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
 internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
-internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle, bool ExplicitNoWrap);
+internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat);
 internal readonly record struct NamedCellStyle(string Name, int Format);
 internal sealed record FontPatch
 {
@@ -53,6 +53,7 @@ internal sealed record StylePatch
     public double? Height { get; init; }
     public double? Width { get; init; }
     public bool? Optimal { get; init; }
+    public NumberStyleReference? DataStyle { get; init; }
 
     public StylePatch Overlay(StylePatch child) => new()
     {
@@ -61,7 +62,8 @@ internal sealed record StylePatch
         Horizontal = child.Horizontal ?? Horizontal, Vertical = child.Vertical ?? Vertical,
         Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
         Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
-        Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal
+        Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
+        DataStyle = child.DataStyle ?? DataStyle
     };
 }
 
@@ -78,6 +80,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly Dictionary<StyleKey, int> cellIds = [];
     private readonly Dictionary<(int Font, FontPatch Patch), int> textIds = [];
     private readonly Dictionary<int, int> multilineIds = [];
+    private readonly Dictionary<(int Style, CellKind Kind, string? Currency), int> valueIds = [];
     private readonly StyleTable<FontSpec> fonts;
     private readonly StyleTable<string> fills;
     private readonly StyleTable<BorderSpec> borders;
@@ -92,12 +95,14 @@ internal sealed class SpreadsheetStyles : IDisposable
     public IReadOnlyList<BorderSpec> Borders => borders.Values;
     public IReadOnlyList<CellFormat> Formats => formats.Values;
     public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
+    public SpreadsheetNumberFormats Numbers { get; }
 
     public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context)
     {
         this.context = context;
         reservation = context.Reserve(budget, 8192);
         fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
+        Numbers = new(budget, context);
     }
 
     // This group covers source definitions, resolution paths, lookup/cache growth and interned
@@ -135,7 +140,13 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         if (frozen) { return; }
         frozen = true;
-        foreach (var (key, definition) in definitions) { Resolve(key, definition); }
+        Numbers.Freeze();
+        foreach (var (key, definition) in definitions)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            Resolve(key, definition);
+            if (definition.Resolved?.DataStyle is { } reference) { Numbers.ValidateReference(reference); }
+        }
         var normal = Default(StyleFamily.Cell);
         fonts.Intern(Font(InitialFont, normal.Font));
         fills.Intern("none");
@@ -187,6 +198,47 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     public int CellFont(int style) => formats.Values[style].Font;
 
+    public int ValueStyle(int style, CellKind kind, string? currency, string value)
+    {
+        var format = formats.Values[style];
+        if (format.NumberFormat is null && kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean) { return style; }
+        var numeric = kind is CellKind.Number or CellKind.Percentage or CellKind.Currency or CellKind.Time;
+        var serial = 0.0;
+        var needsRange = format.NumberFormat?.Kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.ElapsedTime
+            || kind is CellKind.Date or CellKind.DateTime && format.NumberFormat?.Kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency;
+        var parsed = needsRange && (numeric || kind is CellKind.Date or CellKind.DateTime)
+            && double.TryParse(value, System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out serial);
+        if (numeric && format.NumberFormat?.Kind == NumberFormatKind.Date && parsed && (serial < 61 || serial >= 2958466))
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                "An ODF numeric date outside 1900-03-01 through 9999 cannot retain both its scalar and calendar display in XLSX.");
+        }
+        if (parsed && format.NumberFormat?.Kind is NumberFormatKind.Time or NumberFormatKind.ElapsedTime && (serial < 0 || serial >= 2958466))
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A formatted time exceeds the supported XLSX 1900-system range.");
+        }
+        if (kind is CellKind.Date or CellKind.DateTime && serial < 61 && format.NumberFormat?.Kind is NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency or NumberFormatKind.ElapsedTime)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An early calendar date with a numeric/elapsed format cannot retain its ODF display in the XLSX 1900 system.");
+        }
+        if (format.NumberFormat is not null || kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean) { return style; }
+        if (valueIds.TryGetValue((style, kind, currency), out var id)) { return id; }
+        var code = kind switch
+        {
+            CellKind.Date => "yyyy-mm-dd", CellKind.DateTime => "yyyy-mm-dd\"T\"hh:mm:ss.000",
+            CellKind.Time => "[h]:mm:ss.000", CellKind.Percentage => "0.00%", _ => "0.00 \"" + currency + "\""
+        };
+        var family = kind switch
+        {
+            CellKind.Date or CellKind.DateTime => NumberFormatKind.Date, CellKind.Time => NumberFormatKind.ElapsedTime,
+            CellKind.Percentage => NumberFormatKind.Percentage, _ => NumberFormatKind.Currency
+        };
+        id = InternFormat(format with { NumberFormat = Numbers.Intern(code, family) });
+        Retain(0);
+        valueIds.Add((style, kind, currency), id);
+        return id;
+    }
+
     public int MultilineStyle(int style)
     {
         var format = formats.Values[style];
@@ -228,7 +280,8 @@ internal sealed class SpreadsheetStyles : IDisposable
             patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom));
         var alignment = new AlignmentSpec(patch.Horizontal ?? "general", patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
-        return InternFormat(new(font, fill, border, alignment, basis, patch.Wrap == false));
+        return InternFormat(new(font, fill, border, alignment, basis, patch.Wrap == false,
+            patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null));
     }
 
     private int InternFormat(CellFormat format)
@@ -294,8 +347,8 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     private StylePatch Default(StyleFamily family) => defaults.GetValueOrDefault(family) ?? new();
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
-    private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0));
-    public void Dispose() => reservation.Dispose();
+    private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0));
+    public void Dispose() { Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch)
     {

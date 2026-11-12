@@ -1,0 +1,27 @@
+{
+  "license": "MIT; original project-authored supplementary feature grid. Separate from the eight-input frozen reference study.",
+  "spreadsheets": {
+    "number-formats": {
+      "sheet": "Formats",
+      "cells": {
+        "A1": { "type": "string", "value": "Date" },
+        "B1": { "type": "string", "value": "Elapsed" },
+        "C1": { "type": "string", "value": "Percent" },
+        "D1": { "type": "string", "value": "CAD ($)" },
+        "A2": { "type": "number", "value": "45351", "dateFormat": "yyyy-mm-dd", "sourceType": "date", "sourceValue": "2024-02-29" },
+        "B2": { "type": "number", "value": "1.5", "sourceType": "time", "sourceValue": "P1DT12H" },
+        "C2": { "type": "number", "value": "0.125", "sourceType": "percentage", "sourceValue": "0.125" },
+        "D2": { "type": "number", "value": "1234.50", "sourceType": "currency", "sourceValue": "1234.50", "currency": "CAD" },
+        "A3": { "type": "string", "value": "Decimal" },
+        "B3": { "type": "string", "value": "Scientific" },
+        "C3": { "type": "string", "value": "Quoted" },
+        "D3": { "type": "string", "value": "English date" },
+        "A4": { "type": "number", "value": "12345.6789" },
+        "B4": { "type": "number", "value": "0.00012345" },
+        "C4": { "type": "number", "value": "42" },
+        "D4": { "type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29" }
+      }
+    }
+  },
+  "documents": {}
+}
