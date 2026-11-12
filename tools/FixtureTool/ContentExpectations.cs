@@ -224,6 +224,18 @@ public static class ContentExpectations
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            if (intent.TryGetProperty("bookmarks", out var bookmarks) && intent.TryGetProperty("links", out var hyperlinks))
+            {
+                var navigation = DocumentNavigation.Read(packagePath);
+                foreach (var error in navigation.Errors) { Require(false, error); }
+                var expectedRanges = bookmarks.EnumerateArray().Select(b => new BookmarkRange(b.GetProperty("name").GetString() ?? "", Position(b.GetProperty("start")), Position(b.GetProperty("end"))));
+                Require(navigation.Bookmarks.OrderBy(b => b.Name, StringComparer.Ordinal).SequenceEqual(expectedRanges.OrderBy(b => b.Name, StringComparer.Ordinal)), "Native bookmark names/range positions differ.");
+                var expectedLinks = hyperlinks.EnumerateArray().Select(h => new DocumentHyperlink(Position(h.GetProperty("at")), h.GetProperty("length").GetInt32(), Field(h, "target"), Field(h, "anchor"), Field(h, "tooltip"), Field(h, "frame")));
+                Require(navigation.Links.SequenceEqual(expectedLinks), "Resolved native hyperlink ranges/destinations differ.");
+
+                static DocumentPosition Position(JsonElement value) => new(value[0].GetInt32(), value[1].GetInt32());
+                static string? Field(JsonElement value, string name) => value.TryGetProperty(name, out var field) ? field.GetString() : null;
+            }
             if (intent.TryGetProperty("boldSubstring", out var bold))
             {
                 Require(document.Descendants(w + "r").Any(run => string.Concat(run.Descendants(w + "t").Select(t => t.Value)) == bold.GetString()

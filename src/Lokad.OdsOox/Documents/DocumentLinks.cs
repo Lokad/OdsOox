@@ -1,0 +1,219 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed record WordHyperlink(string? Relationship, string? Anchor, string? Tooltip, string? Frame)
+{
+    public bool Emitted { get; set; }
+}
+
+internal sealed record DocumentBookmark(string Name, int Id, bool Range)
+{
+    public string NativeName { get; set; } = "";
+    public bool Eligible { get; set; }
+    public bool Closed { get; set; }
+}
+
+internal sealed class DocumentLinks : IDisposable
+{
+    public const string Xlink = "http://www.w3.org/1999/xlink";
+    private readonly ConversionContext context;
+    private readonly IMemoryBudget budget;
+    private readonly IMemoryReservation retained;
+    private readonly IMemoryReservation scratch;
+    private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
+    private readonly List<DocumentBookmark> ordered = [];
+    private readonly Dictionary<string, string> relationships = new(StringComparer.Ordinal);
+    private long bytes;
+    private DocumentBookmark? top;
+    public IEnumerable<KeyValuePair<string, string>> Relationships => relationships;
+
+    public DocumentLinks(IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        this.budget = budget;
+        retained = context.Reserve(budget, 0);
+        scratch = context.Reserve(budget, 0);
+    }
+
+    // This shares the existing content/style pass. Unknown subtrees are scanned for
+    // source identity/balance, but only the production block/inline grammar is eligible.
+    public async Task ReadBookmarksAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        using var memory = context.Reserve(budget, 64 * 1024);
+        var frames = new List<(int Depth, Grammar Kind)> { (xml.Reader.Depth, Grammar.Body) };
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                if (reader.Depth == depth) { break; }
+                if (frames[^1].Depth == reader.Depth) { frames.RemoveAt(frames.Count - 1); }
+            }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                var parent = frames[^1].Kind;
+                var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
+                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end")
+                {
+                    var name = Name(xml);
+                    var eligible = parent is Grammar.Paragraph or Grammar.Inline;
+                    if (reader.LocalName == "bookmark-end")
+                    {
+                        if (!bookmarks.TryGetValue(name, out var entry) || !entry.Range || entry.Closed) { context.Invalid("A bookmark range end has no open start."); }
+                        entry.Closed = true;
+                        entry.Eligible &= eligible;
+                    }
+                    else
+                    {
+                        Admit(1024 + name.Length * 12L);
+                        var entry = new DocumentBookmark(name, ordered.Count, reader.LocalName == "bookmark-start") { Eligible = eligible, Closed = reader.LocalName == "bookmark" };
+                        if (!bookmarks.TryAdd(name, entry)) { context.Invalid("A source bookmark name is duplicated."); }
+                        ordered.Add(entry);
+                    }
+                }
+                if (kind == Grammar.Inline && xml.Is(OdfPackage.Text, "a") && reader.GetAttribute("href", Xlink) is "" or "#" && top is null)
+                {
+                    Admit(1024);
+                    top = new("", 0, false) { Eligible = true, Closed = true };
+                }
+                if (!reader.IsEmptyElement)
+                {
+                    if (frames.Count == frames.Capacity)
+                    {
+                        var capacity = checked(frames.Capacity * 2);
+                        context.Grow(memory, checked(64 * 1024 + capacity * 256L));
+                        frames.Capacity = capacity;
+                    }
+                    frames.Add((reader.Depth, kind));
+                }
+            }
+        }
+    }
+
+    public void Prepare()
+    {
+        context.Grow(scratch, checked(64 * 1024 + ordered.Count * 256L));
+        var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var bookmark in ordered)
+        {
+            if (!bookmark.Closed) { context.Invalid("A bookmark range has no end."); }
+            if (NativeName(bookmark.Name) && used.Add(bookmark.Name)) { bookmark.NativeName = bookmark.Name; }
+        }
+        var number = 0L;
+        foreach (var bookmark in ordered)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (bookmark.NativeName.Length == 0) { bookmark.NativeName = Generated(); }
+        }
+        if (top is not null) { top = top with { Id = ordered.Count, NativeName = Generated() }; }
+        scratch.TryResize(0);
+
+        string Generated()
+        {
+            string name;
+            do { name = "OdsOox" + (++number).ToString(CultureInfo.InvariantCulture); } while (!used.Add(name));
+            return name;
+        }
+    }
+
+    public DocumentBookmark? Bookmark(XmlPart xml, bool suppress)
+    {
+        var name = Name(xml);
+        if (!bookmarks.TryGetValue(name, out var bookmark)) { context.Invalid("A bookmark was not indexed from the source."); }
+        return suppress || !bookmark.Eligible ? null : bookmark;
+    }
+
+    public WordHyperlink? ReadHyperlink(XmlPart xml)
+    {
+        var href = xml.Reader.GetAttribute("href", Xlink);
+        if (href is null) { context.Invalid("A hyperlink requires a target IRI."); }
+        var tooltip = xml.Reader.GetAttribute("title", OdfPackage.Office);
+        var frame = xml.Reader.GetAttribute("target-frame-name", OdfPackage.Office);
+        context.Grow(scratch, checked(65536 + (href.Length + (long)(tooltip?.Length ?? 0) + (frame?.Length ?? 0)) * 8));
+        if (xml.Reader.GetAttribute("type", Xlink) is not (null or "simple") || xml.Reader.GetAttribute("actuate", Xlink) is not (null or "onRequest"))
+        { context.Unsupported("Only simple, on-request hyperlinks are mapped; link text and formatting are retained."); return null; }
+        var show = xml.Reader.GetAttribute("show", Xlink);
+        if (show is not (null or "new" or "replace")) { context.Unsupported("This hyperlink display behavior is omitted; link text and formatting are retained."); }
+        if (show == "new" && frame is null) { frame = "_blank"; }
+        if (show == "replace" && frame is null) { frame = "_self"; }
+        if (show == "new" && frame != "_blank" || show == "replace" && frame == "_blank") { context.Unsupported("Conflicting hyperlink frame/display behavior uses the explicit target frame."); }
+        if (tooltip is { Length: > 260 }) { context.Unsupported("The hyperlink tooltip exceeds Word's 260-character limit and is omitted."); tooltip = null; }
+        if (frame is { Length: > 255 }) { context.Unsupported("The hyperlink frame exceeds Word's 255-character limit and is omitted."); frame = null; }
+        string? anchor = null;
+        string? relationship = null;
+        if (href is "" or "#") { anchor = top?.NativeName; }
+        else
+        {
+            var target = OdfHyperlinkTarget.Parse(href, context);
+            if (target is null) { return null; }
+            if (target.Value.Fragment is { } fragment)
+            {
+                if (!bookmarks.TryGetValue(fragment, out var bookmark) || !bookmark.Eligible)
+                { context.Unsupported("The internal hyperlink has no preserved bookmark target; link text and formatting are retained without the destination."); return null; }
+                anchor = bookmark.NativeName;
+            }
+            else if (target.Value.External is { } external)
+            {
+                if (!relationships.TryGetValue(external, out relationship))
+                {
+                    Admit(1024 + external.Length * 8L);
+                    relationship = "h" + relationships.Count.ToString(CultureInfo.InvariantCulture);
+                    relationships.Add(external, relationship);
+                }
+            }
+        }
+        return new(relationship, anchor, tooltip, frame);
+    }
+
+    public async Task WriteTopAsync(XmlWriter writer)
+    {
+        if (top is null) { return; }
+        await WriteBookmarkAsync(writer, top, false).ConfigureAwait(false);
+        await WriteBookmarkAsync(writer, top, true).ConfigureAwait(false);
+    }
+
+    public static async Task WriteBookmarkAsync(XmlWriter writer, DocumentBookmark bookmark, bool end)
+    {
+        await DocxWriter.Start(writer, end ? "bookmarkEnd" : "bookmarkStart").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "id", bookmark.Id.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+        if (!end) { await DocxWriter.Attribute(writer, "name", bookmark.NativeName).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private string Name(XmlPart xml)
+    {
+        var name = xml.Reader.GetAttribute("name", OdfPackage.Text);
+        if (name is null) { context.Invalid("A bookmark requires a source name."); }
+        return name;
+    }
+
+    private static bool NativeName(string name) => name.Length is > 0 and <= 40 && (char.IsAsciiLetter(name[0]) || name[0] == '_')
+        && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
+
+    private static Grammar Child(Grammar parent, string ns, string name) => parent switch
+    {
+        Grammar.Body when ns == OdfPackage.Office && name == "text" => Grammar.Block,
+        Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name == "p" => Grammar.Paragraph,
+        Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name == "list" => Grammar.List,
+        Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Table && name == "table" => Grammar.Table,
+        Grammar.List when ns == OdfPackage.Text && name is "list-item" or "list-header" => Grammar.Item,
+        Grammar.Table when ns == OdfPackage.Table && name is "table-rows" or "table-row-group" or "table-header-rows" => Grammar.Table,
+        Grammar.Table when ns == OdfPackage.Table && name == "table-row" => Grammar.Row,
+        Grammar.Row when ns == OdfPackage.Table && name == "table-cell" => Grammar.Cell,
+        Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name is "a" or "span" => Grammar.Inline,
+        _ => Grammar.Omitted
+    };
+
+    private void Admit(long extra)
+    {
+        bytes = checked(bytes + extra);
+        context.Grow(retained, checked((bytes + 65535) / 65536 * 65536));
+    }
+
+    public void Dispose() { scratch.Dispose(); retained.Dispose(); }
+    private enum Grammar { Body, Block, List, Item, Table, Row, Cell, Paragraph, Inline, Omitted }
+}

@@ -9,14 +9,18 @@ internal sealed class WordParagraph : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
-    private readonly List<(int Depth, WordRunFormat Font, string? Style)> frames = [];
+    private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link)> markers = [];
     private readonly WordRunFormat paragraphDefault;
     private readonly WordRunFormat textDefault;
     private WordRunFormat font;
     private string? style;
     private WordRunFormat? bufferedFont;
     private string? bufferedStyle;
-    private (WordRunFormat Font, string? Style)? pendingSpace;
+    private WordHyperlink? link;
+    private WordHyperlink? bufferedLink;
+    private WordHyperlink? openLink;
+    private (WordRunFormat Font, string? Style, WordHyperlink? Link)? pendingSpace;
     private bool content;
 
     public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, IMemoryBudget budget, ConversionContext context)
@@ -35,10 +39,10 @@ internal sealed class WordParagraph : IDisposable
         if (frames.Count == frames.Capacity)
         {
             var capacity = frames.Capacity == 0 ? 4 : checked(frames.Capacity * 2);
-            context.Grow(reservation, checked(64 * 1024 + capacity * 1024L));
+            Admit(capacity, markers.Capacity);
             frames.Capacity = capacity;
         }
-        frames.Add((depth, font, style));
+        frames.Add((depth, font, style, link));
         font = font.Overlay(patch);
         style = id ?? style;
     }
@@ -48,7 +52,41 @@ internal sealed class WordParagraph : IDisposable
         if (frames.Count == 0 || frames[^1].Depth != depth) { return; }
         font = frames[^1].Font;
         style = frames[^1].Style;
+        link = frames[^1].Link;
         frames.RemoveAt(frames.Count - 1);
+    }
+
+    public void EnterLink(int depth, WordRunFormat patch, string? id, WordHyperlink? hyperlink)
+    {
+        Enter(depth, patch, id);
+        link = hyperlink;
+    }
+
+    public async Task EndLinkAsync()
+    {
+        await FlushAsync().ConfigureAwait(false);
+        if (link is not null) { await MarkerAsync(null, false, link).ConfigureAwait(false); }
+    }
+
+    public Task BookmarkAsync(DocumentBookmark bookmark, bool end) => MarkerAsync(bookmark, end, link);
+
+    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink)
+    {
+        if (pendingSpace is null)
+        {
+            await FlushAsync().ConfigureAwait(false);
+            await WriteMarkerAsync(bookmark, end, hyperlink).ConfigureAwait(false);
+            return;
+        }
+        // A raw space before a marker may still be discarded at paragraph end.
+        // Keep zero-width boundaries until that space's fate is known.
+        if (markers.Count == markers.Capacity)
+        {
+            var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
+            Admit(frames.Capacity, capacity);
+            markers.Capacity = capacity;
+        }
+        markers.Add((bookmark, end, hyperlink));
     }
 
     public async Task CharactersAsync(string text)
@@ -58,7 +96,7 @@ internal sealed class WordParagraph : IDisposable
         {
             if (text[index] is not (' ' or '\t' or '\r' or '\n')) { continue; }
             await LiteralAsync(text.AsMemory(start, index - start)).ConfigureAwait(false);
-            if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style); }
+            if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style, link); }
             start = index + 1;
         }
         await LiteralAsync(text.AsMemory(start)).ConfigureAwait(false);
@@ -68,7 +106,7 @@ internal sealed class WordParagraph : IDisposable
     {
         if (text.Length == 0) { return; }
         await FlushSpaceAsync().ConfigureAwait(false);
-        await AppendAsync(text, EffectiveFont, style).ConfigureAwait(false);
+        await AppendAsync(text, EffectiveFont, style, link).ConfigureAwait(false);
         content = true;
     }
 
@@ -81,7 +119,7 @@ internal sealed class WordParagraph : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var length = (int)Math.Min(count, spaces.Length);
-            await AppendAsync(spaces.AsMemory(0, length), EffectiveFont, style).ConfigureAwait(false);
+            await AppendAsync(spaces.AsMemory(0, length), EffectiveFont, style, link).ConfigureAwait(false);
             count -= length;
         }
         content = true;
@@ -91,6 +129,7 @@ internal sealed class WordParagraph : IDisposable
     {
         await FlushSpaceAsync().ConfigureAwait(false);
         await FlushAsync().ConfigureAwait(false);
+        await SwitchLinkAsync(link).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
         await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
@@ -103,16 +142,18 @@ internal sealed class WordParagraph : IDisposable
     {
         if (pendingSpace is not { } pending) { return; }
         pendingSpace = null;
-        await AppendAsync(" ".AsMemory(), pending.Font, pending.Style).ConfigureAwait(false);
+        await AppendAsync(" ".AsMemory(), pending.Font, pending.Style, pending.Link).ConfigureAwait(false);
+        await FlushMarkersAsync().ConfigureAwait(false);
     }
 
-    private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id)
+    private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
     {
-        if (bufferedFont != value || bufferedStyle != id)
+        if (bufferedFont != value || bufferedStyle != id || !ReferenceEquals(bufferedLink, hyperlink))
         {
             await FlushAsync().ConfigureAwait(false);
             bufferedFont = value;
             bufferedStyle = id;
+            bufferedLink = hyperlink;
         }
         while (text.Length != 0)
         {
@@ -127,6 +168,7 @@ internal sealed class WordParagraph : IDisposable
     private async Task FlushAsync()
     {
         if (buffer.Length == 0 || bufferedFont is null) { return; }
+        await SwitchLinkAsync(bufferedLink).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
         await DocxWriter.WriteRunPropertiesAsync(writer, bufferedFont, bufferedStyle).ConfigureAwait(false);
         await DocxWriter.Start(writer, "t").ConfigureAwait(false);
@@ -141,7 +183,54 @@ internal sealed class WordParagraph : IDisposable
     {
         pendingSpace = null;
         await FlushAsync().ConfigureAwait(false);
+        await FlushMarkersAsync().ConfigureAwait(false);
+        await SwitchLinkAsync(null).ConfigureAwait(false);
     }
+
+    private async Task FlushMarkersAsync()
+    {
+        if (markers.Count == 0) { return; }
+        await FlushAsync().ConfigureAwait(false);
+        foreach (var marker in markers)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link).ConfigureAwait(false);
+        }
+        markers.Clear();
+    }
+
+    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink)
+    {
+        if (bookmark is null)
+        {
+            // Even a source link with no surviving character data retains its target.
+            if (hyperlink is null || hyperlink.Emitted) { return; }
+            await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
+            await SwitchLinkAsync(null).ConfigureAwait(false);
+        }
+        else
+        {
+            await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
+            await DocumentLinks.WriteBookmarkAsync(writer, bookmark, end).ConfigureAwait(false);
+        }
+    }
+
+    private async Task SwitchLinkAsync(WordHyperlink? hyperlink)
+    {
+        if (ReferenceEquals(openLink, hyperlink)) { return; }
+        if (openLink is not null) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
+        openLink = hyperlink;
+        if (hyperlink is null) { return; }
+        await DocxWriter.Start(writer, "hyperlink").ConfigureAwait(false);
+        if (hyperlink.Relationship is { } relationship) { await writer.WriteAttributeStringAsync("r", "id", DocxWriter.Relationships, relationship).ConfigureAwait(false); }
+        if (hyperlink.Anchor is { } anchor) { await DocxWriter.Attribute(writer, "anchor", anchor).ConfigureAwait(false); }
+        if (hyperlink.Tooltip is { } tooltip) { await DocxWriter.Attribute(writer, "tooltip", tooltip).ConfigureAwait(false); }
+        if (hyperlink.Frame is { } frame) { await DocxWriter.Attribute(writer, "tgtFrame", frame).ConfigureAwait(false); }
+        hyperlink.Emitted = true;
+    }
+
+    private void Admit(int frameCapacity, int markerCapacity)
+        => context.Grow(reservation, checked(64 * 1024 + frameCapacity * 1024L + markerCapacity * 512L));
 
     public void Dispose() => reservation.Dispose();
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);

@@ -241,6 +241,31 @@ foreach (var tableFixture in new[] { "tables", "list-table" })
     Console.WriteLine($"ODT -> DOCX: {tableFixture} native table structure and cleanup verified; {tableOutput.Length} finalized bytes.");
 }
 
+using var navigationInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "document-links.odt"));
+using var navigationOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(navigationInput, navigationOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!navigationInput.CanRead || !navigationOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Navigation conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(navigationOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    using var part = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    using var relationships = (zip.GetEntry("word/_rels/document.xml.rels") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(part);
+    var links = document.Descendants(w + "hyperlink").ToArray();
+    var bookmarks = document.Descendants(w + "bookmarkStart").ToArray();
+    var names = bookmarks.Select(b => (string?)b.Attribute(w + "name") ?? "").ToHashSet(StringComparer.OrdinalIgnoreCase);
+    var external = XDocument.Load(relationships).Descendants().Where(e => (string?)e.Attribute("TargetMode") == "External").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
+    if (document.Descendants(w + "p").Count() != 12 || links.Length != 14 || bookmarks.Length != 7 || names.Count != 7 || external.Count != 4
+        || links.Any(link => link.Attribute(r + "id") is { } id ? !external.ContainsKey(id.Value) : !names.Contains((string?)link.Attribute(w + "anchor") ?? ""))
+        || (string?)links[0].Attribute(w + "tooltip") != "Web tip _x0041_ 🧮"
+        || (string?)external[(string?)links[0].Attribute(r + "id") ?? ""].Attribute("Target") != "https://example.invalid/a%20b?q=1&b=2#section"
+        || !external.Values.Any(e => (string?)e.Attribute("Target") == "./manuals/guide%20fr.pdf#page=2")
+        || links[^1].Descendants(w + "t").Any())
+    { throw new InvalidDataException("Installed hyperlink relationships, bookmark targets, metadata or empty-anchor boundaries differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: hyperlinks, forward bookmarks, relative targets and empty anchors verified; {navigationOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

@@ -16,6 +16,7 @@ public sealed class TextDocumentConversionTests
         xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
         xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
         xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+        xmlns:xlink="http://www.w3.org/1999/xlink"
         """;
     private static string Fixtures => Path.Combine(AppContext.BaseDirectory, "fixtures");
 
@@ -110,7 +111,7 @@ public sealed class TextDocumentConversionTests
 
     [Theory]
     [InlineData("<text:numbered-paragraph><text:p>lost</text:p></text:numbered-paragraph>")]
-    [InlineData("<text:p><text:a xmlns:xlink=\"http://www.w3.org/1999/xlink\" xlink:href=\"https://example.com/\">lost</text:a></text:p>")]
+    [InlineData("<text:p><text:bookmark-ref text:ref-name=\"later\">lost</text:bookmark-ref></text:p>")]
     [InlineData("<text:h text:outline-level=\"1\">lost</text:h>")]
     public async Task UnsupportedContentRequiresExplicitLossPolicy(string content)
     {

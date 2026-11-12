@@ -63,12 +63,13 @@ public static class TextDocumentConverter
         using var styles = new TextStyles(scope, context);
         using var numbering = new TextNumbering(styles, scope, context);
         using var tables = new DocumentTableStyles(styles, scope, context);
-        var reader = new OdtReader(package, styles, numbering, tables, scope, context);
+        using var links = new DocumentLinks(scope, context);
+        var reader = new OdtReader(package, styles, numbering, tables, links, scope, context);
         await reader.ReadStylesAsync().ConfigureAwait(false);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
-            var writer = new DocxWriter(archive, styles, numbering, tables, scope, context);
+            var writer = new DocxWriter(archive, styles, numbering, tables, links, scope, context);
             await writer.WriteDocumentAsync(reader).ConfigureAwait(false);
             await writer.FinishPartsAsync().ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);

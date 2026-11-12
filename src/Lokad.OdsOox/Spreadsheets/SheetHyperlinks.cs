@@ -80,39 +80,16 @@ internal sealed class SheetHyperlinks(IMemoryBudget budget, ConversionContext co
             context.Unsupported("Only simple, on-request hyperlinks have a native cell mapping.");
             return null;
         }
-        if (href.Length == 0) { context.Unsupported("An empty self-document hyperlink target has no implemented mapping."); return null; }
-        if (href.Any(c => c < ' ')) { context.Invalid("A hyperlink IRI contains a control character."); }
-        for (var index = 0; index < href.Length; index++)
+        var target = OdfHyperlinkTarget.Parse(href, context);
+        if (target is null) { return null; }
+        if (target.Value.Fragment is { } fragment)
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (href[index] != '%') { continue; }
-            if (index + 2 >= href.Length || !char.IsAsciiHexDigit(href[index + 1]) || !char.IsAsciiHexDigit(href[index + 2])) { context.Invalid("A hyperlink IRI contains an invalid percent escape."); }
-            index += 2;
-        }
-        if (href[0] == '#')
-        {
-            var fragment = Uri.UnescapeDataString(href[1..]);
             if (OpenFormula.IsName(fragment)) { return new(null, fragment, tooltip, null); }
             if (TryLocation(fragment, out var location)) { return new(null, location, tooltip, null); }
             context.Unsupported("This internal hyperlink fragment is not a supported cell/range address or defined name.");
             return null;
         }
-        if (!Uri.TryCreate(href, UriKind.RelativeOrAbsolute, out var uri))
-        {
-            context.Unsupported("This external IRI has no mapping in the framework URI profile."); return null;
-        }
-        if (uri.IsAbsoluteUri || href[0] == '/') { return new(href, null, tooltip, null); }
-        // ODF 1.3 part 2, 3.7: from root content.xml the first leading ../ exits
-        // the package. XLSX external relationships already use the package's base.
-        // This is lexical URI resolution, never a filesystem/network lookup.
-        var end = href.AsSpan().IndexOfAny('?', '#');
-        if (end < 0) { end = href.Length; }
-        var start = 0;
-        while (href.AsSpan(start, end - start).StartsWith("./")) { start += 2; }
-        if (href.AsSpan(start, end - start).StartsWith("../")) { return new("./" + href[(start + 3)..], null, tooltip, null); }
-        if (href.AsSpan(start, end - start).SequenceEqual("..")) { return new("." + href[end..], null, tooltip, null); }
-        context.Unsupported("A hyperlink into the source package or a self-document query has no implemented member mapping; its target is omitted.");
-        return null;
+        return new(target.Value.External, null, tooltip, null);
     }
 
     private static bool TryLocation(string source, out string location)

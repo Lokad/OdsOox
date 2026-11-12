@@ -4,17 +4,18 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
-    private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
         await Start(writer, "document").ConfigureAwait(false);
         await Start(writer, "body").ConfigureAwait(false);
+        await links.WriteTopAsync(writer).ConfigureAwait(false);
         await reader.WriteBodyAsync(writer).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -65,6 +66,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
+            foreach (var link in links.Relationships)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await RelationshipAsync(writer, link.Value, "hyperlink", link.Key, true).ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("_rels/.rels", async writer =>
@@ -169,11 +175,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     private static async Task RelationshipAsync(XmlWriter writer, string id, string type, string target)
+        => await RelationshipAsync(writer, id, type, target, false).ConfigureAwait(false);
+
+    private static async Task RelationshipAsync(XmlWriter writer, string id, string type, string target, bool external)
     {
         await writer.WriteStartElementAsync(null, "Relationship", PackageRelationships).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Id", null, id).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Type", null, Relationships + "/" + type).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Target", null, target).ConfigureAwait(false);
+        if (external) { await writer.WriteAttributeStringAsync(null, "TargetMode", null, "External").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

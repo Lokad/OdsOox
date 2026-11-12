@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
 {
     private readonly OdtListReader lists = new(styles, numbering, tables, context);
     private WordStyleFormat inherited = WordStyleFormat.Empty;
@@ -16,6 +16,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         styles.Prepare();
         numbering.Prepare();
         tables.Prepare();
+        links.Prepare();
         if (styles.HasListReferences)
         {
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
@@ -54,7 +55,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml).ConfigureAwait(false);
                 }
                 else
                 {
@@ -171,6 +172,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run))).ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, budget, context);
         var depth = xml.Reader.Depth;
+        int? anchorDepth = null;
         if (!xml.Reader.IsEmptyElement)
         {
             while (await xml.ReadAsync().ConfigureAwait(false))
@@ -179,6 +181,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 if (reader.NodeType == XmlNodeType.EndElement)
                 {
                     if (reader.Depth == depth) { break; }
+                    if (reader.Depth == anchorDepth) { await paragraph.EndLinkAsync().ConfigureAwait(false); anchorDepth = null; }
                     paragraph.Exit(reader.Depth);
                 }
                 else if (xml.Is(OdfPackage.Text, "span"))
@@ -194,6 +197,31 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     var spaces = count is null ? 1L : SpaceCount(count);
                     xml.CheckAttributes((OdfPackage.Text, "c"));
                     await paragraph.SpacesAsync(spaces).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Is(OdfPackage.Text, "a"))
+                {
+                    if (anchorDepth is not null) { context.Invalid("Nested source hyperlinks are not valid paragraph markup."); }
+                    var hyperlink = links.ReadHyperlink(xml);
+                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text));
+                    if (reader.GetAttribute("visited-style-name", OdfPackage.Text) is { } visited && visited != reader.GetAttribute("style-name", OdfPackage.Text))
+                    { context.Unsupported("A separate visited-link style has no native run mapping; the ordinary link style is retained."); }
+                    xml.CheckAttributes((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "actuate"), (DocumentLinks.Xlink, "show"),
+                        (OdfPackage.Office, "title"), (OdfPackage.Office, "target-frame-name"), (OdfPackage.Text, "style-name"), (OdfPackage.Text, "visited-style-name"));
+                    paragraph.EnterLink(reader.Depth, style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id, hyperlink);
+                    anchorDepth = reader.Depth;
+                    if (reader.IsEmptyElement) { await paragraph.EndLinkAsync().ConfigureAwait(false); paragraph.Exit(reader.Depth); anchorDepth = null; }
+                }
+                else if (xml.Is(OdfPackage.Text, "bookmark") || xml.Is(OdfPackage.Text, "bookmark-start") || xml.Is(OdfPackage.Text, "bookmark-end"))
+                {
+                    var bookmark = links.Bookmark(xml, suppressIdentities);
+                    var token = reader.LocalName;
+                    xml.CheckAttributes((OdfPackage.Text, "name"));
+                    if (bookmark is not null)
+                    {
+                        if (token != "bookmark-end") { await paragraph.BookmarkAsync(bookmark, false).ConfigureAwait(false); }
+                        if (token != "bookmark-start") { await paragraph.BookmarkAsync(bookmark, true).ConfigureAwait(false); }
+                    }
                     await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))

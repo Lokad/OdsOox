@@ -1,5 +1,35 @@
 # Supplementary feature fixtures
 
+`document-links.odt.xml` validates against the pinned ODF 1.3 Relax NG schema. It contains
+12 paragraphs, 14 authored hyperlinks, point/range and forward bookmarks, a cross-paragraph
+range, space/case name conflicts, table-cell repetition and an empty anchor. Independent
+expectations check exact linked UTF-16 ranges, resolved external/internal targets, tooltip/
+frame metadata and bookmark endpoints. Source names outside the declared native ASCII/40-
+character profile and case conflicts are remapped without losing internal destinations.
+`OdsOox1` deliberately collides with the generated-name prefix. A synthetic top anchor serves
+the whole-document link without an extra paragraph. Separate tests accept an empty source
+bookmark name (legal ODF), while keeping the whole-document target distinct.
+
+Schema-valid mutations change an external URI, internal destination, bookmark position,
+linked text or clickable extent. Moving the unchanged `tail` run inside the empty anchor
+keeps paragraph text identical and must still fail navigation intent. Target data is read
+from native bookmark/range/link markup and resolved OPC relationships by development-only
+tools. Converter internals are not consulted. Boundary tests cover Word's native name and
+tooltip/frame lengths; all URI parsing, retained maps and deferred-marker growth is governed.
+
+Pinned LibreOffice 26.8.2.2 evidence and inspected source/native pages are under ignored
+`artifacts/conversion/m4-links/`. The reference exports only eight native link occurrences
+and places `tail` inside the source's empty anchor, omitting the source's adjacent, relative,
+whole-document and repeated link occurrences. It also omits the tooltip. Missing targets and
+changed clickable ranges are semantic findings even when paragraph text remains intact.
+The reference renames `Finance 2026` to `Finance_2026`, preserves both case spellings, splits
+the web fragment into an anchor field; those are separately named representation differences.
+The converter resolves the authored relative link against the package base and retains all
+14 occurrences and the authored
+empty extent. Source/default link appearance, margins, tab/table layout and exact pixels still
+differ. Explicit blue/underline/bold styling survives in the native target. Byte/payload/
+normalized package equality remains false, with no normalization-allowlist changes.
+
 `tables.odt.xml` is an authored ODF 1.3 text fixture validated against the pinned Relax NG
 schema. It checks a five-row, three-column table with an initial header, a 2×2 merge, repeated
 rows/cells containing inferred lists, rich text, cell formatting and adjacent/nested tables.

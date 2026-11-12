@@ -6,7 +6,8 @@ governor. The initial spreadsheet converter accounts for ZIP/index storage, XML 
 names, output XML buffers, sheet metadata and row storage. See the
 [spreadsheet ownership/admission profile](spreadsheets.md) for its current scope and limits.
 The [document profile](documents.md) describes the ODT style table, bounded paragraph buffers
-and nested span storage, table grids/merges and governed repeat snapshots, using the same
+and nested span storage, table grids/merges, governed repeat snapshots and bookmark/relationship
+indexes, using the same
 borrowed contracts and package/XML infrastructure.
 
 Scopes share one root allowance and reserve nothing on creation. Reserve estimated live

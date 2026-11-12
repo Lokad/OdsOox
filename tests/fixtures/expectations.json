@@ -41,6 +41,36 @@
     }
   },
   "documents": {
+    "document-links": {
+      "paragraphs": ["Navigation", "Before Guide bold\tend after", "Jump forward / finance / Mail", "Across paragraphs", "finish / Here / range", "A a reserved firstsecond", "Relative file / top", "List A", "Cell a", "repeat", "repeat", "End tail"],
+      "numberedItems": 1,
+      "labels": [null, null, null, null, null, null, null, "1.", null, null, null, null],
+      "bookmarks": [
+        {"name":"Range", "start":[3,0], "end":[4,6]},
+        {"name":"OdsOox2", "start":[4,9], "end":[4,9]},
+        {"name":"ALPHA", "start":[5,0], "end":[5,0]},
+        {"name":"OdsOox3", "start":[5,2], "end":[5,2]},
+        {"name":"OdsOox1", "start":[5,4], "end":[5,4]},
+        {"name":"End", "start":[11,0], "end":[11,0]},
+        {"name":"OdsOox4", "start":[0,0], "end":[0,0]}
+      ],
+      "links": [
+        {"at":[1,7], "length":14, "target":"https://example.invalid/a%20b?q=1&b=2#section", "tooltip":"Web tip _x0041_ 🧮", "frame":"_blank"},
+        {"at":[2,0], "length":12, "anchor":"End"},
+        {"at":[2,15], "length":7, "anchor":"OdsOox2"},
+        {"at":[2,25], "length":4, "target":"mailto:info@example.invalid?subject=One%20two"},
+        {"at":[4,16], "length":5, "anchor":"Range"},
+        {"at":[5,13], "length":5, "target":"https://example.invalid/a%20b?q=1&b=2#section"},
+        {"at":[5,18], "length":6, "target":"https://example.invalid/a%20b?q=1&b=2#section"},
+        {"at":[6,9], "length":4, "target":"./manuals/guide%20fr.pdf#page=2"},
+        {"at":[6,16], "length":3, "anchor":"OdsOox4"},
+        {"at":[7,5], "length":1, "anchor":"ALPHA"},
+        {"at":[8,5], "length":1, "anchor":"OdsOox3"},
+        {"at":[9,0], "length":6, "target":"https://example.invalid/a%20b?q=1&b=2#section"},
+        {"at":[10,0], "length":6, "target":"https://example.invalid/a%20b?q=1&b=2#section"},
+        {"at":[11,4], "length":0, "target":"https://example.invalid/empty"}
+      ]
+    },
     "tables": {
       "paragraphs": ["Tables", "H1", "H2", "H3", "Merged", " rich bold\tend", "", "bottom", "List first", "List second", "List first", "List second", "tail", "List first", "List second", "List first", "List second", "tail", "inside", "inner2", "", "outside", "End"],
       "labels": [null, null, null, null, null, null, null, null, "1.", "2.", "1.", "2.", null, "1.", "2.", "1.", "2.", null, null, null, null, null, null],

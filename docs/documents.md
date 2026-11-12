@@ -64,6 +64,20 @@ await TextDocumentConverter.ConvertAsync(input, output,
   repeating header rows, cell fills, padding, basic borders and vertical alignment are mapped.
   Source table names become native captions. Distinct native table styles preserve adjacent
   table identities without adding source-absent body paragraphs.
+- Native run-level hyperlinks retain linked text, nested formatting, tabs/breaks and target
+  boundaries. External URI/IRI spelling, including fragments, survives in external OPC
+  relationships. Relative targets that escape the ODF package are resolved lexically against
+  the OOXML package base, without reading any target. Tooltip and target-frame metadata and
+  simple on-request/new/replace behavior are mapped. Identical external targets share one
+  relationship while separate source anchors retain separate native link occurrences.
+- Named point/range bookmarks, forward links and overlapping/cross-paragraph ranges retain
+  native start/end positions. Source identities are indexed during the existing content/style
+  pass, without buffering the document. Safe ASCII names of at most 40 characters are preserved;
+  other names, empty names and case collisions receive deterministic unique native names, with
+  internal references remapped. Empty/self-document targets link to a synthetic bookmark at
+  the document start without adding a paragraph. Empty anchors preserve their destinations.
+  Native bookmark naming is a representation limit: external deep links to renamed source
+  names require the converted name. Duplicate source names or unbalanced ranges fail.
 
 Ordinary hierarchy and continuation share a native numbering instance. A restart, changed
 style or discontinuous ancestor context can require a new instance with level overrides.
@@ -100,7 +114,7 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Hyperlinks, bookmarks, images, headings/outline semantics, sections,
+Images, headings/outline semantics, sections,
 page layouts, headers/footers, notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
 content.xml/styles.xml are diagnosed. This is the first M4 production path; those features remain
@@ -114,7 +128,7 @@ and keeps list paragraph text: counters become independent, alphabetic overflow 
 letters, unrepresented numbering sequences suppress the label, ambiguous affixes are omitted
 and legacy distance uses a native separator space. Continuing an active ancestor list is
 diagnosed and uses a new counter in lossy mode. List XML identities map counter references;
-general bookmark/field behavior is not implemented.
+field behavior is not implemented.
 
 Unsupported table behavior includes fields/formulas and typed scalar behavior beyond retained
 paragraph text, covered-cell content/styling, noncontiguous repeating headers, relative column
@@ -123,6 +137,16 @@ fails; AllowLossy diagnoses the omitted behavior. It never silently discards cov
 Repetition containing XML identities requires loss permission: only the first expanded copy
 retains each identity, and later list references resolve to that copy. Ordinary repetitions
 reparse the governed source row/cell, constructing fresh list counters and nested table instances.
+
+Unmapped hyperlink destinations (including source-package members and unimplemented heading/
+object fragments), named hyperlink anchors, XML-ID/RDF bookmark semantics, automatic activation
+and distinct visited-link styles are diagnosed. Strict mode fails. AllowLossy preserves the
+ordinary label text/formatting, omits an unmapped destination and reports omitted behavior.
+Conflicting display/frame options retain the explicit frame in lossy mode. Tooltip/frame
+lengths exceeding Word's 260/255-character limits are diagnosed and omitted in lossy mode.
+No URI is opened or fetched. Unstyled links retain source/inherited text formatting; the
+converter does not invent a browser-like link font or a visited-style history mechanism.
+Repeated bookmark templates follow the existing first-copy identity policy with loss permission.
 
 ## Ownership and qualification
 
@@ -150,6 +174,12 @@ retained row collection. Only repeated source rows/cells use an admitted UTF-8 s
 buffer-growth overlap and original list-hint positions; it remains owned through every awaited
 replay. Nested table boundaries yield to prevent synchronous stack growth, with live memory
 admission governing their retained frames. There is no independent nesting or processing quota.
+
+Bookmark/name maps and external relationship targets have coarse retained reservations through
+final serialization. URI parsing/name-assignment scratch is admitted before materialization.
+Repeated uses of a target do not accumulate relationships. Paragraph scratch includes source
+span/link frames and deferred zero-width markers: a marker following raw whitespace waits until
+the whitespace is retained or discarded, preserving both text and bookmark/link positions.
 
 The first fixture is the frozen, ODF-schema-valid `paragraphs.odt`. Independent expectations
 check paragraph count/order, exact whitespace, Unicode and bold text; target validation checks
@@ -197,8 +227,26 @@ width, while introducing a source-absent paragraph; it is not the converter outp
 page geometry, tabs and wider visual fidelity remain unqualified. Evidence is under
 `artifacts/conversion/m4-tables/`.
 
+The ODF-schema-valid navigation fixture checks 12 ordered paragraphs, 14 native link ranges,
+seven bookmark ranges/points, four external relationships, forward/case/space names, a table
+repeat and a genuinely empty anchor. Independent controls change URI targets, internal anchors,
+bookmark positions, label text and link extent while retaining valid native schemas. In
+particular, moving unchanged text into an empty link changes its clickable range and fails
+intent even though paragraph text is identical. Every admission refusal/cancellation and delayed
+relationship I/O refunds storage; async-only/unbounded/concurrent and repeated-target cases pass.
+The pinned source/native images were inspected: explicit blue/underlined/bold text survives;
+default link appearance, margins and tab/table geometry differ. The reference omits several
+native link occurrences and links the following `tail` text to the source's empty anchor.
+Bookmark naming and external-fragment splitting are recorded as separate representation
+differences; the native relative link uses the resolved package base. Evidence is under
+`artifacts/conversion/m4-links/`.
+Reference raw/payload/normalized equality and exact page-pixel equality remain failed gates.
+
 Mapping references: [ODF 1.3 Part 3, whitespace §6.1.2 and style inheritance §16.2](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html),
 [WordprocessingML document structure](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document),
 and [Word toggle-property behavior](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f7130225-2368-48f3-acae-a9d278d0fb25).
 Table selection/repetition follows ODF §§19.619, 19.679 and 19.681. Native table boundaries and
 the 63-cell limit follow [Word table behavior](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/232ad787-a044-4a52-851d-b4544c285aab).
+Native navigation follows [Word hyperlinks](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.hyperlink),
+[bookmark naming](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/da8b8f59-2af1-49d9-8553-f0c1ff2fb18d)
+and [hyperlink metadata limits](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/a88b0d50-6dd2-48a7-94c0-e636a6531557).

@@ -89,6 +89,14 @@ despite distinct native styles; a separator probe confirms the width effect and 
 separate artifact. Source/default-style, repeat and visual findings are documented with the
 [feature fixtures](../tests/fixtures/features/README.md), with the empty allowlist unchanged.
 
+The navigation increment separately checks resolved hyperlink ranges and bookmark endpoints.
+A valid-schema change that links unchanged following text to an empty anchor must fail even
+when paragraph text is identical. The pinned reference exhibits that change on the authored
+navigation fixture and omits several destinations. Bookmark-name mapping, external fragment
+spelling and relative URI rebasing are representation differences; they do not waive missing
+clickable destinations. Native content/schema checks and rendered-page/package mismatches stay
+separate, with source and target images retained.
+
 ## Daily and live checks
 
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
