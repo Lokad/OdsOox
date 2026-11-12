@@ -57,3 +57,33 @@ Mappings follow [OpenFormula syntax (§5)](https://docs.oasis-open.org/office/Op
 the [ODF named-expression/base-cell rules](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)
 and the [SpreadsheetML formula grammar](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-xlsx/3d025add-118d-4413-9856-ab65712ec1b0).
 The library translates formulas and retains supplied results; it does not evaluate them.
+
+`hyperlinks.ods.xml` validates against the same published ODF 1.3 schema. Its two sheets include
+19 independently expected cell values and 15 linked cells: rich-text web links, mail and relative
+file destinations, quoted internal cells/ranges, a defined name, typed/formula caches and compact
+repeats. The expected URI for the relative file uses the package escape rule in
+[ODF part 2 §3.7](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part2-packages/OpenDocument-v1.3-os-part2-packages.html).
+Native-schema-valid external and internal target mutations fail independent intent checks.
+
+Fresh pinned reference evidence is under ignored `artifacts/conversion/m3-hyperlinks/`. The
+reference drops the links on numeric `A3` and formula `B3` while retaining their scalar caches;
+the converter retains both caches and links. The reference also omits the authored titles,
+uses only the first plain run (`Guide `) for `A1`'s hyperlink display attribute, and writes a
+different range-location spelling at `B2`. In this case the loss also affects actual content:
+the reference source rendering and XLSX export omit `A1`'s nested bold `web` run. The converter
+retains `Guide web` and the bold run, as independently asserted from the authored source.
+This text loss is not a display-metadata exception. External fragments are split into native `location` fields,
+the relative file is rebased to its export directory, and percent-escape hex case changes.
+Those URI representations need resolved-target evidence; they are not blanket semantic losses
+or normalization exceptions. The converter preserves absolute target spelling and resolves
+relative package escapes without reading any target. Repeated cells use a compact native range.
+
+Mappings use the [SpreadsheetML hyperlink fields](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.spreadsheet.hyperlink)
+and the [Excel hyperlink-object limit](https://support.microsoft.com/en-us/excel/excel-specifications-and-limits).
+Partial or differing anchors, empty anchors and unrepresented link behavior remain explicit
+diagnostics; the support profile documents their strict/lossy outcomes.
+The first source PDF export timed out and was terminated; the failed attempt remains under
+`visual/`. A fresh isolated retry under `visual-retry/` produced both two-page renderings.
+The first pages were inspected: target labels, rich text and link coloring survive; full-page
+pixels differ, including source-import header/footer and page/column geometry. Rendering alone
+does not establish which cells retain live editable hyperlinks.

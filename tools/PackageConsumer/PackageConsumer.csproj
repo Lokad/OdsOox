@@ -16,5 +16,6 @@
     <None Include="number-formats.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="formula.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="formulas.ods" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="hyperlinks.ods" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

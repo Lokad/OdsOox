@@ -1,6 +1,28 @@
 {
   "license": "MIT; original project-authored supplementary feature grid. Separate from the eight-input frozen reference study.",
   "spreadsheets": {
+    "hyperlinks": {
+      "sheet": "Links", "sheetCount": 2,
+      "definedNames": [{ "name": "Sales_Total", "expression": "'Data O''Brien'!$A$1:$B$2" }],
+      "cells": {
+        "A1": { "type": "string", "value": "Guide web", "boldSubstring": "web", "hyperlink": { "target": "https://example.invalid/docs?q=1&lang=fr#intro", "tooltip": "Guide _x0041_ 🧮" } },
+        "B1": { "type": "string", "value": "Email", "hyperlink": { "target": "mailto:info@example.invalid?subject=ODS%20review" } },
+        "C1": { "type": "string", "value": "PDF", "hyperlink": { "target": "./manuals/guide%20fr.pdf#page=2" } },
+        "A2": { "type": "string", "value": "Data", "hyperlink": { "location": "'Data O''Brien'!$A$1", "tooltip": "Jump to data" } },
+        "B2": { "type": "string", "value": "Range", "hyperlink": { "location": "'Data O''Brien'!$A$1:$B$2" } },
+        "C2": { "type": "string", "value": "Named range", "hyperlink": { "location": "Sales_Total" } },
+        "A3": { "type": "number", "value": "42", "hyperlink": { "target": "https://example.invalid/amount", "display": "42" } },
+        "B3": { "type": "string", "value": "Ready", "formula": "\"Ready\"", "hyperlink": { "target": "https://example.invalid/status" } },
+        "C3": { "type": "string", "value": "Again", "hyperlink": { "target": "https://example.invalid/docs?q=1&lang=fr#intro" } },
+        "A4": { "type": "string", "value": "Repeat", "hyperlink": { "location": "A1" } },
+        "B4": { "type": "string", "value": "Repeat", "hyperlink": { "location": "A1" } },
+        "C4": { "type": "string", "value": "Unicode URI", "hyperlink": { "target": "https://example.invalid/路径/_x0041_?q=%2f" } },
+        "A5": { "type": "string", "value": "Repeat", "hyperlink": { "location": "A1" } },
+        "B5": { "type": "string", "value": "Repeat", "hyperlink": { "location": "A1" } },
+        "C5": { "type": "string", "value": "Unicode URI", "hyperlink": { "target": "https://example.invalid/路径/_x0041_?q=%2f" } }
+      }
+    },
+    "hyperlink-data": { "sheet": "Data O'Brien", "sheetCount": 2, "cells": { "A1": { "type": "number", "value": "7" }, "B1": { "type": "number", "value": "8" }, "A2": { "type": "number", "value": "9" }, "B2": { "type": "number", "value": "10" } } },
     "formulas": {
       "sheet": "Formulas",
       "sheetCount": 3,

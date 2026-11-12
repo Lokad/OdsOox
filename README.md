@@ -7,7 +7,7 @@ A safe managed .NET library for converting OpenDocument spreadsheets to Excel wo
 converts typed-cell spreadsheets including dates, durations, currency and percentages,
 basic number/cell styles and rich strings, physical row/column sizes,
 rectangular merges, hidden rows/columns, print titles,
-and a documented subset of formulas and scoped names
+hyperlinks, and a documented subset of formulas and scoped names
 through a governed stream API. Read the explicit
 [spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it:
 unimplemented features fail in strict mode. Development tests
@@ -34,7 +34,7 @@ pwsh -File tools/verify-package.ps1
 
 Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
 local package into a fresh directory/cache outside the checkout and runs on both frameworks.
-It also converts schema-valid typed, multiline, date, numeric and formula inputs through the installed package. Packages remain
+It also converts schema-valid typed, multiline, date, numeric, formula and hyperlink inputs through the installed package. Packages remain
 local development artifacts; the declared profile is limited and reference byte parity is pending.
 
 See [C# conventions](docs/csharp.md), [memory ownership](docs/memory.md) and

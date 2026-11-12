@@ -56,6 +56,18 @@ public static class ContentExpectations
                 .Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id"));
             var target = new Uri(new Uri("https://package.invalid/xl/workbook.xml"), (string?)relationship.Attribute("Target") ?? "");
             var worksheet = ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
+            var hyperlinkNodes = worksheet.Descendants(s + "hyperlink").ToArray();
+            var worksheetName = Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/'));
+            var lastSlash = worksheetName.LastIndexOf('/');
+            var linkPart = worksheetName[..(lastSlash + 1)] + "_rels/" + worksheetName[(lastSlash + 1)..] + ".rels";
+            var linkRelationships = zip.GetEntry(linkPart) is null ? [] : ReadXml(linkPart).Descendants(p + "Relationship").ToArray();
+            var expectedLinks = intent.GetProperty("cells").EnumerateObject().Where(c => c.Value.TryGetProperty("hyperlink", out _)).Select(c => c.Name).ToArray();
+            foreach (var link in hyperlinkNodes)
+            {
+                var rectangle = LinkRange((string?)link.Attribute("ref") ?? "");
+                var area = (long)(rectangle.Last.Column - rectangle.First.Column + 1) * (rectangle.Last.Row - rectangle.First.Row + 1);
+                Require(area == expectedLinks.Count(address => Covers(rectangle, address)), "Unexpected linked cell or hyperlink range.");
+            }
             if (intent.TryGetProperty("calculateOnLoad", out var calculation) && calculation.GetBoolean())
             {
                 var properties = workbook.Root?.Element(s + "calcPr");
@@ -121,6 +133,26 @@ public static class ContentExpectations
                 {
                     Require(cell?.Element(s + "f")?.Value == formula.GetString(), $"{address}: formula differs.");
                 }
+                if (spec.TryGetProperty("hyperlink", out var expectedLink))
+                {
+                    var matches = hyperlinkNodes.Where(link => Covers(LinkRange((string?)link.Attribute("ref") ?? ""), address)).ToArray();
+                    Require(matches.Length == 1, $"{address}: hyperlink count differs.");
+                    var link = matches.FirstOrDefault();
+                    var id = (string?)link?.Attribute(r + "id");
+                    if (expectedLink.TryGetProperty("target", out var expectedTarget))
+                    {
+                        var links = linkRelationships.Where(rel => (string?)rel.Attribute("Id") == id).ToArray();
+                        Require(links.Length == 1 && (string?)links[0].Attribute("Type") == r.NamespaceName + "/hyperlink"
+                            && (string?)links[0].Attribute("TargetMode") == "External" && (string?)links[0].Attribute("Target") == expectedTarget.GetString(), $"{address}: external hyperlink target differs.");
+                    }
+                    else { Require(id is null, $"{address}: internal link became external."); }
+                    foreach (var attribute in new[] { "location", "tooltip", "display" })
+                    {
+                        var expectedAttribute = expectedLink.TryGetProperty(attribute, out var expectedText) ? expectedText.GetString() : null;
+                        var actualAttribute = (string?)link?.Attribute(attribute);
+                        Require((actualAttribute is null ? null : XmlConvert.DecodeName(actualAttribute)) == expectedAttribute, $"{address}: hyperlink {attribute} differs.");
+                    }
+                }
                 if (spec.TryGetProperty("boldSubstring", out var boldText))
                 {
                     Require(text?.Elements(s + "r").Any(run => string.Concat(run.Descendants(s + "t").Select(t => t.Value)) == boldText.GetString()
@@ -166,6 +198,24 @@ public static class ContentExpectations
                 Require(worksheet.Descendants(s + "mergeCell").Select(m => (string?)m.Attribute("ref"))
                     .SequenceEqual(merges.EnumerateArray().Select(m => m.GetString())), "Merged ranges differ.");
             }
+        }
+
+        static ((int Column, int Row) First, (int Column, int Row) Last) LinkRange(string reference)
+        {
+            var cells = reference.Split(':');
+            return (Position(cells[0]), Position(cells[^1]));
+        }
+        static bool Covers(((int Column, int Row) First, (int Column, int Row) Last) rectangle, string address)
+        {
+            var cell = Position(address);
+            return cell.Column >= rectangle.First.Column && cell.Column <= rectangle.Last.Column
+                && cell.Row >= rectangle.First.Row && cell.Row <= rectangle.Last.Row;
+        }
+        static (int Column, int Row) Position(string address)
+        {
+            var index = 0; var column = 0;
+            while (index < address.Length && address[index] is >= 'A' and <= 'Z') { column = checked(column * 26 + address[index++] - 'A' + 1); }
+            return (column, int.Parse(address[index..], CultureInfo.InvariantCulture));
         }
 
         void CheckDocument(JsonElement intent)

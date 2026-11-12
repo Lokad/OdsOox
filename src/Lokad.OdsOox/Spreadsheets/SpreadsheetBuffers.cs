@@ -3,7 +3,7 @@ using System.Text;
 namespace Lokad.OdsOox;
 
 internal enum CellKind { Blank, String, Number, Boolean, Date, DateTime, Time, Percentage, Currency, Error }
-internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, int? Style, IReadOnlyList<TextRun> Runs, string? Currency, string? SourceValue, CellFormula? Formula);
+internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, int? Style, IReadOnlyList<TextRun> Runs, string? Currency, string? SourceValue, CellFormula? Formula, HyperlinkSpec? Hyperlink);
 internal readonly record struct TextRun(int Start, int Length, FontPatch Font);
 internal readonly record struct RowFormat(bool Hidden, double? Height, int? Style, bool? Optimal);
 internal readonly record struct ColumnFormat(int First, int Last, bool Hidden, double? Width, int? Style);
@@ -18,6 +18,7 @@ internal sealed class RowBuffer : IDisposable
     private long textBytes;
     private long richBytes;
     private long textScratch;
+    private long hyperlinkScratch;
     private readonly List<CellData> cells = [];
     private readonly List<CellPlacement> placements = [];
     public IReadOnlyList<CellData> Cells => cells;
@@ -37,7 +38,7 @@ internal sealed class RowBuffer : IDisposable
         return builder.ToString();
     }
 
-    public void Retain(int characters)
+    public void Retain(long characters)
     {
         textBytes = checked(textBytes + characters * 2L);
         Admit(cells.Capacity);
@@ -46,6 +47,12 @@ internal sealed class RowBuffer : IDisposable
     public void AdmitTextScratch(int frames, int runs)
     {
         textScratch = Math.Max(textScratch, checked(frames * 512L + runs * 256L));
+        Admit(cells.Capacity);
+    }
+
+    public void AdmitHyperlinkScratch(long characters)
+    {
+        hyperlinkScratch = Math.Max(hyperlinkScratch, checked(characters * 2L));
         Admit(cells.Capacity);
     }
 
@@ -82,7 +89,7 @@ internal sealed class RowBuffer : IDisposable
     {
         // The estimate retains array-growth overlap; no reservations are made per cell.
         capacity = Math.Max(capacity, Math.Max(cells.Capacity, placements.Capacity));
-        var required = checked(256 * 1024L + textBytes + richBytes + textScratch + capacity * 192L);
+        var required = checked(256 * 1024L + textBytes + richBytes + textScratch + hyperlinkScratch + capacity * 256L);
         var rounded = checked((required + 65535) / 65536 * 65536);
         context.Grow(reservation, rounded);
     }

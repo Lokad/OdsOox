@@ -105,6 +105,7 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Page styles and view/freeze settings | Diagnose and fail | Page geometry remains partial |
 | Formulas | Token-based OpenFormula translation, scalar caches and recalculation intent | Frozen formula case and independent three-sheet feature grid |
 | Defined names | Workbook/sheet scope, constants and absolute named expressions/ranges | Scope/identity mutation controls; relative base-cell rebasing remains unsupported |
+| Whole-cell hyperlinks | External URI relationships, internal cell/range/name locations, titles and declared fonts | Independent two-sheet fixture, target mutations, repeated-range and lifetime controls |
 | Error caches | Seven native errors when explicitly marked by the Calc value-type extension | Error-versus-literal-string control; unknown errors fail |
 | Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
 | Metadata, settings, images, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
@@ -219,8 +220,9 @@ meaningful source records, not volatile metadata eligible for normalization.
 
 `AllowLossy` permits dropping unsupported attributes, styles and unknown subtrees/parts, with
 a warning for every encountered omission. Unsupported formula expressions are omitted while typed cached
-values survive. Unsupported span properties are dropped while supported formatting and text survive; hyperlinks lose their
-targets while visible text survives. Filter-hidden rows become manually hidden with a warning
+values survive. Unsupported span properties are dropped while supported formatting and text survive.
+Unsupported hyperlinks lose their targets while visible text survives; partial/differing anchors
+retain only the first target for the whole cell with a warning. Filter-hidden rows become manually hidden with a warning
 because filter behavior is not implemented. Noncontiguous header ranges retain the first
 print-title block with a warning; all cell content survives. Invalid merge topology fails in
 both policies. Source metadata is meaningful content: omitting it is an explicit warning,
@@ -281,6 +283,45 @@ The supported error constants are `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`
 Ordinary source strings beginning with `#` remain strings; error types are not guessed from
 their text. Unmapped explicit errors fail in both policies.
 
+## Hyperlinks
+
+Whole-cell `text:a` anchors map to native worksheet hyperlinks. External web, mail and file URI
+targets use `TargetMode="External"` relationships; internal sheet/cell/range and defined-name
+fragments use `location`. Quoted sheet names, apostrophes, percent-encoded fragments and
+relative/absolute A1 flags are retained in the corresponding native address. Referenced sheets,
+names, files and network resources are not opened or checked for existence.
+
+External absolute/root-relative URI spelling, query strings, fragments and percent-escape case
+are preserved. Relative external links follow [ODF package IRI rules (§3.7)](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part2-packages/OpenDocument-v1.3-os-part2-packages.html):
+from root `content.xml`, the first leading `../` escapes the package and becomes `./` for an XLSX
+external relationship. For example, `../manual.pdf` becomes `./manual.pdf`; `../../manual.pdf`
+becomes `./../manual.pdf`. Leading `./` components are processed by those source rules. This
+keeps the resolved destination when input/output documents share their outer base location.
+Caller streams carry no file location, so callers control output placement and any relocation.
+Links into source-package members and self-document queries require a further member mapping
+and remain diagnosed. XML base overrides are not implemented.
+
+`office:title` becomes the native tooltip. Link text styles and nested rich spans use the
+ordinary text-style pipeline. Numeric/formula caches retain their types and values alongside
+the hyperlink; non-string display text is also retained in its native `display` attribute.
+This attribute preserves the label separately from the scalar; client display still depends
+on the native cell's value/format. A string scalar that disagrees with its paragraph display
+continues to use the existing explicit loss policy.
+
+XLSX cell hyperlinks cannot retain partial text spans, multiple differing anchors in one cell,
+empty anchors, a separate visited-link font, link names, window/frame directives or automatic
+activation. Strict mode diagnoses these cases. Lossy mode keeps text and supported fonts; where
+a partial/differing anchor is otherwise usable, it keeps the first target for the whole cell
+and warns about that change of scope. Unmapped targets are omitted with warnings. Malformed
+percent escapes, missing targets and nested anchors fail in either policy. Missing `xlink:type`
+is accepted as the simple-link compatibility case; authored schema-valid fixtures supply it.
+
+Repeated linked cells/rows use compact rectangular `ref` ranges. Consecutive ranges with the
+same column span/target can join across row records; unlinked rows interrupt them. External
+destinations are interned per sheet without changing their URI spelling. The supported limit
+is 65,530 native hyperlink objects per sheet, not a cumulative processed-cell quota. A range
+covering 65,531 cells is separately tested from an input exceeding the object bound.
+
 ## Memory admission
 
 The borrowed allowance is shared; conversion owns only its scopes/reservations. ZIP directory
@@ -297,7 +338,12 @@ Style definitions, inherited patches, font aliases, interned output tables and r
 lookups form one conversion-owned admitted group through finalization. Formula tokens/frames and
 output scratch have a lazy conversion-owned allowance; retained defined names and identity tables
 grow in coarse admitted blocks and survive their final workbook write. Nesting is parsed
-iteratively. Merge ranges and column declarations are retained only for the current sheet. A lazily
+iteratively. Hyperlink ranges, destination identities and retained labels/titles form a lazy
+sheet-owned admitted group through the last awaited worksheet-relationship write. Row and sheet
+owners overlap admission while link strings remain in both owners' live working sets.
+Current-anchor URI parsing uses reusable high-water scratch; equivalent or discarded anchors
+do not accumulate retained-target charges. A repeated-anchor control checks that distinction.
+Merge ranges and column declarations are retained only for the current sheet. A lazily
 admitted fixed-column interval index validates coverage and overlaps without expanding merge
 heights or repeated blank ranges. Sheet names, print titles and output ZIP metadata stay
 charged through finalization. Capacity
@@ -367,5 +413,12 @@ reference recalculation and rendered-page differences are recorded separately un
 
 This evidence covers the declared typed-cell, basic style, number-format and formula subset.
 Relative defined-name rebasing, broader formula/layout support and text-document conversion remain open work.
+
+The hyperlink increment additionally qualifies a schema-valid two-sheet source with 19 cell
+values and 15 linked cells represented by 11 native hyperlink objects. Independent controls
+change an external destination and an internal location while retaining valid target schemas;
+both fail intent checks. Pinned reference differences include omitted numeric/formula links,
+titles, source-label representation and relative/fragment URI representation. Full-page pixels
+remain a separate check; current evidence is under `artifacts/conversion/m3-hyperlinks/`.
 The existing Windows/Ubuntu CI
 configuration has not run on a remote repository; Linux execution is not yet locally qualified.

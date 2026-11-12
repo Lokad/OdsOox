@@ -85,7 +85,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var index = sheets.Add(name);
                 context.Sheet = name;
                 xml.CheckAttributes((Table, "name"));
-                await writer.WriteWorksheetAsync(index, output => ReadSheetAsync(xml, output, index)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, (output, hyperlinks) => ReadSheetAsync(xml, output, index, hyperlinks)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -102,7 +102,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks)
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
@@ -151,6 +151,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
+                hyperlinks.Add(row, rowNumber, repeat);
                 if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
                 {
                     for (var index = 0; index < repeat; index++)
@@ -300,7 +301,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (xml.Is(Text, "p") && xml.Reader.Depth == depth + 1)
                 {
                     if (paragraphs++ != 0) { text.Append("\n"); }
-                    await ReadParagraphAsync(xml, text).ConfigureAwait(false);
+                    await ReadParagraphAsync(xml, text, row).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
@@ -359,7 +360,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             default:
                 if (type is null or "void" && text.Length == 0)
                 {
-                    if (style is not null || formula is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [], null, null, formula)); }
+                    if (style is not null || formula is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [], null, null, formula, null)); }
                     return;
                 }
                 if (type == "void") { context.Invalid("A void cell cannot contain a text value."); }
@@ -385,10 +386,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
             kind = CellKind.Error;
         }
-        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula));
+        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula, text.ResolveLink(kind, value)));
     }
 
-    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text)
+    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row)
     {
         text.BeginParagraph();
         xml.CheckAttributes();
@@ -427,7 +428,16 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
             else if (xml.Is(Text, "a"))
             {
-                context.Unsupported("Hyperlink targets are omitted; visible cell text is preserved.");
+                const string xlink = "http://www.w3.org/1999/xlink";
+                var target = SheetHyperlinks.Read(xml, row, context);
+                var name = reader.GetAttribute("style-name", Text);
+                var patch = name is null ? new FontPatch() : styles.TextPatch(name);
+                var visited = reader.GetAttribute("visited-style-name", Text);
+                if (visited is not null && styles.TextPatch(visited) != patch) { context.Unsupported("A different visited-link text style has no native mapping; the unvisited style is retained."); }
+                xml.CheckAttributes((xlink, "href"), (xlink, "type"), (xlink, "actuate"),
+                    (Office, "title"), (Text, "style-name"), (Text, "visited-style-name"));
+                if (!reader.IsEmptyElement) { text.EnterLink(reader.Depth, patch, target); }
+                else if (target is not null) { context.Unsupported("An empty hyperlink anchor has no native clickable cell span; its target is omitted."); }
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {

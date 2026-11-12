@@ -10,13 +10,51 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public Task WriteWorksheetAsync(int index, Func<XmlWriter, Task> writeSheet)
-        => WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
+    public async Task WriteWorksheetAsync(int index, Func<XmlWriter, SheetHyperlinks, Task> writeSheet)
+    {
+        using var hyperlinks = new SheetHyperlinks(budget, context);
+        await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
-            await writeSheet(writer).ConfigureAwait(false);
+            await writeSheet(writer, hyperlinks).ConfigureAwait(false);
+            if (hyperlinks.Ranges.Count != 0)
+            {
+                await writer.WriteStartElementAsync(null, "hyperlinks", Main).ConfigureAwait(false);
+                foreach (var range in hyperlinks.Ranges)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    var link = hyperlinks.Link(range.Link);
+                    await writer.WriteStartElementAsync(null, "hyperlink", Main).ConfigureAwait(false);
+                    var reference = Address(range.FirstColumn, range.FirstRow);
+                    if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow) { reference += ":" + Address(range.LastColumn, range.LastRow); }
+                    await writer.WriteAttributeStringAsync(null, "ref", null, reference).ConfigureAwait(false);
+                    if (link.Target is { } target) { await writer.WriteAttributeStringAsync("r", "id", Relationships, "rIdH" + Invariant(hyperlinks.TargetId(target))).ConfigureAwait(false); }
+                    if (link.Location is { } location) { await writer.WriteAttributeStringAsync(null, "location", null, EscapeName(location)).ConfigureAwait(false); }
+                    if (link.Tooltip is { } tooltip) { await writer.WriteAttributeStringAsync(null, "tooltip", null, EscapeName(tooltip)).ConfigureAwait(false); }
+                    if (link.Display is { } display) { await writer.WriteAttributeStringAsync(null, "display", null, EscapeName(display)).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-        });
+        }).ConfigureAwait(false);
+        if (hyperlinks.Targets.Count == 0) { return; }
+        await WritePartAsync("xl/worksheets/_rels/sheet" + Invariant(index) + ".xml.rels", async writer =>
+        {
+            await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+            for (var target = 0; target < hyperlinks.Targets.Count; target++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "Relationship", PackageRelationships).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Id", null, "rIdH" + Invariant(target + 1)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Type", null, Relationships + "/hyperlink").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "TargetMode", null, "External").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Target", null, hyperlinks.Targets[target]).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
 
     public async Task StartRowsAsync(XmlWriter writer, IReadOnlyList<ColumnFormat> columns)
     {

@@ -51,7 +51,7 @@ foreach ($fixture in @('typed', 'whitespace', 'date-style', 'formula')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/conformant/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Conformant consumer fixture packaging failed.' }
 }
-foreach ($fixture in @('number-formats', 'formulas')) {
+foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Feature consumer fixture packaging failed.' }
 }
@@ -80,6 +80,7 @@ $receipt = @{
     odsMultilineConversion = $true
     odsDateAndNumberFormats = $true
     odsFormulasAndScopedNames = $true
+    odsHyperlinks = $true
     sourceFixtures = 'Schema-valid authored variants; source schema audit recorded separately.'
     odsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'typed.ods') -Algorithm SHA256).Hash
     odsMultilineFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'whitespace.ods') -Algorithm SHA256).Hash
@@ -87,9 +88,10 @@ $receipt = @{
     odsNumberFormatsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'number-formats.ods') -Algorithm SHA256).Hash
     odsFormulaFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'formula.ods') -Algorithm SHA256).Hash
     odsFormulaFeaturesFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'formulas.ods') -Algorithm SHA256).Hash
+    odsHyperlinksFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'hyperlinks.ods') -Algorithm SHA256).Hash
     consumerDirectory = $consumerRoot
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, typed/multiline/date/numeric/formula ODS conversion: $packagePath"
+Write-Output "Qualified local package, typed/multiline/date/numeric/formula/hyperlink ODS conversion: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

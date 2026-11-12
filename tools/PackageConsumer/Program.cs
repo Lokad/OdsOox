@@ -132,6 +132,32 @@ foreach (var fixture in new[] { "formula", "formulas" })
     Console.WriteLine($"ODS -> XLSX: {fixture}, native formulas and source caches verified; {formulaOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 }
 
+using var linkInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "hyperlinks.ods"));
+using var linkOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(linkInput, linkOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!linkInput.CanRead || !linkOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Hyperlink conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(linkOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
+    using var sheetStream = (zip.GetEntry("xl/worksheets/sheet1.xml") ?? throw new InvalidDataException()).Open();
+    using var relationshipStream = (zip.GetEntry("xl/worksheets/_rels/sheet1.xml.rels") ?? throw new InvalidDataException()).Open();
+    var sheet = XDocument.Load(sheetStream);
+    var relationships = XDocument.Load(relationshipStream).Descendants(p + "Relationship").ToDictionary(h => h.Attribute("Id")?.Value ?? "");
+    var links = sheet.Descendants(s + "hyperlink").ToDictionary(h => h.Attribute("ref")?.Value ?? "");
+    if (links.Count != 11 || links["A2"].Attribute("location")?.Value != "'Data O''Brien'!$A$1"
+        || links["A4:B5"].Attribute("location")?.Value != "A1" || links["C2"].Attribute("location")?.Value != "Sales_Total"
+        || !links.ContainsKey("A3") || !links.ContainsKey("B3")
+        || relationships[links["C1"].Attribute(r + "id")?.Value ?? ""].Attribute("Target")?.Value != "./manuals/guide%20fr.pdf#page=2"
+        || relationships.Values.Any(h => h.Attribute("TargetMode")?.Value != "External")
+        || System.Xml.XmlConvert.DecodeName(links["A1"].Attribute("tooltip")?.Value ?? "") != "Guide _x0041_ 🧮")
+    {
+        throw new InvalidDataException("The installed package failed hyperlink targets, tooltips, typed/formula links or compact repeats.");
+    }
+}
+Console.WriteLine($"ODS -> XLSX: hyperlinks, external/internal targets, tooltips and repeated ranges verified; {linkOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);
