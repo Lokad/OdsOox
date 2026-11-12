@@ -109,7 +109,8 @@
       "fixturetool": {
         "type": "Project",
         "dependencies": {
-          "DocumentFormat.OpenXml": "[3.5.1, )"
+          "DocumentFormat.OpenXml": "[3.5.1, )",
+          "Lokad.OdsOox": "[0.1.0-dev, )"
         }
       },
       "lokad.odsoox": {
@@ -233,7 +234,8 @@
       "fixturetool": {
         "type": "Project",
         "dependencies": {
-          "DocumentFormat.OpenXml": "[3.5.1, )"
+          "DocumentFormat.OpenXml": "[3.5.1, )",
+          "Lokad.OdsOox": "[0.1.0-dev, )"
         }
       },
       "lokad.odsoox": {

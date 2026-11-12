@@ -2,7 +2,9 @@
 
 The host implements IMemoryBudget, IMemoryScope and IMemoryReservation in the Lokad.OdsOox
 namespace through a lightweight adapter. The library does not implement or import a host
-governor. The contracts exist now; converter accounting remains to be implemented.
+governor. The initial spreadsheet converter accounts for ZIP/index storage, XML lookahead/
+names, output XML buffers, sheet metadata and row storage. See the
+[spreadsheet ownership/admission profile](spreadsheets.md) for its current scope and limits.
 
 Scopes share one root allowance and reserve nothing on creation. Reserve estimated live
 capacity before a major allocation; release the reservation when that storage is no longer

@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $feed "Lokad.OdsOox.$packageVersion.
 $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
-    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md',
+    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md',
         'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
         'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
         if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }
@@ -44,6 +44,8 @@ $consumerRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('Lokad.OdsOox-consu
 New-Item -ItemType Directory -Path $consumerRoot | Out-Null
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/PackageConsumer.csproj') -Destination $consumerRoot
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/Program.cs') -Destination $consumerRoot
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/ExampleMemoryScope.cs') -Destination $consumerRoot
+Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/fixtures/input/typed.ods') -Destination $consumerRoot
 $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
@@ -65,9 +67,11 @@ $receipt = @{
     frameworks = @('net11.0', 'net10.0')
     icon = '128x128 PNG'
     runtimeDependencies = 0
+    odsTypedCellConversion = $true
+    odsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'typed.ods') -Algorithm SHA256).Hash
     consumerDirectory = $consumerRoot
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified scaffold package: $packagePath"
+Write-Output "Qualified local package and typed ODS conversion: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

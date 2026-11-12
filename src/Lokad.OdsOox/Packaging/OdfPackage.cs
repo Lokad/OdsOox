@@ -1,0 +1,368 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdfPackage
+{
+    public const string SpreadsheetMime = "application/vnd.oasis.opendocument.spreadsheet";
+    public const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    public const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    private const string Manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+    private readonly Stream input;
+    private readonly Dictionary<string, EntryIdentity> identities;
+    private readonly ConversionContext context;
+    private readonly IMemoryBudget budget;
+
+    private OdfPackage(Stream input, Dictionary<string, EntryIdentity> identities,
+        ConversionContext context, IMemoryBudget budget)
+    {
+        this.input = input;
+        this.identities = identities;
+        this.context = context;
+        this.budget = budget;
+    }
+
+    public static async Task<OdfPackage> OpenAsync(Stream input, IMemoryBudget budget, ConversionContext context)
+    {
+        var identities = await ReadDirectoryAsync(input, budget, context).ConfigureAwait(false);
+        var package = new OdfPackage(input, identities, context, budget);
+        await package.ValidateMimetypeAsync().ConfigureAwait(false);
+        await package.ValidateManifestAsync().ConfigureAwait(false);
+        return package;
+    }
+
+    public bool Contains(string part) => identities.ContainsKey(part);
+
+    public ValueTask<Stream> OpenPartAsync(string part)
+    {
+        context.Part = part;
+        if (!identities.TryGetValue(part, out var identity))
+        {
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A required package part is missing.");
+        }
+        context.CancellationToken.ThrowIfCancellationRequested();
+        input.Position = identity.DataOffset;
+        Stream stream = new EntrySlice(input, identity.CompressedLength);
+        if (identity.Method == 8) { stream = new DeflateStream(stream, CompressionMode.Decompress, false); }
+        return ValueTask.FromResult<Stream>(new CheckedEntryStream(stream, identity, context));
+    }
+
+    private async Task ValidateMimetypeAsync()
+    {
+        if (!identities.TryGetValue("mimetype", out var identity) || identity.Offset != 0
+            || identity.Method != 0 || identity.Length != SpreadsheetMime.Length)
+        {
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "Expected an uncompressed ODS mimetype as the first ZIP entry.");
+        }
+        await using var stream = await OpenPartAsync("mimetype").ConfigureAwait(false);
+        var bytes = new byte[SpreadsheetMime.Length + 1];
+        var count = 0;
+        int read;
+        while ((read = await stream.ReadAsync(bytes.AsMemory(count), context.CancellationToken).ConfigureAwait(false)) != 0)
+        {
+            count += read;
+            if (count == bytes.Length) { break; }
+        }
+        if (count != SpreadsheetMime.Length || !bytes.AsSpan(0, count).SequenceEqual("application/vnd.oasis.opendocument.spreadsheet"u8))
+        {
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "The input is not an ODS spreadsheet package.");
+        }
+    }
+
+    private async Task ValidateManifestAsync()
+    {
+        await using var stream = await OpenPartAsync("META-INF/manifest.xml").ConfigureAwait(false);
+        await using var xml = new XmlPart(stream, budget, context);
+        var rootSeen = false;
+        var packageSeen = false;
+        var declared = new HashSet<string>(StringComparer.Ordinal);
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.Element && !rootSeen)
+            {
+                if (!xml.Is(Manifest, "manifest")) { context.Invalid("The ODF manifest root is invalid."); }
+                rootSeen = true;
+                CheckVersion(reader.GetAttribute("version", Manifest), context);
+                xml.CheckAttributes((Manifest, "version"));
+            }
+            else if (xml.Is(Manifest, "file-entry") && reader.Depth == 1)
+            {
+                var name = reader.GetAttribute("full-path", Manifest);
+                var media = reader.GetAttribute("media-type", Manifest);
+                if (name is null || media is null)
+                {
+                    context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest has a missing or duplicate identity.");
+                }
+                xml.CheckAttributes((Manifest, "full-path"), (Manifest, "media-type"), (Manifest, "version"));
+                if (name == "/")
+                {
+                    packageSeen = true;
+                    if (media != SpreadsheetMime) { context.Invalid("The manifest document media type disagrees with the mimetype."); }
+                }
+                else if (identities.TryGetValue(name, out var identity))
+                {
+                    // Retain the already admitted ZIP identity, not arbitrary manifest strings.
+                    name = identity.Name;
+                }
+                else if (name.EndsWith('/') && IsCanonicalPath(name))
+                {
+                    context.Unsupported("An embedded-document directory declaration is not supported.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    continue;
+                }
+                else
+                {
+                    context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest refers to a missing package part.");
+                }
+                if (!declared.Add(name))
+                {
+                    context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest has a duplicate identity.");
+                }
+                if (name == "content.xml" && media != "text/xml") { context.Invalid("The content part must be declared as XML."); }
+            }
+            else if (xml.Is(Manifest, "encryption-data"))
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.EncryptedPackage, "Encrypted OpenDocument packages are not supported.");
+            }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("An ODF manifest feature is not supported.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            {
+                context.Invalid("Unexpected text in the ODF manifest.");
+            }
+        }
+        if (!rootSeen || !packageSeen || !declared.Contains("content.xml"))
+        {
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest lacks the spreadsheet or content identity.");
+        }
+        foreach (var name in identities.Keys)
+        {
+            if (name is "mimetype" or "META-INF/manifest.xml" || name.EndsWith('/')) { continue; }
+            if (!declared.Contains(name))
+            {
+                context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A document part is absent from the manifest.");
+            }
+            if (name is not ("content.xml" or "styles.xml"))
+            {
+                context.Part = name;
+                context.Unsupported("This package part will not be preserved by the implemented profile.");
+            }
+        }
+    }
+
+    public static void CheckVersion(string? version, ConversionContext context)
+    {
+        if (version is not ("1.2" or "1.3"))
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedVersion, "Only ODF 1.2 and 1.3 are supported.");
+        }
+    }
+
+    private sealed record EntryIdentity(string Name, uint Length, uint CompressedLength, uint Crc,
+        ushort Flags, ushort Method, uint Offset, long DataOffset);
+
+    private static async Task<Dictionary<string, EntryIdentity>> ReadDirectoryAsync(Stream input, IMemoryBudget budget, ConversionContext context)
+    {
+        using var scratch = context.Reserve(budget, 192 * 1024);
+        var length = input.Length;
+        if (length < 22) { BadPackage(); }
+        var tail = new byte[(int)Math.Min(length, 65557)];
+        input.Position = length - tail.Length;
+        await ReadExactlyAsync(input, tail).ConfigureAwait(false);
+        var end = tail.Length - 22;
+        while (end >= 0 && (U32(tail, end) != 0x06054b50 || end + 22 + U16(tail, end + 20) != tail.Length)) { end--; }
+        if (end < 0) { BadPackage(); }
+        var count = U16(tail, end + 10);
+        var size = U32(tail, end + 12);
+        var offset = U32(tail, end + 16);
+        if (count == ushort.MaxValue || size == uint.MaxValue || offset == uint.MaxValue)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedInput, "ZIP64 input is not supported by this profile.");
+        }
+        if (U16(tail, end + 4) != 0 || U16(tail, end + 6) != 0 || U16(tail, end + 8) != count
+            || (long)offset + size != length - tail.Length + end) { BadPackage(); }
+        // Admit the full retained central-directory/index working set before it is materialized.
+        // The estimate includes names, the entry index, manifest identities, sorting
+        // scratch and old/new capacity overlap. It is not an input or processed-byte quota.
+        _ = context.Reserve(budget, checked(size * 8L + count * 512L + 4096));
+        var identities = new Dictionary<string, EntryIdentity>(count, StringComparer.Ordinal);
+        var header = new byte[46];
+        var nameBytes = new byte[ushort.MaxValue];
+        var utf8 = new UTF8Encoding(false, true);
+        input.Position = offset;
+        for (var index = 0; index < count; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await ReadExactlyAsync(input, header).ConfigureAwait(false);
+            if (U32(header, 0) != 0x02014b50) { BadPackage(); }
+            var nameLength = U16(header, 28);
+            await ReadExactlyAsync(input, nameBytes.AsMemory(0, nameLength)).ConfigureAwait(false);
+            string name;
+            try { name = utf8.GetString(nameBytes, 0, nameLength); }
+            catch (DecoderFallbackException) { BadPackage(); throw; }
+            if (!IsCanonicalPath(name)) { BadPackage(); }
+            var flags = U16(header, 8);
+            var method = U16(header, 10);
+            if ((flags & 1) != 0)
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.EncryptedPackage, "Encrypted ZIP entries are not supported.");
+            }
+            if (method is not (0 or 8))
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedInput, "The ZIP compression method is not supported.");
+            }
+            var entry = new EntryIdentity(name, U32(header, 24), U32(header, 20), U32(header, 16), flags, method, U32(header, 42), 0);
+            if (entry.Length == uint.MaxValue || entry.CompressedLength == uint.MaxValue || entry.Offset == uint.MaxValue)
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedInput, "ZIP64 input is not supported by this profile.");
+            }
+            if (U16(header, 34) != 0 || !identities.TryAdd(name, entry)) { BadPackage(); }
+            input.Seek(U16(header, 30) + U16(header, 32), SeekOrigin.Current);
+            if (input.Position > (long)offset + size) { BadPackage(); }
+        }
+        if (input.Position != (long)offset + size) { BadPackage(); }
+        long previousEnd = 0;
+        foreach (var entry in identities.Values.OrderBy(e => e.Offset))
+        {
+            if (entry.Offset < previousEnd || (long)entry.Offset + 30 > offset) { BadPackage(); }
+            input.Position = entry.Offset;
+            await ReadExactlyAsync(input, header.AsMemory(0, 30)).ConfigureAwait(false);
+            if (U32(header, 0) != 0x04034b50 || U16(header, 6) != entry.Flags || U16(header, 8) != entry.Method) { BadPackage(); }
+            var nameLength = U16(header, 26);
+            var extraLength = U16(header, 28);
+            if (entry.Name == "mimetype" && extraLength != 0) { BadPackage(); }
+            await ReadExactlyAsync(input, nameBytes.AsMemory(0, nameLength)).ConfigureAwait(false);
+            if (!nameBytes.AsSpan(0, nameLength).SequenceEqual(utf8.GetBytes(entry.Name))) { BadPackage(); }
+            if ((entry.Flags & 8) == 0 && (U32(header, 14) != entry.Crc || U32(header, 18) != entry.CompressedLength || U32(header, 22) != entry.Length)) { BadPackage(); }
+            var dataOffset = checked((long)entry.Offset + 30 + nameLength + extraLength);
+            previousEnd = checked(dataOffset + entry.CompressedLength);
+            if (previousEnd > offset) { BadPackage(); }
+            if ((entry.Flags & 8) != 0)
+            {
+                if (previousEnd + 12 > offset) { BadPackage(); }
+                input.Position = previousEnd;
+                await ReadExactlyAsync(input, header.AsMemory(0, 12)).ConfigureAwait(false);
+                if (U32(header, 0) == entry.Crc && U32(header, 4) == entry.CompressedLength && U32(header, 8) == entry.Length)
+                {
+                    previousEnd += 12;
+                }
+                else if (U32(header, 0) == 0x08074b50 && previousEnd + 16 <= offset)
+                {
+                    await ReadExactlyAsync(input, header.AsMemory(12, 4)).ConfigureAwait(false);
+                    if (U32(header, 4) != entry.Crc || U32(header, 8) != entry.CompressedLength || U32(header, 12) != entry.Length) { BadPackage(); }
+                    previousEnd += 16;
+                }
+                else { BadPackage(); }
+            }
+            identities[entry.Name] = entry with { DataOffset = dataOffset };
+        }
+        return identities;
+
+        void BadPackage() => context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage,
+            "The ZIP directory, entry identity or local header is invalid.");
+
+        async ValueTask ReadExactlyAsync(Stream stream, Memory<byte> buffer)
+        {
+            while (buffer.Length != 0)
+            {
+                var read = await stream.ReadAsync(buffer, context.CancellationToken).ConfigureAwait(false);
+                if (read == 0) { BadPackage(); }
+                buffer = buffer[read..];
+            }
+        }
+    }
+
+    private static bool IsCanonicalPath(string name)
+    {
+        if (name.Length == 0 || name[0] == '/' || name.Contains('\\') || name.Contains('\0')) { return false; }
+        var segments = name.AsSpan();
+        while (segments.Length != 0)
+        {
+            var separator = segments.IndexOf('/');
+            var segment = separator < 0 ? segments : segments[..separator];
+            if (segment.Length == 0 || segment.SequenceEqual(".") || segment.SequenceEqual("..")) { return false; }
+            if (separator < 0) { break; }
+            segments = segments[(separator + 1)..];
+        }
+        return true;
+    }
+
+    private static ushort U16(byte[] data, int offset) => BinaryPrimitives.ReadUInt16LittleEndian(data.AsSpan(offset, 2));
+    private static uint U32(byte[] data, int offset) => BinaryPrimitives.ReadUInt32LittleEndian(data.AsSpan(offset, 4));
+
+    private sealed class CheckedEntryStream(Stream inner, EntryIdentity identity, ConversionContext context) : Stream
+    {
+        private uint crc = uint.MaxValue;
+        private long length;
+        private void Check(ReadOnlySpan<byte> bytes)
+        {
+            length = checked(length + bytes.Length);
+            crc = ZipChecksum.Update(crc, bytes);
+            if (length > identity.Length || bytes.Length == 0 && (length != identity.Length || ~crc != identity.Crc))
+            {
+                context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "A package entry has an invalid length or CRC checksum.");
+            }
+        }
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            int read;
+            try { read = inner.Read(buffer, offset, count); }
+            catch (InvalidDataException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "A compressed package entry is invalid."); throw; }
+            if (count != 0) { Check(buffer.AsSpan(offset, read)); }
+            return read;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            int read;
+            try { read = await inner.ReadAsync(buffer, context.CancellationToken).ConfigureAwait(false); }
+            catch (InvalidDataException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "A compressed package entry is invalid."); throw; }
+            if (buffer.Length != 0) { Check(buffer.Span[..read]); }
+            return read;
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
+            => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
+        public override ValueTask DisposeAsync() => inner.DisposeAsync();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+    }
+
+    private sealed class EntrySlice(Stream input, long remaining) : Stream
+    {
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+        {
+            if (remaining == 0) { return 0; }
+            var read = await input.ReadAsync(buffer[..(int)Math.Min(buffer.Length, remaining)], token).ConfigureAwait(false);
+            remaining -= read;
+            return read;
+        }
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
+            => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
+        public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException("Use asynchronous package reads.");
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+    }
+}

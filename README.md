@@ -3,14 +3,15 @@
 A safe managed .NET library for converting OpenDocument spreadsheets to Excel workbooks
 (ODS → XLSX) and OpenDocument text documents to Word documents (ODT → DOCX).
 
-**Status: development scaffold. Conversion is not implemented yet.** The current package
-contains cooperative memory contracts and build/package infrastructure. Development tests
+**Status: initial ODS → XLSX converter. ODT → DOCX is not implemented yet.** The package
+converts empty and typed-cell spreadsheets through a governed stream API. Read the explicit
+[spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it:
+styles, formulas and other unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks
 and fail-sensitive package comparisons. The [reference findings](tests/fixtures/REFERENCE.md)
 are reported separately from converter support.
-ODS → XLSX is the first implementation milestone; ODT → DOCX follows.
 
-The intended runtime uses only .NET framework libraries, with stream-based input/output,
+The runtime uses only .NET framework libraries, with stream-based input/output,
 cooperative cancellation, caller-supplied memory admission and explicit conversion-loss
 diagnostics. Reference office software is development tooling only.
 
@@ -29,7 +30,8 @@ pwsh -File tools/verify-package.ps1
 
 Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
 local package into a fresh directory/cache outside the checkout and runs on both frameworks.
-These are scaffold checks, not conversion qualification.
+It also converts the frozen typed ODS input through the installed package. Packages remain
+local development artifacts; the declared profile is limited and reference byte parity is pending.
 
 See [C# conventions](docs/csharp.md), [memory ownership](docs/memory.md) and
 [conversion reference policy](docs/conversion-baseline.md). The package embeds a 128×128 PNG

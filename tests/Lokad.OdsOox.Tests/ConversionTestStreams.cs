@@ -1,0 +1,68 @@
+namespace Lokad.OdsOox.Tests;
+
+internal class AsyncOnlyStream(Stream inner, bool seekable) : Stream
+{
+    public bool Disposed { get; private set; }
+    public override bool CanRead => inner.CanRead;
+    public override bool CanWrite => inner.CanWrite;
+    public override bool CanSeek => seekable && inner.CanSeek;
+    public override long Length => CanSeek ? inner.Length : throw new NotSupportedException();
+    public override long Position { get => CanSeek ? inner.Position : throw new NotSupportedException(); set => inner.Position = value; }
+    public override long Seek(long offset, SeekOrigin origin) => CanSeek ? inner.Seek(offset, origin) : throw new NotSupportedException();
+    public override void SetLength(long value) => throw new NotSupportedException();
+    public override void Flush() => throw new InvalidOperationException("Synchronous flush.");
+    public override Task FlushAsync(CancellationToken cancellationToken) => inner.FlushAsync(cancellationToken);
+    public override int Read(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous read.");
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken) => inner.ReadAsync(buffer, cancellationToken);
+    public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        => ReadAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+    public override void Write(byte[] buffer, int offset, int count) => throw new InvalidOperationException("Synchronous write.");
+    public override ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken) => inner.WriteAsync(buffer, cancellationToken);
+    public override Task WriteAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+        => WriteAsync(buffer.AsMemory(offset, count), cancellationToken).AsTask();
+    protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
+}
+
+internal sealed class FinalizationGateStream(Stream inner) : AsyncOnlyStream(inner, false)
+{
+    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool gated;
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (!gated && buffer.Span.IndexOf(new byte[] { 0x50, 0x4b, 0x01, 0x02 }) >= 0)
+        {
+            gated = true;
+            Entered.SetResult();
+            await Release.Task;
+        }
+        // Deliberately finish an outstanding buffer user even if cancellation was requested.
+        await base.WriteAsync(buffer, CancellationToken.None);
+    }
+}
+
+internal sealed class ParsingGateStream(Stream inner, long payloadOffset) : AsyncOnlyStream(inner, true)
+{
+    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private bool gated;
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (!gated && Position == payloadOffset)
+        {
+            gated = true;
+            Entered.SetResult();
+            await Release.Task;
+        }
+        return await base.ReadAsync(buffer, CancellationToken.None);
+    }
+}
+
+internal sealed class YieldingInputStream(Stream inner) : AsyncOnlyStream(inner, true)
+{
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        await Task.Yield();
+        return await base.ReadAsync(buffer, cancellationToken);
+    }
+}

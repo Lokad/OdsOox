@@ -6,4 +6,7 @@
 - Library-local cooperative memory contracts.
 - Original ODF 1.3 fixtures, pinned LibreOffice 26.8.2.2 reference evidence, package comparisons,
   independent schema/content checks and selected rendered source/target evidence.
-- Conversion implementation and converter parity qualification are pending.
+- Initial governed ODS → XLSX stream conversion: typed cells, sparse repeats, explicit strict/
+  lossy diagnostics, deterministic output, ownership/cancellation/refusal tests and installed
+  package conversion. Source style/formula support and ODT → DOCX remain pending.
+- Reference byte parity and broader fidelity qualification are pending.

@@ -5,7 +5,7 @@
     <Version>0.1.0-dev</Version>
     <Authors>Lokad</Authors>
     <Company>Lokad</Company>
-    <Description>Managed OpenDocument to Office Open XML conversion for .NET. Development scaffold; conversion implementation is pending.</Description>
+    <Description>Managed ODS to XLSX conversion for .NET with cooperative memory admission and explicit diagnostics. Initial typed-cell profile; ODT to DOCX is pending.</Description>
     <PackageTags>ods;xlsx;odt;docx;opendocument;ooxml;conversion</PackageTags>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageLicenseFile>LICENSE.txt</PackageLicenseFile>
@@ -20,6 +20,7 @@
     <None Include="../../LICENSE.txt" Pack="true" PackagePath="/" />
     <None Include="../../icon.png" Pack="true" PackagePath="/" />
     <None Include="../../docs/memory.md" Pack="true" PackagePath="docs/" />
+    <None Include="../../docs/spreadsheets.md" Pack="true" PackagePath="docs/" />
   </ItemGroup>
   <Target Name="RequireReleasePackage" BeforeTargets="GenerateNuspec" Condition="'$(Configuration)' != 'Release'">
     <Error Text="Produce NuGet packages with -c Release." />

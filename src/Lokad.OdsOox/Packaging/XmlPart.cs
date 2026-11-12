@@ -1,0 +1,155 @@
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class XmlPart : IAsyncDisposable
+{
+    private readonly IMemoryScope scope;
+    private readonly XmlInputStream input;
+    private readonly ConversionContext context;
+    private readonly char[] chunk;
+    public XmlReader Reader { get; }
+
+    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        scope = budget.CreateScope();
+        try
+        {
+            var scratch = context.Reserve(scope, 128 * 1024);
+            input = new XmlInputStream(stream, context, scratch);
+            var names = new AccountedNameTable(context, context.Reserve(scope, 4096));
+            chunk = new char[4096];
+            Reader = XmlReader.Create(input, new XmlReaderSettings
+            {
+                Async = true, CloseInput = false, DtdProcessing = DtdProcessing.Prohibit,
+                XmlResolver = null, IgnoreWhitespace = false, NameTable = names
+            });
+        }
+        catch
+        {
+            scope.Dispose();
+            throw;
+        }
+    }
+
+    public async ValueTask<bool> ReadAsync()
+    {
+        // Drain text in chunks before advancing, rather than asking XmlReader to accumulate
+        // a skipped text token. Large attributes/comments instead grow admitted lookahead.
+        if (Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+        {
+            while (await ReadTextChunkAsync().ConfigureAwait(false) != 0) { }
+        }
+        input.BeginOperation();
+        context.CancellationToken.ThrowIfCancellationRequested();
+        try { return await Reader.ReadAsync().ConfigureAwait(false); }
+        catch (XmlException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidXml, "The XML part is malformed or contains a prohibited DTD."); throw; }
+    }
+
+    public async ValueTask<int> ReadTextChunkAsync()
+    {
+        input.BeginOperation();
+        context.CancellationToken.ThrowIfCancellationRequested();
+        try { return await Reader.ReadValueChunkAsync(chunk, 0, chunk.Length).ConfigureAwait(false); }
+        catch (XmlException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidXml, "The XML text is malformed."); throw; }
+    }
+
+    public ReadOnlySpan<char> TextChunk(int count) => chunk.AsSpan(0, count);
+
+    public async ValueTask SkipElementAsync()
+    {
+        if (Reader.IsEmptyElement) { return; }
+        var depth = Reader.Depth;
+        while (await ReadAsync().ConfigureAwait(false))
+        {
+            if (Reader.NodeType == XmlNodeType.EndElement && Reader.Depth == depth) { return; }
+        }
+    }
+
+    public void CheckAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
+    {
+        if (!Reader.MoveToFirstAttribute()) { return; }
+        do
+        {
+            if (Reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
+            var accepted = false;
+            foreach (var (ns, name) in allowed)
+            {
+                if (Reader.NamespaceURI == ns && Reader.LocalName == name) { accepted = true; break; }
+            }
+            if (!accepted)
+            {
+                var name = Reader.LocalName;
+                context.Unsupported("Unsupported XML attribute: " + name[..Math.Min(64, name.Length)] + ".");
+            }
+        } while (Reader.MoveToNextAttribute());
+        Reader.MoveToElement();
+    }
+
+    public bool Is(string ns, string name) => Reader.NodeType == XmlNodeType.Element && Reader.NamespaceURI == ns && Reader.LocalName == name;
+
+    public async ValueTask DisposeAsync()
+    {
+        try { Reader.Dispose(); await input.DisposeAsync().ConfigureAwait(false); }
+        finally { scope.Dispose(); }
+    }
+
+    private sealed class AccountedNameTable(ConversionContext context, IMemoryReservation reservation) : XmlNameTable
+    {
+        private readonly NameTable table = new();
+        private long bytes;
+        public override string? Get(string value) => table.Get(value);
+        public override string? Get(char[] array, int offset, int length) => table.Get(array, offset, length);
+        public override string Add(string value)
+        {
+            var found = table.Get(value);
+            if (found is not null) { return found; }
+            Admit(value.Length);
+            return table.Add(value);
+        }
+        public override string Add(char[] array, int offset, int length)
+        {
+            var found = table.Get(array, offset, length);
+            if (found is not null) { return found; }
+            Admit(length);
+            return table.Add(array, offset, length);
+        }
+        private void Admit(int characters)
+        {
+            bytes = checked(bytes + 256 + characters * 4L);
+            context.Grow(reservation, bytes);
+        }
+    }
+
+    private sealed class XmlInputStream(Stream inner, ConversionContext context, IMemoryReservation reservation) : Stream
+    {
+        private long operationBytes;
+        public void BeginOperation() => operationBytes = 0;
+        private int Admit(int requested)
+        {
+            var count = Math.Min(requested, 4096);
+            operationBytes = checked(operationBytes + count);
+            // Headroom covers the reader's byte/character buffers, growth overlap and attribute
+            // strings before supplying more input. Keep the high-water charge until disposal:
+            // XmlReader retains grown buffer capacity even after advancing to a smaller node.
+            context.Grow(reservation, checked(128 * 1024 + 8 * operationBytes));
+            return count;
+        }
+        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, Admit(count));
+        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+            => inner.ReadAsync(buffer[..Admit(buffer.Length)], context.CancellationToken);
+        public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
+            => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
+        public override bool CanRead => true;
+        public override bool CanSeek => false;
+        public override bool CanWrite => false;
+        public override long Length => throw new NotSupportedException();
+        public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+        public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+        public override void Flush() => throw new NotSupportedException();
+        public override ValueTask DisposeAsync() => inner.DisposeAsync();
+    }
+}

@@ -64,7 +64,9 @@ deviation. The initial [frozen reference study](../tests/fixtures/REFERENCE.md) 
 repeat comparisons, 0/16 raw archive repeat matches, 7/8 schema checks, 6/8 independent source
 intent checks and 1/2 exact rendered-page checks. The metadata allowlist is empty. The recorded
 boolean-type loss, DOCX findings and default-font differences must remain visible. This is
-reference evidence only; no OdsOox conversion parity or runtime support is qualified yet.
+reference evidence only. The initial [spreadsheet converter profile](spreadsheets.md) now
+qualifies minimal empty/typed conversions independently; reference raw, payload and normalized
+equality remain 0/2. It preserves native boolean types rather than the reference's numeric loss.
 
 ## Daily and live checks
 

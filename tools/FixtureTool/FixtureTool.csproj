@@ -4,5 +4,7 @@
   </PropertyGroup>
   <ItemGroup>
     <PackageReference Include="DocumentFormat.OpenXml" />
+    <ProjectReference Include="../../src/Lokad.OdsOox/Lokad.OdsOox.csproj" />
+    <Compile Include="../PackageConsumer/ExampleMemoryScope.cs" Link="ExampleMemoryScope.cs" />
   </ItemGroup>
 </Project>
