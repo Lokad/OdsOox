@@ -41,6 +41,27 @@
     }
   },
   "documents": {
+    "pages": {
+      "paragraphs": ["Page one.", "Outer one.", "Inner one.", "Outer two.", "After columns.", "Wide page.", "Cell stays on this page.", "", "Back to small.", "Jump to columns and inner.", "Weighted first.", "Weighted next.", "End."],
+      "sections": [
+        {"endParagraph":0,"width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal"},
+        {"endParagraph":1,"start":"continuous","width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal","columnCount":2,"gap":288},
+        {"endParagraph":2,"start":"continuous","width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal"},
+        {"endParagraph":3,"start":"continuous","width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal","columnCount":2,"gap":288},
+        {"endParagraph":4,"start":"continuous","width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal"},
+        {"endParagraph":7,"width":12960,"height":8640,"left":1080,"right":1080,"top":1080,"bottom":1080,"landscape":true,"numberFormat":"upperRoman","numberStart":7},
+        {"endParagraph":9,"width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal"},
+        {"endParagraph":11,"start":"continuous","width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal","equalWidth":false,"columnCount":2,"columnWidths":[2112,4656],"columnSpaces":[432,0]},
+        {"endParagraph":12,"final":true,"start":"continuous","width":8640,"height":11520,"left":720,"right":720,"top":720,"bottom":720,"numberFormat":"decimal"}
+      ],
+      "columnBreaks": [11],
+      "bookmarks": [
+        {"name":"Columns","start":[0,9],"end":[3,10]},
+        {"name":"Inner","start":[1,10],"end":[2,10]},
+        {"name":"Weighted","start":[9,26],"end":[11,14]}
+      ],
+      "links": [{"at":[9,8],"length":7,"anchor":"Columns"},{"at":[9,20],"length":5,"anchor":"Inner"}]
+    },
     "headings": {
       "paragraphs": ["Chapter 🧮", "Introduction", "Scope bold", "Deep", "Unnumbered", "Next", "Restart 4", "Inactive start", "Restart child", "Continue child", "Next chapter", "Cell heading", "Cell heading", "Heading header", "Heading item", "Ordinary item", "After list", "Ordinary assigned style", "Explicit level wins", "Ninth level", "Final heading"],
       "numberedItems": 15,

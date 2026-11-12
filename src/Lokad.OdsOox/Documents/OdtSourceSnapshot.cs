@@ -36,7 +36,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
             var reader = source.Reader;
             if (reader.NodeType == XmlNodeType.Element)
             {
-                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start") { HasIdentities = true; }
+                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "section") { HasIdentities = true; }
                 if (source.Is(OdfPackage.Text, "list"))
                 {
                     if (lists.Count == lists.Capacity)

@@ -26,6 +26,9 @@ internal sealed record WordParagraphFormat
     public int? OutlineLevel { get; init; }
     public bool? KeepNext { get; init; }
     public bool? KeepLines { get; init; }
+    public string? BreakBefore { get; init; }
+    public string? BreakAfter { get; init; }
+    public int? PageNumber { get; init; }
     public string? Alignment { get; init; }
     public int? Before { get; init; }
     public int? After { get; init; }
@@ -36,7 +39,8 @@ internal sealed record WordParagraphFormat
     {
         Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
         Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine,
-        OutlineLevel = child.OutlineLevel ?? OutlineLevel, KeepNext = child.KeepNext ?? KeepNext, KeepLines = child.KeepLines ?? KeepLines
+        OutlineLevel = child.OutlineLevel ?? OutlineLevel, KeepNext = child.KeepNext ?? KeepNext, KeepLines = child.KeepLines ?? KeepLines,
+        BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter, PageNumber = child.PageNumber ?? PageNumber
     };
 }
 
@@ -44,9 +48,10 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
 {
     public TextStyleReference? ListStyle { get; init; }
     public int? DefaultOutline { get; init; }
+    public string? MasterPage { get; init; }
     public static WordStyleFormat Empty { get; } = new(new(), new());
     public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph))
-    { ListStyle = child.ListStyle ?? ListStyle, DefaultOutline = child.DefaultOutline ?? DefaultOutline };
+    { ListStyle = child.ListStyle ?? ListStyle, DefaultOutline = child.DefaultOutline ?? DefaultOutline, MasterPage = child.MasterPage ?? MasterPage };
 }
 
 internal sealed record TextStyleReference(bool StylesDocument, string Name);
@@ -98,7 +103,7 @@ internal sealed class TextStyles : IDisposable
 
     public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, string? alias, bool document, bool isDefault)
     {
-        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0));
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, alias, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);

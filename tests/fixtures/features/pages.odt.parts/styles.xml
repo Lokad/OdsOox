@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/><style:text-properties fo:font-family="Liberation Serif" fo:font-size="12pt"/></style:default-style></office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="Small"><style:page-layout-properties fo:page-width="6in" fo:page-height="8in" fo:margin="0.5in" style:print-orientation="portrait" style:num-format="1"/></style:page-layout>
+    <style:page-layout style:name="Wide"><style:page-layout-properties fo:page-width="9in" fo:page-height="6in" fo:margin="0.75in" style:print-orientation="landscape" style:num-format="I"/></style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles><style:master-page style:name="A" style:page-layout-name="Small"/><style:master-page style:name="B" style:page-layout-name="Wide"/></office:master-styles>
+</office:document-styles>

@@ -3,11 +3,12 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, ConversionContext context)
+internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, ConversionContext context)
 {
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
 
     public async Task ReadContainerAsync(XmlPart xml, bool document)
     {
@@ -36,6 +37,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             {
                 await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
             }
+            else if (xml.Is(Style, "page-layout") || xml.Is(Style, "default-page-layout"))
+            {
+                if (xml.Is(Style, "page-layout") ? container != "automatic-styles" : container != "styles" || !document) { context.Invalid("A page layout is outside its declared style scope."); }
+                await Pages().ReadLayoutAsync(xml, scope).ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This document style family or layout has no preservation mapping.");
@@ -48,6 +54,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
         var family = xml.Reader.GetAttribute("family", Style);
+        if (family == "section") { await Pages().ReadSectionAsync(xml, scope).ConfigureAwait(false); return; }
         if (family == "graphic")
         {
             await new OdtGraphicStyleReader(graphics, this, context).ReadAsync(xml, scope).ConfigureAwait(false);
@@ -70,6 +77,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var display = xml.Reader.GetAttribute("display-name", Style);
         var list = xml.Reader.GetAttribute("list-style-name", Style);
         var outline = xml.Reader.GetAttribute("default-outline-level", Style);
+        var master = xml.Reader.GetAttribute("master-page-name", Style);
+        if (master is not null && family != "paragraph") { context.Unsupported("Master pages on this style family have no mapping."); master = null; }
         int? defaultOutline = null;
         if (outline is not null)
         {
@@ -78,7 +87,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         string? alias = null;
@@ -113,7 +122,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         styles.Add(new(family == "paragraph", scope, name), parent, display,
-            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline }, alias, document, isDefault);
+            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, alias, document, isDefault);
     }
 
     public (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
@@ -154,6 +163,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     public WordParagraphFormat ReadParagraph(XmlPart xml)
     {
         var format = new WordParagraphFormat();
+        var before = false; var after = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
         do
         {
@@ -180,6 +190,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                     _ => format with { FirstLine = length }
                 };
             }
+            else if (reader.NamespaceURI == Fo && name is "break-before" or "break-after")
+            {
+                if (name == "break-before") { before = true; } else { after = true; }
+                format = Flow(format, name, value);
+            }
+            else if (reader.NamespaceURI == Style && name == "page-number")
+            { format = Flow(format, name, value); }
             else if (reader.NamespaceURI == Fo && name is "keep-with-next" or "keep-together")
             {
                 var keep = value.Trim();
@@ -189,7 +206,16 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else { context.Unsupported("This paragraph property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
+        if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         return format;
+    }
+
+    public WordParagraphFormat Flow(WordParagraphFormat format, string name, string value)
+    {
+        value = value.Trim();
+        if (name == "page-number") { return format with { PageNumber = value == "auto" ? -1 : new OdtListStyleReader(this, numbering, context).Integer(value, 0, int.MaxValue) }; }
+        if (value is not ("auto" or "page" or "column")) { context.Invalid("A page/column break value is invalid."); }
+        return name == "break-before" ? format with { BreakBefore = value } : format with { BreakAfter = value };
     }
 
     public int? Length(string value, int unitsPerPoint, bool negative)

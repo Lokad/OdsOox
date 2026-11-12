@@ -107,6 +107,14 @@ picture cell, rounded extents and differing layout remain visible without normal
 
 ## Daily and live checks
 
+Page/section intent checks explicit geometry, native boundary positions, column widths and gaps,
+page-counter formats/restarts and column-break controls separately from paragraph text. Schema-valid
+mutations must fail intent. Pinned source/native renders qualify page count and visible flow;
+native section properties alone do not prove correct pagination. The page fixture caught an
+extra rendered page from a next-column section representation; native column run controls retain
+the existing region and correct that flow. Original failed and corrected evidence remain recorded.
+Equal page counts do not waive text, link appearance, layout or package differences.
+
 Heading intent additionally checks actual outline levels separately from style-assignment
 defaults, and resolves native style-bound numbering before deriving labels. Schema-valid
 outline/keep/label/text mutations fail independently of ZIP equality. The pinned reference

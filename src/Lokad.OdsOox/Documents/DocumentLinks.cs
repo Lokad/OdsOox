@@ -23,6 +23,7 @@ internal sealed class DocumentLinks : IDisposable
     private readonly IMemoryReservation retained;
     private readonly IMemoryReservation scratch;
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private readonly Dictionary<string, string> relationships = new(StringComparer.Ordinal);
     private long bytes;
@@ -43,7 +44,7 @@ internal sealed class DocumentLinks : IDisposable
     {
         if (xml.Reader.IsEmptyElement) { return; }
         using var memory = context.Reserve(budget, 64 * 1024);
-        var frames = new List<(int Depth, Grammar Kind)> { (xml.Reader.Depth, Grammar.Body) };
+        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section)> { (xml.Reader.Depth, Grammar.Body, null) };
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -51,12 +52,22 @@ internal sealed class DocumentLinks : IDisposable
             if (reader.NodeType == XmlNodeType.EndElement)
             {
                 if (reader.Depth == depth) { break; }
-                if (frames[^1].Depth == reader.Depth) { frames.RemoveAt(frames.Count - 1); }
+                if (frames[^1].Depth == reader.Depth)
+                { if (frames[^1].Section is { } region) { region.Closed = true; } frames.RemoveAt(frames.Count - 1); }
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
                 var parent = frames[^1].Kind;
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
+                DocumentBookmark? section = null;
+                if (xml.Is(OdfPackage.Text, "section"))
+                {
+                    var name = Name(xml);
+                    Admit(1024 + name.Length * 12L);
+                    section = new(name, ordered.Count, true) { Eligible = kind == Grammar.Block, Closed = reader.IsEmptyElement };
+                    if (!sections.TryAdd(name, section)) { context.Invalid("A named text section identity is duplicated."); }
+                    ordered.Add(section);
+                }
                 if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end")
                 {
                     var name = Name(xml);
@@ -88,7 +99,7 @@ internal sealed class DocumentLinks : IDisposable
                         context.Grow(memory, checked(64 * 1024 + capacity * 256L));
                         frames.Capacity = capacity;
                     }
-                    frames.Add((reader.Depth, kind));
+                    frames.Add((reader.Depth, kind, section));
                 }
             }
         }
@@ -127,6 +138,12 @@ internal sealed class DocumentLinks : IDisposable
         return suppress || !bookmark.Eligible ? null : bookmark;
     }
 
+    public DocumentBookmark? Section(XmlPart xml, bool suppress)
+    {
+        if (!sections.TryGetValue(Name(xml), out var section)) { context.Invalid("A named section was not indexed from the source."); }
+        return suppress || !section.Eligible ? null : section;
+    }
+
     public WordHyperlink? ReadHyperlink(XmlPart xml)
     {
         var href = xml.Reader.GetAttribute("href", Xlink);
@@ -152,7 +169,12 @@ internal sealed class DocumentLinks : IDisposable
             if (target is null) { return null; }
             if (target.Value.Fragment is { } fragment)
             {
-                if (!bookmarks.TryGetValue(fragment, out var bookmark) || !bookmark.Eligible)
+                if (!bookmarks.TryGetValue(fragment, out var bookmark))
+                {
+                    if (fragment.EndsWith("|region", StringComparison.Ordinal)) { sections.TryGetValue(fragment[..^7], out bookmark); }
+                    else { sections.TryGetValue(fragment, out bookmark); }
+                }
+                if (bookmark is null || !bookmark.Eligible)
                 { context.Unsupported("The internal hyperlink has no preserved bookmark target; link text and formatting are retained without the destination."); return null; }
                 anchor = bookmark.NativeName;
             }
@@ -209,6 +231,7 @@ internal sealed class DocumentLinks : IDisposable
     private static Grammar Child(Grammar parent, string ns, string name) => parent switch
     {
         Grammar.Body when ns == OdfPackage.Office && name == "text" => Grammar.Block,
+        Grammar.Block or Grammar.Cell when ns == OdfPackage.Text && name == "section" => Grammar.Block,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name is "p" or "h" => Grammar.Paragraph,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name == "list" => Grammar.List,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Table && name == "table" => Grammar.Table,

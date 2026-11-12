@@ -55,3 +55,9 @@ Headings reuse the native list-pattern/instance owners, with nine document count
 coarse cache of selected formats. Sequential headings reuse their pattern and numbering instance;
 restarts/format changes may retain additional native segments. Heading state remains owned through
 numbering-part I/O. No reservation or cumulative quota is attached to a processed paragraph.
+
+Document page/master/section style tables and actual layout boundaries use coarse retained
+owners. Column builders admit growth and retained-copy overlap before releasing scratch.
+A streaming source pass plans boundaries without retaining document text or every paragraph.
+Sequential ordinary paragraphs reuse that state. Nested section frames retain admitted capacity
+and yield across recursive boundaries; all output I/O completes before their owners are refunded.

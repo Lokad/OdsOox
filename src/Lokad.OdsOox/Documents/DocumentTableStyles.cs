@@ -60,7 +60,7 @@ internal sealed class DocumentTableStyles : IDisposable
 
     public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, string? alias, bool document, bool isDefault)
     {
-        Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Text.Run.Font?.Length ?? 0)) * 8);
+        Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Text.Run.Font?.Length ?? 0) + (patch.Text.MasterPage?.Length ?? 0)) * 8);
         var definition = new Definition(key, parent, patch, alias, document, context.Part);
         if (isDefault)
         {

@@ -150,8 +150,7 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Sections,
-page layouts, headers/footers, notes, fields, tracked changes, equations, embedded objects,
+Headers/footers, notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
 content.xml/styles.xml and recognized image assets are diagnosed. This is the first M4 production path; those features remain
 required follow-up work, alongside the spreadsheet profile and qualification milestones.
@@ -199,6 +198,40 @@ No URI is opened or fetched. Unstyled links retain source/inherited text formatt
 converter does not invent a browser-like link font or a visited-style history mechanism.
 Repeated bookmark templates follow the existing first-copy identity policy with loss permission.
 
+## Page and section mapping
+
+Page geometry maps explicit width/height, physical margins, portrait/landscape orientation,
+vertical alignment and decimal/alphabetic/Roman page counter formats to native section properties.
+An explicit default-page-layout supplies defaults; merely defining the first master does not
+select it. Referenced master pages use their styles.xml page layouts. Paragraph/table master
+assignments start a new page even when the master is unchanged. Paragraph master assignments
+inside table cells are ignored as ODF requires. Page numbers restart only at an actual page start.
+Inherited `auto` values clear explicit break/restart behavior.
+
+Named text sections preserve their names as native bookmark ranges. Plain section fragments and
+`#name|region` resolve to those ranges; an exact ordinary bookmark fragment keeps precedence.
+Section styles support inherited equal columns/gaps and positive relative column widths with
+adjacent start/end indents. An unstyled nested section uses one column; leaving it restores the
+enclosing columns. Geometry changes use continuous native sections, page starts use next-page
+sections, and paragraph column breaks use native run controls within the existing column region.
+Layout boundaries attach to existing paragraphs. A boundary after a table requires one empty
+one-twip carrier paragraph outside that table. A region ending the document restores body columns
+in an empty final section without adding a paragraph.
+
+These are resolved conversion properties. Later edits to a Word paragraph style do not reapply
+its original ODF master/break assignment. Nested source regions become sequential Word sections;
+their bookmark ranges retain names rather than a nested editing model. Positive page dimensions
+and column widths must fit Word's 22-inch/twip limits; column count is at most 32767.
+No pagination engine chooses automatic master changes. Different-geometry next-master chains,
+mirrored/left/right-only pages, headers/footers and their content, page backgrounds/borders,
+column separators, nonzero outer column indents, unbalanced columns, protected/conditional/hidden
+or linked-section behavior require loss permission. Lossy mode retains cached section text and
+diagnoses omitted behavior; external section sources are never fetched. Column changes inside
+table cells, cell page/column breaks, a column break immediately before a table, and a column
+break combined with changed page/column geometry also require loss permission. Negative margins
+are diagnosed and become zero in lossy mode. Missing references, cycles and invalid dimensions
+remain errors. Unrepresentable native geometry is a format-limit failure.
+
 ## Ownership and qualification
 
 Each conversion owns a scope within the borrowed budget. Coarse reservations admit framework
@@ -237,6 +270,12 @@ references use coarse retained storage, and sequential headings reuse one native
 Additional native numbering segments reflect actual restarts, format changes or counter-context
 changes. Retained storage does not accumulate with every processed heading. All heading state
 stays owned through awaited numbering serialization and finalization.
+
+Page/master/section style caches use coarse retained reservations, including column-weight
+builders and inheritance scratch. A streaming planning pass retains only actual layout/column
+break positions; sequential ordinary paragraphs do not accumulate plan entries. Nested section
+frames yield and retain admitted capacity through awaited output. Tests cover refused admission,
+cancellation, delayed I/O, shared allowances, 200 nested sections and 3000 sequential paragraphs.
 
 Recognized image identities own coarse retained map reservations. Media parts stream before
 document.xml, with a fixed 320 KiB scratch allowance covering copy, validation and deflate buffers;
@@ -353,3 +392,23 @@ with native [DrawingML pictures](https://learn.microsoft.com/en-us/office/open-x
 and [floating anchors](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor).
 Heading/outline mapping follows ODF §§5.1.2, 16.36–37, 19.474, 19.500, 19.850, 19.863
 and 19.874, with native [outline levels](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.outlinelevel).
+
+The schema-valid page fixture checks thirteen paragraphs, nine native layout sections, explicit
+page geometry, nested/unequal columns, counter restarts, section ranges and two region links.
+Five schema-valid layout mutations fail intent. The pinned source/native renders were inspected:
+both now have three pages and preserve the weighted column flow; link appearance and rendered
+page extents differ. The initial next-column section representation produced four native pages;
+that failed evidence is retained separately from the corrected run-control mapping.
+The reference DOCX has nineteen paragraphs with additional empty carriers, omits some region
+navigation, and fails complete intent. Its SDK finding concerns logical table alignment; package
+raw/payload/normalized equality fails with ten differing parts. Repeated reference exports have
+identical payloads but different raw ZIPs. No normalization rule or content-loss waiver is added.
+All twelve nonempty paragraph texts agree. The typed region link resolves through a generated
+reference bookmark; the plain inner-section link points to a missing destination. All five
+reference Word XML parts pass the ECMA base schemas after validation-only removal of
+`mc:Ignorable`; the SDK alignment finding remains recorded.
+Evidence and font inventory remain under `artifacts/conversion/m4-pages/`.
+Page/section mapping follows ODF §§16.9, 19.501, 19.503 and 20.328, with native
+[section starts](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sectiontype),
+[columns](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.columns),
+and [column break controls](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.break).

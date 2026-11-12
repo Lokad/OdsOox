@@ -113,7 +113,7 @@ public sealed class TextDocumentConversionTests
     [Theory]
     [InlineData("<text:numbered-paragraph><text:p>lost</text:p></text:numbered-paragraph>")]
     [InlineData("<text:p><text:bookmark-ref text:ref-name=\"later\">lost</text:bookmark-ref></text:p>")]
-    [InlineData("<text:section text:name=\"deferred\"><text:p>lost</text:p></text:section>")]
+    [InlineData("<text:p><office:annotation><text:p>lost</text:p></office:annotation></text:p>")]
     public async Task UnsupportedContentRequiresExplicitLossPolicy(string content)
     {
         using var input = Package(content, "", "");

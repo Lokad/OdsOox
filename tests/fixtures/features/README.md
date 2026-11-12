@@ -1,5 +1,13 @@
 # Supplementary feature fixtures
 
+`pages.odt.xml` and its styles.xml sidecar are authored, ODF 1.3 schema-valid parts.
+Independent intent checks nine native layout sections, thirteen paragraphs including one required
+after-table carrier, page sizes/margins/orientation, a Roman page-counter restart, nested column
+restoration, unequal widths/indents, a native column break, section names and region links.
+Schema-valid changes to geometry, columns, boundaries, counters and the column-break type fail
+intent. Source/native render evidence is retained under `artifacts/conversion/m4-pages/`.
+The corrected native output and source both render three pages; pixel equality remains false.
+
 `headings.odt.xml` and `headings.odt.parts/styles.xml` are authored, ODF 1.3 schema-valid
 content/style parts. Independent expectations check 21 paragraphs, 15 native numbering
 assignments, exact heading labels, actual outline levels, inherited keep flags and resets,

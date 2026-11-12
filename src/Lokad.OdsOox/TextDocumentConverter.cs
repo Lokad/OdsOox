@@ -64,9 +64,10 @@ public static class TextDocumentConverter
         using var numbering = new TextNumbering(styles, scope, context);
         using var tables = new DocumentTableStyles(styles, scope, context);
         using var graphics = new DocumentGraphicStyles(scope, context);
+        using var pages = new DocumentPageStyles(scope, context);
         using var images = new DocumentImages(package, scope, context);
         using var links = new DocumentLinks(scope, context);
-        using var reader = new OdtReader(package, styles, numbering, tables, graphics, images, links, scope, context);
+        using var reader = new OdtReader(package, styles, numbering, tables, graphics, pages, images, links, scope, context);
         await reader.ReadStylesAsync().ConfigureAwait(false);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))

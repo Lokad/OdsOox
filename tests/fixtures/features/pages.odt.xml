@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="A" style:family="paragraph" style:master-page-name="A"/>
+    <style:style style:name="B" style:family="paragraph" style:master-page-name="B"><style:paragraph-properties style:page-number="7"/></style:style>
+    <style:style style:name="NextColumn" style:family="paragraph"><style:paragraph-properties fo:break-before="column"/></style:style>
+    <style:style style:name="Table" style:family="table"><style:table-properties style:width="3in" table:align="left"/></style:style>
+    <style:style style:name="Column" style:family="table-column"><style:table-column-properties style:column-width="3in"/></style:style>
+    <style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0in" fo:border="none"/></style:style>
+    <style:style style:name="Two" style:family="section"><style:section-properties><style:columns fo:column-count="2" fo:column-gap="0.2in"/></style:section-properties></style:style>
+    <style:style style:name="Weights" style:family="section"><style:section-properties><style:columns fo:column-count="2"><style:column style:rel-width="1*" fo:start-indent="0in" fo:end-indent="0.2in"/><style:column style:rel-width="2*" fo:start-indent="0.1in" fo:end-indent="0in"/></style:columns></style:section-properties></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="A">Page one.</text:p>
+    <text:section text:name="Columns" text:style-name="Two">
+      <text:p>Outer one.</text:p>
+      <text:section text:name="Inner"><text:p>Inner one.</text:p></text:section>
+      <text:p>Outer two.</text:p>
+    </text:section>
+    <text:p>After columns.</text:p>
+    <text:p text:style-name="B">Wide page.</text:p>
+    <table:table table:name="Wide table" table:style-name="Table"><table:table-column table:style-name="Column"/><table:table-row><table:table-cell table:style-name="Cell"><text:p text:style-name="B">Cell stays on this page.</text:p></table:table-cell></table:table-row></table:table>
+    <text:p text:style-name="A">Back to small.</text:p>
+    <text:p>Jump to <text:a xlink:href="#Columns|region" xlink:type="simple">columns</text:a> and <text:a xlink:href="#Inner" xlink:type="simple">inner</text:a>.</text:p>
+    <text:section text:name="Weighted" text:style-name="Weights"><text:p>Weighted first.</text:p><text:p text:style-name="NextColumn">Weighted next.</text:p></text:section>
+    <text:p>End.</text:p>
+  </office:text></office:body>
+</office:document-content>

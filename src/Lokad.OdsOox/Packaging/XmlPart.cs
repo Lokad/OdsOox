@@ -14,6 +14,7 @@ internal sealed class XmlPart : IAsyncDisposable
     private int listIndex;
     public XmlReader Reader { get; }
     public XmlSourcePosition ListPosition { get; private set; }
+    public XmlSourcePosition Position => Reader is IXmlLineInfo location ? new(location.LineNumber, location.LinePosition) : default;
 
     public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context)
         : this(stream, budget, context, null) { }

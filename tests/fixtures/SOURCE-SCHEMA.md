@@ -28,3 +28,8 @@ retains native XLSX booleans (`C1`/`F1`, `t="b"`, values 1/0). The frozen column
 produced numeric cells instead. That historical loss is a compatibility-import finding, not
 evidence that conforming typed inputs generally lose booleans. Original intent expectations
 and original reference files remain unchanged.
+
+The authored page/section feature's `pages.odt.xml` and styles.xml sidecar both pass the same
+ODF 1.3 schema. That audit is separate from native target validation and the source/native
+rendering comparison; part hashes and findings are retained in the ignored page qualification
+receipt under `artifacts/conversion/m4-pages/qualified/source-schema.json`.

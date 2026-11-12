@@ -3,14 +3,19 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
-    private readonly OdtListReader lists = new(styles, numbering, tables, graphics, context);
+    private readonly OdtListReader lists = new(styles, numbering, tables, graphics, pages, context);
     private readonly DocumentHeadings headings = new(numbering, budget, context);
+    private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
+    private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
     private readonly List<ImageFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
     private bool suppressIdentities;
     private bool lastBlockIsParagraph;
+    private bool bodyBlockSeen;
+    private int cellDepth;
+    private int sectionDepth;
     public async Task ReadStylesAsync()
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
@@ -19,7 +24,11 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         numbering.Prepare();
         tables.Prepare();
         graphics.Prepare();
+        pages.Prepare();
         links.Prepare();
+        await using (var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false))
+        await using (var xml = new XmlPart(stream, budget, context))
+        { await layouts.PlanAsync(xml).ConfigureAwait(false); }
         if (styles.HasListReferences)
         {
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
@@ -35,7 +44,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var root = false;
         var body = false;
         var containers = new HashSet<string>(StringComparer.Ordinal);
-        var styleReader = new OdtStyleReader(styles, numbering, tables, graphics, context);
+        var styleReader = new OdtStyleReader(styles, numbering, tables, graphics, pages, context);
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -53,6 +62,11 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
                     if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
                     await styleReader.ReadContainerAsync(xml, document).ConfigureAwait(false);
+                }
+                else if (document && xml.Is(OdfPackage.Office, "master-styles"))
+                {
+                    if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
+                    await styleReader.Pages().ReadMastersAsync(xml).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "body"))
                 {
@@ -99,23 +113,23 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
         }
+        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, context).ConfigureAwait(false); }
     }
 
     private async Task WriteTextAsync(XmlPart xml, XmlWriter writer)
     {
         if (xml.Reader.IsEmptyElement) { return; }
-        var body = xml.Is(OdfPackage.Office, "text");
-        var blockSeen = false;
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h")) { blockSeen = true; await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
-            else if (xml.Is(OdfPackage.Text, "list")) { blockSeen = true; await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false); }
-            else if (xml.Is(OdfPackage.Table, "table")) { blockSeen = true; await WriteTableAsync(xml, writer).ConfigureAwait(false); }
+            if (xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h")) { if (cellDepth == 0) { bodyBlockSeen = true; } await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Text, "list")) { if (cellDepth == 0) { bodyBlockSeen = true; } await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Table, "table")) { if (cellDepth == 0) { bodyBlockSeen = true; } await WriteTableAsync(xml, writer).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Text, "section")) { await WriteSectionAsync(xml, writer).ConfigureAwait(false); }
             else if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
             {
-                if (!body || blockSeen)
+                if (cellDepth != 0 || bodyBlockSeen)
                 {
                     context.Unsupported("A standalone page frame must precede body blocks in the implemented profile; the frame is omitted.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
@@ -135,6 +149,13 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
+        var end = cellDepth == 0 ? layouts.EndAt(xml.Position, true) : null;
+        if (cellDepth != 0)
+        {
+            var nested = tables.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", OdfPackage.Table)).Text;
+            if (nested.MasterPage is not null || nested.Paragraph.BreakBefore is "page" or "column" || nested.Paragraph.BreakAfter is "page" or "column")
+            { context.Unsupported("Page/master controls on a nested table have no native cell mapping and are omitted."); }
+        }
         // A first-page object must be anchored before a potentially paginated table.
         if (pendingImages.Count != 0) { await WriteImageCarrierAsync(writer).ConfigureAwait(false); }
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
@@ -142,6 +163,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
         await new OdtTableReader(tables, budget, context).WriteAsync(xml, writer, WriteCellAsync, EmptyParagraphAsync, suppressIdentities).ConfigureAwait(false);
         lastBlockIsParagraph = false;
+        if (end is not null) { await WriteCarrierAsync(writer, end).ConfigureAwait(false); }
     }
 
     private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, bool repeatedCopy)
@@ -152,6 +174,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         inherited = cell;
         suppressIdentities |= repeatedCopy;
         lastBlockIsParagraph = false;
+        cellDepth++;
         try
         {
             await WriteTextAsync(xml, writer).ConfigureAwait(false);
@@ -159,6 +182,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         finally
         {
+            cellDepth--;
             inherited = previous;
             suppressIdentities = previousSuppression;
             lastBlockIsParagraph = previousBlock;
@@ -177,6 +201,10 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text));
         var format = styles.ParagraphFormat(definition, inherited);
+        var end = cellDepth == 0 ? layouts.EndAt(xml.Position, false) : null;
+        var columnBreak = cellDepth == 0 && layouts.ColumnBreakAt(xml.Position);
+        if (cellDepth != 0 && (format.Paragraph.BreakBefore is "page" or "column" || format.Paragraph.BreakAfter is "page" or "column"))
+        { context.Unsupported("Page/column breaks inside table cells have no qualified mapping and are omitted; text is retained."); }
         if (xml.Is(OdfPackage.Text, "h"))
         {
             var heading = headings.Read(xml, format.ListStyle, list, new OdtListStyleReader(StyleReader(), numbering, context));
@@ -204,7 +232,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list,
-            inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run))).ConfigureAwait(false);
+            inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)),
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, context)).ConfigureAwait(false);
+        if (columnBreak)
+        {
+            await DocxWriter.Start(writer, "r").ConfigureAwait(false); await DocxWriter.Start(writer, "br").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "type", "column").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, links, budget, context);
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         var depth = xml.Reader.Depth;
@@ -308,7 +343,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         return (long)count;
     }
 
-    private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, context);
+    private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
     private OdtImageReader ImageReader() => new(images, graphics, StyleReader(), budget, context);
     private async Task WritePendingImagesAsync(WordParagraph paragraph)
     {
@@ -316,6 +351,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         pendingImages.Clear();
     }
     private async Task WriteImageCarrierAsync(XmlWriter writer)
+        => await WriteCarrierAsync(writer, null).ConfigureAwait(false);
+
+    private async Task WriteCarrierAsync(XmlWriter writer, NativeSection? section)
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.Start(writer, "pPr").ConfigureAwait(false);
@@ -325,11 +363,34 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Attribute(writer, "line", "1").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "lineRule", "exact").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, links, budget, context);
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
-    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } headings.Dispose(); }
+    private async Task WriteSectionAsync(XmlPart xml, XmlWriter writer)
+    {
+        context.Grow(sectionMemory, checked(65536 + (sectionDepth + 1L) * 2048));
+        var bookmark = links.Section(xml, suppressIdentities);
+        var columns = pages.Section(xml.Reader.GetAttribute("style-name", OdfPackage.Text));
+        if (cellDepth != 0 && columns.Count != 1) { context.Unsupported("Column sections inside cells have no native mapping; their text and names are retained without the columns."); }
+        var display = xml.Reader.GetAttribute("display", OdfPackage.Text);
+        if (display is not (null or "true" or "none" or "condition")) { context.Invalid("The section display value is invalid."); }
+        if (display is not (null or "true")) { context.Unsupported("Conditional/hidden section display has no mapping; section text is retained visibly."); }
+        if (xml.Reader.GetAttribute("protected", OdfPackage.Text) is { } protection && new OdtListStyleReader(StyleReader(), numbering, context).Boolean(protection))
+        { context.Unsupported("Section protection has no native editing mapping and is omitted."); }
+        xml.CheckAttributes((OdfPackage.Text, "name"), (OdfPackage.Text, "style-name"), (OdfPackage.Text, "display"), (OdfPackage.Text, "protected"));
+        if (bookmark is not null) { await DocumentLinks.WriteBookmarkAsync(writer, bookmark, false).ConfigureAwait(false); }
+        sectionDepth++;
+        try
+        {
+            await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+            await WriteTextAsync(xml, writer).ConfigureAwait(false);
+        }
+        finally { sectionDepth--; }
+        if (bookmark is not null) { await DocumentLinks.WriteBookmarkAsync(writer, bookmark, true).ConfigureAwait(false); }
+    }
+    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } headings.Dispose(); layouts.Dispose(); sectionMemory.Dispose(); }
 }

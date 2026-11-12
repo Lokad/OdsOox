@@ -20,8 +20,10 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         if (name is null) { context.Invalid("A document table style name is missing."); }
         if (name.Length == 0 && !isDefault) { context.Invalid("A document table style name is missing."); }
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
+        var master = xml.Reader.GetAttribute("master-page-name", Style);
+        if (master is not null && family != DocumentTableFamily.Table) { context.Unsupported("A master page on this table subfamily is omitted."); master = null; }
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "master-page-name")); }
         var patch = new WordTablePatch();
         string? alias = null;
         var depth = xml.Reader.Depth;
@@ -61,6 +63,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document table style."); }
             }
         }
+        patch = patch with { Text = patch.Text with { MasterPage = master } };
         styles.Add(new(family, scope, name), parent, patch, alias, document, isDefault);
     }
 
@@ -73,6 +76,8 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         int? minimumHeight = null;
         bool? optimal = null;
         var alignMargins = false;
+        var before = false;
+        var after = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
         {
@@ -84,6 +89,11 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             if (ns == Style && name == "width" && family == DocumentTableFamily.Table || ns == Style && name == "column-width" && family == DocumentTableFamily.Column)
             {
                 patch = patch with { Width = properties.Length(value, 20, false) };
+            }
+            else if (family == DocumentTableFamily.Table && (ns == Fo && name is "break-before" or "break-after" || ns == Style && name == "page-number"))
+            {
+                before |= name == "break-before"; after |= name == "break-after";
+                patch = patch with { Text = patch.Text with { Paragraph = properties.Flow(patch.Text.Paragraph, name, value) } };
             }
             else if (ns == Style && name == "rel-width" && family == DocumentTableFamily.Table)
             {
@@ -163,6 +173,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             else { Unsupported(); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
+        if (before && after) { context.Invalid("A table property group cannot specify both break-before and break-after."); }
         if (alignMargins && patch.PercentWidth is null) { patch = patch with { PercentWidth = 5000 }; }
         if (family == DocumentTableFamily.Row)
         {

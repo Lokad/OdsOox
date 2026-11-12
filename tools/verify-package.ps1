@@ -69,6 +69,8 @@ if ($LASTEXITCODE -ne 0) { throw 'ODT link consumer fixture packaging failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'ODT image consumer fixture packaging failed.' }
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/headings.odt.xml') (Join-Path $consumerRoot 'headings.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT heading consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/pages.odt.xml') (Join-Path $consumerRoot 'pages.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT page consumer fixture packaging failed.' }
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
@@ -100,6 +102,8 @@ $receipt = @{
     odtHyperlinksAndBookmarks = $true
     odtImagePayloadsAndPlacements = $true
     odtHeadingsOutlineAndCounters = $true
+    odtPagesColumnsSectionsAndCounters = $true
+    odtPageFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'pages.odt') -Algorithm SHA256).Hash
     odtHeadingFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'headings.odt') -Algorithm SHA256).Hash
     odtImageFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'images.odt') -Algorithm SHA256).Hash
     odtNavigationFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'document-links.odt') -Algorithm SHA256).Hash
@@ -119,5 +123,5 @@ $receipt = @{
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, seven ODS inputs and seven paragraph/list/table/navigation/image/heading ODT inputs: $packagePath"
+Write-Output "Qualified local package, seven ODS inputs and eight paragraph/list/table/navigation/image/heading/page ODT inputs: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

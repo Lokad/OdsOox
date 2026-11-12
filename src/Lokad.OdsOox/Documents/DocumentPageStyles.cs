@@ -1,0 +1,174 @@
+namespace Lokad.OdsOox;
+
+internal readonly record struct ColumnWeight(decimal Weight, int Left, int Right);
+internal sealed record DocumentColumns(int Count, int Gap, ColumnWeight[] Weights)
+{
+    public static DocumentColumns Single { get; } = new(1, 0, []);
+    public bool Same(DocumentColumns other) => Count == other.Count && Gap == other.Gap && Weights.AsSpan().SequenceEqual(other.Weights);
+}
+
+internal sealed record PagePatch
+{
+    public string? SourcePart { get; init; }
+    public int? Width { get; init; }
+    public int? Height { get; init; }
+    public int? Left { get; init; }
+    public int? Right { get; init; }
+    public int? Top { get; init; }
+    public int? Bottom { get; init; }
+    public bool? Landscape { get; init; }
+    public string? NumberFormat { get; init; }
+    public string? Vertical { get; init; }
+    public DocumentColumns? Columns { get; init; }
+    public PagePatch Overlay(PagePatch child) => new()
+    {
+        Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
+        Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom, Landscape = child.Landscape ?? Landscape,
+        NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns
+    };
+}
+
+internal sealed record PageGeometry(int Width, int Height, int Left, int Right, int Top, int Bottom, bool Landscape, string? NumberFormat, string? Vertical, DocumentColumns Columns);
+internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart);
+internal sealed record DocumentMaster(string Name, string Layout, string? Next, string Part);
+
+internal sealed class DocumentPageStyles : IDisposable
+{
+    private readonly IMemoryReservation memory;
+    private readonly IMemoryReservation scratch;
+    private readonly ConversionContext context;
+    private readonly Dictionary<(TextStyleScope Scope, string Name), PagePatch> layouts = [];
+    private readonly Dictionary<string, DocumentMaster> masters = new(StringComparer.Ordinal);
+    private readonly Dictionary<(TextStyleScope Scope, string Name), SectionStyle> sections = [];
+    private PagePatch? standard;
+    private SectionStyle? standardSection;
+    private long retained;
+    public bool HasPageSettings => standard is not null;
+
+    public DocumentPageStyles(IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        memory = context.Reserve(budget, 0);
+        scratch = context.Reserve(budget, 0);
+    }
+
+    public void AdmitScratch(long bytes) => context.Grow(scratch, bytes);
+    public void ResetScratch() => scratch.TryResize(0);
+
+    public void AddLayout(TextStyleScope scope, string? name, PagePatch patch)
+    {
+        Admit(8192 + (name?.Length ?? 0) * 8L + (patch.Columns?.Weights.Length ?? 0) * 96L);
+        if (name is null)
+        {
+            if (standard is not null) { context.Invalid("The default page layout is duplicated."); }
+            standard = patch;
+        }
+        else if (!layouts.TryAdd((scope, name), patch)) { context.Invalid("A page layout identity is duplicated."); }
+        ResetScratch();
+    }
+
+    public void AddMaster(string name, string layout, string? next)
+    {
+        Admit(4096 + (name.Length + (long)layout.Length + (next?.Length ?? 0)) * 8);
+        if (!masters.TryAdd(name, new(name, layout, next, context.Part))) { context.Invalid("A master page identity is duplicated."); }
+    }
+
+    public void AddSection(TextStyleScope scope, string? name, string? parent, DocumentColumns? columns)
+    {
+        Admit(4096 + ((name?.Length ?? 0) + (long)(parent?.Length ?? 0)) * 8 + (columns?.Weights.Length ?? 0) * 96L);
+        var value = new SectionStyle(scope, name ?? "", parent, columns, context.Part);
+        if (name is null)
+        {
+            if (standardSection is not null) { context.Invalid("The default section style is duplicated."); }
+            standardSection = value;
+        }
+        else if (!sections.TryAdd((scope, name), value)) { context.Invalid("A section style identity is duplicated."); }
+        ResetScratch();
+    }
+
+    public PageGeometry DefaultPage => ResolvePage(new());
+    public PageGeometry Master(string name)
+    {
+        if (!masters.TryGetValue(name, out var master)) { context.Invalid("A referenced master page is missing."); }
+        if (!layouts.TryGetValue((TextStyleScope.StylesAutomatic, master.Layout), out var patch)) { context.Part = master.Part; context.Invalid("A master page layout reference is missing or outside its styles.xml scope."); }
+        return ResolvePage(patch);
+    }
+
+    public DocumentColumns Section(string? name)
+    {
+        var fallback = standardSection is null ? DocumentColumns.Single : ResolveSection(standardSection) ?? DocumentColumns.Single;
+        if (name is null) { return fallback; }
+        if (!sections.TryGetValue((TextStyleScope.ContentAutomatic, name), out var value) && !sections.TryGetValue((TextStyleScope.Named, name), out value))
+        { context.Invalid("A referenced section style is missing or belongs to another family."); }
+        return ResolveSection(value) ?? fallback;
+    }
+
+    public void Prepare()
+    {
+        _ = DefaultPage;
+        foreach (var patch in layouts.Values) { _ = ResolvePage(patch); }
+        foreach (var master in masters.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var page = Master(master.Name);
+            if (master.Next is { } next)
+            {
+                var following = Master(next);
+                if (!((page with { Columns = following.Columns }) == following && page.Columns.Same(following.Columns)))
+                { context.Part = master.Part; context.Unsupported("Automatic master-page changes with different geometry require pagination and are omitted; explicit master assignments remain mapped."); }
+            }
+        }
+        if (standardSection is not null) { _ = ResolveSection(standardSection); }
+        foreach (var value in sections.Values) { _ = ResolveSection(value); }
+    }
+
+    private PageGeometry ResolvePage(PagePatch patch)
+    {
+        var effective = (standard ?? new()).Overlay(patch);
+        var page = new PageGeometry(effective.Width ?? 12240, effective.Height ?? 15840, effective.Left ?? 1440, effective.Right ?? 1440,
+            effective.Top ?? 1440, effective.Bottom ?? 1440, effective.Landscape ?? false, effective.NumberFormat ?? "decimal", effective.Vertical, effective.Columns ?? DocumentColumns.Single);
+        if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)
+        { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page dimensions exceed Word's positive 22-inch range."); }
+        if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)
+        { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Invalid("Page margins leave no positive body area."); }
+        return page;
+    }
+
+    private DocumentColumns? ResolveSection(SectionStyle value)
+    {
+        var path = new List<SectionStyle>();
+        var seen = new HashSet<(TextStyleScope, string)>();
+        var current = value;
+        DocumentColumns? result;
+        while (true)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (current.Prepared) { result = current.Resolved; break; }
+            if (!seen.Add((current.Scope, current.Name))) { context.Part = current.Part; context.Invalid("Section style inheritance contains a cycle."); }
+            path.Add(current);
+            if (current.Parent is null) { result = null; break; }
+            if (!sections.TryGetValue((TextStyleScope.Named, current.Parent), out var parent)) { context.Part = current.Part; context.Invalid("A named section parent style is missing."); }
+            current = parent;
+        }
+        for (var index = path.Count - 1; index >= 0; index--)
+        { result = path[index].Columns ?? result; path[index].Resolved = result; path[index].Prepared = true; }
+        return result;
+    }
+
+    private void Admit(long bytes)
+    {
+        retained = checked(retained + bytes);
+        context.Grow(memory, checked((retained + 65535) / 65536 * 65536));
+    }
+    public void Dispose() { scratch.Dispose(); memory.Dispose(); }
+    private sealed class SectionStyle(TextStyleScope scope, string name, string? parent, DocumentColumns? columns, string part)
+    {
+        public TextStyleScope Scope { get; } = scope;
+        public string Name { get; } = name;
+        public string? Parent { get; } = parent;
+        public DocumentColumns? Columns { get; } = columns;
+        public string Part { get; } = part;
+        public bool Prepared { get; set; }
+        public DocumentColumns? Resolved { get; set; }
+    }
+}

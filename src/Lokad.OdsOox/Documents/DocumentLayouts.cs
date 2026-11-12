@@ -1,0 +1,110 @@
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles styles, DocumentTableStyles tables, IMemoryBudget budget, ConversionContext context) : IDisposable
+{
+    private readonly IMemoryReservation memory = context.Reserve(budget, 0);
+    private readonly Dictionary<XmlSourcePosition, (NativeSection Section, bool Table)> ends = [];
+    private readonly HashSet<XmlSourcePosition> columnBreaks = [];
+    public bool ColumnBreakAt(XmlSourcePosition position) => columnBreaks.Contains(position);
+    public NativeSection? Final { get; private set; }
+    public NativeSection? EndAt(XmlSourcePosition position, bool table)
+        => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
+
+    public async Task PlanAsync(XmlPart xml)
+    {
+        using var scratch = context.Reserve(budget, 65536);
+        var frames = new List<(int Depth, Kind Kind, DocumentColumns? Columns)>();
+        var page = pages.DefaultPage;
+        var current = new NativeSection(page, page.Columns, "nextPage", null);
+        var previous = default(XmlSourcePosition);
+        var previousTable = false;
+        var hasBlock = false;
+        var enabled = pages.HasPageSettings;
+        string? pending = null;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var r = xml.Reader;
+            if (frames.Count == 0)
+            {
+                if (xml.Is(OdfPackage.Office, "text") && r.Depth == 2) { Push(Kind.Block, null); }
+                else if (r.NodeType == XmlNodeType.Element && r.Depth == 1 && !xml.Is(OdfPackage.Office, "body")) { await xml.SkipElementAsync().ConfigureAwait(false); }
+                continue;
+            }
+            var parent = frames[^1];
+            if (r.NodeType == XmlNodeType.EndElement && r.Depth == parent.Depth)
+            { frames.RemoveAt(frames.Count - 1); if (frames.Count == 0) { break; } continue; }
+            if (r.NodeType != XmlNodeType.Element) { continue; }
+            if (parent.Kind is Kind.Block or Kind.Item && (xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h")))
+            {
+                var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
+                Block(styles.ParagraphFormat(definition, WordStyleFormat.Empty), false, parent.Columns);
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (parent.Kind is Kind.Block or Kind.Item && xml.Is(OdfPackage.Table, "table"))
+            {
+                var format = tables.Find(DocumentTableFamily.Table, r.GetAttribute("style-name", OdfPackage.Table));
+                Block(format.Text, true, parent.Columns);
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (parent.Kind == Kind.Block && xml.Is(OdfPackage.Text, "section"))
+            { Push(Kind.Block, pages.Section(r.GetAttribute("style-name", OdfPackage.Text))); }
+            else if (parent.Kind is Kind.Block or Kind.Item && xml.Is(OdfPackage.Text, "list")) { Push(Kind.List, parent.Columns); }
+            else if (parent.Kind == Kind.List && r.NamespaceURI == OdfPackage.Text && r.LocalName is "list-item" or "list-header") { Push(Kind.Item, parent.Columns); }
+            else { await xml.SkipElementAsync().ConfigureAwait(false); }
+        }
+        // A region ending at the document end must still end/balance its native columns.
+        if (hasBlock && !current.Columns.Same(page.Columns))
+        { End(); current = new(page, page.Columns, "continuous", null); enabled = true; }
+        Final = enabled ? current : null;
+
+        void Push(Kind kind, DocumentColumns? columns)
+        {
+            if (xml.Reader.IsEmptyElement) { return; }
+            if (frames.Count == frames.Capacity)
+            {
+                var capacity = frames.Capacity == 0 ? 8 : checked(frames.Capacity * 2);
+                context.Grow(scratch, checked(65536 + capacity * 1024L)); frames.Capacity = capacity;
+            }
+            frames.Add((xml.Reader.Depth, kind, columns));
+        }
+        void Block(WordStyleFormat format, bool table, DocumentColumns? region)
+        {
+            var master = format.MasterPage;
+            var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
+            var columns = region ?? nextPage.Columns;
+            var jump = Merge(pending, Break(format.Paragraph.BreakBefore));
+            if (master is { Length: > 0 }) { jump = "nextPage"; enabled = true; }
+            var different = !SamePage(page, nextPage) || !current.Columns.Same(columns);
+            if (jump == "nextColumn" && different)
+            { context.Unsupported("A column break combined with changed column/page geometry has no qualified mapping; only the new geometry is retained."); jump = null; }
+            if (jump == "nextColumn")
+            {
+                if (table) { context.Unsupported("A column break immediately before a table has no qualified mapping and is omitted."); }
+                else { AdmitBoundary(); columnBreaks.Add(xml.Position); }
+                jump = null;
+            }
+            var number = jump == "nextPage" && format.Paragraph.PageNumber is >= 0 ? format.Paragraph.PageNumber : null;
+            enabled |= number is not null;
+            if (!hasBlock) { current = new(nextPage, columns, "nextPage", number); }
+            else if (different || jump is not null)
+            { End(); current = new(nextPage, columns, jump ?? "continuous", number); enabled = true; }
+            if (!columns.Same(nextPage.Columns)) { enabled = true; }
+            previous = xml.Position; previousTable = table; hasBlock = true; page = nextPage;
+            pending = Break(format.Paragraph.BreakAfter);
+        }
+        void End()
+        {
+            AdmitBoundary();
+            if (!ends.TryAdd(previous, (current, previousTable))) { context.Invalid("A native layout boundary was planned twice."); }
+        }
+        void AdmitBoundary() => context.Grow(memory, checked(((ends.Count + columnBreaks.Count + 1L) * 4096 + 65535) / 65536 * 65536));
+        static string? Break(string? value) => value switch { "page" => "nextPage", "column" => "nextColumn", _ => null };
+        static string? Merge(string? first, string? second) => first == "nextPage" || second == "nextPage" ? "nextPage" : first ?? second;
+    }
+
+    private static bool SamePage(PageGeometry first, PageGeometry second) => (first with { Columns = second.Columns }) == second && first.Columns.Same(second.Columns);
+    public void Dispose() => memory.Dispose();
+    private enum Kind { Block, List, Item }
+}

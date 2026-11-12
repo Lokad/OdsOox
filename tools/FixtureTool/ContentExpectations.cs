@@ -224,6 +224,11 @@ public static class ContentExpectations
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            if (intent.TryGetProperty("sections", out var sectionIntent))
+            {
+                var expected = JsonSerializer.Deserialize<SectionLayout[]>(sectionIntent.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+                Require(JsonSerializer.Serialize(DocumentSections.Read(packagePath)) == JsonSerializer.Serialize(expected), "Native page/column geometry, section boundaries or page numbering differ.");
+            }
             if (intent.TryGetProperty("structure", out var structure))
             {
                 var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
@@ -322,8 +327,13 @@ public static class ContentExpectations
                 }
             }
 
+            if (intent.TryGetProperty("columnBreaks", out var columnBreaks))
+            {
+                var actual = document.Descendants(w + "p").SelectMany((p, i) => p.Descendants(w + "br").Where(b => (string?)b.Attribute(w + "type") == "column").Select(_ => i));
+                Require(actual.SequenceEqual(columnBreaks.EnumerateArray().Select(b => b.GetInt32())), "Column break paragraphs differ.");
+            }
             string ParagraphText(XElement paragraph) => string.Concat(paragraph.Descendants()
-                .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "br" ? "\n" : ""));
+                .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "br" && (string?)e.Attribute(w + "type") is null or "textWrapping" ? "\n" : ""));
         }
 
         XDocument ReadXml(string name)

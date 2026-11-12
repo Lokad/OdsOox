@@ -322,6 +322,32 @@ using (var zip = new ZipArchive(headingOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: 21 paragraphs, heading levels, restarts, repeated cells and assignment semantics verified; {headingOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var pageInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pages.odt"));
+using var pageOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(pageInput, pageOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!pageInput.CanRead || !pageOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Page conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(pageOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    using var part = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(part);
+    var sections = document.Descendants(w + "sectPr").ToArray();
+    var paragraphs = document.Descendants(w + "p").ToArray();
+    string? Value(XElement element, string child, string attribute) => (string?)element.Element(w + child)?.Attribute(w + attribute);
+    if (paragraphs.Length != 13 || sections.Length != 9 || paragraphs[7].Descendants(w + "t").Any()
+        || !sections.Select(s => Value(s, "type", "val")).SequenceEqual(new[] { "nextPage", "continuous", "continuous", "continuous", "continuous", "nextPage", "nextPage", "continuous", "continuous" })
+        || (string?)paragraphs[11].Descendants(w + "br").Single().Attribute(w + "type") != "column"
+        || Value(sections[0], "pgSz", "w") != "8640" || Value(sections[0], "pgMar", "left") != "720"
+        || Value(sections[5], "pgSz", "w") != "12960" || Value(sections[5], "pgSz", "orient") != "landscape"
+        || Value(sections[5], "pgNumType", "fmt") != "upperRoman" || Value(sections[5], "pgNumType", "start") != "7"
+        || !sections[7].Descendants(w + "col").Select(c => (string?)c.Attribute(w + "w")).SequenceEqual(new[] { "2112", "4656" })
+        || !sections[7].Descendants(w + "col").Select(c => (string?)c.Attribute(w + "space")).SequenceEqual(new[] { "432", "0" })
+        || document.Descendants(w + "tc").Descendants(w + "sectPr").Any()
+        || !document.Descendants(w + "hyperlink").Select(l => (string?)l.Attribute(w + "anchor")).SequenceEqual(new[] { "Columns", "Inner" }))
+    { throw new InvalidDataException("Installed page geometry, columns, section starts, counters or region links differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: page masters, nested columns, table boundary, counter restart and region links verified; {pageOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

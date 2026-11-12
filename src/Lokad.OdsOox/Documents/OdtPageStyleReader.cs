@@ -1,0 +1,227 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReader properties, OdtListStyleReader values, ConversionContext context)
+{
+    private const string Style = OdtStyleReader.Style;
+    private const string Fo = OdtStyleReader.Fo;
+    public async Task ReadLayoutAsync(XmlPart xml, TextStyleScope scope)
+    {
+        var name = xml.Is(Style, "default-page-layout") ? null : Required(xml.Reader.GetAttribute("name", Style));
+        if (name is null) { xml.CheckAttributes(); }
+        else
+        {
+            xml.CheckAttributes((Style, "name"), (Style, "page-usage"));
+            if (xml.Reader.GetAttribute("page-usage", Style) is { } usage && usage != "all")
+            { context.Unsupported("Mirrored or left/right-only page usage has no qualified mapping; physical margins are retained without that page-selection behavior."); }
+        }
+        var patch = new PagePatch();
+        var seen = false;
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "page-layout-properties"))
+                {
+                    if (seen) { context.Invalid("Page layout properties are duplicated."); }
+                    seen = true;
+                    patch = ReadPageProperties(xml);
+                    patch = patch with { Columns = await ReadColumnGroupAsync(xml).ConfigureAwait(false) };
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This header/footer/page layout group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text inside a page layout."); }
+            }
+        }
+        pages.AddLayout(scope, name, patch with { SourcePart = context.Part });
+    }
+
+    public async Task ReadMastersAsync(XmlPart xml)
+    {
+        xml.CheckAttributes();
+        var depth = xml.Reader.Depth;
+        if (xml.Reader.IsEmptyElement) { return; }
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Is(Style, "master-page"))
+            {
+                var name = Required(xml.Reader.GetAttribute("name", Style));
+                var layout = Required(xml.Reader.GetAttribute("page-layout-name", Style));
+                var next = xml.Reader.GetAttribute("next-style-name", Style);
+                xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "page-layout-name"), (Style, "next-style-name"));
+                pages.AddMaster(name, layout, next);
+                var masterDepth = xml.Reader.Depth;
+                if (!xml.Reader.IsEmptyElement)
+                {
+                    while (await xml.ReadAsync().ConfigureAwait(false))
+                    {
+                        if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == masterDepth) { break; }
+                        if (xml.Reader.NodeType == XmlNodeType.Element)
+                        { context.Unsupported("Master-page header/footer content and its layout have no implemented mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                        else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected master-page character data."); }
+                    }
+                }
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            { context.Unsupported("This master style and its content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+        }
+    }
+
+    public async Task ReadSectionAsync(XmlPart xml, TextStyleScope scope)
+    {
+        var name = xml.Is(Style, "default-style") ? null : Required(xml.Reader.GetAttribute("name", Style));
+        var parent = xml.Reader.GetAttribute("parent-style-name", Style);
+        if (name is null) { xml.CheckAttributes((Style, "family")); }
+        else { xml.CheckAttributes((Style, "family"), (Style, "name"), (Style, "display-name"), (Style, "parent-style-name")); }
+        var depth = xml.Reader.Depth;
+        var seen = false;
+        DocumentColumns? columns = null;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "section-properties"))
+                {
+                    if (seen) { context.Invalid("Section properties are duplicated."); }
+                    seen = true;
+                    ReadSectionProperties(xml);
+                    columns = await ReadColumnGroupAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This section style group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            }
+        }
+        pages.AddSection(scope, name, parent, columns);
+    }
+
+    private PagePatch ReadPageProperties(XmlPart xml)
+    {
+        var patch = new PagePatch();
+        int? all = null;
+        if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
+        do
+        {
+            var r = xml.Reader; var name = r.LocalName; var value = r.Value.Trim(); var ns = r.NamespaceURI;
+            if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
+            if (ns == Fo && name is "page-width" or "page-height")
+            { var size = properties.Length(value, 20, false); patch = name == "page-width" ? patch with { Width = size } : patch with { Height = size }; }
+            else if (ns == Fo && name is "margin" or "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
+            {
+                var length = properties.Length(value, 20, true);
+                if (length is < 0) { context.Unsupported("Negative page margins have no qualified mapping and become zero."); length = 0; }
+                if (length > 31680) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page margins exceed Word's 22-inch range."); }
+                switch (name)
+                {
+                    case "margin": all = length; break;
+                    case "margin-left": patch = patch with { Left = length }; break;
+                    case "margin-right": patch = patch with { Right = length }; break;
+                    case "margin-top": patch = patch with { Top = length }; break;
+                    case "margin-bottom": patch = patch with { Bottom = length }; break;
+                }
+            }
+            else if (ns == Style && name == "print-orientation")
+            { if (value is not ("portrait" or "landscape")) { context.Invalid("Page print orientation is invalid."); } patch = patch with { Landscape = value == "landscape" }; }
+            else if (ns == Style && name == "num-format")
+            {
+                var format = value switch { "1" => "decimal", "a" => "lowerLetter", "A" => "upperLetter", "i" => "lowerRoman", "I" => "upperRoman", _ => null };
+                if (format is null) { context.Unsupported("This page numbering format uses the native decimal default in lossy mode."); }
+                patch = patch with { NumberFormat = format ?? "decimal" };
+            }
+            else if (ns == Style && name == "vertical-align")
+            {
+                var vertical = value switch { "top" => "top", "middle" => "center", "bottom" => "bottom", "justify" => "both", _ => null };
+                if (vertical is null) { context.Invalid("Page vertical alignment is invalid."); }
+                patch = patch with { Vertical = vertical };
+            }
+            else if (ns == Style && name is "num-prefix" or "num-suffix" && value.Length == 0
+                || ns == Fo && name == "background-color" && value == "transparent"
+                || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
+                || ns == Style && name == "writing-mode" && value is "lr-tb" or "lr"
+                || ns == Style && name == "layout-grid-mode" && value == "none") { }
+            else { context.Unsupported("This page layout property and its behavior have no mapping and are omitted."); }
+        } while (xml.Reader.MoveToNextAttribute());
+        xml.Reader.MoveToElement();
+        return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch);
+    }
+
+    private void ReadSectionProperties(XmlPart xml)
+    {
+        if (!xml.Reader.MoveToFirstAttribute()) { return; }
+        do
+        {
+            var r = xml.Reader; var value = r.Value.Trim();
+            if (r.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
+            if (r.NamespaceURI == Style && r.LocalName is "protect" or "dont-balance-text-columns" && !values.Boolean(value)
+                || r.NamespaceURI == Style && r.LocalName == "writing-mode" && value is "page" or "lr-tb" or "lr"
+                || r.NamespaceURI == Fo && r.LocalName == "background-color" && value == "transparent") { }
+            else { context.Unsupported("This section formatting/protection behavior is omitted; section text is retained."); }
+        } while (xml.Reader.MoveToNextAttribute());
+        xml.Reader.MoveToElement();
+    }
+
+    private async Task<DocumentColumns?> ReadColumnGroupAsync(XmlPart xml)
+    {
+        DocumentColumns? columns = null;
+        var depth = xml.Reader.Depth;
+        if (xml.Reader.IsEmptyElement) { return null; }
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (xml.Is(Style, "columns"))
+            {
+                if (columns is not null) { context.Invalid("Column properties are duplicated."); }
+                var count = values.Integer(xml.Reader.GetAttribute("column-count", Fo) ?? "1", 1, short.MaxValue);
+                var gap = xml.Reader.GetAttribute("column-gap", Fo) is { } distance ? properties.Length(distance, 20, false) ?? 0 : 0;
+                xml.CheckAttributes((Fo, "column-count"), (Fo, "column-gap"));
+                pages.AdmitScratch(65536);
+                var weights = new List<ColumnWeight>();
+                var columnDepth = xml.Reader.Depth;
+                if (!xml.Reader.IsEmptyElement)
+                {
+                    while (await xml.ReadAsync().ConfigureAwait(false))
+                    {
+                        if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == columnDepth) { break; }
+                        if (xml.Is(Style, "column"))
+                        {
+                            var raw = Required(xml.Reader.GetAttribute("rel-width", Style)).Trim();
+                            if (!raw.EndsWith('*')) { context.Invalid("A text-column weight is invalid."); }
+                            if (!decimal.TryParse(raw.AsSpan(0, raw.Length - 1), NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var weight) || weight <= 0) { context.Invalid("A text-column weight is invalid."); }
+                            var left = Margin("start-indent"); var right = Margin("end-indent");
+                            foreach (var side in new[] { "space-before", "space-after" })
+                            { if (Margin(side) != 0) { context.Unsupported("Vertical text-column spacing has no mapping and is omitted."); } }
+                            xml.CheckAttributes((Style, "rel-width"), (Fo, "start-indent"), (Fo, "end-indent"), (Fo, "space-before"), (Fo, "space-after"));
+                            pages.AdmitScratch(checked(65536 + (weights.Count + 1L) * 256));
+                            weights.Add(new(weight, left, right));
+                            await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+                        }
+                        else if (xml.Reader.NodeType == XmlNodeType.Element)
+                        { context.Unsupported("Column separators or other column content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                    }
+                }
+                if (weights.Count != 0 && weights.Count != count) { context.Invalid("The column definition count does not match its declared count."); }
+                if (weights.Count != 0 && (weights[0].Left != 0 || weights[^1].Right != 0))
+                { context.Unsupported("Outer text-column margins have no qualified mapping and are omitted."); weights[0] = weights[0] with { Left = 0 }; weights[^1] = weights[^1] with { Right = 0 }; }
+                columns = new(count, weights.Count == 0 ? gap : 0, weights.ToArray());
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            { context.Unsupported("This page/section property group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected page/section property text."); }
+        }
+        return columns;
+        int Margin(string name)
+        {
+            var margin = xml.Reader.GetAttribute(name, Fo) is { } value ? properties.Length(value.Trim(), 20, true) ?? 0 : 0;
+            if (margin < 0) { context.Unsupported("Negative column indents/spacing have no qualified mapping and become zero."); return 0; }
+            if (margin > 31680) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Column indents/spacing exceed the native page range."); }
+            return margin;
+        }
+    }
+
+    private string Required(string? value) { if (string.IsNullOrEmpty(value)) { context.Invalid("A page/section style identity or reference is missing."); } return value; }
+}

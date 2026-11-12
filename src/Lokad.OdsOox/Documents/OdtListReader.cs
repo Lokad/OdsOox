@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, ConversionContext context)
+internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, ConversionContext context)
 {
     private const string Text = OdfPackage.Text;
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
@@ -28,7 +28,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                 active[^1] = active[^1] with { ItemDepth = -1 };
             }
             else if (reader.NodeType == XmlNodeType.EndElement && cells.Count != 0 && cells[^1] == reader.Depth) { cells.RemoveAt(cells.Count - 1); }
-            else if (xml.Is(OdfPackage.Office, "body") || xml.Is(OdfPackage.Office, "text")) { }
+            else if (xml.Is(OdfPackage.Office, "body") || xml.Is(OdfPackage.Office, "text") || xml.Is(Text, "section")) { }
             else if (xml.Is(OdfPackage.Table, "table-cell"))
             {
                 if (!reader.IsEmptyElement)
@@ -39,8 +39,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             }
             else if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == OdfPackage.Table
                 && reader.LocalName is "table" or "table-row" or "table-rows" or "table-header-rows" or "table-row-group") { }
-            else if (xml.Is(Text, "list") && (active.Count == 0 && reader.Depth == 3
-                || cells.Count != 0 && reader.Depth == cells[^1] + 1
+            else if (xml.Is(Text, "list") && (active.Count == 0
+                || cells.Count != 0 && active[^1].Cell != cells[^1]
                 || active.Count != 0 && active[^1].ItemDepth >= 0 && reader.Depth == active[^1].ItemDepth + 1))
             {
                 var cell = cells.Count == 0 ? -1 : cells[^1];
@@ -164,7 +164,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("List character data requires a paragraph."); }
         }
 
-        OdtListStyleReader Integers() => new(new(styles, numbering, tables, graphics, context), numbering, context);
+        OdtListStyleReader Integers() => new(new(styles, numbering, tables, graphics, pages, context), numbering, context);
 
         void Enter()
         {
