@@ -41,6 +41,22 @@
     }
   },
   "documents": {
+    "tables": {
+      "paragraphs": ["Tables", "H1", "H2", "H3", "Merged", " rich bold\tend", "", "bottom", "List first", "List second", "List first", "List second", "tail", "List first", "List second", "List first", "List second", "tail", "inside", "inner2", "", "outside", "End"],
+      "labels": [null, null, null, null, null, null, null, null, "1.", "2.", "1.", "2.", null, "1.", "2.", "1.", "2.", null, null, null, null, null, null],
+      "numberedItems": 8,
+      "tables": [
+        { "name": "Data", "columns": 3, "widths": [800, 1200, 1600], "rows": [
+          [{"column":0,"span":1,"text":"H1"},{"column":1,"span":1,"text":"H2"},{"column":2,"span":1,"text":"H3"}],
+          [{"column":0,"span":2,"vertical":"restart","text":"Merged"},{"column":2,"span":1,"text":" rich bold\tend"}],
+          [{"column":0,"span":2,"vertical":"continue","text":""},{"column":2,"span":1,"text":"bottom"}],
+          [{"column":0,"span":1,"text":"List first\nList second"},{"column":1,"span":1,"text":"List first\nList second"},{"column":2,"span":1,"text":"tail"}],
+          [{"column":0,"span":1,"text":"List first\nList second"},{"column":1,"span":1,"text":"List first\nList second"},{"column":2,"span":1,"text":"tail"}]
+        ]},
+        { "name": "Host", "columns": 2, "rows": [[{"column":0,"span":1,"text":""},{"column":1,"span":1,"text":"outside"}]] },
+        { "name": "Inner", "columns": 2, "rows": [[{"column":0,"span":1,"text":"inside"},{"column":1,"span":1,"text":"inner2"}]] }
+      ]
+    },
     "lists": {
       "paragraphs": ["Lists", "Header", "One", "Continuation paragraph\tend", "One a", "One b", "Unprinted parent a", "Deep i", "Seven", "Eight", "Interruption", "Nine continued", "Restart one", "Continue two", "Bullet", "Letters aa", "Letters bb", "Roman four", "Inferred before style", "Inferred from later paragraph", "No label", "End"],
       "labels": [null, null, "1.", null, "1.a)", "1.b)", "1.a)", "1.a.i)", "7.", "8.", null, "9.", "1.", "2.", "[•]", "(AA)", "(BB)", "IV.", "1.", "2.", null, null],

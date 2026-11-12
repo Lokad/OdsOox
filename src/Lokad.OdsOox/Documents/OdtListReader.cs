@@ -2,20 +2,20 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, ConversionContext context)
+internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, ConversionContext context)
 {
     private const string Text = OdfPackage.Text;
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
     private readonly SourceListState?[] previous = new SourceListState?[9];
-    private long ordinal;
+    private readonly List<SourceListState> activeLists = [];
 
     // Scan only the same block grammar that the conversion visits. An unstyled root list
     // can inherit a list style from a later paragraph, so discover those hints before output.
     public async Task ReadHintsAsync(XmlPart xml)
     {
         numbering.AdmitScratch(64 * 1024);
-        var active = new List<(int Depth, long Ordinal, bool Unstyled, int ItemDepth)>();
-        long index = 0;
+        var active = new List<(int Depth, XmlSourcePosition Position, bool Unstyled, int ItemDepth, int Cell)>();
+        var cells = new List<int>();
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -27,13 +27,29 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             {
                 active[^1] = active[^1] with { ItemDepth = -1 };
             }
+            else if (reader.NodeType == XmlNodeType.EndElement && cells.Count != 0 && cells[^1] == reader.Depth) { cells.RemoveAt(cells.Count - 1); }
             else if (xml.Is(OdfPackage.Office, "body") || xml.Is(OdfPackage.Office, "text")) { }
+            else if (xml.Is(OdfPackage.Table, "table-cell"))
+            {
+                if (!reader.IsEmptyElement)
+                {
+                    numbering.AdmitScratch(checked(65536 + (cells.Count + 1L) * 256 + active.Count * 1024L));
+                    cells.Add(reader.Depth);
+                }
+            }
+            else if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == OdfPackage.Table
+                && reader.LocalName is "table" or "table-row" or "table-rows" or "table-header-rows" or "table-row-group") { }
             else if (xml.Is(Text, "list") && (active.Count == 0 && reader.Depth == 3
+                || cells.Count != 0 && reader.Depth == cells[^1] + 1
                 || active.Count != 0 && active[^1].ItemDepth >= 0 && reader.Depth == active[^1].ItemDepth + 1))
             {
-                CheckDepth(active.Count);
-                var current = ++index;
-                if (!reader.IsEmptyElement) { active.Add((reader.Depth, current, reader.GetAttribute("style-name", Text) is null, -1)); }
+                var cell = cells.Count == 0 ? -1 : cells[^1];
+                CheckDepth(active.Count(frame => frame.Cell == cell));
+                if (!reader.IsEmptyElement)
+                {
+                    numbering.AdmitScratch(checked(65536 + cells.Count * 256L + (active.Count + 1L) * 1024));
+                    active.Add((reader.Depth, xml.ListPosition, reader.GetAttribute("style-name", Text) is null, -1, cell));
+                }
             }
             else if (xml.Is(Text, "p"))
             {
@@ -43,7 +59,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                     var reference = (style is null ? styles.Default : styles.ParagraphFormat(style)).ListStyle;
                     if (reference is { Name.Length: > 0 })
                     {
-                        foreach (var frame in active) { if (frame.Unstyled) { numbering.Hint(frame.Ordinal, reference); } }
+                        var cell = cells.Count == 0 ? -1 : cells[^1];
+                        foreach (var frame in active) { if (frame.Unstyled && frame.Cell == cell) { numbering.Hint(frame.Position, reference); } }
                     }
                 }
                 await xml.SkipElementAsync().ConfigureAwait(false);
@@ -59,7 +76,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
         }
     }
 
-    public async Task WriteAsync(XmlPart xml, XmlWriter writer, Func<XmlPart, XmlWriter, WordListParagraph?, Task> paragraph)
+    public async Task WriteAsync(XmlPart xml, XmlWriter writer, Func<XmlPart, XmlWriter, WordListParagraph?, Task> paragraph,
+        Func<XmlPart, XmlWriter, Task> table, bool suppressIdentities)
     {
         numbering.AdmitScratch(64 * 1024);
         var frames = new List<Frame>(9);
@@ -126,6 +144,10 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                     Enter();
                     if (reader.IsEmptyElement) { Exit(); }
                 }
+                else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(OdfPackage.Table, "table"))
+                {
+                    await table(xml, writer).ConfigureAwait(false);
+                }
                 else
                 {
                     context.Unsupported("This list block and its content have no preservation mapping and are omitted.");
@@ -135,7 +157,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("List character data requires a paragraph."); }
         }
 
-        OdtListStyleReader Integers() => new(new(styles, numbering, context), numbering, context);
+        OdtListStyleReader Integers() => new(new(styles, numbering, tables, context), numbering, context);
 
         void Enter()
         {
@@ -143,10 +165,10 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             CheckDepth(frames.Count);
             var parent = frames.Count == 0 ? null : frames[^1];
             var level = frames.Count;
-            var current = ++ordinal;
             var name = reader.GetAttribute("style-name", Text);
             if (name is { Length: 0 }) { context.Invalid("The list style name is empty."); }
-            var style = name is not null ? numbering.Find(new(false, name)) : parent?.State.Style ?? numbering.Find(numbering.Hint(current));
+            var style = name is not null ? numbering.Find(new(false, name)) : parent?.State.Style
+                ?? (activeLists.Count == 0 ? null : activeLists[^1].Style) ?? numbering.Find(numbering.Hint(xml.ListPosition));
             var levels = numbering.ResolveLevels(style, parent?.Levels, level);
             var pattern = numbering.Pattern(style?.DisplayName ?? "Default", levels);
             var continuation = reader.GetAttribute("continue-list", Text);
@@ -154,17 +176,19 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             var implicitContinuation = continued is not null && Integers().Boolean(continued);
             var state = continuation is not null ? numbering.Continued(continuation)
                 : implicitContinuation && previous[level] is { } preceding && ReferenceEquals(preceding.Style, style) ? preceding : null;
-            if (state is not null && frames.Any(f => ReferenceEquals(f.State.Counter, state.Counter)))
+            if (state is not null && activeLists.Any(f => ReferenceEquals(f.Counter, state.Counter)))
             {
                 context.Unsupported("Continuation of an active ancestor list is replaced by a new counter.");
                 state = null;
             }
             var counter = state?.Counter ?? new ListCounter(levels[level].Start - 1, parent?.State.Counter.Domain ?? new());
             var own = new SourceListState(style, counter);
-            numbering.Identify(reader.GetAttribute("id", Xml), own);
+            numbering.Identify(suppressIdentities ? null : reader.GetAttribute("id", Xml), own);
             xml.CheckAttributes((Text, "style-name"), (Text, "continue-list"), (Text, "continue-numbering"), (Xml, "id"));
             frames.Add(new(reader.Depth, level, own, levels, pattern));
             counters.Add(counter);
+            numbering.AdmitScratch(checked(65536 + (activeLists.Count + 1L) * 1024));
+            activeLists.Add(own);
         }
 
         void Exit()
@@ -173,6 +197,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             previous[frame.Level] = frame.State;
             frames.RemoveAt(frames.Count - 1);
             counters.RemoveAt(counters.Count - 1);
+            activeLists.RemoveAt(activeLists.Count - 1);
         }
     }
 

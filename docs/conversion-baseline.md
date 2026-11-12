@@ -81,6 +81,14 @@ output bytes match across the two supported runtimes. Source/target page pixels 
 margins and tab placement. The frozen reference rendering pass does not establish a converter
 visual pass. Broader document coverage remains M4 work, with no new normalization exceptions.
 
+The document table increment additionally qualifies the frozen list-table fixture and a
+schema-valid merge/repeat/nesting grid. It preserves source paragraphs without the reference's
+extra body paragraph. Grid, merge, cell text and list intent are checked independently of
+package equality and rendered appearance. The pinned renderer joins adjacent target tables
+despite distinct native styles; a separator probe confirms the width effect and remains a
+separate artifact. Source/default-style, repeat and visual findings are documented with the
+[feature fixtures](../tests/fixtures/features/README.md), with the empty allowlist unchanged.
+
 ## Daily and live checks
 
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.

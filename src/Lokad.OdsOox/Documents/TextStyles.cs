@@ -171,6 +171,10 @@ internal sealed class TextStyles : IDisposable
     public WordStyleFormat Format(TextStyleDefinition value) => Resolve(value);
     public WordStyleFormat ParagraphFormat(TextStyleDefinition value) => Default.Overlay(Resolve(value));
     public WordRunFormat ParagraphSourceFont(TextStyleDefinition? value) => value is null ? SourceDefault.Run : SourceDefault.Run.Overlay(Resolve(value).Run);
+    public WordStyleFormat ParagraphFormat(TextStyleDefinition? value, WordStyleFormat inherited)
+        => Default.Overlay(inherited).Overlay(value is null ? WordStyleFormat.Empty : Resolve(value));
+    public WordRunFormat ParagraphSourceFont(TextStyleDefinition? value, WordRunFormat inherited)
+        => SourceDefault.Run.Overlay(inherited).Overlay(value is null ? WordStyleFormat.Empty.Run : Resolve(value).Run);
     public string FontName(bool document, string alias)
     {
         if (!fonts.TryGetValue((document, alias), out var family)) { context.Invalid("A referenced font-face declaration is missing."); }

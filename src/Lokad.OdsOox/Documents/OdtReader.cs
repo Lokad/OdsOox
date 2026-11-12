@@ -3,15 +3,19 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, IMemoryBudget budget, ConversionContext context)
 {
-    private readonly OdtListReader lists = new(styles, numbering, context);
+    private readonly OdtListReader lists = new(styles, numbering, tables, context);
+    private WordStyleFormat inherited = WordStyleFormat.Empty;
+    private bool suppressIdentities;
+    private bool lastBlockIsParagraph;
     public async Task ReadStylesAsync()
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         styles.Prepare();
         numbering.Prepare();
+        tables.Prepare();
         if (styles.HasListReferences)
         {
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
@@ -27,7 +31,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var root = false;
         var body = false;
         var containers = new HashSet<string>(StringComparer.Ordinal);
-        var styleReader = new OdtStyleReader(styles, numbering, context);
+        var styleReader = new OdtStyleReader(styles, numbering, tables, context);
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -97,7 +101,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
             if (xml.Is(OdfPackage.Text, "p")) { await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
-            else if (xml.Is(OdfPackage.Text, "list")) { await lists.WriteAsync(xml, writer, WriteParagraphAsync).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Text, "list")) { await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Table, "table")) { await WriteTableAsync(xml, writer).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This document block and its content have no preservation mapping and are omitted.");
@@ -107,10 +112,48 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
     }
 
+    private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
+    {
+        // Source tables can nest arbitrarily. Break synchronous continuation chains at
+        // this structural boundary; memory admission, rather than a depth quota, governs it.
+        await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
+        await new OdtTableReader(tables, budget, context).WriteAsync(xml, writer, WriteCellAsync, EmptyParagraphAsync, suppressIdentities).ConfigureAwait(false);
+        lastBlockIsParagraph = false;
+    }
+
+    private async Task WriteCellAsync(XmlPart xml, XmlWriter writer, WordStyleFormat cell, bool repeatedCopy)
+    {
+        var previous = inherited;
+        var previousSuppression = suppressIdentities;
+        var previousBlock = lastBlockIsParagraph;
+        inherited = cell;
+        suppressIdentities |= repeatedCopy;
+        lastBlockIsParagraph = false;
+        try
+        {
+            await WriteTextAsync(xml, writer).ConfigureAwait(false);
+            if (!lastBlockIsParagraph) { await EmptyParagraphAsync(writer, cell).ConfigureAwait(false); }
+        }
+        finally
+        {
+            inherited = previous;
+            suppressIdentities = previousSuppression;
+            lastBlockIsParagraph = previousBlock;
+        }
+    }
+
+    private async Task EmptyParagraphAsync(XmlWriter writer, WordStyleFormat cell)
+    {
+        await DocxWriter.Start(writer, "p").ConfigureAwait(false);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph.Overlay(cell.Paragraph), null,
+            styles.Default.Run.Overlay(cell.Run)).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
     private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list)
     {
         var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text));
-        var format = definition is null ? styles.Default : styles.ParagraphFormat(definition);
+        var format = styles.ParagraphFormat(definition, inherited);
         if (list is not null)
         {
             // List alignment precedes paragraph defaults; explicit paragraph style properties
@@ -124,8 +167,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         xml.CheckAttributes((OdfPackage.Text, "style-name"));
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list).ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition), styles.Default.Run, styles.TextDefault, budget, context);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list,
+            inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run))).ConfigureAwait(false);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, budget, context);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -150,14 +194,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     var spaces = count is null ? 1L : SpaceCount(count);
                     xml.CheckAttributes((OdfPackage.Text, "c"));
                     await paragraph.SpacesAsync(spaces).ConfigureAwait(false);
-                    await new OdtStyleReader(styles, numbering, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";
                     xml.CheckAttributes();
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
-                    await new OdtStyleReader(styles, numbering, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
                 {
@@ -176,6 +220,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        lastBlockIsParagraph = true;
     }
 
     private long SpaceCount(string value)

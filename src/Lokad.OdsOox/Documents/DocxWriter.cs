@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -43,6 +43,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 if (definition.Key.Paragraph) { await WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null).ConfigureAwait(false); }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            foreach (var table in tables.Instances)
+            {
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", "table").ConfigureAwait(false);
+                await Attribute(writer, "styleId", table.Id).ConfigureAwait(false);
+                await Attribute(writer, "customStyle", "1").ConfigureAwait(false);
+                await Value(writer, "name", table.Name).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -84,6 +93,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list)
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, null).ConfigureAwait(false);
+
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
@@ -119,6 +131,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.Alignment is { } alignment) { await Value(writer, "jc", alignment).ConfigureAwait(false); }
+        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

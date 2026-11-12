@@ -1,0 +1,160 @@
+using System.Globalization;
+
+namespace Lokad.OdsOox;
+
+internal enum DocumentTableFamily { Table, Row, Column, Cell }
+internal readonly record struct DocumentTableStyleKey(DocumentTableFamily Family, TextStyleScope Scope, string Name);
+internal sealed record WordTableBorder(string Style, int Size, string? Color);
+internal sealed record WordTablePatch
+{
+    public WordStyleFormat Text { get; init; } = WordStyleFormat.Empty;
+    public int? Width { get; init; }
+    public int? PercentWidth { get; init; }
+    public decimal? RelativeColumn { get; init; }
+    public string? Alignment { get; init; }
+    public int? LeftMargin { get; init; }
+    public int? RowHeight { get; init; }
+    public bool? ExactHeight { get; init; }
+    public bool? CannotSplit { get; init; }
+    public string? Fill { get; init; }
+    public WordTableBorder? Left { get; init; }
+    public WordTableBorder? Right { get; init; }
+    public WordTableBorder? Top { get; init; }
+    public WordTableBorder? Bottom { get; init; }
+    public int? PaddingLeft { get; init; }
+    public int? PaddingRight { get; init; }
+    public int? PaddingTop { get; init; }
+    public int? PaddingBottom { get; init; }
+    public string? Vertical { get; init; }
+    public WordTablePatch Overlay(WordTablePatch child) => new()
+    {
+        Text = Text.Overlay(child.Text), Width = child.Width ?? Width, PercentWidth = child.PercentWidth ?? PercentWidth,
+        RelativeColumn = child.RelativeColumn ?? RelativeColumn, Alignment = child.Alignment ?? Alignment,
+        LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = child.RowHeight ?? RowHeight, ExactHeight = child.ExactHeight ?? ExactHeight,
+        CannotSplit = child.CannotSplit ?? CannotSplit, Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
+        Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
+        PaddingLeft = child.PaddingLeft ?? PaddingLeft, PaddingRight = child.PaddingRight ?? PaddingRight,
+        PaddingTop = child.PaddingTop ?? PaddingTop, PaddingBottom = child.PaddingBottom ?? PaddingBottom
+    };
+}
+
+internal sealed record WordTableInstanceStyle(string Id, string Name);
+
+internal sealed class DocumentTableStyles : IDisposable
+{
+    private readonly ConversionContext context;
+    private readonly TextStyles textStyles;
+    private readonly IMemoryReservation memory;
+    private readonly Dictionary<DocumentTableStyleKey, Definition> definitions = [];
+    private readonly Dictionary<DocumentTableFamily, Definition> defaults = [];
+    private readonly List<WordTableInstanceStyle> instances = [];
+    private long retained;
+    public IReadOnlyList<WordTableInstanceStyle> Instances => instances;
+
+    public DocumentTableStyles(TextStyles textStyles, IMemoryBudget budget, ConversionContext context)
+    {
+        this.textStyles = textStyles;
+        this.context = context;
+        memory = context.Reserve(budget, 0);
+    }
+
+    public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, string? alias, bool document, bool isDefault)
+    {
+        Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Text.Run.Font?.Length ?? 0)) * 8);
+        var definition = new Definition(key, parent, patch, alias, document, context.Part);
+        if (isDefault)
+        {
+            if (!defaults.TryAdd(key.Family, definition)) { context.Invalid("A default document table style is duplicated."); }
+        }
+        else if (!definitions.TryAdd(key, definition)) { context.Invalid("A document table style identity is duplicated."); }
+    }
+
+    public void Prepare()
+    {
+        foreach (var definition in defaults.Values) { Resolve(definition); }
+        foreach (var definition in definitions.Values) { Resolve(definition); }
+    }
+
+    public WordTablePatch Find(DocumentTableFamily family, string? name)
+    {
+        var fallback = defaults.TryGetValue(family, out var standard) ? Resolve(standard) : new WordTablePatch();
+        return fallback.Overlay(Explicit(family, name));
+    }
+
+    public WordTablePatch Explicit(DocumentTableFamily family, string? name)
+    {
+        if (name is null) { return new(); }
+        if (!definitions.TryGetValue(new(family, TextStyleScope.ContentAutomatic, name), out var value)
+            && !definitions.TryGetValue(new(family, TextStyleScope.Named, name), out value))
+        {
+            context.Invalid("A referenced document table style is missing or has the wrong family.");
+        }
+        return Resolve(value);
+    }
+
+    public WordTableInstanceStyle Instance(string? name)
+    {
+        Admit(512 + (name?.Length ?? 0) * 4L);
+        var value = new WordTableInstanceStyle("T" + instances.Count.ToString(CultureInfo.InvariantCulture), name ?? "Table");
+        instances.Add(value);
+        return value;
+    }
+
+    private WordTablePatch Resolve(Definition definition)
+    {
+        if (definition.Resolved is { } known) { return known; }
+        // Coarse style storage includes inheritance scratch and resolved copies.
+        var path = new List<Definition>();
+        var seen = new HashSet<DocumentTableStyleKey>();
+        var current = definition;
+        WordTablePatch result;
+        while (true)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (current.Resolved is { } cached) { result = cached; break; }
+            if (!seen.Add(current.Key)) { context.Part = current.Part; context.Invalid("Document table style inheritance contains a cycle."); }
+            path.Add(current);
+            if (current.Parent is null) { result = new(); break; }
+            if (!definitions.TryGetValue(new(current.Key.Family, TextStyleScope.Named, current.Parent), out var parent))
+            {
+                context.Part = current.Part;
+                context.Invalid("A named document table parent style is missing.");
+            }
+            current = parent;
+        }
+        for (var index = path.Count - 1; index >= 0; index--)
+        {
+            var item = path[index];
+            var patch = item.Patch;
+            if (item.Alias is { } alias)
+            {
+                var part = context.Part;
+                context.Part = item.Part;
+                patch = patch with { Text = patch.Text with { Run = patch.Text.Run with { Font = textStyles.FontName(item.Document, alias) } } };
+                context.Part = part;
+            }
+            result = result.Overlay(patch);
+            item.Resolved = result;
+        }
+        return result;
+    }
+
+    private void Admit(long bytes)
+    {
+        retained = checked(retained + bytes);
+        context.Grow(memory, checked((retained + 65535) / 65536 * 65536));
+    }
+
+    public void Dispose() => memory.Dispose();
+
+    private sealed class Definition(DocumentTableStyleKey key, string? parent, WordTablePatch patch, string? alias, bool document, string part)
+    {
+        public DocumentTableStyleKey Key { get; } = key;
+        public string? Parent { get; } = parent;
+        public WordTablePatch Patch { get; } = patch;
+        public string? Alias { get; } = alias;
+        public bool Document { get; } = document;
+        public string Part { get; } = part;
+        public WordTablePatch? Resolved { get; set; }
+    }
+}

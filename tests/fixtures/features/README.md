@@ -1,5 +1,32 @@
 # Supplementary feature fixtures
 
+`tables.odt.xml` is an authored ODF 1.3 text fixture validated against the pinned Relax NG
+schema. It checks a five-row, three-column table with an initial header, a 2×2 merge, repeated
+rows/cells containing inferred lists, rich text, cell formatting and adjacent/nested tables.
+Independent expectations cover 23 paragraphs, eight labels, all three grids and merge
+continuations. Native-schema-valid changes to a span, merge state, grid width or text must fail.
+Cell-style selection follows ODF §19.619: explicit cell style wins over row default, then
+column default; the unselected defaults do not contribute properties. Separate tests check
+this selection, family inheritance, malformed coverage, format bounds, repeated identities,
+deep nesting, bounded row streaming and every admission/cancellation point.
+
+Pinned reference output and inspected source/native renderings are retained under ignored
+`artifacts/conversion/m4-tables/`. The reference does not retain the complete repeated list
+content or paragraph-inferred labels and adds body paragraphs. Its DOCX has no table captions;
+caption mismatch is an explicit representation difference, separate from lost text. The SDK
+reports logical `start` alignments and its `true` header flag, while the published transitional
+schema accepts those spellings. Validation-only processing of MCE attributes is recorded
+separately. Raw/payload/normalized package equality remains false; no allowlist changes.
+
+The native target preserves authored cell styles, content and merge topology, but its inspected
+rendering is not a pixel match. The pinned renderer joins adjacent native tables with distinct
+table style IDs and stretches the first table to the following table's full width. A separate
+development-only DOCX probe inserts an empty paragraph between tables and restores the expected
+physical grid width. That probe changes the source paragraph sequence and is not library output.
+The converter gives each table a distinct native style to follow the published table-boundary
+rule without introducing extra body paragraphs. Default margins, tabs and renderer coverage
+remain open. These findings are distinct from native-schema and source-content passes.
+
 `lists.odt.xml` is an authored ODF 1.3 text fixture with 22 paragraphs and 17 labeled or
 suppressed-label item paragraphs. Independent expectations check text/order/whitespace and
 visible native labels: nested decimal/Latin/Roman counters, headers, continuation paragraphs,

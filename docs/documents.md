@@ -48,6 +48,22 @@ await TextDocumentConverter.ConvertAsync(input, output,
   and matching-style `text:continue-numbering` use native numbering instances. Explicit list
   references take precedence over the Boolean flag. Counter values use the DOCX integer range;
   exceeding it or the nine-level bound fails with FormatLimit, not a processing quota.
+- Native tables with declared grids of at most 63 columns, ordered rows/cells, horizontal
+  and vertical rectangular merges, compact covered placeholders, and row/cell repetition.
+  Coverage, overlaps and out-of-grid or past-end merges are checked. Repeated ordinary cells
+  must be unmerged; repeated rows cannot contain vertical merges or their continuations.
+  Missing trailing ordinary cells become empty native cells; covered placeholders are required.
+  Paragraphs, lists and nested tables use the same conversion path inside cells. Native cells
+  receive a required final empty paragraph only when empty or ending in a nested table.
+- Table/row/column/cell style families support named/default/automatic scopes and named
+  inheritance. Cell style selection is explicit cell, otherwise row default, otherwise column
+  default, with family defaults supplying absent properties. Row/column defaults do not overlay
+  an explicitly selected cell style. Cell text formatting precedes explicit paragraph/span
+  formatting. Physical column/table widths, weighted columns against an absolute table width,
+  left/center/right alignment, left indent, row height/minimum height, row splitting, initial
+  repeating header rows, cell fills, padding, basic borders and vertical alignment are mapped.
+  Source table names become native captions. Distinct native table styles preserve adjacent
+  table identities without adding source-absent body paragraphs.
 
 Ordinary hierarchy and continuation share a native numbering instance. A restart, changed
 style or discontinuous ancestor context can require a new instance with level overrides.
@@ -59,7 +75,7 @@ template in a numbered definition, since readers can truncate a native bullet to
 character. Its visible label survives, while its editor classification differs from a plain
 single-character bullet. These are representation limits, not normalization exceptions.
 
-Effective source inheritance is resolved and flattened into native style definitions. Paragraph
+Paragraph/character inheritance is resolved and flattened into native style definitions. Paragraph
 and character style names and references remain editable, and runs carry resolved direct
 formatting to preserve nested spans and resets across Word's toggle-property rules. The source
 parent-edit propagation graph is not recreated; this is a representation limit of this first
@@ -70,6 +86,11 @@ before/after spacing. Font availability, shaping, line breaking and pagination r
 responsibility. Complex-script/East Asian font properties and language-specific behavior are not
 yet mapped.
 
+Table-family properties resolve directly onto native tables, rows and cells. Their original
+row/column/cell style names and parent-edit propagation graphs are not recreated as native
+style definitions. Each concrete table receives a native table style identity and its source
+table name, while its resolved properties remain directly editable.
+
 ## Unsupported content and loss policy
 
 Strict mode fails on unsupported parts, elements, attributes, style groups or property values.
@@ -79,7 +100,7 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Tables/merges, hyperlinks, bookmarks, images, headings/outline semantics, sections,
+Hyperlinks, bookmarks, images, headings/outline semantics, sections,
 page layouts, headers/footers, notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
 content.xml/styles.xml are diagnosed. This is the first M4 production path; those features remain
@@ -95,6 +116,14 @@ and legacy distance uses a native separator space. Continuing an active ancestor
 diagnosed and uses a new counter in lossy mode. List XML identities map counter references;
 general bookmark/field behavior is not implemented.
 
+Unsupported table behavior includes fields/formulas and typed scalar behavior beyond retained
+paragraph text, covered-cell content/styling, noncontiguous repeating headers, relative column
+weights without an absolute table width, and unrepresented style/layout properties. Strict mode
+fails; AllowLossy diagnoses the omitted behavior. It never silently discards covered-cell text.
+Repetition containing XML identities requires loss permission: only the first expanded copy
+retains each identity, and later list references resolve to that copy. Ordinary repetitions
+reparse the governed source row/cell, constructing fresh list counters and nested table instances.
+
 ## Ownership and qualification
 
 Each conversion owns a scope within the borrowed budget. Coarse reservations admit framework
@@ -108,11 +137,19 @@ complete before their storage reservations are released. No mutable state is sha
 conversions.
 
 List storage admits style definitions, compiled patterns, native instances, referenced XML
-identities and implicit-style hints. The active list stack is bounded by DOCX's nine levels.
+identities and implicit-style hints. Each native list hierarchy is bounded by DOCX's nine levels;
+lists inside nested table cells begin a new hierarchy and retain enclosing style context.
 Sequential items reuse an instance; retained storage is proportional to definitions and
 required numbering segments rather than processed item count. Scratch admission includes
 overlapping builders, bound ancestor symbols and all retained level-template copies before
 materialization, and refunds temporary storage after the retained representation is admitted.
+
+Table styles and native instance identities remain owned through styles-part serialization.
+Each active table owns a coarse grid/merge/frame reservation. Ordinary rows stream without a
+retained row collection. Only repeated source rows/cells use an admitted UTF-8 snapshot, including
+buffer-growth overlap and original list-hint positions; it remains owned through every awaited
+replay. Nested table boundaries yield to prevent synchronous stack growth, with live memory
+admission governing their retained frames. There is no independent nesting or processing quota.
 
 The first fixture is the frozen, ODF-schema-valid `paragraphs.odt`. Independent expectations
 check paragraph count/order, exact whitespace, Unicode and bold text; target validation checks
@@ -144,9 +181,24 @@ formats and literal tabs. Output raw/payload bytes match on .NET 10 and prerelea
 The revised list and separate child-restart renderings were inspected; bound ancestors and
 complete affixed bullets survive. Page pixels still differ, including default margins/tabs.
 Pinned-reference discrepancies and the source-counter interpretation are recorded with the
-[feature fixture](../tests/fixtures/features/README.md). Tables remain outside this increment;
-the frozen list-table input still requires their implementation.
+[feature fixture](../tests/fixtures/features/README.md).
+
+The frozen list-table input now passes source intent without the reference's extra body
+paragraph. The supplementary ODF-schema-valid table fixture independently checks 23 paragraphs,
+eight labeled list paragraphs, three native tables, exact grid widths and horizontal/vertical
+merge topology. Schema-valid mutations to spans, continuations, widths and text fail intent.
+Target schema/OPC checks pass; governed/unbounded/asynchronous/concurrent conversions agree.
+Every admission refusal/cancellation refunds storage, including outstanding styles-part I/O.
+Reference equality remains a separate failed gate with an unchanged normalization allowlist.
+The inspected source/native renders differ: the pinned renderer loses repeated/inferred list
+content from the source and joins adjacent native tables despite their distinct styles, changing
+the first table's displayed width. A development-only separator probe restores its physical
+width, while introducing a source-absent paragraph; it is not the converter output. Default
+page geometry, tabs and wider visual fidelity remain unqualified. Evidence is under
+`artifacts/conversion/m4-tables/`.
 
 Mapping references: [ODF 1.3 Part 3, whitespace §6.1.2 and style inheritance §16.2](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html),
 [WordprocessingML document structure](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document),
 and [Word toggle-property behavior](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f7130225-2368-48f3-acae-a9d278d0fb25).
+Table selection/repetition follows ODF §§19.619, 19.679 and 19.681. Native table boundaries and
+the 63-cell limit follow [Word table behavior](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/232ad787-a044-4a52-851d-b4544c285aab).

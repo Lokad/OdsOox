@@ -1,0 +1,287 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdtTableReader(DocumentTableStyles styles, IMemoryBudget budget, ConversionContext context)
+{
+    private const string Table = OdfPackage.Table;
+    private readonly List<WordTableColumn> columns = [];
+    private readonly Merge?[] merges = new Merge?[63];
+    private IReadOnlyList<int?> widths = [];
+    private long rowNumber;
+
+    public async Task WriteAsync(XmlPart xml, XmlWriter writer,
+        Func<XmlPart, XmlWriter, WordStyleFormat, bool, Task> cellContent,
+        Func<XmlWriter, WordStyleFormat, Task> emptyParagraph, bool suppressIdentities)
+    {
+        using var memory = context.Reserve(budget, 64 * 1024);
+        var name = xml.Reader.GetAttribute("name", Table);
+        var format = styles.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", Table));
+        xml.CheckAttributes((Table, "name"), (Table, "style-name"));
+        var depth = xml.Reader.Depth;
+        var opened = false;
+        var bodyRows = false;
+        int? headerDepth = null;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                var reader = xml.Reader;
+                if (reader.NodeType == XmlNodeType.EndElement)
+                {
+                    if (reader.Depth == depth) { break; }
+                    if (reader.Depth == headerDepth) { headerDepth = null; }
+                }
+                else if (xml.Is(Table, "table-column"))
+                {
+                    if (opened) { context.Invalid("Table columns must precede rows."); }
+                    var count = (int)Count(xml, "number-columns-repeated", 63);
+                    if (count > 63 - columns.Count) { Limit("Word tables support at most 63 columns."); }
+                    var column = new WordTableColumn(styles.Find(DocumentTableFamily.Column, reader.GetAttribute("style-name", Table)), reader.GetAttribute("default-cell-style-name", Table));
+                    xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "style-name"), (Table, "default-cell-style-name"));
+                    for (var index = 0; index < count; index++) { columns.Add(column); }
+                    await EmptyTokenAsync(xml).ConfigureAwait(false);
+                }
+                else if (reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Table
+                    && reader.LocalName is "table-columns" or "table-column-group" or "table-rows" or "table-row-group" or "table-header-rows")
+                {
+                    xml.CheckAttributes();
+                    if (reader.LocalName == "table-header-rows" && !reader.IsEmptyElement) { headerDepth = reader.Depth; }
+                }
+                else if (xml.Is(Table, "table-row"))
+                {
+                    if (!opened)
+                    {
+                        if (columns.Count == 0) { context.Invalid("A text table must declare its columns."); }
+                        widths = Widths(format);
+                        await WordTableWriter.StartAsync(writer, styles.Instance(name), name, format, widths).ConfigureAwait(false);
+                        opened = true;
+                    }
+                    var header = headerDepth is not null;
+                    if (header && bodyRows) { context.Unsupported("Native repeated table headers must form an initial contiguous row prefix; later header rows retain content without header behavior."); header = false; }
+                    bodyRows |= !header;
+                    var repeat = Count(xml, "number-rows-repeated", uint.MaxValue);
+                    if (repeat == 1) { await RowAsync(xml, writer, header, false, suppressIdentities).ConfigureAwait(false); }
+                    else
+                    {
+                        using var snapshot = new OdtSourceSnapshot(budget, context);
+                        await snapshot.CaptureAsync(xml).ConfigureAwait(false);
+                        if (snapshot.HasIdentities) { context.Unsupported("Repeated identities are retained only for the first expanded copy; references resolve to that copy."); }
+                        for (long index = 0; index < repeat; index++)
+                        {
+                            await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions);
+                            if (!await replay.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated row is empty."); }
+                            await RowAsync(replay, writer, header, true, suppressIdentities || index != 0).ConfigureAwait(false);
+                        }
+                    }
+                }
+                else if (reader.NodeType == XmlNodeType.Element)
+                {
+                    context.Unsupported("This table block and its content have no preservation mapping and are omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a text table."); }
+            }
+        }
+        if (!opened) { context.Unsupported("A table with no rows has no native table mapping and is omitted."); return; }
+        if (merges.Any(m => m is not null && m.EndRow >= rowNumber)) { context.Invalid("A vertical merge extends beyond the table rows."); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        async Task RowAsync(XmlPart source, XmlWriter target, bool header, bool repeated, bool suppress)
+        {
+            var rowFormat = styles.Find(DocumentTableFamily.Row, source.Reader.GetAttribute("style-name", Table));
+            var rowCellStyle = source.Reader.GetAttribute("default-cell-style-name", Table);
+            source.CheckAttributes((Table, "style-name"), (Table, "default-cell-style-name"), (Table, "number-rows-repeated"));
+            if (repeated && merges.Any(m => m is not null && m.EndRow >= rowNumber)) { context.Invalid("A row containing vertical merge continuations cannot be repeated."); }
+            await WordTableWriter.RowAsync(target, rowFormat, header).ConfigureAwait(false);
+            var column = 0;
+            var rowDepth = source.Reader.Depth;
+            if (!source.Reader.IsEmptyElement)
+            {
+                while (await source.ReadAsync().ConfigureAwait(false))
+                {
+                    if (source.Reader.NodeType == XmlNodeType.EndElement && source.Reader.Depth == rowDepth) { break; }
+                    if (source.Is(Table, "table-cell") || source.Is(Table, "covered-table-cell"))
+                    {
+                        var count = (int)Count(source, "number-columns-repeated", 63);
+                        if (count > columns.Count - column) { context.Invalid("The row has more cells than its declared columns."); }
+                        if (count == 1) { await CellAsync(source, false, suppress).ConfigureAwait(false); }
+                        else
+                        {
+                            using var snapshot = new OdtSourceSnapshot(budget, context);
+                            await snapshot.CaptureAsync(source).ConfigureAwait(false);
+                            if (snapshot.HasIdentities) { context.Unsupported("Repeated identities are retained only for the first expanded copy; references resolve to that copy."); }
+                            for (var index = 0; index < count; index++)
+                            {
+                                await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions);
+                                if (!await replay.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated cell is empty."); }
+                                await CellAsync(replay, true, suppress || index != 0).ConfigureAwait(false);
+                            }
+                        }
+                    }
+                    else if (source.Reader.NodeType == XmlNodeType.Element)
+                    {
+                        context.Unsupported("This row content has no preservation mapping and is omitted.");
+                        await source.SkipElementAsync().ConfigureAwait(false);
+                    }
+                    else if (source.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A text table row requires cells."); }
+                }
+            }
+            while (column < columns.Count)
+            {
+                if (Active(column) is not null) { context.Invalid("A required covered-cell placeholder is missing."); }
+                var cell = CellFormat(column, null);
+                await WordTableWriter.CellAsync(target, cell, 1, null, CellWidth(column, 1)).ConfigureAwait(false);
+                await emptyParagraph(target, cell.Text).ConfigureAwait(false);
+                await target.WriteEndElementAsync().ConfigureAwait(false);
+                column++;
+            }
+            await target.WriteEndElementAsync().ConfigureAwait(false);
+            rowNumber++;
+
+            async Task CellAsync(XmlPart cellXml, bool cellRepeated, bool repeatedIdentity)
+            {
+                var covered = cellXml.Is(Table, "covered-table-cell");
+                if (covered)
+                {
+                    var merge = Active(column);
+                    if (merge is null || merge.StartRow == rowNumber && merge.Column == column) { context.Invalid("A covered cell has no merge anchor."); }
+                    if (repeated && merge.StartRow < rowNumber) { context.Invalid("A vertically merged row cannot be repeated."); }
+                    if (cellXml.Reader.GetAttribute("style-name", Table) is not null) { context.Unsupported("Covered-cell styling has no separate native cell and is omitted."); }
+                    CheckCellAttributes(cellXml, true);
+                    await CoveredContentAsync(cellXml).ConfigureAwait(false);
+                    if (merge.StartRow < rowNumber && merge.Column == column)
+                    {
+                        var continuation = merge.Format with { Top = new("nil", 0, null), Bottom = merge.EndRow == rowNumber ? merge.Format.Bottom : new("nil", 0, null) };
+                        await WordTableWriter.CellAsync(target, continuation, merge.Width, "continue", CellWidth(column, merge.Width)).ConfigureAwait(false);
+                        await emptyParagraph(target, WordStyleFormat.Empty).ConfigureAwait(false);
+                        await target.WriteEndElementAsync().ConfigureAwait(false);
+                    }
+                    column++;
+                    return;
+                }
+                var span = (int)Count(cellXml, "number-columns-spanned", 63);
+                var height = Count(cellXml, "number-rows-spanned", uint.MaxValue);
+                if (span > columns.Count - column) { context.Invalid("A cell merge exceeds its table grid."); }
+                if (cellRepeated && (span != 1 || height != 1)) { context.Invalid("Merged cells cannot use column repetition."); }
+                if (repeated && height != 1) { context.Invalid("Rows containing vertical merges cannot be repeated."); }
+                for (var index = column; index < column + span; index++) { if (Active(index) is not null) { context.Invalid("Table cell merges overlap or a covered placeholder is missing."); } }
+                var cellFormat = CellFormat(column, cellXml.Reader.GetAttribute("style-name", Table));
+                CheckCellAttributes(cellXml, false);
+                if (span > 1 || height > 1)
+                {
+                    var range = new Merge(column, span, rowNumber, checked(rowNumber + height - 1), cellFormat);
+                    for (var index = column; index < column + span; index++) { merges[index] = range; }
+                }
+                var painted = height > 1 ? cellFormat with { Bottom = new("nil", 0, null) } : cellFormat;
+                await WordTableWriter.CellAsync(target, painted, span, height > 1 ? "restart" : null, CellWidth(column, span)).ConfigureAwait(false);
+                await cellContent(cellXml, target, cellFormat.Text, repeatedIdentity).ConfigureAwait(false);
+                await target.WriteEndElementAsync().ConfigureAwait(false);
+                column++;
+            }
+
+            WordTablePatch CellFormat(int position, string? own)
+            {
+                // ODF 19.619 selects one cell style; row/column defaults are not
+                // property layers underneath an explicitly styled cell.
+                var patch = styles.Find(DocumentTableFamily.Cell, own ?? rowCellStyle ?? columns[position].CellStyle);
+                if (patch.Fill is null or "auto" && rowFormat.Fill is not null) { patch = patch with { Fill = rowFormat.Fill }; }
+                return patch;
+            }
+        }
+    }
+
+    private Merge? Active(int column) => merges[column] is { } merge && merge.EndRow >= rowNumber ? merge : null;
+
+    private int? CellWidth(int column, int span)
+    {
+        long total = 0;
+        for (var index = column; index < column + span; index++) { if (widths[index] is not { } value) { return null; } else { total += value; } }
+        if (total > int.MaxValue) { Limit("The cell width exceeds native Word units."); }
+        return (int)total;
+    }
+
+    private IReadOnlyList<int?> Widths(WordTablePatch table)
+    {
+        var result = columns.Select(c => c.Format.Width).ToArray();
+        var relative = columns.Where(c => c.Format.RelativeColumn is not null).ToArray();
+        if (relative.Length == 0) { return result; }
+        if (table.Width is not { } total)
+        {
+            context.Unsupported("Relative column weights without an absolute table width have no qualified grid mapping; absolute or automatic widths are used.");
+            return result;
+        }
+        long fixedWidth = 0;
+        foreach (var column in columns) { if (column.Format.RelativeColumn is null) { fixedWidth += column.Format.Width ?? 0; } }
+        if (fixedWidth >= total) { context.Unsupported("The table width cannot fit its fixed columns; relative column weights are omitted."); return result; }
+        var maximum = relative.Max(c => c.Format.RelativeColumn ?? 1);
+        var sum = relative.Sum(c => (c.Format.RelativeColumn ?? 1) / maximum);
+        for (var index = 0; index < columns.Count; index++)
+        {
+            if (columns[index].Format.RelativeColumn is { } weight)
+            { result[index] = (int)decimal.Round((total - fixedWidth) * (weight / maximum) / sum, 0, MidpointRounding.AwayFromZero); }
+        }
+        return result;
+    }
+
+    private void CheckCellAttributes(XmlPart xml, bool covered)
+    {
+        var type = xml.Reader.GetAttribute("value-type", OdfPackage.Office);
+        if (type is not (null or "string" or "void")) { context.Unsupported("Typed table-cell scalar behavior has no Word field mapping; paragraph text is retained and the scalar type is omitted."); }
+        if (covered) { xml.CheckAttributes((Table, "style-name"), (Table, "number-columns-repeated"), (OdfPackage.Office, "value-type")); }
+        else { xml.CheckAttributes((Table, "style-name"), (Table, "number-columns-repeated"), (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (OdfPackage.Office, "value-type")); }
+    }
+
+    private async Task CoveredContentAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        var warned = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return; }
+            if (xml.Is(OdfPackage.Text, "p")) { xml.CheckAttributes(); }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (!warned) { context.Unsupported("Covered-cell content has no separate native cell and is omitted."); warned = true; }
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                int count;
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                {
+                    if (!warned && xml.TextChunk(count).IndexOfAnyExcept(" \t\r\n") >= 0)
+                    { context.Unsupported("Covered-cell text has no separate native cell and is omitted."); warned = true; }
+                }
+            }
+        }
+    }
+
+    private long Count(XmlPart xml, string name, ulong maximum)
+    {
+        var value = xml.Reader.GetAttribute(name, Table);
+        if (value is null) { return 1; }
+        var digits = value.AsSpan().Trim();
+        if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
+        if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyExcept('0') < 0) { context.Invalid("A text table repeat or span must be a positive integer."); }
+        if (!ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count > maximum) { Limit("A table repeat or span exceeds the native column or ZIP32 size bound."); }
+        return (long)count;
+    }
+
+    private async Task EmptyTokenAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element || xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A table column declaration contains content."); }
+        }
+    }
+
+    private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
+    private sealed record Merge(int Column, int Width, long StartRow, long EndRow, WordTablePatch Format);
+}

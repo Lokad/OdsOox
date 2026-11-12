@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, ConversionContext context)
+internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, ConversionContext context)
 {
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -48,6 +48,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
         var family = xml.Reader.GetAttribute("family", Style);
+        if (OdtTableStyleReader.Family(family) is { } tableFamily)
+        {
+            await new OdtTableStyleReader(tables, this, context).ReadAsync(xml, tableFamily, scope, document).ConfigureAwait(false);
+            return;
+        }
         if (family is not ("text" or "paragraph"))
         {
             context.Unsupported("This document style family has no preservation mapping.");
@@ -134,7 +139,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return (format, alias);
     }
 
-    private WordParagraphFormat ReadParagraph(XmlPart xml)
+    public WordParagraphFormat ReadParagraph(XmlPart xml)
     {
         var format = new WordParagraphFormat();
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }

@@ -210,6 +210,37 @@ using (var zip = new ZipArchive(listOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: nested lists, restarts, continuation, label definitions and literal tabs verified; {listOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+foreach (var tableFixture in new[] { "tables", "list-table" })
+{
+    using var tableInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, tableFixture + ".odt"));
+    using var tableOutput = new MemoryStream();
+    await TextDocumentConverter.ConvertAsync(tableInput, tableOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+    if (!tableInput.CanRead || !tableOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Table conversion ownership/cleanup failed."); }
+    using var zip = new ZipArchive(tableOutput, ZipArchiveMode.Read, true);
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    using var part = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(part);
+    var tables = document.Descendants(w + "tbl").ToArray();
+    if (tables.Length != (tableFixture == "tables" ? 3 : 1)) { throw new InvalidDataException("Table count differs."); }
+    if (tableFixture == "tables")
+    {
+        var rows = tables[0].Elements(w + "tr").ToArray();
+        var span = rows[1].Elements(w + "tc").First().Element(w + "tcPr");
+        var continuation = rows[2].Elements(w + "tc").First().Element(w + "tcPr");
+        var paragraphs = document.Descendants(w + "p").ToArray();
+        if (rows.Length != 5 || paragraphs.Length != 23
+            || (string?)span?.Element(w + "gridSpan")?.Attribute(w + "val") != "2"
+            || (string?)span?.Element(w + "vMerge")?.Attribute(w + "val") != "restart"
+            || (string?)continuation?.Element(w + "vMerge")?.Attribute(w + "val") != "continue"
+            || document.Descendants(w + "numPr").Count() != 8
+            || paragraphs.SelectMany(p => p.Descendants(w + "t")).Count(t => t.Value == "List first") != 4)
+        { throw new InvalidDataException("Installed table merges, row/cell repetition or list text differ."); }
+    }
+    else if (document.Descendants(w + "p").Count() != 4 || tables[0].Elements(w + "tr").Count() != 1)
+    { throw new InvalidDataException("Frozen table content or paragraph count differs."); }
+    Console.WriteLine($"ODT -> DOCX: {tableFixture} native table structure and cleanup verified; {tableOutput.Length} finalized bytes.");
+}
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

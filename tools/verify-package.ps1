@@ -60,6 +60,9 @@ $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
 if ($LASTEXITCODE -ne 0) { throw 'ODT consumer fixture packaging failed.' }
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/lists.odt.xml') (Join-Path $consumerRoot 'lists.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT list consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/tables.odt.xml') (Join-Path $consumerRoot 'tables.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT table consumer fixture packaging failed.' }
+Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/fixtures/input/list-table.odt') -Destination $consumerRoot
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
@@ -87,6 +90,9 @@ $receipt = @{
     odsHyperlinks = $true
     odtParagraphsWhitespaceAndBold = $true
     odtListsAndCounters = $true
+    odtTablesAndMerges = $true
+    odtTableFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'tables.odt') -Algorithm SHA256).Hash
+    odtFrozenTableFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'list-table.odt') -Algorithm SHA256).Hash
     odtListsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'lists.odt') -Algorithm SHA256).Hash
     odtFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'paragraphs.odt') -Algorithm SHA256).Hash
     sourceFixtures = 'Schema-valid authored variants; source schema audit recorded separately.'
@@ -101,5 +107,5 @@ $receipt = @{
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, seven ODS inputs and paragraph/list ODT conversion: $packagePath"
+Write-Output "Qualified local package, seven ODS inputs and four paragraph/list/table ODT inputs: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

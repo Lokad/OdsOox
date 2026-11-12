@@ -1,0 +1,127 @@
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+// Owns one repeated source row/cell. Replay reparses markup through the ordinary document
+// path, so list counters and nested table instances are freshly constructed for each copy.
+internal sealed class OdtSourceSnapshot : IDisposable
+{
+    private readonly ConversionContext context;
+    private readonly IMemoryReservation memory;
+    private readonly List<XmlSourcePosition> lists = [];
+    private readonly BufferStream bytes;
+    public bool HasIdentities { get; private set; }
+    public IReadOnlyList<XmlSourcePosition> ListPositions => lists;
+
+    public OdtSourceSnapshot(IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        memory = context.Reserve(budget, 192 * 1024);
+        bytes = new(this);
+    }
+
+    public Stream Open() => bytes.Open();
+
+    public async Task CaptureAsync(XmlPart source)
+    {
+        await using var writer = XmlWriter.Create(bytes, new XmlWriterSettings
+        {
+            Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false,
+            Indent = false, NewLineHandling = NewLineHandling.Entitize, OmitXmlDeclaration = true
+        });
+        var depth = source.Reader.Depth;
+        while (true)
+        {
+            var reader = source.Reader;
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                if (source.Is(OdfPackage.Text, "list"))
+                {
+                    if (lists.Count == lists.Capacity)
+                    {
+                        var capacity = lists.Capacity == 0 ? 4 : checked(lists.Capacity * 2);
+                        Admit(bytes.Capacity, capacity);
+                        lists.Capacity = capacity;
+                    }
+                    lists.Add(source.ListPosition);
+                }
+                await writer.WriteStartElementAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI).ConfigureAwait(false);
+                if (reader.MoveToFirstAttribute())
+                {
+                    do
+                    {
+                        if (reader.NamespaceURI == "http://www.w3.org/XML/1998/namespace" && reader.LocalName == "id") { HasIdentities = true; }
+                        await writer.WriteAttributeStringAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI, reader.Value).ConfigureAwait(false);
+                    } while (reader.MoveToNextAttribute());
+                    reader.MoveToElement();
+                }
+                if (reader.IsEmptyElement)
+                {
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    if (reader.Depth == depth) { break; }
+                }
+            }
+            else if (reader.NodeType == XmlNodeType.EndElement)
+            {
+                await writer.WriteFullEndElementAsync().ConfigureAwait(false);
+                if (reader.Depth == depth) { break; }
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                int count;
+                while ((count = await source.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                {
+                    await writer.WriteStringAsync(new string(source.TextChunk(count))).ConfigureAwait(false);
+                }
+            }
+            if (!await source.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated source element is incomplete."); }
+        }
+        await writer.FlushAsync().ConfigureAwait(false);
+    }
+
+    private void Admit(int capacity, int listCapacity)
+        => context.Grow(memory, checked(192 * 1024 + capacity * 4L + listCapacity * 32L));
+
+    public void Dispose() => memory.Dispose();
+
+    private sealed class BufferStream(OdtSourceSnapshot owner) : Stream
+    {
+        private byte[] buffer = [];
+        private int length;
+        public int Capacity => buffer.Length;
+        public Stream Open() => new MemoryStream(buffer, 0, length, false, false);
+        public override ValueTask WriteAsync(ReadOnlyMemory<byte> value, CancellationToken token)
+        {
+            owner.context.CancellationToken.ThrowIfCancellationRequested();
+            if (value.Length > int.MaxValue - length)
+            {
+                owner.context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A repeated source row or cell exceeds managed buffer capacity.");
+            }
+            var needed = length + value.Length;
+            if (needed > buffer.Length)
+            {
+                var capacity = (int)Math.Min(int.MaxValue, Math.Max(needed, Math.Max(4096L, buffer.Length * 2L)));
+                owner.Admit(capacity, owner.lists.Capacity);
+                var replacement = new byte[capacity];
+                buffer.AsSpan(0, length).CopyTo(replacement);
+                buffer = replacement;
+            }
+            value.Span.CopyTo(buffer.AsSpan(length));
+            length = needed;
+            return ValueTask.CompletedTask;
+        }
+        public override Task WriteAsync(byte[] value, int offset, int count, CancellationToken token) => WriteAsync(value.AsMemory(offset, count), token).AsTask();
+        public override Task FlushAsync(CancellationToken token) { owner.context.CancellationToken.ThrowIfCancellationRequested(); return Task.CompletedTask; }
+        public override bool CanRead => false;
+        public override bool CanWrite => true;
+        public override bool CanSeek => false;
+        public override long Length => length;
+        public override long Position { get => length; set => throw new NotSupportedException(); }
+        public override void Flush() => throw new NotSupportedException();
+        public override void Write(byte[] value, int offset, int count) => throw new NotSupportedException();
+        public override int Read(byte[] value, int offset, int count) => throw new NotSupportedException();
+        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+        public override void SetLength(long value) => throw new NotSupportedException();
+    }
+}

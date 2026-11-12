@@ -63,7 +63,7 @@ internal sealed class TextNumbering : IDisposable
     private readonly Dictionary<WordListPattern, WordListPattern> patterns = [];
     private readonly List<WordNumberingInstance> instances = [];
     private readonly Dictionary<string, SourceListState> identities = new(StringComparer.Ordinal);
-    private readonly Dictionary<long, TextStyleReference> hints = [];
+    private readonly Dictionary<XmlSourcePosition, TextStyleReference> hints = [];
     private long retained;
     public IEnumerable<WordListPattern> Patterns => patterns.Values;
     public IReadOnlyList<WordNumberingInstance> Instances => instances;
@@ -123,14 +123,14 @@ internal sealed class TextNumbering : IDisposable
         foreach (var definition in definitions.Values) { Pattern(definition.DisplayName, ResolveLevels(definition, null, 0)); }
     }
 
-    public void Hint(long ordinal, TextStyleReference reference)
+    public void Hint(XmlSourcePosition ordinal, TextStyleReference reference)
     {
         if (hints.ContainsKey(ordinal)) { return; }
         Admit(512);
         hints.Add(ordinal, reference);
     }
 
-    public TextStyleReference? Hint(long ordinal) => hints.GetValueOrDefault(ordinal);
+    public TextStyleReference? Hint(XmlSourcePosition ordinal) => hints.GetValueOrDefault(ordinal);
 
     public void Identify(string? id, SourceListState state)
     {

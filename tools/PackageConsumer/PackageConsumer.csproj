@@ -19,5 +19,7 @@
     <None Include="hyperlinks.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="paragraphs.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lists.odt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="tables.odt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="list-table.odt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

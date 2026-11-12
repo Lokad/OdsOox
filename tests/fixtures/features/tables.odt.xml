@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Box" style:family="table"><style:table-properties style:width="180pt" table:align="left" fo:background-color="#f0f0f0"/></style:style>
+    <style:style style:name="C40" style:family="table-column"><style:table-column-properties style:column-width="40pt"/></style:style>
+    <style:style style:name="C60" style:family="table-column"><style:table-column-properties style:column-width="60pt"/></style:style>
+    <style:style style:name="C80" style:family="table-column"><style:table-column-properties style:column-width="80pt"/></style:style>
+    <style:style style:name="Col" style:family="table-cell"><style:text-properties fo:font-size="10pt" fo:font-style="italic"/></style:style>
+    <style:style style:name="Head" style:family="table-cell"><style:table-cell-properties fo:background-color="#ddeeff" fo:padding="3pt" fo:border="0.5pt solid #666666"/><style:text-properties fo:font-weight="bold" fo:color="#112233"/></style:style>
+    <style:style style:name="Merge" style:family="table-cell"><style:table-cell-properties fo:background-color="#fff2cc" fo:border="1pt solid #333333" style:vertical-align="middle"/><style:text-properties fo:font-size="14pt"/></style:style>
+    <style:style style:name="Data" style:family="table-cell"><style:table-cell-properties fo:padding="2pt" fo:border="0.5pt solid #666666" style:vertical-align="bottom"/></style:style>
+    <style:style style:name="HeaderRow" style:family="table-row"><style:table-row-properties style:min-row-height="18pt" fo:keep-together="always"/></style:style>
+    <style:style style:name="Reset" style:family="paragraph"><style:text-properties fo:font-weight="normal"/></style:style>
+    <style:style style:name="Bold" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+    <style:style style:name="Inferred" style:family="paragraph" style:list-style-name="N"/>
+    <text:list-style style:name="N"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."/></text:list-style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p>Tables</text:p>
+    <table:table table:name="Data" table:style-name="Box">
+      <table:table-column table:style-name="C40" table:default-cell-style-name="Col"/>
+      <table:table-column table:style-name="C60"/><table:table-column table:style-name="C80"/>
+      <table:table-header-rows><table:table-row table:style-name="HeaderRow" table:default-cell-style-name="Head">
+        <table:table-cell><text:p text:style-name="Reset">H1</text:p></table:table-cell><table:table-cell><text:p>H2</text:p></table:table-cell><table:table-cell><text:p>H3</text:p></table:table-cell>
+      </table:table-row></table:table-header-rows>
+      <table:table-row>
+        <table:table-cell table:style-name="Merge" table:number-columns-spanned="2" table:number-rows-spanned="2"><text:p>Merged</text:p></table:table-cell><table:covered-table-cell/>
+        <table:table-cell table:style-name="Data"><text:p><text:s/>rich <text:span text:style-name="Bold">bold</text:span><text:tab/>end</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row><table:covered-table-cell table:number-columns-repeated="2"/><table:table-cell table:style-name="Data"><text:p>bottom</text:p></table:table-cell></table:table-row>
+      <table:table-row table:number-rows-repeated="2">
+        <table:table-cell table:style-name="Data" table:number-columns-repeated="2"><text:list><text:list-item><text:p>List first</text:p></text:list-item><text:list-item><text:p text:style-name="Inferred">List second</text:p></text:list-item></text:list></table:table-cell>
+        <table:table-cell table:style-name="Data"><text:p>tail</text:p></table:table-cell>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Host"><table:table-column table:number-columns-repeated="2"/><table:table-row>
+      <table:table-cell><table:table table:name="Inner"><table:table-column table:number-columns-repeated="2"/><table:table-row><table:table-cell><text:p>inside</text:p></table:table-cell><table:table-cell><text:p>inner2</text:p></table:table-cell></table:table-row></table:table></table:table-cell>
+      <table:table-cell><text:p>outside</text:p></table:table-cell>
+    </table:table-row></table:table>
+    <text:p>End</text:p>
+  </office:text></office:body>
+</office:document-content>

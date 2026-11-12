@@ -249,6 +249,48 @@ public static class ContentExpectations
                         .SequenceEqual(row.EnumerateArray().Select(c => c.GetString())), $"Table row {index}: cells differ.");
                 }
             }
+            if (intent.TryGetProperty("tables", out var tables))
+            {
+                var actual = document.Descendants(w + "tbl").ToArray();
+                Require(actual.Length == tables.GetArrayLength(), "Table count differs.");
+                foreach (var table in tables.EnumerateArray())
+                {
+                    var name = table.GetProperty("name").GetString();
+                    var matches = actual.Where(t => (string?)t.Element(w + "tblPr")?.Element(w + "tblCaption")?.Attribute(w + "val") == name).ToArray();
+                    Require(matches.Length == 1, "Table name differs.");
+                    if (matches.Length != 1) { continue; }
+                    var target = matches[0];
+                    var grid = target.Element(w + "tblGrid")?.Elements(w + "gridCol").ToArray() ?? [];
+                    Require(grid.Length == table.GetProperty("columns").GetInt32(), $"{name}: grid column count differs.");
+                    if (table.TryGetProperty("widths", out var widths))
+                    {
+                        Require(grid.Select(c => (int?)c.Attribute(w + "w")).SequenceEqual(widths.EnumerateArray().Select(c => c.ValueKind == JsonValueKind.Null ? (int?)null : c.GetInt32())), $"{name}: grid widths differ.");
+                    }
+                    var targetRows = target.Elements(w + "tr").ToArray();
+                    var expectedRows = table.GetProperty("rows");
+                    Require(targetRows.Length == expectedRows.GetArrayLength(), $"{name}: row count differs.");
+                    foreach (var (row, index) in expectedRows.EnumerateArray().Select((r, i) => (r, i)))
+                    {
+                        if (index >= targetRows.Length) { continue; }
+                        var cells = targetRows[index].Elements(w + "tc").ToArray();
+                        Require(cells.Length == row.GetArrayLength(), $"{name} row {index}: native cell count differs.");
+                        var column = 0;
+                        foreach (var (cell, position) in row.EnumerateArray().Select((c, i) => (c, i)))
+                        {
+                            if (position >= cells.Length) { continue; }
+                            var node = cells[position];
+                            var span = (int?)node.Element(w + "tcPr")?.Element(w + "gridSpan")?.Attribute(w + "val") ?? 1;
+                            Require(column == cell.GetProperty("column").GetInt32() && span == cell.GetProperty("span").GetInt32(), $"{name} row {index}: grid span/column differs.");
+                            var merge = node.Element(w + "tcPr")?.Element(w + "vMerge");
+                            var vertical = merge is null ? null : (string?)merge.Attribute(w + "val") ?? "continue";
+                            Require(vertical == (cell.TryGetProperty("vertical", out var v) ? v.GetString() : null), $"{name} row {index}: vertical merge differs.");
+                            Require(string.Join("\n", node.Elements(w + "p").Select(ParagraphText)) == cell.GetProperty("text").GetString(), $"{name} row {index}: cell text differs.");
+                            column += span;
+                        }
+                        Require(column == grid.Length, $"{name} row {index}: row coverage differs from grid.");
+                    }
+                }
+            }
 
             string ParagraphText(XElement paragraph) => string.Concat(paragraph.Descendants()
                 .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "br" ? "\n" : ""));

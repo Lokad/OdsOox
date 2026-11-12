@@ -2,17 +2,26 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
+internal readonly record struct XmlSourcePosition(int Line, int Column);
+
 internal sealed class XmlPart : IAsyncDisposable
 {
     private readonly IMemoryScope scope;
     private readonly XmlInputStream input;
     private readonly ConversionContext context;
     private readonly char[] chunk;
+    private readonly IReadOnlyList<XmlSourcePosition>? listPositions;
+    private int listIndex;
     public XmlReader Reader { get; }
+    public XmlSourcePosition ListPosition { get; private set; }
 
     public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context)
+        : this(stream, budget, context, null) { }
+
+    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, IReadOnlyList<XmlSourcePosition>? listPositions)
     {
         this.context = context;
+        this.listPositions = listPositions;
         scope = budget.CreateScope();
         try
         {
@@ -43,7 +52,16 @@ internal sealed class XmlPart : IAsyncDisposable
         }
         input.BeginOperation();
         context.CancellationToken.ThrowIfCancellationRequested();
-        try { return await Reader.ReadAsync().ConfigureAwait(false); }
+        try
+        {
+            var result = await Reader.ReadAsync().ConfigureAwait(false);
+            if (result && Is(OdfPackage.Text, "list"))
+            {
+                if (listPositions is not null) { ListPosition = listPositions[listIndex++]; }
+                else if (Reader is IXmlLineInfo location) { ListPosition = new(location.LineNumber, location.LinePosition); }
+            }
+            return result;
+        }
         catch (XmlException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidXml, "The XML part is malformed or contains a prohibited DTD."); throw; }
     }
 
