@@ -21,14 +21,15 @@ public static class FixturePackaging
                 new XAttribute(ns + "media-type", media), new XAttribute(ns + "version", "1.3")),
             new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "content.xml"),
                 new XAttribute(ns + "media-type", "text/xml")));
-        // Optional authored raster assets live beside a fixture, independently of the
+        // Optional authored style/media parts live beside a fixture, independently of the
         // converter and its URI resolver. Their package names are directory-relative.
         var parts = Path.ChangeExtension(sourcePath, "parts");
         var assets = Directory.Exists(parts) ? Directory.GetFiles(parts, "*", SearchOption.AllDirectories)
             .OrderBy(path => Path.GetRelativePath(parts, path), StringComparer.Ordinal).ToArray() : [];
         foreach (var path in assets)
         {
-            var type = Path.GetExtension(path).ToLowerInvariant() switch
+            var relative = Path.GetRelativePath(parts, path).Replace('\\', '/');
+            var type = relative == "styles.xml" ? "text/xml" : Path.GetExtension(path).ToLowerInvariant() switch
             { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", _ => throw new InvalidDataException("Unsupported authored fixture asset type.") };
             manifest.Add(new XElement(ns + "file-entry", new XAttribute(ns + "full-path", Path.GetRelativePath(parts, path).Replace('\\', '/')), new XAttribute(ns + "media-type", type)));
         }
@@ -36,7 +37,7 @@ public static class FixturePackaging
         using var zip = new ZipArchive(file, ZipArchiveMode.Create);
         Write("mimetype", Encoding.ASCII.GetBytes(media), CompressionLevel.NoCompression);
         Write("content.xml", File.ReadAllBytes(sourcePath), CompressionLevel.Optimal);
-        foreach (var path in assets) { Write(Path.GetRelativePath(parts, path).Replace('\\', '/'), File.ReadAllBytes(path), CompressionLevel.NoCompression); }
+        foreach (var path in assets) { Write(Path.GetRelativePath(parts, path).Replace('\\', '/'), File.ReadAllBytes(path), Path.GetExtension(path) == ".xml" ? CompressionLevel.Optimal : CompressionLevel.NoCompression); }
         Write("META-INF/manifest.xml", Encoding.UTF8.GetBytes(manifest.ToString()), CompressionLevel.Optimal);
 
         void Write(string name, byte[] bytes, CompressionLevel compression)

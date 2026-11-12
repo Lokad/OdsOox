@@ -51,7 +51,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                     active.Add((reader.Depth, xml.ListPosition, reader.GetAttribute("style-name", Text) is null, -1, cell));
                 }
             }
-            else if (xml.Is(Text, "p"))
+            else if (xml.Is(Text, "p") || xml.Is(Text, "h"))
             {
                 if (active.Count != 0 && active[^1].ItemDepth >= 0 && reader.Depth == active[^1].ItemDepth + 1)
                 {
@@ -122,11 +122,18 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                     }
                     if (reader.IsEmptyElement) { frame.ItemDepth = -1; }
                 }
-                else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(Text, "p"))
+                else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && (xml.Is(Text, "p") || xml.Is(Text, "h")))
                 {
-                    if (frame.FirstParagraph && !frame.Header)
+                    var heading = xml.Is(Text, "h");
+                    var suppress = heading && reader.GetAttribute("is-list-header", Text) is { } headerValue && Integers().Boolean(headerValue);
+                    var headingRestart = heading && reader.GetAttribute("restart-numbering", Text) is { } restartValue && Integers().Boolean(restartValue);
+                    if (headingRestart && frame.Header || suppress && frame.FirstParagraph && frame.Restart is not null)
+                    { context.Unsupported("Heading restarts in list headers or on a label-suppressed item have no qualified mapping; the restart is omitted."); }
+                    var numbered = !frame.Header && !suppress && (frame.FirstParagraph || headingRestart);
+                    if (numbered)
                     {
-                        if (frame.Restart is { } restart) { frame.State.Counter.Value = restart; }
+                        if (headingRestart) { frame.State.Counter.Value = Integers().Integer(reader.GetAttribute("start-value", Text) ?? "0", 0, int.MaxValue); }
+                        else if (frame.Restart is { } restart) { frame.State.Counter.Value = restart; }
                         else
                         {
                             if (frame.State.Counter.Value == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The list counter exceeds the native DOCX integer bound."); }
@@ -134,7 +141,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                         }
                         frame.State.Counter.HasNumber = true;
                     }
-                    var number = frame.FirstParagraph && !frame.Header
+                    var number = numbered
                         ? numbering.Numbering(frame.Pattern, counters) : (int?)null;
                     await paragraph(xml, writer, new(number, frame.Level, frame.Levels[frame.Level].Layout)).ConfigureAwait(false);
                     frame.FirstParagraph = false;

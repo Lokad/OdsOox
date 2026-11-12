@@ -209,7 +209,7 @@ internal sealed class DocumentLinks : IDisposable
     private static Grammar Child(Grammar parent, string ns, string name) => parent switch
     {
         Grammar.Body when ns == OdfPackage.Office && name == "text" => Grammar.Block,
-        Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name == "p" => Grammar.Paragraph,
+        Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name is "p" or "h" => Grammar.Paragraph,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name == "list" => Grammar.List,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Table && name == "table" => Grammar.Table,
         Grammar.List when ns == OdfPackage.Text && name is "list-item" or "list-header" => Grammar.Item,

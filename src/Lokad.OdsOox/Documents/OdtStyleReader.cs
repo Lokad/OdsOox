@@ -32,7 +32,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             {
                 await ReadStyleAsync(xml, scope, document).ConfigureAwait(false);
             }
-            else if (container is "styles" or "automatic-styles" && xml.Is(OdfPackage.Text, "list-style"))
+            else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
                 await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
             }
@@ -69,9 +69,16 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var display = xml.Reader.GetAttribute("display-name", Style);
         var list = xml.Reader.GetAttribute("list-style-name", Style);
+        var outline = xml.Reader.GetAttribute("default-outline-level", Style);
+        int? defaultOutline = null;
+        if (outline is not null)
+        {
+            if (family != "paragraph") { context.Unsupported("Default outline assignment on non-paragraph styles has no mapping."); }
+            else { defaultOutline = outline.Length == 0 ? 0 : new OdtListStyleReader(this, numbering, context).Integer(outline, 1, 9); }
+        }
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         string? alias = null;
@@ -106,7 +113,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         styles.Add(new(family == "paragraph", scope, name), parent, display,
-            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list) }, alias, document, isDefault);
+            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline }, alias, document, isDefault);
     }
 
     public (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
@@ -172,6 +179,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                     "margin-left" => format with { Left = length }, "margin-right" => format with { Right = length },
                     _ => format with { FirstLine = length }
                 };
+            }
+            else if (reader.NamespaceURI == Fo && name is "keep-with-next" or "keep-together")
+            {
+                var keep = value.Trim();
+                if (keep is not ("auto" or "always")) { context.Invalid("A paragraph keep property is invalid."); }
+                format = name == "keep-with-next" ? format with { KeepNext = keep == "always" } : format with { KeepLines = keep == "always" };
             }
             else { context.Unsupported("This paragraph property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());

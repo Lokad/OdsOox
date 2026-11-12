@@ -1,5 +1,27 @@
 # Supplementary feature fixtures
 
+`headings.odt.xml` and `headings.odt.parts/styles.xml` are authored, ODF 1.3 schema-valid
+content/style parts. Independent expectations check 21 paragraphs, 15 native numbering
+assignments, exact heading labels, actual outline levels, inherited keep flags and resets,
+rich formatting, repeated table headings, list precedence, bookmarks and style-assignment
+metadata that deliberately differs from an actual heading's level. Native readers resolve
+style-bound properties too; representation through a style must not look like missing numbering.
+Valid-schema changes to outline level, keep behavior, label template or text fail intent.
+
+Pinned source/native pages and counter probes remain under `artifacts/conversion/m4-headings/`.
+The source renderer omits the second repeated heading cell and uses default-outline assignment
+metadata for a heading's number format despite its explicit actual level. It differs in inherited
+heading formatting, default appearance and page/text geometry. Separate controls qualify implicit
+ancestor starts, inactive/enabled restarts (including zero without an explicit restart value),
+and ordinary-list suppression/restarts. A custom paragraph-list-style control retains shared
+heading counter values but loses the requested alphabetic format in the reference. Native output
+preserves that requested format. No normalization exception or visual-parity pass covers these
+differences. The prose default for absent heading levels is 1; the pinned Relax NG schema requires
+the attribute, so the main feature supplies it explicitly.
+The main reference DOCX has duplicate numbering overrides and validator findings. Complete
+reference label intent is unavailable; ambiguous overrides are preserved instead of choosing
+one or treating that tool failure as a pass.
+
 `images.odt.xml` and its `images.odt.parts/Pictures/` sidecar form an authored ODF 1.3
 schema-valid fixture. The tiny analytic PNG/JPEG assets are original MIT-licensed test material:
 four colored quadrants and a transparent purple rectangle. Packaging preserves their bytes and

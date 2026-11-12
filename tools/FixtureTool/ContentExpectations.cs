@@ -224,6 +224,12 @@ public static class ContentExpectations
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            if (intent.TryGetProperty("structure", out var structure))
+            {
+                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                var expected = structure.EnumerateArray().Select(item => JsonSerializer.Deserialize<ParagraphStructure>(item.GetRawText(), options));
+                Require(DocumentOutline.Read(packagePath).SequenceEqual(expected), "Native outline levels or paragraph keep behavior differ.");
+            }
             if (intent.TryGetProperty("images", out var imageIntent))
             {
                 var pictures = DocumentPictures.Read(packagePath);
@@ -254,12 +260,13 @@ public static class ContentExpectations
             }
             if (intent.TryGetProperty("numberedItems", out var numbered))
             {
-                Require(document.Descendants(w + "pPr").Count(p => (string?)p.Element(w + "numPr")?.Element(w + "numId")?.Attribute(w + "val") is { } id && id != "0") == numbered.GetInt32(), "Numbered item count differs.");
+                var properties = new NativeParagraphProperties(ReadXml("word/styles.xml"));
+                Require(document.Descendants(w + "p").Count(p => (string?)properties.Find(p, "numPr", "numId")?.Attribute(w + "val") is { } id && id != "0") == numbered.GetInt32(), "Numbered item count differs.");
                 Require(zip.GetEntry("word/numbering.xml") is not null, "Missing numbering definitions.");
             }
             if (intent.TryGetProperty("labels", out var labels))
             {
-                Require(DocumentNumbering.Labels(document, ReadXml("word/numbering.xml")).SequenceEqual(labels.EnumerateArray().Select(l => l.GetString())), "Native list labels/counters/levels differ.");
+                Require(DocumentNumbering.Labels(packagePath).SequenceEqual(labels.EnumerateArray().Select(l => l.GetString())), "Native list labels/counters/levels differ.");
             }
             if (intent.TryGetProperty("tableRows", out var rows))
             {

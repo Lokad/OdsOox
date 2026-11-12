@@ -78,6 +78,25 @@ await TextDocumentConverter.ConvertAsync(input, output,
   the document start without adding a paragraph. Empty anchors preserve their destinations.
   Native bookmark naming is a representation limit: external deep links to renamed source
   names require the converted name. Duplicate source names or unbalanced ranges fail.
+- Headings in body, table cells and ordinary lists use the same paragraph/run/whitespace,
+  picture and navigation path. Source levels 1–9 map to native outline levels without inventing
+  font/weight/spacing. The prose-defined absent level defaults to 1; the pinned ODF Relax NG
+  schema requires the attribute, so qualified schema-valid fixtures supply it explicitly.
+- The named document outline style supplies native heading numbering, character formatting
+  and label layout. Undeclared outline levels have no label. Heading list-style overrides change
+  the label formats while sharing document heading counters. Descending past missing ancestors
+  consumes their initial values without adding paragraphs. Higher headings reset lower counters;
+  suppression does not advance them. Enabled restarts use the explicit start, or zero when absent
+  as qualified against the pinned source renderer. An inactive start-value does not restart.
+- Headings inside ordinary lists retain their outline level and use the enclosing list counters,
+  independently of document heading counters. Suppression and heading restarts work on ordinary
+  item paragraphs. Native heading numbering shares the list machinery and its bound-ancestor
+  editing limits described below. Levels/counters beyond native bounds fail with FormatLimit.
+- Paragraph styles retain default-outline assignment metadata as native style outline levels.
+  Existing ordinary paragraphs explicitly suppress that inherited outline level; existing headings
+  use their own actual level. This preserves source meaning even when assignment metadata differs.
+  It does not promise identical future editor style-assignment behavior. Inherited `keep-with-next`
+  and `keep-together` map to native paragraph keep flags, including explicit auto/removal.
 - Embedded manifest-declared PNG/JPEG parts retain their original encoded bytes, including
   recognized assets without a drawing reference. Package-member IRIs resolve percent escapes
   and ordinary dot segments within the package; external image sources are never fetched.
@@ -131,11 +150,17 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Headings/outline semantics, sections,
+Sections,
 page layouts, headers/footers, notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
 content.xml/styles.xml and recognized image assets are diagnosed. This is the first M4 production path; those features remain
 required follow-up work, alongside the spreadsheet profile and qualification milestones.
+
+Heading IDs/conditional styles, outline fields/table-of-contents generation and unrepresented
+editing metadata remain unsupported. Heading restarts in an ordinary list header, or an item
+restart combined with a heading that suppresses its label, require loss permission; lossy mode
+retains heading/list text and omits that restart. No pagination engine is introduced by outline
+levels or keep flags.
 
 Unsupported picture behavior includes other image formats, inline base64, external targets,
 image-associated text, frame text/objects, crop/rotation/effects, conditional mirrors, unrepresented
@@ -206,6 +231,12 @@ final serialization. URI parsing/name-assignment scratch is admitted before mate
 Repeated uses of a target do not accumulate relationships. Paragraph scratch includes source
 span/link frames and deferred zero-width markers: a marker following raw whitespace waits until
 the whitespace is retained or discarded, preserving both text and bookmark/link positions.
+
+Document heading counters occupy nine fixed slots. Selected heading formats/compiled-pattern
+references use coarse retained storage, and sequential headings reuse one native instance.
+Additional native numbering segments reflect actual restarts, format changes or counter-context
+changes. Retained storage does not accumulate with every processed heading. All heading state
+stays owned through awaited numbering serialization and finalization.
 
 Recognized image identities own coarse retained map reservations. Media parts stream before
 document.xml, with a fixed 320 KiB scratch allowance covering copy, validation and deflate buffers;
@@ -291,6 +322,23 @@ or absent parts; the normalization allowlist stays empty. Its two SDK findings c
 table alignment and a duplicate VML fallback shape ID. A mirrored-JPEG PNG representation is
 also present in the reference; the native output retains the original JPEG and mirror transform.
 
+The schema-valid heading fixture checks 21 paragraphs, 15 native numbering assignments,
+effective outline levels, keep flags, exact labels/restarts, rich inherited formatting, repeated
+cell headings, list precedence, assignment metadata and bookmarks. Independent readers resolve
+native style-bound properties as well as direct paragraph properties. Valid-schema outline,
+keep, label and text mutations fail intent. Native default-outline metadata never changes the
+actual source heading level or turns an existing ordinary paragraph into a heading.
+Pinned source/native renderings were inspected. The source renderer omits a repeated heading
+cell, applies a default-outline assignment to an actual heading's number format and differs in
+style inheritance, default appearance and page/text geometry. Separate schema-valid controls
+qualify skipped ancestors, restart enablement/default zero and list-local suppression/restarts.
+A custom-style control confirms shared heading counters but exposes reference omission of the
+requested alphabetic format. Those differences remain recorded under
+`artifacts/conversion/m4-headings/`; no package normalization or visual-parity waiver is added.
+The reference DOCX also contains duplicate numbering overrides and validator findings. Its
+complete native-label comparison is unavailable because the overrides are ambiguous; no
+first/last override is silently selected. Native output passes schema and label checks.
+
 Mapping references: [ODF 1.3 Part 3, whitespace §6.1.2 and style inheritance §16.2](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html),
 [WordprocessingML document structure](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document),
 and [Word toggle-property behavior](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f7130225-2368-48f3-acae-a9d278d0fb25).
@@ -303,3 +351,5 @@ Picture mapping follows ODF §§10.4.2, 10.4.4, 19.759, 20.298–299, 20.397–4
 [Part 2 §3.7 member-IRI resolution](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part2-packages/OpenDocument-v1.3-os-part2-packages.html),
 with native [DrawingML pictures](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-insert-a-picture-into-a-word-processing-document)
 and [floating anchors](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor).
+Heading/outline mapping follows ODF §§5.1.2, 16.36–37, 19.474, 19.500, 19.850, 19.863
+and 19.874, with native [outline levels](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.outlinelevel).

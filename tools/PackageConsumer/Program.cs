@@ -299,6 +299,29 @@ using (var zip = new ZipArchive(imageOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: four original PNG/JPEG parts, seven drawings and picture links verified; {imageOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var headingInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "headings.odt"));
+using var headingOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(headingInput, headingOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!headingInput.CanRead || !headingOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Heading conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(headingOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    using var part = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    using var definitions = (zip.GetEntry("word/numbering.xml") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(part);
+    var paragraphs = document.Descendants(w + "p").ToArray();
+    var levels = paragraphs.Select(p => int.TryParse((string?)p.Element(w + "pPr")?.Element(w + "outlineLvl")?.Attribute(w + "val"), out var level) && level != 9 ? level + 1 : 0).ToArray();
+    int[] expected = [1,0,2,3,2,2,1,2,2,2,1,2,2,2,2,0,2,0,1,9,1];
+    if (!levels.SequenceEqual(expected) || document.Descendants(w + "numPr").Count() != 15
+        || paragraphs[0].Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val")?.Value != "1"
+        || paragraphs[13].Element(w + "pPr")?.Element(w + "keepNext")?.Attribute(w + "val")?.Value != "0"
+        || paragraphs[17].Element(w + "pPr")?.Element(w + "outlineLvl")?.Attribute(w + "val")?.Value != "9"
+        || (string?)document.Descendants(w + "hyperlink").Single().Attribute(w + "anchor") != "Top"
+        || !XDocument.Load(definitions).Descendants(w + "startOverride").Any(e => (string?)e.Attribute(w + "val") == "7"))
+    { throw new InvalidDataException("Installed heading levels, counters, keeps, assignment semantics or bookmarks differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: 21 paragraphs, heading levels, restarts, repeated cells and assignment semantics verified; {headingOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

@@ -6,7 +6,10 @@ namespace Lokad.OdsOox;
 internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment);
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
     ListLevelLayout Layout, WordRunFormat Font, string? FontAlias, TextStyleReference? CharacterStyle, bool StylesDocument);
-internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, string DisplayName, ListLevelSpec?[] Levels, bool StylesDocument, string Part);
+internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, string DisplayName, ListLevelSpec?[] Levels, bool StylesDocument, string Part)
+{
+    public bool Outline { get; init; }
+}
 internal sealed record WordListLevel(int Start, string Format, string Text, ListLevelLayout Layout, WordRunFormat Font,
     string Prefix, string Suffix, int DisplayLevels);
 
@@ -68,6 +71,7 @@ internal sealed class TextNumbering : IDisposable
     public IEnumerable<WordListPattern> Patterns => patterns.Values;
     public IReadOnlyList<WordNumberingInstance> Instances => instances;
     public bool HasParts => patterns.Count != 0;
+    public ListStyleDefinition? Outline { get; private set; }
 
     public TextNumbering(TextStyles styles, IMemoryBudget budget, ConversionContext context)
     {
@@ -88,6 +92,11 @@ internal sealed class TextNumbering : IDisposable
         }
         Admit(8192 + characters * 4);
         if (!definitions.TryAdd((definition.Scope, definition.Name), definition)) { context.Invalid("A list style identity is duplicated."); }
+        if (definition.Outline)
+        {
+            if (Outline is not null) { context.Invalid("The document outline style is duplicated."); }
+            Outline = definition;
+        }
     }
 
     public ListStyleDefinition? Find(TextStyleReference? reference)
@@ -157,7 +166,7 @@ internal sealed class TextNumbering : IDisposable
         for (var index = 0; index < 9; index++)
         {
             var own = definition?.Levels[index];
-            result[index] = index < currentLevel && parent is not null ? parent[index] : own ?? parent?[index] ?? previous ?? DefaultLevel;
+            result[index] = index < currentLevel && parent is not null ? parent[index] : own ?? parent?[index] ?? (definition?.Outline == true ? DefaultLevel : previous ?? DefaultLevel);
             previous = own ?? previous;
         }
         return result;

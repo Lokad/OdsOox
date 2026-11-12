@@ -13,6 +13,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
         numbering.AdmitScratch(64 * 1024);
+        var outline = xml.Is(Text, "outline-style");
+        if (outline && (scope != TextStyleScope.Named || !document)) { context.Invalid("The outline style belongs in the named styles.xml container."); }
         var name = Required(xml.Reader.GetAttribute("name", Style));
         var display = xml.Reader.GetAttribute("display-name", Style) ?? name;
         var consecutive = xml.Reader.GetAttribute("consecutive-numbering", Text);
@@ -20,7 +22,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         {
             context.Unsupported("Consecutive numbering across list levels is replaced by independent level counters.");
         }
-        xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Text, "consecutive-numbering"));
+        if (outline) { xml.CheckAttributes((Style, "name")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Text, "consecutive-numbering")); }
         var levels = new ListLevelSpec?[9];
         long characters = name.Length + (long)display.Length;
         var depth = xml.Reader.Depth;
@@ -29,7 +32,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                if (xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet"))
+                if (outline ? xml.Is(Text, "outline-level-style") : xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet"))
                 {
                     var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, 9) - 1;
                     if (levels[level] is not null) { context.Invalid("A list level style is duplicated."); }
@@ -50,7 +53,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a list style."); }
             }
         }
-        numbering.Add(new(scope, name, display, levels, document, context.Part));
+        numbering.Add(new(scope, name, display, levels, document, context.Part) { Outline = outline });
         numbering.ResetScratch();
     }
 

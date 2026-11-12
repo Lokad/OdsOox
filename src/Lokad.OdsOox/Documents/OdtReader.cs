@@ -6,6 +6,7 @@ namespace Lokad.OdsOox;
 internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private readonly OdtListReader lists = new(styles, numbering, tables, graphics, context);
+    private readonly DocumentHeadings headings = new(numbering, budget, context);
     private readonly List<ImageFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
     private bool suppressIdentities;
@@ -109,7 +110,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Is(OdfPackage.Text, "p")) { blockSeen = true; await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
+            if (xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h")) { blockSeen = true; await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
             else if (xml.Is(OdfPackage.Text, "list")) { blockSeen = true; await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false); }
             else if (xml.Is(OdfPackage.Table, "table")) { blockSeen = true; await WriteTableAsync(xml, writer).ConfigureAwait(false); }
             else if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
@@ -176,6 +177,20 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text));
         var format = styles.ParagraphFormat(definition, inherited);
+        if (xml.Is(OdfPackage.Text, "h"))
+        {
+            var heading = headings.Read(xml, format.ListStyle, list, new OdtListStyleReader(StyleReader(), numbering, context));
+            list = heading.Numbering;
+            format = format with { Paragraph = format.Paragraph with { OutlineLevel = heading.Level } };
+            xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
+        }
+        else
+        {
+            // A style's default outline level governs a future style-assignment action,
+            // not the meaning of an existing text:p that happens to use that style.
+            if (format.DefaultOutline is not null) { format = format with { Paragraph = format.Paragraph with { OutlineLevel = 9 } }; }
+            xml.CheckAttributes((OdfPackage.Text, "style-name"));
+        }
         if (list is not null)
         {
             // List alignment precedes paragraph defaults; explicit paragraph style properties
@@ -187,7 +202,6 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 FirstLine = explicitProperties.FirstLine ?? (list.NumberingId is null ? 0 : null)
             } };
         }
-        xml.CheckAttributes((OdfPackage.Text, "style-name"));
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list,
             inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run))).ConfigureAwait(false);
@@ -317,5 +331,5 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
-    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } }
+    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } headings.Dispose(); }
 }

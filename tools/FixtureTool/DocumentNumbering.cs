@@ -13,7 +13,18 @@ public static class DocumentNumbering
     public static IReadOnlyList<string?> Labels(string path)
     {
         using var zip = ZipFile.OpenRead(path);
-        return Labels(Read("word/document.xml"), Read("word/numbering.xml"));
+        var document = Read("word/document.xml");
+        var styles = new NativeParagraphProperties(Read("word/styles.xml"));
+        foreach (var paragraph in document.Descendants(NativeParagraphProperties.W + "p"))
+        {
+            if (styles.Find(paragraph, "numPr", "numId") is not { } id) { continue; }
+            var level = styles.Find(paragraph, "numPr", "ilvl");
+            var properties = paragraph.Element(NativeParagraphProperties.W + "pPr");
+            if (properties is null) { properties = new(NativeParagraphProperties.W + "pPr"); paragraph.AddFirst(properties); }
+            properties.Element(NativeParagraphProperties.W + "numPr")?.Remove();
+            properties.Add(new XElement(NativeParagraphProperties.W + "numPr", new XElement(id), level is null ? null : new XElement(level)));
+        }
+        return Labels(document, Read("word/numbering.xml"));
         XDocument Read(string part)
         {
             using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing numbering part.")).Open();

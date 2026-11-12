@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:body><office:text>
+    <text:h text:style-name="H1" text:outline-level="1"><text:bookmark text:name="Top"/>Chapter 🧮</text:h>
+    <text:p>Introduction</text:p>
+    <text:h text:style-name="H2" text:outline-level="2">Scope <text:span text:style-name="Strong">bold</text:span></text:h>
+    <text:h text:style-name="H3" text:outline-level="3">Deep</text:h>
+    <text:h text:style-name="H2" text:outline-level="2" text:is-list-header="true">Unnumbered</text:h>
+    <text:h text:style-name="H2" text:outline-level="2">Next</text:h>
+    <text:h text:style-name="H1" text:outline-level="1" text:restart-numbering="true" text:start-value="4">Restart 4</text:h>
+    <text:h text:style-name="H2" text:outline-level="2" text:start-value="8">Inactive start</text:h>
+    <text:h text:style-name="H2" text:outline-level="2" text:restart-numbering="true" text:start-value="7">Restart child</text:h>
+    <text:h text:style-name="H2" text:outline-level="2">Continue child</text:h>
+    <text:h text:style-name="H1" text:outline-level="1">Next chapter</text:h>
+    <table:table table:name="Heading cells"><table:table-column/><table:table-row table:number-rows-repeated="2"><table:table-cell><text:h text:style-name="H2" text:outline-level="2">Cell heading</text:h></table:table-cell></table:table-row></table:table>
+    <text:list text:style-name="Items"><text:list-header><text:h text:style-name="Plain" text:outline-level="2">Heading header</text:h></text:list-header><text:list-item><text:h text:style-name="Plain" text:outline-level="2">Heading item</text:h></text:list-item><text:list-item><text:p>Ordinary item</text:p></text:list-item></text:list>
+    <text:h text:style-name="H2" text:outline-level="2">After list</text:h>
+    <text:p text:style-name="Assigned">Ordinary assigned style</text:p>
+    <text:h text:style-name="Assigned" text:outline-level="1">Explicit level wins</text:h>
+    <text:h text:outline-level="9">Ninth level</text:h>
+    <text:h text:style-name="H1" text:outline-level="1" text:is-list-header="true"><text:a xlink:href="#Top" xlink:type="simple">Final heading</text:a></text:h>
+  </office:text></office:body>
+</office:document-content>

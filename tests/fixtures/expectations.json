@@ -41,6 +41,26 @@
     }
   },
   "documents": {
+    "headings": {
+      "paragraphs": ["Chapter 🧮", "Introduction", "Scope bold", "Deep", "Unnumbered", "Next", "Restart 4", "Inactive start", "Restart child", "Continue child", "Next chapter", "Cell heading", "Cell heading", "Heading header", "Heading item", "Ordinary item", "After list", "Ordinary assigned style", "Explicit level wins", "Ninth level", "Final heading"],
+      "numberedItems": 15,
+      "labels": ["1.", null, "1.b)", "1.b.I.", null, "1.c)", "4.", "4.b)", "4.g)", "4.h)", "5.", "5.b)", "5.c)", null, "1)", "2)", "5.d)", null, "6.", null, null],
+      "structure": [
+        {"level":1,"keepNext":true,"keepLines":true}, {"level":0,"keepNext":false,"keepLines":false},
+        {"level":2,"keepNext":true,"keepLines":true}, {"level":3,"keepNext":true,"keepLines":true},
+        {"level":2,"keepNext":true,"keepLines":true}, {"level":2,"keepNext":true,"keepLines":true},
+        {"level":1,"keepNext":true,"keepLines":true}, {"level":2,"keepNext":true,"keepLines":true},
+        {"level":2,"keepNext":true,"keepLines":true}, {"level":2,"keepNext":true,"keepLines":true},
+        {"level":1,"keepNext":true,"keepLines":true}, {"level":2,"keepNext":true,"keepLines":true},
+        {"level":2,"keepNext":true,"keepLines":true}, {"level":2,"keepNext":false,"keepLines":false},
+        {"level":2,"keepNext":false,"keepLines":false}, {"level":0,"keepNext":false,"keepLines":false},
+        {"level":2,"keepNext":true,"keepLines":true}, {"level":0,"keepNext":false,"keepLines":false},
+        {"level":1,"keepNext":false,"keepLines":false}, {"level":9,"keepNext":false,"keepLines":false},
+        {"level":1,"keepNext":true,"keepLines":true}
+      ],
+      "bookmarks": [{"name":"Top","start":[0,0],"end":[0,0]}],
+      "links": [{"at":[20,0],"length":13,"anchor":"Top"}]
+    },
     "images": {
       "paragraphs": ["Images", "Before  after", "Linked  end", "Floating text wraps beside the four-color tile.", "char tail", "cell  done", "cell  done", "End"],
       "bookmarks": [{"name":"Finish","start":[7,0],"end":[7,0]}],

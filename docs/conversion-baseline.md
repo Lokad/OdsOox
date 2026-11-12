@@ -107,6 +107,14 @@ picture cell, rounded extents and differing layout remain visible without normal
 
 ## Daily and live checks
 
+Heading intent additionally checks actual outline levels separately from style-assignment
+defaults, and resolves native style-bound numbering before deriving labels. Schema-valid
+outline/keep/label/text mutations fail independently of ZIP equality. The pinned reference
+omits a repeated heading cell and changes numbering when assignment metadata differs from the
+actual heading level; original inputs and source/native renders remain visible. Counter probes
+cover implicit ancestors, enabled restarts and ordinary-list precedence. Broader page layout,
+fields and editor behavior remain separate qualification work.
+
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
 A separate opt-in/live job regenerates and compares using the exact pinned reference. Missing
 tools mean unavailable evidence, never a pass. The fixture generator must not use OdsOox to

@@ -42,7 +42,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
                 await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
-                if (definition.Key.Paragraph) { await WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null).ConfigureAwait(false); }
+                if (definition.Key.Paragraph)
+                {
+                    var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
+                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null).ConfigureAwait(false);
+                }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
@@ -113,6 +117,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
+        if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
+        if (format.KeepLines is { } keepLines) { await Value(writer, "keepLines", keepLines ? "1" : "0").ConfigureAwait(false); }
         if (list?.NumberingId is { } number)
         {
             await Start(writer, "numPr").ConfigureAwait(false);
@@ -145,6 +151,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.Alignment is { } alignment) { await Value(writer, "jc", alignment).ConfigureAwait(false); }
+        if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
         if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

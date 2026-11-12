@@ -50,3 +50,8 @@ Encoded-container metadata uses bounded state; pixels are never decoded or alloc
 asset identities and each live drawing/alternative-text frame have separate coarse reservations.
 A deferred frame remains charged until its awaited write and disposal finish, including during
 cancellation; source image length and repeated placement count are not cumulative allowances.
+
+Headings reuse the native list-pattern/instance owners, with nine document counter slots and a
+coarse cache of selected formats. Sequential headings reuse their pattern and numbering instance;
+restarts/format changes may retain additional native segments. Heading state remains owned through
+numbering-part I/O. No reservation or cumulative quota is attached to a processed paragraph.

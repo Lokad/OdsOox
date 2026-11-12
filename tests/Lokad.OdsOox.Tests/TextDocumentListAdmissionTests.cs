@@ -91,7 +91,7 @@ public sealed class TextDocumentListAdmissionTests
         Assert.False(output.Disposed);
     }
 
-    private sealed class NumberingGateStream(Stream inner) : AsyncOnlyStream(inner, false)
+    internal sealed class NumberingGateStream(Stream inner) : AsyncOnlyStream(inner, false)
     {
         public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
         public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);

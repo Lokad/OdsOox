@@ -14,7 +14,7 @@ The text-document path preserves paragraphs, Unicode text, explicit whitespace a
 paragraph/character formatting with style inheritance and native numbered/bulleted lists,
 including nesting, restarts and continuation, plus tables with rectangular merges, repeats,
 nested content and basic cell formatting, native hyperlinks, point/range bookmarks and embedded
-PNG/JPEG pictures with native placements. Read its
+PNG/JPEG pictures with native placements, outline headings and heading numbering. Read its
 [document support profile](docs/documents.md): broader document layout and semantics remain open;
 unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks
