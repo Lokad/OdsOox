@@ -4,9 +4,13 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Lokad.OdsOox/Lokad.OdsOox.csproj" />
+    <ProjectReference Include="../../tools/FixtureTool/FixtureTool.csproj" />
     <PackageReference Include="Microsoft.NET.Test.Sdk" />
     <PackageReference Include="xunit" />
     <PackageReference Include="xunit.runner.visualstudio" PrivateAssets="all" />
     <Using Include="Xunit" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="../fixtures/**" Link="fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

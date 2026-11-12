@@ -1,0 +1,38 @@
+using System.IO.Compression;
+using System.Text;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+public static class FixturePackaging
+{
+    public static void Create(string sourcePath, string outputPath)
+    {
+        var extension = Path.GetExtension(outputPath);
+        var media = extension switch
+        {
+            ".ods" => "application/vnd.oasis.opendocument.spreadsheet",
+            ".odt" => "application/vnd.oasis.opendocument.text",
+            _ => throw new ArgumentException("Expected .ods or .odt output.", nameof(outputPath))
+        };
+        XNamespace ns = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+        var manifest = new XElement(ns + "manifest", new XAttribute(ns + "version", "1.3"),
+            new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "/"),
+                new XAttribute(ns + "media-type", media), new XAttribute(ns + "version", "1.3")),
+            new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "content.xml"),
+                new XAttribute(ns + "media-type", "text/xml")));
+        using var file = File.Create(outputPath);
+        using var zip = new ZipArchive(file, ZipArchiveMode.Create);
+        Write("mimetype", Encoding.ASCII.GetBytes(media), CompressionLevel.NoCompression);
+        Write("content.xml", File.ReadAllBytes(sourcePath), CompressionLevel.Optimal);
+        Write("META-INF/manifest.xml", Encoding.UTF8.GetBytes(manifest.ToString()), CompressionLevel.Optimal);
+
+        void Write(string name, byte[] bytes, CompressionLevel compression)
+        {
+            var entry = zip.CreateEntry(name, compression);
+            entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+            using var stream = entry.Open();
+            stream.Write(bytes);
+        }
+    }
+}

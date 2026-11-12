@@ -1,0 +1,47 @@
+{
+  "profile": "Original ODF 1.3 inputs; reference export uses transitional OOXML filters. No converter support is implied.",
+  "license": "MIT; authored for this project, with no third-party document content or personal metadata.",
+  "spreadsheets": {
+    "empty": { "sheet": "Empty", "cells": {} },
+    "typed": {
+      "sheet": "Typed",
+      "cells": {
+        "A1": { "type": "string", "value": "Hello 世界 🧮" },
+        "B1": { "type": "number", "value": "42.125" },
+        "C1": { "type": "boolean", "value": "1" },
+        "D1": { "type": "blank", "value": "" },
+        "E1": { "type": "string", "value": "" },
+        "F1": { "type": "boolean", "value": "0" },
+        "G1": { "type": "number", "value": "-0.000000000012345" }
+      }
+    },
+    "whitespace": {
+      "sheet": "Whitespace",
+      "cells": {
+        "A1": { "type": "string", "value": " a  b \nnext\tline\nend" },
+        "B1": { "type": "string", "value": "plain bold tail", "boldSubstring": "bold" }
+      }
+    },
+    "formula": {
+      "sheet": "Formula",
+      "cells": {
+        "A1": { "type": "number", "value": "2" },
+        "B1": { "type": "number", "value": "3" },
+        "C1": { "type": "number", "value": "5", "formula": "SUM(A1:B1)" }
+      }
+    },
+    "date-style": {
+      "sheet": "Date",
+      "cells": { "A1": { "type": "number", "value": "45351", "dateFormat": "yyyy-mm-dd", "bold": true, "fill": "FFFFFF00" } }
+    },
+    "merge": {
+      "sheet": "Merged",
+      "cells": { "A1": { "type": "string", "value": "merged" } },
+      "merges": ["A1:B1"]
+    }
+  },
+  "documents": {
+    "paragraphs": { "paragraphs": ["Hello 世界 🧮", " a  b\tbold\nend", ""], "boldSubstring": "bold" },
+    "list-table": { "paragraphs": ["First", "Second", "left", "right"], "numberedItems": 2, "tableRows": [["left", "right"]] }
+  }
+}

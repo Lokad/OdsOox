@@ -1,10 +1,29 @@
 # Conversion fixtures
 
-Add small original or redistributable ODS/ODT inputs with expected reference XLSX/DOCX outputs.
-Each fixture needs its origin/license, hashes, feature intent, expected loss diagnostics and
-reference identity. Keep raw reference output separate from normalized comparisons.
+The eight tiny inputs in `input/` are original project-authored documents under the repository's
+MIT license. Their complete source markup is in `authored/`; no office software or converter
+generated the expected source content. `expectations.json` records independent content and
+formatting intent, including blanks versus empty strings and cached formula values.
 
-Start with orthogonal cases: typed cells, formulas, dates, whitespace, styles, repeated rows,
-merges, and relationships; then a few composed workbooks. Add ODT cases when that milestone
-starts. Larger downloaded/private documents and generated evidence belong in ignored artifacts.
-No conversion fixtures have been qualified yet.
+The profile is ODF 1.3. The development reference uses the transitional XLSX and DOCX export
+filters documented in [the baseline policy](../../docs/conversion-baseline.md). These inputs
+define tests, not a claim that the runtime converter supports their features.
+
+Build `tools/FixtureTool` in Release, then regenerate an input with:
+
+~~~powershell
+dotnet run --project tools/FixtureTool -c Release -f net11.0 --no-build -- create tests/fixtures/authored/typed.ods.xml tests/fixtures/input/typed.ods
+~~~
+
+The tool writes fixed ZIP timestamps and an ODF manifest. `compare <left> <right>` reports raw
+archive equality separately from exact uncompressed parts, including first differing offsets
+and hashes. It reports ZIP entry order, timestamps, flags, compression method and payload hash,
+extra fields, comments and packaging overhead. The tiny-corpus envelope reader requires ZIP32.
+The versioned metadata allowlist is initially empty; there are no representation exceptions.
+`validate <xlsx|docx>` checks internal OPC targets and identities plus Open XML SDK schemas.
+That SDK is development-only and is never a runtime dependency of Lokad.OdsOox.
+
+No reference output is qualified yet. Keep raw reference output separate from comparisons.
+Schema validity and byte equality do not prove semantics or visual agreement; record those
+separately. Larger inputs, profiles, fonts and investigation logs belong in ignored
+`artifacts/` or `external/`.
