@@ -1,0 +1,323 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext context)
+{
+    public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+    private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    public async Task ReadContainerAsync(XmlPart xml, bool stylesDocument)
+    {
+        var container = xml.Reader.LocalName;
+        var scope = container == "automatic-styles"
+            ? stylesDocument ? StyleScope.StylesAutomatic : StyleScope.ContentAutomatic : StyleScope.Named;
+        xml.CheckAttributes();
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (container == "font-face-decls" && xml.Is(Style, "font-face"))
+            {
+                var name = Required(xml.Reader.GetAttribute("name", Style));
+                var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
+                xml.CheckAttributes((Style, "name"), (Svg, "font-family"));
+                styles.AddFontName(stylesDocument, name, family);
+                await ReadEmptyAsync(xml).ConfigureAwait(false);
+            }
+            else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
+            {
+                await ReadStyleAsync(xml, scope, stylesDocument).ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("This style family, number format or page layout has no preservation mapping.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style container."); }
+        }
+    }
+
+    private async Task ReadStyleAsync(XmlPart xml, StyleScope scope, bool document)
+    {
+        var family = xml.Reader.GetAttribute("family", Style) switch
+        {
+            "table-cell" => (StyleFamily?)StyleFamily.Cell, "text" => StyleFamily.Text,
+            "table-row" => StyleFamily.Row, "table-column" => StyleFamily.Column, _ => null
+        };
+        if (family is null)
+        {
+            context.Unsupported("This source style family has no preservation mapping.");
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
+        var isDefault = xml.Is(Style, "default-style");
+        var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
+        var parent = xml.Reader.GetAttribute("parent-style-name", Style);
+        var displayName = xml.Reader.GetAttribute("display-name", Style);
+        if (isDefault) { xml.CheckAttributes((Style, "family")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name")); }
+        if (displayName is not null && (scope != StyleScope.Named || family != StyleFamily.Cell))
+        {
+            context.Unsupported("Display names for automatic or non-cell styles have no target style-gallery mapping.");
+        }
+        var patch = new StylePatch();
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            var seen = new HashSet<string>(StringComparer.Ordinal);
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    var property = xml.Reader.LocalName;
+                    var supported = xml.Reader.NamespaceURI == Style && family switch
+                    {
+                        StyleFamily.Cell => property is "text-properties" or "table-cell-properties" or "paragraph-properties",
+                        StyleFamily.Text => property == "text-properties",
+                        StyleFamily.Row => property == "table-row-properties",
+                        StyleFamily.Column => property == "table-column-properties", _ => false
+                    };
+                    if (!supported)
+                    {
+                        context.Unsupported("This style property group has no preservation mapping.");
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
+                    if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
+                    patch = patch.Overlay(ReadProperties(xml, property, document));
+                    await ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style definition."); }
+            }
+        }
+        if (isDefault) { styles.SetDefault(family.Value, patch); }
+        else { styles.Add(new(family.Value, scope, name), parent, displayName, patch); }
+    }
+
+    private StylePatch ReadProperties(XmlPart xml, string property, bool document)
+    {
+        var patch = new StylePatch();
+        var font = new FontPatch { StylesDocument = document };
+        BorderSide? allBorders = null;
+        if (xml.Reader.MoveToFirstAttribute())
+        {
+            do
+            {
+                var reader = xml.Reader;
+                if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
+                var value = reader.Value;
+                var ns = reader.NamespaceURI;
+                var name = reader.LocalName;
+                if (property == "text-properties")
+                {
+                    if (ns == Fo && name == "font-family") { font = font with { Name = FontName(value) }; }
+                    else if (ns == Style && name == "font-name") { font = font with { Alias = Required(value) }; }
+                    else if (ns == Fo && name == "font-size") { font = font with { Size = Length(value, 1, 409) }; }
+                    else if (ns == Fo && name == "font-weight") { font = font with { Bold = Choice(value, "bold", "normal") }; }
+                    else if (ns == Fo && name == "font-style") { font = font with { Italic = Choice(value, "italic", "normal") }; }
+                    else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
+                    else if (ns == Style && name == "text-underline-style")
+                    {
+                        font = font with { UnderlineStyle = Choice(value, "solid", "none") ? "solid" : "none" };
+                    }
+                    else if (ns == Style && name == "text-underline-type")
+                    {
+                        font = font with { UnderlineType = Enum(value, "single", "double", "none") };
+                    }
+                    else if (ns == Style && name == "text-line-through-style") { font = font with { Strike = Choice(value, "solid", "none") }; }
+                    else { UnsupportedProperty(); }
+                }
+                else if (property == "paragraph-properties" && ns == Fo && name == "text-align")
+                {
+                    patch = patch with { Horizontal = Enum(value, "left", "center", "right", "justify") };
+                }
+                else if (property == "table-cell-properties")
+                {
+                    if (ns == Fo && name == "background-color") { patch = patch with { Fill = value == "transparent" ? "none" : Color(value) }; }
+                    else if (ns == Fo && name == "border") { allBorders = Border(value); }
+                    else if (ns == Fo && name == "border-left") { patch = patch with { Left = Border(value) }; }
+                    else if (ns == Fo && name == "border-right") { patch = patch with { Right = Border(value) }; }
+                    else if (ns == Fo && name == "border-top") { patch = patch with { Top = Border(value) }; }
+                    else if (ns == Fo && name == "border-bottom") { patch = patch with { Bottom = Border(value) }; }
+                    else if (ns == Style && name == "vertical-align")
+                    {
+                        var alignment = Enum(value, "top", "middle", "bottom");
+                        patch = patch with { Vertical = alignment == "middle" ? "center" : alignment };
+                    }
+                    else if (ns == Fo && name == "wrap-option") { patch = patch with { Wrap = Choice(value, "wrap", "no-wrap") }; }
+                    else if (ns == Style && name == "shrink-to-fit") { patch = patch with { Shrink = Boolean(value) }; }
+                    else if (ns == Style && name == "rotation-angle")
+                    {
+                        if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var angle) || angle < 0 || angle > 359) { context.Invalid("The cell rotation is invalid."); }
+                        if (angle is > 90 and < 270) { context.Unsupported("Cell rotations between 90 and 270 degrees have no XLSX mapping."); angle = 0; }
+                        patch = patch with { Rotation = angle <= 90 ? angle : 450 - angle };
+                    }
+                    else { UnsupportedProperty(); }
+                }
+                else if (ns == Style && property == "table-row-properties" && name == "row-height") { patch = patch with { Height = Length(value, 0, 409) }; }
+                else if (ns == Style && property == "table-column-properties" && name == "column-width") { patch = patch with { Width = Length(value, 0, 1338.75) }; }
+                else if (ns == Style && (property == "table-row-properties" && name == "use-optimal-row-height"
+                    || property == "table-column-properties" && name == "use-optimal-column-width")) { patch = patch with { Optimal = Boolean(value) }; }
+                else { UnsupportedProperty(); }
+            } while (xml.Reader.MoveToNextAttribute());
+            xml.Reader.MoveToElement();
+        }
+        // A font-face alias and side-specific borders take precedence over their fallbacks,
+        // independently of XML attribute order.
+        if (font.Alias is not null) { font = font with { Name = null }; }
+        return patch with
+        {
+            Font = font, Left = patch.Left ?? allBorders, Right = patch.Right ?? allBorders,
+            Top = patch.Top ?? allBorders, Bottom = patch.Bottom ?? allBorders
+        };
+
+        void UnsupportedProperty() => context.Unsupported("This source style property has no preservation mapping.");
+    }
+
+    private async Task ReadEmptyAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("Nested style properties have no preservation mapping.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in style properties."); }
+        }
+    }
+
+    private string Required(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) { context.Invalid("A style or font declaration is missing a required name."); }
+        return value;
+    }
+
+    private string FontName(string value)
+    {
+        var name = value.AsSpan().Trim();
+        if (name.Length >= 2 && (name[0] == '\'' && name[^1] == '\'' || name[0] == '"' && name[^1] == '"')) { name = name[1..^1]; }
+        if (name.IsEmpty || name.Length > 31 || name.Contains(',') || name.IndexOfAnyInRange('\0', '\x1f') >= 0)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A font name is empty, a fallback list, or exceeds the supported XLSX font-name bound.");
+        }
+        return name.ToString();
+    }
+
+    private bool Boolean(string value)
+    {
+        if (value is "true" or "1") { return true; }
+        if (value is "false" or "0") { return false; }
+        context.Invalid("A style boolean is invalid."); return false;
+    }
+
+    private bool Choice(string value, string enabled, string disabled)
+    {
+        if (value == enabled) { return true; }
+        if (value != disabled) { context.Unsupported("This style property value has no preservation mapping."); }
+        return false;
+    }
+
+    private string Enum(string value, params ReadOnlySpan<string> values)
+    {
+        foreach (var item in values) { if (value == item) { return item; } }
+        context.Unsupported("This style property value has no preservation mapping.");
+        return values[0];
+    }
+
+    private string Color(string value)
+    {
+        if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0)
+        {
+            context.Invalid("An RGB style color is invalid.");
+        }
+        return "FF" + value[1..].ToUpperInvariant();
+    }
+
+    // ODF absolute lengths are converted to points without ambient DPI or culture.
+    private double Length(string value, double minimum, double maximum)
+    {
+        var text = value.AsSpan().Trim();
+        var factor = text.Length < 2 ? 0 : text[^2..] switch
+        {
+            "pt" => 1, "pc" => 12, "in" => 72, "cm" => 72 / 2.54, "mm" => 72 / 25.4, _ => 0
+        };
+        if (factor == 0)
+        {
+            context.Unsupported("This relative or unknown style length has no preservation mapping.");
+            return minimum;
+        }
+        if (!double.TryParse(text[..^2], NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign,
+            CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number) || number < 0)
+        {
+            context.Invalid("An absolute style length is invalid.");
+        }
+        var result = number * factor;
+        if (result < minimum || result > maximum)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A style length exceeds the supported XLSX bound.");
+        }
+        return result;
+    }
+
+    private BorderSide Border(string value)
+    {
+        if (value is "none" or "hidden") { return new("none", null); }
+        var text = value.AsSpan().Trim();
+        Span<Range> ranges = stackalloc Range[4];
+        var count = text.SplitAny(ranges, " \t\r\n", StringSplitOptions.RemoveEmptyEntries);
+        if (count != 3)
+        {
+            context.Unsupported("Only explicit border width, line style and RGB color are supported.");
+            return new("none", null);
+        }
+        double? parsedWidth = null;
+        string? line = null;
+        string? color = null;
+        foreach (var range in ranges[..count])
+        {
+            var token = text[range];
+            if (token.StartsWith("#"))
+            {
+                if (color is not null) { context.Invalid("A cell border has duplicate colors."); }
+                color = Color(token.ToString());
+            }
+            else if (token.Length >= 2 && token[^2..] is "pt" or "pc" or "in" or "cm" or "mm")
+            {
+                if (parsedWidth is not null) { context.Invalid("A cell border has duplicate widths."); }
+                parsedWidth = Length(token.ToString(), 0, 409);
+            }
+            else if (line is null)
+            {
+                line = token switch { "solid" => "solid", "double" => "double", "dotted" => "dotted", "dashed" => "dashed", _ => "none" };
+                if (line == "none") { context.Unsupported("This border line style or shorthand has no preservation mapping."); }
+            }
+            else { context.Unsupported("This border shorthand has no preservation mapping."); }
+        }
+        if (parsedWidth is not { } width || color is null || line is null)
+        {
+            context.Unsupported("Only explicit absolute border widths, line styles and RGB colors are supported.");
+            return new("none", null);
+        }
+        if (width == 0) { return new("none", null); }
+        var size = width <= 0.75 ? "thin" : width <= 1.5 ? "medium" : "thick";
+        if (Math.Abs(width - 0.75) > 0.01 && Math.Abs(width - 1.5) > 0.01 && Math.Abs(width - 2.25) > 0.01)
+        {
+            context.Unsupported("The border width is quantized to an XLSX thin, medium or thick line.");
+        }
+        var style = line switch
+        {
+            "solid" => size, "double" => "double", "dotted" => "dotted",
+            "dashed" => size == "thin" ? "dashed" : "mediumDashed", _ => "none"
+        };
+        return new(style, color);
+    }
+}

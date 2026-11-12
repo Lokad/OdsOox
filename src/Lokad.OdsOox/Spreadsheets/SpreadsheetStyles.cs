@@ -1,0 +1,312 @@
+namespace Lokad.OdsOox;
+
+internal enum StyleFamily { Cell, Text, Row, Column }
+internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
+internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
+internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
+{
+    public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
+}
+internal sealed record BorderSide(string Style, string? Color);
+internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
+internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
+internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle);
+internal readonly record struct NamedCellStyle(string Name, int Format);
+internal sealed record FontPatch
+{
+    public string? Name { get; init; }
+    public string? Alias { get; init; }
+    public bool StylesDocument { get; init; }
+    public double? Size { get; init; }
+    public bool? Bold { get; init; }
+    public bool? Italic { get; init; }
+    public string? UnderlineStyle { get; init; }
+    public string? UnderlineType { get; init; }
+    public bool? Strike { get; init; }
+    public string? Color { get; init; }
+
+    public FontPatch Overlay(FontPatch child) => new()
+    {
+        Name = child.Name ?? (child.Alias is null ? Name : null),
+        Alias = child.Alias ?? (child.Name is null ? Alias : null),
+        StylesDocument = child.Name is not null || child.Alias is not null ? child.StylesDocument : StylesDocument,
+        Size = child.Size ?? Size, Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic,
+        UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
+        Strike = child.Strike ?? Strike, Color = child.Color ?? Color
+    };
+}
+
+internal sealed record StylePatch
+{
+    public FontPatch Font { get; init; } = new();
+    public string? Fill { get; init; }
+    public BorderSide? Left { get; init; }
+    public BorderSide? Right { get; init; }
+    public BorderSide? Top { get; init; }
+    public BorderSide? Bottom { get; init; }
+    public string? Horizontal { get; init; }
+    public string? Vertical { get; init; }
+    public bool? Wrap { get; init; }
+    public bool? Shrink { get; init; }
+    public int? Rotation { get; init; }
+    public int? Indent { get; init; }
+    public double? Height { get; init; }
+    public double? Width { get; init; }
+    public bool? Optimal { get; init; }
+
+    public StylePatch Overlay(StylePatch child) => new()
+    {
+        Font = Font.Overlay(child.Font), Fill = child.Fill ?? Fill,
+        Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
+        Horizontal = child.Horizontal ?? Horizontal, Vertical = child.Vertical ?? Vertical,
+        Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
+        Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
+        Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal
+    };
+}
+
+internal sealed class SpreadsheetStyles : IDisposable
+{
+    public static FontSpec InitialFont => new("Arial", 10, false, false, "none", "single", false, null);
+    public static AlignmentSpec InitialAlignment => new("general", "bottom", false, false, 0, 0);
+    public static BorderSpec InitialBorder => new(new("none", null), new("none", null), new("none", null), new("none", null));
+    private readonly ConversionContext context;
+    private readonly IMemoryReservation reservation;
+    private readonly Dictionary<StyleKey, Definition> definitions = [];
+    private readonly Dictionary<StyleFamily, StylePatch> defaults = [];
+    private readonly Dictionary<(bool Document, string Name), string> fontNames = [];
+    private readonly Dictionary<StyleKey, int> cellIds = [];
+    private readonly Dictionary<(int Font, FontPatch Patch), int> textIds = [];
+    private readonly StyleTable<FontSpec> fonts;
+    private readonly StyleTable<string> fills;
+    private readonly StyleTable<BorderSpec> borders;
+    private readonly StyleTable<CellFormat> formats;
+    private readonly List<NamedCellStyle> namedStyles = [];
+    private long strings;
+    private int entries;
+    private int capacity;
+    private bool frozen;
+    public IReadOnlyList<FontSpec> Fonts => fonts.Values;
+    public IReadOnlyList<string> Fills => fills.Values;
+    public IReadOnlyList<BorderSpec> Borders => borders.Values;
+    public IReadOnlyList<CellFormat> Formats => formats.Values;
+    public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
+
+    public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        reservation = context.Reserve(budget, 8192);
+        fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
+    }
+
+    // This group covers source definitions, resolution paths, lookup/cache growth and interned
+    // target tables. Strings are charged before retention; capacity estimates include overlap.
+    private void Retain(int characters)
+    {
+        entries = checked(entries + 1);
+        strings = checked(strings + characters * 4L);
+        if (entries > capacity) { capacity = Math.Max(8, checked(capacity * 2)); }
+        context.Grow(reservation, checked(8192 + strings + capacity * 4096L));
+    }
+
+    public void AddFontName(bool document, string name, string family)
+    {
+        EnsureMutable();
+        Retain(checked(name.Length + family.Length));
+        if (!fontNames.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated in its document scope."); }
+    }
+
+    public void Add(StyleKey key, string? parent, string? displayName, StylePatch patch)
+    {
+        EnsureMutable();
+        Retain(checked(key.Name.Length + (parent?.Length ?? 0) + (displayName?.Length ?? 0) + PatchCharacters(patch)));
+        if (!definitions.TryAdd(key, new(parent, displayName, patch))) { context.Invalid("A style name is duplicated in its family and scope."); }
+    }
+
+    public void SetDefault(StyleFamily family, StylePatch patch)
+    {
+        EnsureMutable();
+        Retain(PatchCharacters(patch));
+        if (!defaults.TryAdd(family, patch)) { context.Invalid("A default style is duplicated for its family."); }
+    }
+
+    public void Freeze()
+    {
+        if (frozen) { return; }
+        frozen = true;
+        foreach (var (key, definition) in definitions) { Resolve(key, definition); }
+        var normal = Default(StyleFamily.Cell);
+        fonts.Intern(Font(InitialFont, normal.Font));
+        fills.Intern("none");
+        fills.Intern("gray125");
+        borders.Intern(InitialBorder);
+        _ = InternFormat(normal, 0);
+        Retain(0);
+        namedStyles.Add(new("Normal", 0));
+        var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        foreach (var (key, definition) in definitions)
+        {
+            if (key.Family != StyleFamily.Cell || key.Scope != StyleScope.Named) { continue; }
+            var name = definition.DisplayName ?? key.Name;
+            if (name.Length > 255 || name.Length == 0)
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A named cell style exceeds the supported XLSX name bound.");
+            }
+            if (!names.Add(name)) { context.Invalid("Named cell styles have duplicate case-insensitive display names."); }
+            Retain(0);
+            if (string.Equals(name, "Normal", StringComparison.OrdinalIgnoreCase)) { definition.NamedId = 0; }
+            else { definition.NamedId = namedStyles.Count; namedStyles.Add(new(name, 0)); }
+        }
+        foreach (var (key, definition) in definitions)
+        {
+            if (definition.NamedId is not { } id) { continue; }
+            namedStyles[id] = new(definition.DisplayName ?? key.Name, CellStyle(key, definition));
+        }
+    }
+
+    public StylePatch Layout(StyleFamily family, string? name) => name is null ? Default(family) : Find(family, name).Definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+
+    public int CellStyle(string? name)
+    {
+        if (name is null) { return 0; }
+        var (key, definition) = Find(StyleFamily.Cell, name);
+        return CellStyle(key, definition);
+    }
+
+    private int CellStyle(StyleKey key, Definition definition)
+    {
+        if (cellIds.TryGetValue(key, out var id)) { return id; }
+        var basis = definition.NamedId ?? (definition.Parent is { } parent
+            ? definitions[new(StyleFamily.Cell, StyleScope.Named, parent)].NamedId ?? 0 : 0);
+        id = InternFormat(definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use."), basis);
+        Retain(0);
+        cellIds.Add(key, id);
+        return id;
+    }
+
+    public int CellFont(int style) => formats.Values[style].Font;
+
+    public FontPatch TextPatch(string name)
+    {
+        var (_, definition) = Find(StyleFamily.Text, name);
+        var patch = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+        return patch.Font;
+    }
+
+    public FontSpec RunFont(int style, FontPatch patch)
+    {
+        var currentFont = CellFont(style);
+        if (textIds.TryGetValue((currentFont, patch), out var id)) { return fonts.Values[id]; }
+        id = fonts.Intern(Font(fonts.Values[currentFont], patch));
+        Retain(0);
+        textIds.Add((currentFont, patch), id);
+        return fonts.Values[id];
+    }
+
+    private int InternFormat(StylePatch patch, int basis)
+    {
+        var font = fonts.Intern(Font(InitialFont, patch.Font));
+        var fill = fills.Intern(patch.Fill ?? "none");
+        var initial = InitialBorder;
+        var border = borders.Intern(new(patch.Left ?? initial.Left, patch.Right ?? initial.Right,
+            patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom));
+        var alignment = new AlignmentSpec(patch.Horizontal ?? "general", patch.Vertical ?? "bottom",
+            patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
+        var format = new CellFormat(font, fill, border, alignment, basis);
+        if (formats.Values.Count >= 65490 && !formats.Contains(format))
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The workbook exceeds the supported XLSX cell-format count.");
+        }
+        return formats.Intern(format);
+    }
+
+    private FontSpec Font(FontSpec original, FontPatch patch)
+    {
+        var name = patch.Name;
+        if (patch.Alias is { } alias)
+        {
+            if (!fontNames.TryGetValue((patch.StylesDocument, alias), out name)
+                && (patch.StylesDocument || !fontNames.TryGetValue((true, alias), out name)))
+            {
+                context.Invalid("A style refers to a missing font-face declaration.");
+            }
+        }
+        return new(name ?? original.Name, patch.Size ?? original.Size, patch.Bold ?? original.Bold,
+            patch.Italic ?? original.Italic, patch.UnderlineStyle ?? original.UnderlineStyle, patch.UnderlineType ?? original.UnderlineType,
+            patch.Strike ?? original.Strike, patch.Color ?? original.Color);
+    }
+
+    private (StyleKey Key, Definition Definition) Find(StyleFamily family, string name)
+    {
+        var key = new StyleKey(family, StyleScope.ContentAutomatic, name);
+        if (definitions.TryGetValue(key, out var definition)) { return (key, definition); }
+        key = key with { Scope = StyleScope.Named };
+        if (!definitions.TryGetValue(key, out definition)) { context.Invalid("A referenced style is missing from its family and scope."); }
+        return (key, definition);
+    }
+
+    private void Resolve(StyleKey key, Definition definition)
+    {
+        if (definition.Resolved is not null) { return; }
+        var path = new List<Definition>();
+        var next = definition;
+        while (next.Resolved is null)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (next.Visiting) { context.Invalid("Style inheritance contains a cycle."); }
+            next.Visiting = true;
+            path.Add(next);
+            if (next.Parent is not { } parent) { break; }
+            if (!definitions.TryGetValue(new(key.Family, StyleScope.Named, parent), out var ancestor))
+            {
+                context.Invalid("A parent style is missing from its family's named styles.");
+            }
+            next = ancestor;
+        }
+        var inherited = next.Resolved ?? Default(key.Family);
+        for (var index = path.Count - 1; index >= 0; index--)
+        {
+            inherited = inherited.Overlay(path[index].Patch);
+            path[index].Resolved = inherited;
+            path[index].Visiting = false;
+        }
+    }
+
+    private StylePatch Default(StyleFamily family) => defaults.GetValueOrDefault(family) ?? new();
+    private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
+    private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0));
+    public void Dispose() => reservation.Dispose();
+
+    private sealed class Definition(string? parent, string? displayName, StylePatch patch)
+    {
+        public string? Parent { get; } = parent;
+        public string? DisplayName { get; } = displayName;
+        public int? NamedId { get; set; }
+        public StylePatch Patch { get; } = patch;
+        public StylePatch? Resolved { get; set; }
+        public bool Visiting { get; set; }
+    }
+
+    private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
+    {
+        private readonly List<T> values = [];
+        private readonly Dictionary<T, int> ids = [];
+        public IReadOnlyList<T> Values => values;
+        public bool Contains(T value) => ids.ContainsKey(value);
+        public int Intern(T value)
+        {
+            if (ids.TryGetValue(value, out var id)) { return id; }
+            owner.Retain(0);
+            if (values.Count == values.Capacity)
+            {
+                var capacity = values.Capacity == 0 ? 4 : checked(values.Capacity * 2);
+                values.Capacity = capacity;
+                ids.EnsureCapacity(capacity);
+            }
+            id = values.Count;
+            values.Add(value);
+            ids.Add(value, id);
+            return id;
+        }
+    }
+}

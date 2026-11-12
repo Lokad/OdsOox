@@ -1,0 +1,413 @@
+using System.IO.Compression;
+using System.Text;
+using System.Xml;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetStyleTests
+{
+    private static readonly XNamespace Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private const string Namespaces = """
+        xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+        xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+        xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+        xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+        xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+        xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+        """;
+
+    [Fact]
+    public async Task InheritanceResetsAndBlankFormattingSurviveWithDeduplicatedFormats()
+    {
+        await WithOutput("""
+            <office:styles>
+            <style:default-style style:family="table-cell"><style:text-properties fo:font-size="12pt"/></style:default-style>
+            <style:style style:name="Parent" style:family="table-cell"><style:text-properties fo:font-weight="bold" fo:color="#123456"/>
+            <style:table-cell-properties fo:background-color="#ffff00" fo:border="0.75pt solid #000000" fo:wrap-option="wrap"/>
+            <style:paragraph-properties fo:text-align="center"/></style:style>
+            </office:styles>
+            """, """
+            <office:automatic-styles><style:style style:name="Child" style:family="table-cell" style:parent-style-name="Parent">
+            <style:text-properties fo:font-weight="normal" fo:font-style="italic"/>
+            <style:table-cell-properties fo:border-left="1.5pt dashed #aabbcc" style:vertical-align="middle" style:rotation-angle="315"/>
+            </style:style><style:style style:name="Same" style:family="table-cell" style:parent-style-name="Parent">
+            <style:text-properties fo:font-weight="normal" fo:font-style="italic"/>
+            <style:table-cell-properties style:rotation-angle="315" style:vertical-align="middle" fo:border-left="1.5pt dashed #aabbcc"/>
+            </style:style></office:automatic-styles>
+            """, """
+            <table:table table:name="Styles"><table:table-row>
+            <table:table-cell table:style-name="Child" office:value-type="float" office:value="42"/>
+            <table:table-cell table:style-name="Same"/>
+            <table:table-cell office:value-type="string"><text:p>default</text:p></table:table-cell>
+            </table:table-row></table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var cells = sheet.Descendants(Main + "c").ToArray();
+            Assert.Equal(3, cells.Length);
+            Assert.Equal(cells[0].Attribute("s")?.Value, cells[1].Attribute("s")?.Value);
+            Assert.Empty(cells[1].Elements());
+            Assert.Null(cells[1].Attribute("t"));
+            var styles = Read(zip, "xl/styles.xml");
+            var format = Format(styles, cells[0]);
+            var font = Indexed(styles, "fonts", "font", format, "fontId");
+            Assert.Equal("0", font.Element(Main + "b")?.Attribute("val")?.Value);
+            Assert.Equal("1", font.Element(Main + "i")?.Attribute("val")?.Value);
+            Assert.Equal("12", font.Element(Main + "sz")?.Attribute("val")?.Value);
+            Assert.Equal("FF123456", font.Element(Main + "color")?.Attribute("rgb")?.Value);
+            var fill = Indexed(styles, "fills", "fill", format, "fillId");
+            Assert.Equal("FFFFFF00", fill.Descendants(Main + "fgColor").Single().Attribute("rgb")?.Value);
+            var border = Indexed(styles, "borders", "border", format, "borderId");
+            Assert.Equal("mediumDashed", border.Element(Main + "left")?.Attribute("style")?.Value);
+            Assert.Equal("FFAABBCC", border.Element(Main + "left")?.Element(Main + "color")?.Attribute("rgb")?.Value);
+            Assert.All(new[] { "right", "top", "bottom" }, side => Assert.Equal("thin", border.Element(Main + side)?.Attribute("style")?.Value));
+            var alignment = format.Element(Main + "alignment");
+            Assert.Equal("center", alignment?.Attribute("horizontal")?.Value);
+            Assert.Equal("center", alignment?.Attribute("vertical")?.Value);
+            Assert.Equal("1", alignment?.Attribute("wrapText")?.Value);
+            Assert.Equal("135", alignment?.Attribute("textRotation")?.Value);
+            Assert.Equal(3, styles.Root?.Element(Main + "cellXfs")?.Elements().Count());
+            Assert.Equal(new[] { "Normal", "Parent" }, styles.Descendants(Main + "cellStyle").Select(s => s.Attribute("name")?.Value));
+            Assert.Equal("1", format.Attribute("xfId")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task DefaultsFollowCellThenRowThenColumnAndRichRunsUseEachBaseFont()
+    {
+        await WithOutput("", """
+            <office:automatic-styles>
+            <style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>
+            <style:style style:name="Italic" style:family="table-cell"><style:text-properties fo:font-style="italic"/></style:style>
+            <style:style style:name="Plain" style:family="table-cell"/>
+            <style:style style:name="Under" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>
+            <style:style style:name="Reset" style:family="text"><style:text-properties fo:font-weight="normal"/></style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Defaults"><table:table-column table:default-cell-style-name="Bold"/>
+            <table:table-column table:default-cell-style-name="Italic"/>
+            <table:table-row><table:table-cell table:number-columns-repeated="2" office:value-type="string"><text:p><text:span text:style-name="Under">a<text:span text:style-name="Reset">b</text:span>c</text:span>d</text:p></table:table-cell></table:table-row>
+            <table:table-row table:default-cell-style-name="Italic"><table:table-cell office:value-type="float" office:value="1"/>
+            <table:table-cell table:style-name="Plain" office:value-type="float" office:value="2"/></table:table-row></table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var styles = Read(zip, "xl/styles.xml");
+            var cells = sheet.Descendants(Main + "c").ToArray();
+            Assert.Equal(4, cells.Length);
+            var first = cells[0].Descendants(Main + "r").ToArray();
+            var second = cells[1].Descendants(Main + "r").ToArray();
+            Assert.Equal(new[] { "1", "0", "1", "1" }, first.Select(r => r.Element(Main + "rPr")?.Element(Main + "b")?.Attribute("val")?.Value));
+            Assert.Equal(new[] { "0", "0", "0", "0" }, second.Select(r => r.Element(Main + "rPr")?.Element(Main + "b")?.Attribute("val")?.Value));
+            Assert.All(second, r => Assert.Equal("1", r.Element(Main + "rPr")?.Element(Main + "i")?.Attribute("val")?.Value));
+            Assert.Equal(new[] { "single", "single", "single", "none" }, first.Select(r => r.Element(Main + "rPr")?.Element(Main + "u")?.Attribute("val")?.Value));
+            var rowFont = Indexed(styles, "fonts", "font", Format(styles, cells[2]), "fontId");
+            Assert.Equal("0", rowFont.Element(Main + "b")?.Attribute("val")?.Value);
+            Assert.Equal("1", rowFont.Element(Main + "i")?.Attribute("val")?.Value);
+            Assert.Equal("0", cells[3].Attribute("s")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task FontAliasesAndAutomaticStylesHaveDocumentLocalScope()
+    {
+        await WithOutput("""
+            <office:font-face-decls><style:font-face style:name="Face" svg:font-family="'Arial'"/></office:font-face-decls>
+            <office:styles><style:style style:name="Parent" style:family="table-cell"><style:text-properties style:font-name="Face"/></style:style></office:styles>
+            <office:automatic-styles><style:style style:name="Local" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>
+            """, """
+            <office:font-face-decls><style:font-face style:name="Face" svg:font-family="'Courier New'"/></office:font-face-decls>
+            <office:automatic-styles><style:style style:name="Local" style:family="table-cell" style:parent-style-name="Parent"><style:text-properties style:font-name="Face" fo:font-family="Arial"/></style:style></office:automatic-styles>
+            """, """
+            <table:table table:name="Scope"><table:table-row><table:table-cell table:style-name="Local" office:value-type="string"><text:p>local</text:p></table:table-cell>
+            <table:table-cell table:style-name="Parent" office:value-type="string"><text:p>parent</text:p></table:table-cell></table:table-row></table:table>
+            """, zip =>
+        {
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            var styles = Read(zip, "xl/styles.xml");
+            var fonts = cells.Select(c => Indexed(styles, "fonts", "font", Format(styles, c), "fontId")).ToArray();
+            Assert.Equal(new[] { "Courier New", "Arial" }, fonts.Select(f => f.Element(Main + "name")?.Attribute("val")?.Value));
+            Assert.All(fonts, f => Assert.Equal("0", f.Element(Main + "b")?.Attribute("val")?.Value));
+        });
+    }
+
+    [Fact]
+    public async Task PhysicalSizesAndBlankDefaultStylesRemainCompact()
+    {
+        await WithOutput("", """
+            <office:automatic-styles>
+            <style:style style:name="Width" style:family="table-column"><style:table-column-properties style:column-width="2.54cm" style:use-optimal-column-width="false"/></style:style>
+            <style:style style:name="Height" style:family="table-row"><style:table-row-properties style:row-height="0.5in" style:use-optimal-row-height="false"/></style:style>
+            <style:style style:name="Bold" style:family="table-cell"><style:text-properties fo:font-weight="bold"/></style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Sizes"><table:table-column table:style-name="Width" table:default-cell-style-name="Bold" table:number-columns-repeated="16384"/>
+            <table:table-row table:style-name="Height" table:default-cell-style-name="Bold"><table:table-cell table:number-columns-repeated="16384"/></table:table-row>
+            <table:table-row table:number-rows-repeated="1048575"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var col = Assert.Single(sheet.Descendants(Main + "col"));
+            Assert.Equal("1", col.Attribute("min")?.Value);
+            Assert.Equal("16384", col.Attribute("max")?.Value);
+            Assert.Equal("13.7109375", col.Attribute("width")?.Value);
+            Assert.Equal("1", col.Attribute("customWidth")?.Value);
+            var row = Assert.Single(sheet.Descendants(Main + "row"));
+            Assert.Equal("36", row.Attribute("ht")?.Value);
+            Assert.Equal("1", row.Attribute("customHeight")?.Value);
+            Assert.Equal("1", row.Attribute("customFormat")?.Value);
+            Assert.Empty(sheet.Descendants(Main + "c"));
+        });
+    }
+
+    [Fact]
+    public async Task DefaultPhysicalSizesDoNotExpandEmptyRows()
+    {
+        await WithOutput("""
+            <office:styles>
+            <style:default-style style:family="table-row"><style:table-row-properties style:row-height="18pt"/></style:default-style>
+            <style:default-style style:family="table-column"><style:table-column-properties style:column-width="72pt"/></style:default-style>
+            </office:styles>
+            """, "", """
+            <table:table table:name="Defaults"><table:table-column table:number-columns-repeated="16384"/>
+            <table:table-row table:number-rows-repeated="1048576"><table:table-cell table:number-columns-repeated="16384"/></table:table-row></table:table>
+            """, zip =>
+        {
+            var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+            var format = Assert.Single(sheet.Descendants(Main + "sheetFormatPr"));
+            Assert.Equal("18", format.Attribute("defaultRowHeight")?.Value);
+            Assert.Equal("13.7109375", format.Attribute("defaultColWidth")?.Value);
+            Assert.Empty(sheet.Descendants(Main + "row"));
+            Assert.Empty(sheet.Descendants(Main + "col"));
+        });
+    }
+
+    [Theory]
+    [InlineData("style:text-underline-type=\"double\" style:text-underline-style=\"none\"")]
+    [InlineData("style:text-underline-style=\"none\" style:text-underline-type=\"double\"")]
+    public async Task UnderlineNoneOverridesTheLineTypeRegardlessOfAttributeOrder(string properties)
+    {
+        await WithOutput("", "<office:automatic-styles><style:style style:name=\"Reset\" style:family=\"text\"><style:text-properties " + properties
+            + "/></style:style></office:automatic-styles>",
+            "<table:table table:name=\"Order\"><table:table-row><table:table-cell office:value-type=\"string\"><text:p><text:span text:style-name=\"Reset\">plain</text:span></text:p></table:table-cell></table:table-row></table:table>", zip =>
+        {
+            var runs = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "r").ToArray();
+            Assert.Equal("none", Assert.Single(runs).Element(Main + "rPr")?.Element(Main + "u")?.Attribute("val")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task UnderlineLineAndTypeInheritIndependentlyAcrossCellAndNestedSpans()
+    {
+        await WithOutput("", """
+            <office:automatic-styles>
+            <style:style style:name="Cell" style:family="table-cell"><style:text-properties style:text-underline-style="none" style:text-underline-type="double"/></style:style>
+            <style:style style:name="Show" style:family="text"><style:text-properties style:text-underline-style="solid"/></style:style>
+            <style:style style:name="Hide" style:family="text"><style:text-properties style:text-underline-style="none"/></style:style>
+            </office:automatic-styles>
+            """, """
+            <table:table table:name="Underline"><table:table-row><table:table-cell table:style-name="Cell" office:value-type="string"><text:p><text:span text:style-name="Show">a<text:span text:style-name="Hide">b</text:span>c</text:span>d</text:p></table:table-cell></table:table-row></table:table>
+            """, zip => Assert.Equal(new[] { "double", "none", "double", "none" },
+                Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "rPr").Select(r => r.Element(Main + "u")?.Attribute("val")?.Value)));
+    }
+
+    [Theory]
+    [InlineData("0.75pt solid #123456")]
+    [InlineData("solid #123456 0.75pt")]
+    [InlineData("#123456 0.75pt solid")]
+    public async Task BorderShorthandComponentsAreIndependentOfOrder(string border)
+    {
+        await WithOutput("", "<office:automatic-styles><style:style style:name=\"Border\" style:family=\"table-cell\"><style:table-cell-properties fo:border=\""
+            + border + "\"/></style:style></office:automatic-styles>",
+            "<table:table table:name=\"Border\"><table:table-row><table:table-cell table:style-name=\"Border\"/></table:table-row></table:table>", zip =>
+        {
+            var cell = Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));
+            var styles = Read(zip, "xl/styles.xml");
+            var result = Indexed(styles, "borders", "border", Format(styles, cell), "borderId");
+            Assert.All(new[] { "left", "right", "top", "bottom" }, side =>
+            {
+                Assert.Equal("thin", result.Element(Main + side)?.Attribute("style")?.Value);
+                Assert.Equal("FF123456", result.Element(Main + side)?.Element(Main + "color")?.Attribute("rgb")?.Value);
+            });
+        });
+    }
+
+    [Fact]
+    public async Task NamedStyleGalleryIsPreservedWhenAnAutomaticStyleShadowsItsName()
+    {
+        await WithOutput("""
+            <office:styles><style:style style:name="Same" style:display-name="Named_x0041_&#13;Style" style:family="table-cell">
+            <style:text-properties fo:font-weight="bold"/></style:style></office:styles>
+            """, """
+            <office:automatic-styles><style:style style:name="Same" style:family="table-cell"><style:text-properties fo:font-style="italic"/></style:style></office:automatic-styles>
+            """, """
+            <table:table table:name="Scope"><table:table-row><table:table-cell table:style-name="Same" office:value-type="float" office:value="3"/></table:table-row></table:table>
+            """, zip =>
+        {
+            var styles = Read(zip, "xl/styles.xml");
+            var named = styles.Descendants(Main + "cellStyle").Single(s => s.Attribute("builtinId") is null);
+            Assert.Equal("Named_x0041_\rStyle", XmlConvert.DecodeName(named.Attribute("name")?.Value));
+            var namedFormat = styles.Descendants(Main + "cellStyleXfs").Single().Elements().ElementAt((int?)named.Attribute("xfId") ?? 0);
+            var namedFont = Indexed(styles, "fonts", "font", namedFormat, "fontId");
+            Assert.Equal("1", namedFont.Element(Main + "b")?.Attribute("val")?.Value);
+            var cell = Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));
+            var font = Indexed(styles, "fonts", "font", Format(styles, cell), "fontId");
+            Assert.Equal("0", font.Element(Main + "b")?.Attribute("val")?.Value);
+            Assert.Equal("1", font.Element(Main + "i")?.Attribute("val")?.Value);
+        });
+    }
+
+    [Fact]
+    public async Task InlineRichTextLossIsDetectedByIndependentExpectations()
+    {
+        var root = Path.Combine(AppContext.BaseDirectory, "fixtures");
+        using var input = File.OpenRead(Path.Combine(root, "input", "whitespace.ods"));
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        await SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        var path = Path.Combine(Path.GetTempPath(), "OdsOox-rich-control-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            await File.WriteAllBytesAsync(path, output.ToArray());
+            Assert.Empty(ContentExpectations.Check(path, Path.Combine(root, "expectations.json"), "whitespace"));
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var entry = zip.GetEntry("xl/worksheets/sheet1.xml") ?? throw new InvalidDataException();
+                XDocument document;
+                using (var stream = entry.Open()) { document = XDocument.Load(stream); }
+                foreach (var bold in document.Descendants(Main + "rPr").Elements(Main + "b")) { bold.SetAttributeValue("val", "0"); }
+                entry.Delete();
+                using var write = zip.CreateEntry("xl/worksheets/sheet1.xml").Open();
+                document.Save(write);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Equal(new[] { "B1: rich bold run differs." }, ContentExpectations.Check(path, Path.Combine(root, "expectations.json"), "whitespace"));
+        }
+        finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task RichScalarDisplayFormattingIsDiagnosedWithoutChangingTheCachedNumber()
+    {
+        const string definitions = "<office:automatic-styles><style:style style:name=\"Bold\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style></office:automatic-styles>";
+        const string table = "<table:table table:name=\"Scalar\"><table:table-row><table:table-cell office:value-type=\"float\" office:value=\"42\"><text:p><text:span text:style-name=\"Bold\">42</text:span></text:p></table:table-cell></table:table-row></table:table>";
+        using var input = Package("", definitions, table);
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));
+        Assert.Equal("n", cell.Attribute("t")?.Value);
+        Assert.Equal("42", cell.Element(Main + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("<office:styles><style:style style:name=\"A\" style:family=\"table-cell\" style:parent-style-name=\"B\"/></office:styles>")]
+    [InlineData("<office:styles><style:style style:name=\"A\" style:family=\"table-cell\" style:parent-style-name=\"A\"/></office:styles>")]
+    [InlineData("<office:styles><style:style style:name=\"A\" style:family=\"table-cell\" style:parent-style-name=\"B\"/><style:style style:name=\"B\" style:family=\"table-cell\" style:parent-style-name=\"A\"/></office:styles>")]
+    [InlineData("<office:styles><style:style style:name=\"A\" style:family=\"table-cell\"/><style:style style:name=\"A\" style:family=\"table-cell\"/></office:styles>")]
+    public async Task InvalidStyleGraphsFailInBothPolicies(string definitions)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Package(definitions, "", "<table:table table:name=\"Invalid\"/>");
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, new MemoryStream(), new(policy), budget,
+                new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("<style:table-cell-properties fo:padding=\"2pt\"/>")]
+    [InlineData("<style:table-cell-properties fo:border=\"solid\"/>")]
+    [InlineData("<style:table-cell-properties fo:border=\"2pt solid #000000\"/>")]
+    [InlineData("<style:table-cell-properties style:rotation-angle=\"180\"/>")]
+    [InlineData("<style:text-properties fo:font-size=\"120%\"/>")]
+    public async Task UnmappedPropertiesRemainStrictErrorsAndExplicitLossyWarnings(string properties)
+    {
+        var definitions = "<office:automatic-styles><style:style style:name=\"S\" style:family=\"table-cell\">" + properties + "</style:style></office:automatic-styles>";
+        const string table = "<table:table table:name=\"Loss\"><table:table-row><table:table-cell table:style-name=\"S\" office:value-type=\"string\"><text:p>value</text:p></table:table-cell></table:table-row></table:table>";
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        using var strict = Package("", definitions, table);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(strict, new MemoryStream(), budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        using var lossy = Package("", definitions, table);
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(lossy, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics);
+        Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal("value", Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "t")).Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    internal static MemoryStream Package(string stylesDocument, string contentStyles, string tables)
+    {
+        const string media = "application/vnd.oasis.opendocument.spreadsheet";
+        XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+        var declarations = new XElement(manifest + "manifest", new XAttribute(manifest + "version", "1.3"),
+            Entry("/", media), Entry("content.xml", "text/xml"));
+        if (stylesDocument.Length != 0) { declarations.Add(Entry("styles.xml", "text/xml")); }
+        var output = new MemoryStream();
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Create, true))
+        {
+            Write("mimetype", media, CompressionLevel.NoCompression);
+            Write("content.xml", "<office:document-content " + Namespaces + " office:version=\"1.3\">" + contentStyles
+                + "<office:body><office:spreadsheet>" + tables + "</office:spreadsheet></office:body></office:document-content>", CompressionLevel.Optimal);
+            if (stylesDocument.Length != 0)
+            {
+                Write("styles.xml", "<office:document-styles " + Namespaces + " office:version=\"1.3\">" + stylesDocument + "</office:document-styles>", CompressionLevel.Optimal);
+            }
+            Write("META-INF/manifest.xml", declarations.ToString(), CompressionLevel.Optimal);
+
+            void Write(string name, string value, CompressionLevel compression)
+            {
+                var entry = zip.CreateEntry(name, compression);
+                entry.LastWriteTime = new DateTimeOffset(2000, 1, 1, 0, 0, 0, TimeSpan.Zero);
+                using var stream = entry.Open();
+                stream.Write(Encoding.UTF8.GetBytes(value));
+            }
+        }
+        output.Position = 0;
+        return output;
+
+        XElement Entry(string path, string type) => new(manifest + "file-entry", new XAttribute(manifest + "full-path", path), new XAttribute(manifest + "media-type", type));
+    }
+
+    private static XDocument Read(ZipArchive zip, string path) => SpreadsheetConversionTests.ReadXml(zip, path);
+    private static XElement Format(XDocument styles, XElement cell) => styles.Descendants(Main + "cellXfs").Single().Elements().ElementAt((int?)cell.Attribute("s") ?? 0);
+    private static XElement Indexed(XDocument styles, string table, string item, XElement format, string attribute)
+        => styles.Descendants(Main + table).Single().Elements(Main + item).ElementAt((int?)format.Attribute(attribute) ?? 0);
+
+    private static async Task WithOutput(string definitions, string automatic, string tables, Action<ZipArchive> verify)
+    {
+        using var input = Package(definitions, automatic, tables);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConversionTests.Convert(input, output, budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Read, true)) { verify(zip); }
+        var path = Path.Combine(Path.GetTempPath(), "OdsOox-styles-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            await File.WriteAllBytesAsync(path, output.ToArray());
+            Assert.Empty(TargetValidation.Validate(path));
+        }
+        finally { File.Delete(path); }
+    }
+}

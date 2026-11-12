@@ -69,7 +69,8 @@ ZIP32: 65,534 parts and sizes/offsets below the ZIP64 sentinel are format bounds
 Output uses transitional SpreadsheetML/OPC namespaces, fixed ZIP timestamps, deterministic
 part/relationship order and UTF-8 XML with fixed newline handling. Worksheet names are
 preserved; invalid names and case-insensitive duplicates fail instead of being renamed.
-The default style is Arial 10, General format, with the required default fills/border/XF records.
+The fallback style is Arial 10, General format, with the required default fills/border/XF records.
+Supported source default styles override this fallback.
 Strings use inline encoding. No formula is inferred from a text value beginning with `=`.
 
 | Feature | Strict behavior | Evidence |
@@ -86,7 +87,11 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Manually hidden rows/columns | Preserved; hidden blank rows are emitted, column ranges stay compact | Visibility/repeat controls |
 | Header rows/columns | Contiguous print titles preserved with sheet-local names and quoting | Multiple-sheet print-title controls |
 | Default column declarations and neutral row/column containers | Count/bounds validated; content order retained | Generated cases |
-| Source styles, rich formatting, physical dimensions, page styles and view/freeze settings | Diagnose and fail | Frozen style and whitespace cases; geometry support is still partial |
+| Cell/text styles, defaults and named inheritance | Effective formatting and named cell styles preserved; inheritance cycles/missing references fail | Independent inherited/reset/default/scope controls |
+| Fonts, solid fills, borders and alignment | Supported property subset preserved, including styled blanks | Independent font/fill/border/alignment checks and target schemas |
+| Nested rich spans | Text and relative font overrides preserved across row/column defaults | Frozen `whitespace`; nested/reset/repeated-column controls |
+| Absolute row heights and column widths | Supported units and Normal font metrics mapped; sparse defaults stay compact | Unit conversion, defaults and full-sheet blank-range controls |
+| Number formats, page styles and view/freeze settings | Diagnose and fail | Frozen date/style case; page geometry remains partial |
 | Formulas | Diagnose and fail | Frozen formula case |
 | Date/time/currency/percentage/error value types | Diagnose and fail; no preservation mapping yet | Unsupported type boundary |
 | Metadata, settings, images, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
@@ -95,9 +100,45 @@ Rows are limited to 1,048,576, columns to 16,384 and cell text to 32,767 UTF-16 
 Repeat counts use checked bounds before advancing coordinates or entering loops. There are
 no fuel counters, cumulative allocation quotas or processed-byte limits.
 
+Styles can be named in `styles.xml` or `content.xml`; automatic styles retain their document
+scope. Parents resolve through the same family's named styles. Source inheritance is resolved
+into effective target formats; the source's multi-level editing hierarchy is flattened.
+Named cell styles retain their names/display names and gallery entries. Equal effective
+formats with the same named base are shared. A cell's explicit style takes precedence over
+its row default, then its column default, then the global default. A style of index zero is
+still emitted when needed to override a row/column default. Default formatting does not
+materialize blank cells. An explicitly styled blank remains a blank cell, not an empty string.
+
+The font subset includes one font family or declared font-face alias, absolute point size,
+bold, italic, single/double underline, strike-through and RGB color. Nested spans inherit
+unspecified properties from the surrounding text and each cell's base font; normal/none values
+reset inherited effects. Underline line style and line type inherit independently. Other script,
+language, fallback-font, decoration and paragraph-style properties remain diagnosed.
+Font names are limited to 31 UTF-16 units, sizes to 1–409 points, named style names to 255 units
+and distinct cell formats to 65,490. These are declared target profile bounds.
+
+Cell properties include solid RGB/transparent background, four side borders, horizontal
+left/center/right/justify, vertical top/middle/bottom, wrap, shrink-to-fit and rotations in
+0–90 or 270–359 degrees. Borders support solid, dotted, dashed and double lines with declared
+widths of 0.75, 1.5 or 2.25 points (0.01-point unit-conversion tolerance); zero is no line.
+The supported shorthand supplies absolute width, line style and RGB color in any order;
+incomplete/defaulted shorthands remain diagnosed.
+Other widths require an explicit lossy warning before quantization to the XLSX line-width
+classes. Padding, conditional styles, protection and other unimplemented properties fail
+strictly. Rich numeric/boolean display text also fails strictly: XLSX numeric cells do not
+carry rich string runs. Lossy conversion keeps their typed cached value with a warning.
+
+Physical sizes accept pt, pc, in, cm and mm. Row heights map to points, up to 409; source default
+heights become worksheet defaults. Column widths use 96-DPI Arial 10 Normal metrics with a
+7-pixel maximum digit width and the XLSX 1/256-character quantization, up to 255 characters.
+Other Normal fonts require a lossy warning before using that approximation. This metric
+mapping is deterministic; it is not a claim of rendered page equality or font substitution
+parity. Automatic sizing, relative widths/heights and unsupported units remain diagnosed.
+The target is not a layout or font measurement engine.
+
 `AllowLossy` permits dropping unsupported attributes, styles and unknown subtrees/parts, with
 a warning for every encountered omission. Formula attributes are omitted while typed cached
-values survive. Span formatting is dropped while its text survives; hyperlinks lose their
+values survive. Unsupported span properties are dropped while supported formatting and text survive; hyperlinks lose their
 targets while visible text survives. Filter-hidden rows become manually hidden with a warning
 because filter behavior is not implemented. Noncontiguous header ranges retain the first
 print-title block with a warning; all cell content survives. Invalid merge topology fails in
@@ -116,8 +157,11 @@ metadata and current row storage are admitted separately. XML text is consumed i
 XML lookahead grows before supplying additional token bytes, with headroom for framework
 buffer expansion and attribute copies. Its high-water charge remains until reader disposal.
 
-Rows keep compact repeated-cell records and release their scratch after their last awaited
-write. Merge ranges and hidden columns are retained only for the current sheet. A lazily
+Rows keep compact repeated-cell records, bounded string builders, admitted nesting/run scratch
+and retained rich-run arrays; they release this storage after their last awaited write.
+Style definitions, inherited patches, font aliases, interned output tables and run-format
+lookups form one conversion-owned admitted group through finalization. Nesting is parsed
+iteratively. Merge ranges and column declarations are retained only for the current sheet. A lazily
 admitted fixed-column interval index validates coverage and overlaps without expanding merge
 heights or repeated blank ranges. Sheet names, print titles and output ZIP metadata stay
 charged through finalization. Capacity
@@ -129,12 +173,15 @@ estimates, not measurements of all framework allocations or a claim of exact mem
 
 ## Qualification boundary
 
-The empty, typed and merge frozen inputs pass independent source-intent, OPC and Open XML SDK checks
+The empty, typed, merge and whitespace frozen inputs pass independent source-intent, OPC and Open XML SDK checks
 through the public API. The exact local NuGet consumer converts the frozen typed ODS outside
 the checkout with an isolated cache. Focused tests inject refusal at every admission request,
 exercise malformed/duplicate/encrypted/broken packages, and hold parsing/finalization I/O open
 while testing cancellation and ownership. Concurrent conversions overlap on one shared budget.
-Governed and unbounded example hosts produce identical bytes.
+Governed and unbounded example hosts produce identical bytes. Style-specific tests refuse
+and cancel every admission across named inheritance, deep spans and rich-run growth, then
+reuse the same root and verify identical output. A schema-valid control that removes the
+inline bold run fails the independent source-intent checker.
 
 For the two frozen minimal inputs, the .NET 10 and .NET 11 RC3 outputs on Windows matched both
 raw bytes and uncompressed parts (2/2). Against LibreOffice: raw equality 0/2, part equality 0/2,
@@ -150,8 +197,21 @@ XLSX lacks the reference import's default header/footer, and default page/row sp
 This failed visual check stays separate from merge structure and cell-content fidelity.
 The comparison, source/target rendered pages and geometry qualification receipt are retained
 under ignored `artifacts/conversion/m3-geometry/`. No visual normalization or tolerance waives
-the mismatch. Physical/page styles remain open work.
+the mismatch. Page styles remain open work.
 
-This evidence covers a first typed-cell path. Ordinary styled workbooks, formula translation
-and text-document conversion remain subsequent milestones. The existing Windows/Ubuntu CI
+The M3 style increment additionally qualifies all four supported frozen fixtures across
+.NET 10 and .NET 11 RC3: raw and payload equality 4/4, independent content/schema checks 4/4.
+Against LibreOffice, raw/payload/normalized equality is 0/4, with 9/10/10/10 differing or missing
+parts for empty/typed/merge/whitespace respectively. No representation or metadata exception
+was added. Receipts and raw comparisons are under ignored `artifacts/conversion/m3-styles/qualified/`.
+The whitespace source/target render also fails exact page pixels: bold is present, but target
+default row sizing clips multiline text and default column/page spacing differs, including
+the absent source-import header/footer. All text remains in the cell payload; visible layout
+is not qualified. The inspected pages and failed receipt are under
+`artifacts/conversion/m3-styles/visual/`. This is an open fidelity finding, not waived content
+loss or a successful visual test. Automatic row sizing and page layout remain work to complete.
+
+This evidence covers the declared typed-cell and basic style profile. Broader styled workbooks,
+number formats, formula translation and text-document conversion remain subsequent milestones.
+The existing Windows/Ubuntu CI
 configuration has not run on a remote repository; Linux execution is not yet locally qualified.

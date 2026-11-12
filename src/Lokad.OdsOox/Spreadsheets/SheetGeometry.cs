@@ -9,11 +9,11 @@ internal sealed class SheetGeometry : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private readonly List<MergeRange> merges = [];
-    private readonly List<IndexRange> hiddenColumns = [];
+    private readonly List<ColumnFormat> columns = [];
     private MergeCoverage? coverage;
     private long coverageBytes;
     public IReadOnlyList<MergeRange> Merges => merges;
-    public IReadOnlyList<IndexRange> HiddenColumns => hiddenColumns;
+    public IReadOnlyList<ColumnFormat> Columns => columns;
 
     public SheetGeometry(IMemoryBudget budget, ConversionContext context)
     {
@@ -21,20 +21,36 @@ internal sealed class SheetGeometry : IDisposable
         reservation = context.Reserve(budget, 8192);
     }
 
-    public void HideColumns(int first, int last)
+    public void AddColumns(ColumnFormat column)
     {
-        if (hiddenColumns.Count != 0 && hiddenColumns[^1].Last + 1 == first)
+        if (columns.Count != 0 && columns[^1].Last + 1 == column.First
+            && columns[^1] with { First = column.First, Last = column.Last } == column)
         {
-            hiddenColumns[^1] = hiddenColumns[^1] with { Last = last };
+            columns[^1] = columns[^1] with { Last = column.Last };
             return;
         }
-        if (hiddenColumns.Count == hiddenColumns.Capacity)
+        if (columns.Count == columns.Capacity)
         {
-            var capacity = hiddenColumns.Capacity == 0 ? 4 : checked(hiddenColumns.Capacity * 2);
+            var capacity = columns.Capacity == 0 ? 4 : checked(columns.Capacity * 2);
             Admit(merges.Capacity, capacity);
-            hiddenColumns.Capacity = capacity;
+            columns.Capacity = capacity;
         }
-        hiddenColumns.Add(new(first, last));
+        columns.Add(column);
+    }
+
+    public int ColumnStyle(int column)
+    {
+        var left = 0;
+        var right = columns.Count - 1;
+        while (left <= right)
+        {
+            var middle = left + (right - left) / 2;
+            var range = columns[middle];
+            if (column < range.First) { right = middle - 1; }
+            else if (column > range.Last) { left = middle + 1; }
+            else { return range.Style ?? 0; }
+        }
+        return 0;
     }
 
     public void ValidateRow(RowBuffer row, int number, int repeat)
@@ -76,7 +92,7 @@ internal sealed class SheetGeometry : IDisposable
                         if (coverage is null)
                         {
                             coverageBytes = MaxColumns * 4L * sizeof(int);
-                            Admit(merges.Capacity, hiddenColumns.Capacity);
+                            Admit(merges.Capacity, columns.Capacity);
                             coverage = new MergeCoverage();
                         }
                         AddMerge(new(column, firstRow, lastColumn, mergeLastRow));
@@ -106,14 +122,14 @@ internal sealed class SheetGeometry : IDisposable
         if (merges.Count == merges.Capacity)
         {
             var capacity = merges.Capacity == 0 ? 4 : checked(merges.Capacity * 2);
-            Admit(capacity, hiddenColumns.Capacity);
+            Admit(capacity, columns.Capacity);
             merges.Capacity = capacity;
         }
         merges.Add(merge);
     }
 
     private void Admit(int mergeCapacity, int columnCapacity) => context.Grow(reservation,
-        checked(8192 + coverageBytes + mergeCapacity * 64L + columnCapacity * 32L));
+        checked(8192 + coverageBytes + mergeCapacity * 64L + columnCapacity * 96L));
 
     private (int Minimum, int Maximum) Query(int first, int last) => coverage?.Query(first, last) ?? (0, 0);
 

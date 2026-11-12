@@ -1,11 +1,10 @@
 using System.Globalization;
-using System.Text;
 using System.Xml;
 
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -50,12 +49,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             else if (!stylesOnly && xml.Is(Office, "spreadsheet") && reader.Depth == 2 && bodies == 1)
             {
                 if (++spreadsheets != 1) { context.Invalid("The document must contain exactly one spreadsheet."); }
+                styles.Freeze();
                 await ReadSpreadsheetAsync(xml).ConfigureAwait(false);
             }
             else if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1 && reader.NamespaceURI == Office
                 && reader.LocalName is "styles" or "automatic-styles" or "master-styles" or "font-face-decls")
             {
-                await ReadStyleContainerAsync(xml).ConfigureAwait(false);
+                await new OdsStyleReader(styles, context).ReadContainerAsync(xml, stylesOnly).ConfigureAwait(false);
             }
             else if (reader.NodeType == XmlNodeType.Element)
             {
@@ -67,23 +67,6 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         if (!rootSeen || !stylesOnly && (bodies != 1 || spreadsheets != 1 || sheets.Names.Count == 0))
         {
             context.Invalid("The input must contain a spreadsheet with at least one sheet.");
-        }
-    }
-
-    private async Task ReadStyleContainerAsync(XmlPart xml)
-    {
-        xml.CheckAttributes();
-        if (xml.Reader.IsEmptyElement) { return; }
-        var depth = xml.Reader.Depth;
-        while (await xml.ReadAsync().ConfigureAwait(false))
-        {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Reader.NodeType == XmlNodeType.Element)
-            {
-                context.Unsupported("Source styles, fonts or page layouts are not yet supported.");
-                await xml.SkipElementAsync().ConfigureAwait(false);
-            }
-            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style container."); }
         }
     }
 
@@ -149,21 +132,26 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (headerColumnDepth is not null) { context.Invalid("A column header container cannot contain rows."); }
                 if (!rowsStarted)
                 {
-                    await writer.StartRowsAsync(output, geometry.HiddenColumns).ConfigureAwait(false);
+                    await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false);
                     rowsStarted = true;
                 }
                 var repeat = Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows);
                 if (repeat > MaxRows - rowNumber + 1) { FormatLimit("The sheet exceeds the XLSX row bound."); }
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
-                xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"));
+                var layoutName = reader.GetAttribute("style-name", Table);
+                var layout = styles.Layout(StyleFamily.Row, layoutName);
+                CheckOptimal(layout);
+                var defaultStyle = ReadDefaultStyle(xml);
+                var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle);
+                xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
-                if (row.Cells.Count != 0 || hidden)
+                if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null)
                 {
                     for (var index = 0; index < repeat; index++)
                     {
-                        await writer.WriteRowAsync(output, row, rowNumber + index, hidden).ConfigureAwait(false);
+                        await writer.WriteRowAsync(output, row, rowNumber + index, format, geometry).ConfigureAwait(false);
                     }
                 }
                 rowNumber = checked(rowNumber + repeat);
@@ -174,9 +162,17 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var repeat = Repetitions(reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
                 if (repeat > MaxColumns - declaredColumns) { FormatLimit("The sheet exceeds the XLSX column bound."); }
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
-                if (hidden) { geometry.HideColumns(declaredColumns + 1, declaredColumns + repeat); }
+                var layoutName = reader.GetAttribute("style-name", Table);
+                var layout = styles.Layout(StyleFamily.Column, layoutName);
+                CheckOptimal(layout);
+                var defaultStyle = ReadDefaultStyle(xml);
+                var width = layoutName is null ? null : layout.Width;
+                if (hidden || width is not null || defaultStyle is not null)
+                {
+                    geometry.AddColumns(new(declaredColumns + 1, declaredColumns + repeat, hidden, width, defaultStyle));
+                }
                 declaredColumns += repeat;
-                xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "visibility"));
+                xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 await RequireEmptyAsync(xml).ConfigureAwait(false);
             }
             else if (xml.Is(Table, "table-header-rows"))
@@ -200,7 +196,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside spreadsheet rows."); }
         }
         geometry.Complete(rowNumber - 1);
-        if (!rowsStarted) { await writer.StartRowsAsync(output, geometry.HiddenColumns).ConfigureAwait(false); }
+        if (!rowsStarted) { await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
         await output.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
     }
@@ -262,10 +258,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             "string" => xml.Reader.GetAttribute("string-value", Office),
             _ => null
         };
+        var styleName = xml.Reader.GetAttribute("style-name", Table);
+        int? style = styleName is null ? null : styles.CellStyle(styleName);
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Table, "number-columns-repeated"),
-            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"));
-        var text = new StringBuilder();
+            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"));
+        var text = new CellTextBuilder(row, context);
+        var keepRuns = true;
         var paragraphs = 0;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -275,7 +274,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
                 if (xml.Is(Text, "p") && xml.Reader.Depth == depth + 1)
                 {
-                    if (paragraphs++ != 0) { Append(text, "\n"); }
+                    if (paragraphs++ != 0) { text.Append("\n"); }
                     await ReadParagraphAsync(xml, text).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -287,6 +286,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
         }
         CellKind kind;
+        if (type is "float" or "boolean" && text.HasFormatting)
+        {
+            context.Unsupported("Rich formatting of a numeric or boolean display string has no preservation mapping.");
+        }
         switch (type)
         {
             case "float":
@@ -308,25 +311,30 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 row.Retain(value.Length);
                 break;
             default:
-                if (type is null or "void" && text.Length == 0) { return; }
+                if (type is null or "void" && text.Length == 0)
+                {
+                    if (style is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [])); }
+                    return;
+                }
                 if (type == "void") { context.Invalid("A void cell cannot contain a text value."); }
                 if (value is not null)
                 {
                     if (value.Length > MaxText) { FormatLimit("The string exceeds the XLSX cell text bound."); }
-                    if (paragraphs != 0 && !text.Equals(value.AsSpan()))
+                    if (paragraphs != 0 && !text.EqualsValue(value))
                     {
                         context.Unsupported("The string's display text differs from its scalar value; only the scalar value is preserved.");
+                        keepRuns = false;
                     }
                     row.Retain(value.Length);
                 }
-                else { value = row.RetainText(text); }
+                else { value = text.RetainText(); }
                 kind = CellKind.String;
                 break;
         }
-        row.Add(new(column, repeat, kind, value));
+        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : []));
     }
 
-    private async Task ReadParagraphAsync(XmlPart xml, StringBuilder text)
+    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text)
     {
         xml.CheckAttributes();
         if (xml.Reader.IsEmptyElement) { return; }
@@ -335,26 +343,33 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         {
             var reader = xml.Reader;
             if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return; }
-            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            if (reader.NodeType == XmlNodeType.EndElement) { text.Exit(reader.Depth); }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
                 int count;
-                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { Append(text, xml.TextChunk(count)); }
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.Append(xml.TextChunk(count)); }
             }
             else if (xml.Is(Text, "s"))
             {
                 var repeat = Repetitions(reader.GetAttribute("c", Text), MaxText);
                 if (repeat > MaxText - text.Length) { FormatLimit("The string exceeds the XLSX cell text bound."); }
                 xml.CheckAttributes((Text, "c"));
-                text.Append(' ', repeat);
+                text.Spaces(repeat);
                 await RequireEmptyAsync(xml).ConfigureAwait(false);
             }
             else if (xml.Is(Text, "tab") || xml.Is(Text, "line-break"))
             {
-                Append(text, xml.Is(Text, "tab") ? "\t" : "\n");
+                text.Append(xml.Is(Text, "tab") ? "\t" : "\n");
                 xml.CheckAttributes();
                 await RequireEmptyAsync(xml).ConfigureAwait(false);
             }
-            else if (xml.Is(Text, "span")) { xml.CheckAttributes(); }
+            else if (xml.Is(Text, "span"))
+            {
+                var name = reader.GetAttribute("style-name", Text);
+                xml.CheckAttributes((Text, "style-name"));
+                var patch = name is null ? new FontPatch() : styles.TextPatch(name);
+                if (!reader.IsEmptyElement) { text.Enter(reader.Depth, patch); }
+            }
             else if (xml.Is(Text, "a"))
             {
                 context.Unsupported("Hyperlink targets are omitted; visible cell text is preserved.");
@@ -409,10 +424,15 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         return false;
     }
 
-    private void Append(StringBuilder builder, ReadOnlySpan<char> value)
+    private int? ReadDefaultStyle(XmlPart xml)
     {
-        if (value.Length > MaxText - builder.Length) { FormatLimit("The string exceeds the XLSX cell text bound."); }
-        builder.Append(value);
+        var name = xml.Reader.GetAttribute("default-cell-style-name", Table);
+        return name is null ? null : styles.CellStyle(name);
+    }
+
+    private void CheckOptimal(StylePatch layout)
+    {
+        if (layout.Optimal == true) { context.Unsupported("Automatic row or column sizing is not implemented; only a supplied physical size can be preserved."); }
     }
 
     private void FormatLimit(string message) => context.Fail(ConversionFailure.UnsupportedInput,

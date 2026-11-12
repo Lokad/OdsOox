@@ -4,10 +4,11 @@ A safe managed .NET library for converting OpenDocument spreadsheets to Excel wo
 (ODS → XLSX) and OpenDocument text documents to Word documents (ODT → DOCX).
 
 **Status: initial ODS → XLSX converter. ODT → DOCX is not implemented yet.** The package
-converts typed-cell spreadsheets, rectangular merges, hidden rows/columns and print titles
+converts typed-cell spreadsheets, basic cell styles and rich strings, physical row/column sizes,
+rectangular merges, hidden rows/columns and print titles
 through a governed stream API. Read the explicit
 [spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it:
-styles, formulas and other unimplemented features fail in strict mode. Development tests
+number formats, formulas and other unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks
 and fail-sensitive package comparisons. The [reference findings](tests/fixtures/REFERENCE.md)
 are reported separately from converter support.

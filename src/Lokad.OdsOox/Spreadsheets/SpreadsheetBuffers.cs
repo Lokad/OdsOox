@@ -2,8 +2,11 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
-internal enum CellKind { String, Number, Boolean }
-internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value);
+internal enum CellKind { Blank, String, Number, Boolean }
+internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, int? Style, IReadOnlyList<TextRun> Runs);
+internal readonly record struct TextRun(int Start, int Length, FontPatch Font);
+internal readonly record struct RowFormat(bool Hidden, double? Height, int? Style);
+internal readonly record struct ColumnFormat(int First, int Last, bool Hidden, double? Width, int? Style);
 internal readonly record struct CellPlacement(int Column, int Repeat, int Columns, int Rows, bool Covered);
 internal readonly record struct IndexRange(int First, int Last);
 internal readonly record struct PrintTitles(IndexRange? Rows, IndexRange? Columns);
@@ -13,6 +16,8 @@ internal sealed class RowBuffer : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private long textBytes;
+    private long richBytes;
+    private long textScratch;
     private readonly List<CellData> cells = [];
     private readonly List<CellPlacement> placements = [];
     public IReadOnlyList<CellData> Cells => cells;
@@ -36,6 +41,19 @@ internal sealed class RowBuffer : IDisposable
     {
         textBytes = checked(textBytes + characters * 2L);
         Admit(cells.Capacity);
+    }
+
+    public void AdmitTextScratch(int frames, int runs)
+    {
+        textScratch = Math.Max(textScratch, checked(frames * 512L + runs * 256L));
+        Admit(cells.Capacity);
+    }
+
+    public IReadOnlyList<TextRun> RetainRuns(List<TextRun> runs)
+    {
+        richBytes = checked(richBytes + 32 + runs.Count * 160L);
+        Admit(cells.Capacity);
+        return runs.ToArray();
     }
 
     public void Add(CellData cell)
@@ -64,7 +82,7 @@ internal sealed class RowBuffer : IDisposable
     {
         // The estimate retains array-growth overlap; no reservations are made per cell.
         capacity = Math.Max(capacity, Math.Max(cells.Capacity, placements.Capacity));
-        var required = checked(256 * 1024L + textBytes + capacity * 192L);
+        var required = checked(256 * 1024L + textBytes + richBytes + textScratch + capacity * 192L);
         var rounded = checked((required + 65535) / 65536 * 65536);
         context.Grow(reservation, rounded);
     }

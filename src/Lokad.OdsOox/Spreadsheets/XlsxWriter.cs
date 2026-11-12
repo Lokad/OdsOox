@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -18,18 +18,35 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         });
 
-    public async Task StartRowsAsync(XmlWriter writer, IReadOnlyList<IndexRange> hiddenColumns)
+    public async Task StartRowsAsync(XmlWriter writer, IReadOnlyList<ColumnFormat> columns)
     {
-        if (hiddenColumns.Count != 0)
+        var row = styles.Layout(StyleFamily.Row, null);
+        var column = styles.Layout(StyleFamily.Column, null);
+        if (row.Optimal == true || column.Optimal == true) { context.Unsupported("Automatic default row or column sizing has no preservation mapping."); }
+        if (row.Height is not null || column.Width is not null)
+        {
+            await writer.WriteStartElementAsync(null, "sheetFormatPr", Main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "defaultRowHeight", null, (row.Height ?? 15).ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            if (row.Height is not null) { await writer.WriteAttributeStringAsync(null, "customHeight", null, "1").ConfigureAwait(false); }
+            if (column.Width is { } width) { await writer.WriteAttributeStringAsync(null, "defaultColWidth", null, ColumnWidth(width)).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (columns.Count != 0)
         {
             await writer.WriteStartElementAsync(null, "cols", Main).ConfigureAwait(false);
-            foreach (var range in hiddenColumns)
+            foreach (var range in columns)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await writer.WriteStartElementAsync(null, "col", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "min", null, Invariant(range.First)).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "max", null, Invariant(range.Last)).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
+                if (range.Hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
+                if (range.Width is { } width)
+                {
+                    await writer.WriteAttributeStringAsync(null, "width", null, ColumnWidth(width)).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "customWidth", null, "1").ConfigureAwait(false);
+                }
+                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(style)).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -53,12 +70,22 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    public async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number, bool hidden)
+    public async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number, RowFormat format, SheetGeometry geometry)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         await writer.WriteStartElementAsync(null, "row", Main).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "r", null, Invariant(number)).ConfigureAwait(false);
-        if (hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
+        if (format.Hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
+        if (format.Height is { } height)
+        {
+            await writer.WriteAttributeStringAsync(null, "ht", null, height.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "customHeight", null, "1").ConfigureAwait(false);
+        }
+        if (format.Style is { } rowStyle)
+        {
+            await writer.WriteAttributeStringAsync(null, "s", null, Invariant(rowStyle)).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "customFormat", null, "1").ConfigureAwait(false);
+        }
         foreach (var cell in row.Cells)
         {
             for (var repeat = 0; repeat < cell.Repeat; repeat++)
@@ -68,6 +95,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
                 context.Cell = address;
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
+                var style = cell.Style ?? format.Style ?? geometry.ColumnStyle(cell.Column + repeat);
+                // Explicit General (index zero) must override row/column defaults too.
+                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
+                if (cell.Kind == CellKind.Blank)
+                {
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    continue;
+                }
                 await writer.WriteAttributeStringAsync(null, "t", null, cell.Kind switch
                 {
                     CellKind.String => "inlineStr", CellKind.Boolean => "b", _ => "n"
@@ -75,10 +110,20 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
                 if (cell.Kind == CellKind.String)
                 {
                     await writer.WriteStartElementAsync(null, "is", Main).ConfigureAwait(false);
-                    await writer.WriteStartElementAsync(null, "t", Main).ConfigureAwait(false);
-                    await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
-                    await WriteTextAsync(writer, cell.Value).ConfigureAwait(false);
-                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    if (cell.Runs.Count == 0) { await Text(cell.Value).ConfigureAwait(false); }
+                    else
+                    {
+                        foreach (var run in cell.Runs)
+                        {
+                            context.CancellationToken.ThrowIfCancellationRequested();
+                            await writer.WriteStartElementAsync(null, "r", Main).ConfigureAwait(false);
+                            await writer.WriteStartElementAsync(null, "rPr", Main).ConfigureAwait(false);
+                            await XlsxStyleWriter.WriteFontAsync(writer, styles.RunFont(style, run.Font), true).ConfigureAwait(false);
+                            await writer.WriteEndElementAsync().ConfigureAwait(false);
+                            await Text(cell.Value.Substring(run.Start, run.Length)).ConfigureAwait(false);
+                            await writer.WriteEndElementAsync().ConfigureAwait(false);
+                        }
+                    }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
                 else
@@ -90,6 +135,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         context.Cell = null;
+
+        async Task Text(string value)
+        {
+            await writer.WriteStartElementAsync(null, "t", Main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
+            await WriteTextAsync(writer, value).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
     }
 
     public async Task FinishPartsAsync(SheetNames workbook)
@@ -134,18 +187,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
-        await WritePartAsync("xl/styles.xml", async writer =>
-        {
-            await writer.WriteStartElementAsync(null, "styleSheet", Main).ConfigureAwait(false);
-            await writer.WriteRawAsync(
-            "<fonts count=\"1\"><font><sz val=\"10\"/><name val=\"Arial\"/><family val=\"2\"/></font></fonts>"
-            + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
-            + "<borders count=\"1\"><border><left/><right/><top/><bottom/><diagonal/></border></borders>"
-            + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
-            + "<cellXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/></cellXfs>"
-            + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }).ConfigureAwait(false);
+        await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, context).WriteAsync).ConfigureAwait(false);
         await WritePartAsync("xl/_rels/workbook.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
@@ -238,12 +280,16 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
         else if (start < value.Length) { await writer.WriteStringAsync(value[start..]).ConfigureAwait(false); }
     }
 
-    private static string EscapeName(string value)
+    internal static string EscapeName(string value)
     {
         var result = new StringBuilder();
         for (var index = 0; index < value.Length; index++)
         {
-            if (value[index] == '_' && index + 6 < value.Length && value[index + 1] == 'x'
+            if (value[index] is '\r' or '\n' or '\t')
+            {
+                result.Append(value[index] switch { '\r' => "_x000D_", '\n' => "_x000A_", _ => "_x0009_" });
+            }
+            else if (value[index] == '_' && index + 6 < value.Length && value[index + 1] == 'x'
                 && value[index + 6] == '_' && value.AsSpan(index + 2, 4).IndexOfAnyExcept("0123456789abcdefABCDEF") < 0)
             {
                 result.Append("_x005F_");
@@ -275,4 +321,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
     }
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
+
+    private string ColumnWidth(double points)
+    {
+        var font = styles.Fonts[styles.CellFont(0)];
+        if (font.Name != "Arial" || font.Size != 10 || font.Bold || font.Italic)
+        {
+            context.Unsupported("Physical column width requires the supported Arial 10 Normal font metrics; a 7-pixel digit-width approximation is used.");
+        }
+        return (Math.Floor(points * (96.0 / 72) / 7 * 256) / 256).ToString("R", CultureInfo.InvariantCulture);
+    }
 }

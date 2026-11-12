@@ -51,11 +51,12 @@ public static class SpreadsheetConverter
         var package = await OdfPackage.OpenAsync(source, scope, context).ConfigureAwait(false);
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
+        using var styles = new SpreadsheetStyles(scope, context);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
-            var writer = new XlsxWriter(archive, scope, context);
-            await new OdsReader(package, writer, sheets, scope, context).ConvertAsync().ConfigureAwait(false);
+            var writer = new XlsxWriter(archive, styles, scope, context);
+            await new OdsReader(package, writer, sheets, styles, scope, context).ConvertAsync().ConfigureAwait(false);
             await writer.FinishPartsAsync(sheets).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();

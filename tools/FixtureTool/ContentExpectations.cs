@@ -73,7 +73,7 @@ public static class ContentExpectations
                 cells.TryGetValue(address, out var cell);
                 var kind = (string?)cell?.Attribute("t");
                 var value = cell?.Element(s + "v")?.Value ?? "";
-                XElement? text = cell;
+                XElement? text = kind == "inlineStr" ? cell?.Element(s + "is") : cell;
                 if (kind == "s")
                 {
                     text = strings[int.Parse(value, CultureInfo.InvariantCulture)];

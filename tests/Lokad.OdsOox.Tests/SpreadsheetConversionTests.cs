@@ -16,6 +16,7 @@ public sealed class SpreadsheetConversionTests
     [InlineData("empty")]
     [InlineData("typed")]
     [InlineData("merge")]
+    [InlineData("whitespace")]
     public async Task PublicConversionMeetsIndependentIntentAndSchemas(string fixture)
     {
         using var budget = new TrackingBudget(16 * 1024 * 1024);
@@ -114,7 +115,6 @@ public sealed class SpreadsheetConversionTests
     [Theory]
     [InlineData("formula")]
     [InlineData("date-style")]
-    [InlineData("whitespace")]
     public async Task StrictModeDiagnosesUnsupportedFeatures(string fixture)
     {
         using var budget = new TrackingBudget(16 * 1024 * 1024);
