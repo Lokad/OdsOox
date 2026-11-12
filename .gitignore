@@ -1,0 +1,11 @@
+/PLAN.md
+/artifacts/
+/external/
+/tmp/
+**/bin/
+**/obj/
+/TestResults/
+/BenchmarkDotNet.Artifacts/
+/.vs/
+*.user
+*.suo

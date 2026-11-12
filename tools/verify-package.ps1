@@ -1,0 +1,73 @@
+param(
+    [string] $DotNet = 'dotnet'
+)
+
+$ErrorActionPreference = 'Stop'
+Set-StrictMode -Version Latest
+$repoRoot = Split-Path -Parent $PSScriptRoot
+$projectPath = Join-Path $repoRoot 'src/Lokad.OdsOox/Lokad.OdsOox.csproj'
+[xml] $project = Get-Content -LiteralPath $projectPath -Raw
+$packageVersion = [string] $project.Project.PropertyGroup.Version
+$feed = Join-Path $repoRoot 'artifacts/nuget'
+$packagePath = Join-Path $feed "Lokad.OdsOox.$packageVersion.nupkg"
+if (-not (Test-Path -LiteralPath $packagePath)) { throw "Pack Release first: $packagePath" }
+if (-not (Test-Path -LiteralPath (Join-Path $feed "Lokad.OdsOox.$packageVersion.snupkg"))) { throw 'Missing symbol package.' }
+
+$packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
+$archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
+try {
+    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md',
+        'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
+        'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
+        if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }
+    }
+    $nuspecEntry = @($archive.Entries | Where-Object FullName -Like '*.nuspec')
+    if ($nuspecEntry.Count -ne 1) { throw 'Expected one package manifest.' }
+    $reader = [System.IO.StreamReader]::new($nuspecEntry[0].Open())
+    try { [xml] $manifest = $reader.ReadToEnd() } finally { $reader.Dispose() }
+    if ($manifest.SelectNodes("//*[local-name()='dependency']").Count -ne 0) {
+        throw 'Runtime NuGet dependencies are not permitted.'
+    }
+    $iconStream = $archive.GetEntry('icon.png').Open()
+    try {
+        $header = [byte[]]::new(24)
+        $iconStream.ReadExactly($header)
+        if ([Convert]::ToHexString($header[0..7]) -ne '89504E470D0A1A0A' -or
+            [Convert]::ToHexString($header[12..23]) -ne '494844520000008000000080') {
+            throw 'Package icon must be a 128 by 128 PNG.'
+        }
+    } finally { $iconStream.Dispose() }
+} finally { $archive.Dispose() }
+
+# A fresh directory outside the checkout prevents inherited build props and project references.
+$consumerRoot = Join-Path ([System.IO.Path]::GetTempPath()) ('Lokad.OdsOox-consumer-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $consumerRoot | Out-Null
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/PackageConsumer.csproj') -Destination $consumerRoot
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/Program.cs') -Destination $consumerRoot
+$escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
+    '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
+$consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
+$cachePath = Join-Path $consumerRoot 'packages'
+Push-Location $repoRoot
+try {
+    & $DotNet restore $consumerProject --configfile (Join-Path $consumerRoot 'NuGet.Config') --packages $cachePath "-p:OdsOoxPackageVersion=$packageVersion" --nologo
+    if ($LASTEXITCODE -ne 0) { throw 'Isolated package restore failed.' }
+    foreach ($framework in @('net11.0', 'net10.0')) {
+        & $DotNet run --project $consumerProject -c Release -f $framework --no-restore "-p:OdsOoxPackageVersion=$packageVersion"
+        if ($LASTEXITCODE -ne 0) { throw "Package consumer failed on $framework." }
+    }
+} finally { Pop-Location }
+if ((Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash -ne $packageHash) { throw 'Package changed during qualification.' }
+$receipt = @{
+    package = $packagePath
+    sha256 = $packageHash
+    frameworks = @('net11.0', 'net10.0')
+    icon = '128x128 PNG'
+    runtimeDependencies = 0
+    consumerDirectory = $consumerRoot
+    utc = [DateTime]::UtcNow.ToString('O')
+}
+$receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
+Write-Output "Qualified scaffold package: $packagePath"
+Write-Output "Consumer evidence retained at $consumerRoot"

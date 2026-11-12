@@ -1,0 +1,40 @@
+# Cooperative memory ownership
+
+The host implements IMemoryBudget, IMemoryScope and IMemoryReservation in the Lokad.OdsOox
+namespace through a lightweight adapter. The library does not implement or import a host
+governor. The contracts exist now; converter accounting remains to be implemented.
+
+Scopes share one root allowance and reserve nothing on creation. Reserve estimated live
+capacity before a major allocation; release the reservation when that storage is no longer
+owned. Count overlap during growth, retained capacity and substantial temporary copies.
+Use coarse conversion, part, table and buffer owners. Small objects and short-lived metadata
+can remain uninstrumented when minor in aggregate; roughly 20% unaccounted memory is an
+intentional design allowance, not a required measured coverage percentage.
+
+Admission is immediate and thread-safe. Zero is valid; negative bytes throw
+ArgumentOutOfRangeException. Refusal returns false/null or leaves a resized reservation
+unchanged. Refusal fails the conversion with a distinct resource-limit error: do not wait,
+retry, spill, evict, change algorithms or switch to streaming in response. Streaming is an
+ordinary design choice made before execution, not a recovery policy after refused admission.
+
+The supplied budget is borrowed. Dispose only owned scopes/reservations. Scope disposal is
+idempotent and non-throwing, refunds the subtree and invalidates descendants. Reservation Bytes
+becomes zero after disposal of itself or an ancestor; further admission/resizing throws
+ObjectDisposedException. Serialize disposal with subtree operations, and resizing with disposal.
+Disposal refunds accounting; it does not cancel work, dispose buffers or establish I/O completion.
+
+Await all borrowers, writes and cleanup before releasing storage. Cancellation requests stopping;
+it is not proof a buffer is unused. Cancellation, refused admission, malformed input and actual
+OutOfMemoryException are distinct outcomes. A failed allocation refunds its unused admission.
+Returned diagnostics or results need an owner that survives the execution, established before
+allocation. No reparenting, transfer-to-GC mechanism or reference-graph accounting is required.
+
+Conversion owns its internal tables, XML/ZIP buffers and copied data. Caller streams and their
+existing storage remain caller-owned; do not double-charge them. A caller-owned MemoryStream may
+grow during output and the host governs that storage. Document this boundary; a streaming API
+does not by itself govern the caller's sink. Charges retained by pooling/caching remain live.
+
+No instruction fuel, processed-byte quota or cumulative allocation limit belongs in this API.
+Cooperative cancellation handles stopping. File-format bounds and checked arithmetic remain
+correctness requirements. A refusal or canceled operation can leave partial output; callers
+discard that output. Scope cleanup must allow a later conversion to use the shared allowance.

@@ -1,0 +1,33 @@
+# Lokad.OdsOox
+
+A safe managed .NET library for converting OpenDocument spreadsheets to Excel workbooks
+(ODS → XLSX) and OpenDocument text documents to Word documents (ODT → DOCX).
+
+**Status: development scaffold. Conversion is not implemented yet.** The current package
+contains cooperative memory contracts, build/package infrastructure and architecture checks.
+ODS → XLSX is the first implementation milestone; ODT → DOCX follows.
+
+The intended runtime uses only .NET framework libraries, with stream-based input/output,
+cooperative cancellation, caller-supplied memory admission and explicit conversion-loss
+diagnostics. Reference office software is development tooling only.
+
+## Build and local package
+
+Install the SDK pinned in global.json (currently .NET 11 RC3) and a .NET 10 runtime.
+The library targets both net11.0 and net10.0.
+
+~~~powershell
+dotnet restore Lokad.OdsOox.slnx --locked-mode
+dotnet build Lokad.OdsOox.slnx -c Release --no-restore
+dotnet test Lokad.OdsOox.slnx -c Release --no-build --no-restore
+dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-restore
+pwsh -File tools/verify-package.ps1
+~~~
+
+Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
+local package into a fresh directory/cache outside the checkout and runs on both frameworks.
+These are scaffold checks, not conversion qualification.
+
+See [C# conventions](docs/csharp.md), [memory ownership](docs/memory.md) and
+[conversion reference policy](docs/conversion-baseline.md). The package embeds a 128×128 PNG
+icon with its editable SVG source in the repository. Licensed under MIT.

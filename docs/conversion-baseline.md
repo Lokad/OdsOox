@@ -1,0 +1,70 @@
+# Conversion reference and fidelity
+
+## Primary reference
+
+Use a pinned LibreOffice build as the primary development-only reference for both ODS→XLSX and
+ODT→DOCX. Record exact version/build identity, executable or distribution hash, OS, filter,
+locale, timezone, fonts and relevant settings with each corpus. Generate fixtures offline
+using a separate temporary user profile and output directory per run. Preserve original
+inputs and raw reference outputs with hashes and redistribution provenance.
+
+Use explicit filters, verified against the selected build:
+
+- XLSX: xlsx:Calc Office Open XML
+- DOCX: docx:Office Open XML Text
+
+LibreOffice documents [conversion filters](https://help.libreoffice.org/latest/en-US/text/shared/guide/convertfilters.html)
+and [headless startup/profile arguments](https://help.libreoffice.org/latest/en-US/text/shared/guide/start_parameters.html).
+Use soffice.com for Windows console operation. Reference runs must have timeouts, capture logs,
+check produced files and finish/terminate their own process tree before profile cleanup.
+The runtime package never invokes or requires LibreOffice.
+
+A smaller spreadsheet-only tool such as [Gnumeric ssconvert](https://gnome.pages.gitlab.gnome.org/gnumeric/manual/sect-files-ssconvert.html)
+can provide selected independent checks, but is not a replacement reference for ODT. Avoid
+building two baseline infrastructures before evidence warrants an additional oracle.
+
+## Exactness ladder
+
+Prefer matching the pinned reference bytes within each declared support profile. Report
+separate results; do not label a semantic comparison as byte-exact.
+
+1. **Raw package bytes:** retain hashes and first differences of complete ZIP files. Repeat
+   reference conversion first to identify the reference's own nondeterminism.
+2. **Package payload bytes:** compare entry names and exact uncompressed part bytes. Report
+   ZIP order, timestamps, extra fields, compression and packaging overhead separately.
+   Ignoring compression differences is a declared container comparison, not raw byte parity.
+3. **Explicit normalization:** narrowly allowlist proven volatile conversion-generated metadata,
+   identified by part and XML name/path. Preserve source-authored title, author, custom fields
+   and other document metadata by default. Do not drop complete metadata parts indiscriminately.
+4. **Representation differences:** namespace spelling, attribute order, relationship IDs, style
+   indexes or shared-string choices are not metadata. Any exception needs a named rule with
+   evidence that resolved references and meaning remain identical. Default to reporting the
+   mismatch; do not silently broaden the normalizer to make a conversion pass.
+5. **Semantic and visual validation:** independently validate OPC relationships/content types,
+   target schemas and expected document meaning. Check data, formulas, types, rich text, styles,
+   number formats, geometry and embedded assets. For layout-sensitive fixtures compare rendered
+   source/target using pinned fonts/settings; report visual tolerances separately from exactness.
+
+Never normalize text whitespace broadly, formula/cached values, date systems, displayed number
+formats, style properties, hyperlink targets or embedded media as incidental metadata. Those
+are substantive differences until demonstrated otherwise. Negative controls must show that the
+comparison catches changed cells/formulas/styles/text and broken relationships.
+
+OdsOox output must be deterministic for fixed input/options/runtime profile: explicit ZIP
+timestamps, stable part/relationship/style ordering and no ambient locale or clock. Test repeat
+conversion and concurrency separately. Cross-runtime compressed-byte stability must be measured;
+an exact uncompressed payload match is a separately named result.
+
+LibreOffice is a reference implementation, not authority to reproduce a confirmed defect.
+Adjudicate disagreements with the original document, [ODF specifications](https://docs.oasis-open.org/office/OpenDocument/v1.3/)
+and [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/),
+with independent expected-value checks. Preserve the raw mismatch and document each justified
+deviation. No baseline version, fixture corpus or conversion parity is qualified yet.
+
+## Daily and live checks
+
+Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
+A separate opt-in/live job regenerates and compares using the exact pinned reference. Missing
+tools mean unavailable evidence, never a pass. The fixture generator must not use OdsOox to
+generate its own expected conversion. Track supported, unsupported, lossy and deferred cases
+explicitly so unsupported content cannot disappear behind a green count.

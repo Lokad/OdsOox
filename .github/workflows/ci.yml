@@ -1,0 +1,55 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  validate:
+    name: validate (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    steps:
+      - uses: actions/checkout@v7.0.1
+      - uses: actions/setup-dotnet@v6.0.0
+        with:
+          global-json-file: global.json
+          dotnet-version: '10.0.x'
+      - name: Locked restore
+        run: dotnet restore Lokad.OdsOox.slnx --locked-mode
+      - name: Build Release
+        run: dotnet build Lokad.OdsOox.slnx -c Release --no-restore
+      - name: Test Release
+        run: dotnet test Lokad.OdsOox.slnx -c Release --no-build --no-restore --logger trx --results-directory TestResults
+      - name: Pack Release
+        run: dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-restore
+      - name: Exact local package consumers
+        shell: pwsh
+        run: ./tools/verify-package.ps1
+      - name: Upload test and consumer evidence
+        if: always()
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: test-results-${{ matrix.os }}
+          path: |
+            TestResults/
+            artifacts/package-consumer.json
+          if-no-files-found: ignore
+      - name: Upload local packages
+        uses: actions/upload-artifact@v7.0.2
+        with:
+          name: packages-${{ matrix.os }}
+          path: artifacts/nuget/
+          if-no-files-found: error
