@@ -4,11 +4,12 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, SpreadsheetFormulas formulas, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
     private const string Text = OdfPackage.Text;
+    private const string CalcExtension = "urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0";
     private const int MaxRows = 1_048_576;
     private const int MaxColumns = 16_384;
     private const int MaxText = 32_767;
@@ -87,6 +88,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 await writer.WriteWorksheetAsync(index, output => ReadSheetAsync(xml, output, index)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
+            }
+            else if (xml.Is(Table, "named-expressions") && xml.Reader.Depth == depth + 1)
+            {
+                await formulas.ReadNamesAsync(xml, null).ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
@@ -187,6 +192,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (!reader.IsEmptyElement) { headerColumnDepth = reader.Depth; headerColumnStart = declaredColumns + 1; }
             }
             else if (xml.Is(Table, "table-rows") || xml.Is(Table, "table-columns")) { xml.CheckAttributes(); }
+            else if (xml.Is(Table, "named-expressions") && reader.Depth == depth + 1)
+            {
+                await formulas.ReadNamesAsync(xml, sheet - 1).ConfigureAwait(false);
+            }
             else if (reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("A sheet feature is outside the supported profile.");
@@ -238,7 +247,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
 
     private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat)
     {
+        var formula = formulas.ReadCell(xml);
+        if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
         var type = xml.Reader.GetAttribute("value-type", Office);
+        var extendedType = xml.Reader.GetAttribute("value-type", CalcExtension);
+        var errorCache = extendedType == "error";
+        if (extendedType is not null && !errorCache && extendedType != type) { context.Unsupported("This extended cell value type has no preservation mapping."); }
+        if (errorCache && type != "string") { context.Invalid("An explicit error cache must use the ODF string representation."); }
         if (type is not (null or "void" or "float" or "boolean" or "string" or "date" or "time" or "percentage" or "currency"))
         {
             context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
@@ -272,7 +287,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         int? style = styleName is null ? null : styles.CellStyle(styleName);
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
-            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"));
+            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (CalcExtension, "value-type"));
         var text = new CellTextBuilder(row, context);
         var keepRuns = true;
         var paragraphs = 0;
@@ -297,9 +312,14 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
         CellKind kind;
         string? sourceValue = null;
-        if (type is not (null or "void" or "string") && text.HasFormatting)
+        if ((type is not (null or "void" or "string") || errorCache) && text.HasFormatting)
         {
             context.Unsupported("Rich formatting of a numeric or boolean display string has no preservation mapping.");
+        }
+        if (formula is not null && !errorCache && text.HasFormatting && type is null or "string")
+        {
+            context.Unsupported("A formula string cache cannot retain rich text runs in XLSX.");
+            keepRuns = false;
         }
         switch (type)
         {
@@ -319,6 +339,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 break;
             case "date":
                 (kind, value, sourceValue) = OdsTemporalValues.Date(value, context);
+                formulas.RecordCalendar(sourceValue);
                 row.Retain(value.Length);
                 row.Retain(sourceValue.Length);
                 break;
@@ -338,7 +359,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             default:
                 if (type is null or "void" && text.Length == 0)
                 {
-                    if (style is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [], null, null)); }
+                    if (style is not null || formula is not null) { row.Add(new(column, repeat, CellKind.Blank, "", style, [], null, null, formula)); }
                     return;
                 }
                 if (type == "void") { context.Invalid("A void cell cannot contain a text value."); }
@@ -356,7 +377,15 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 kind = CellKind.String;
                 break;
         }
-        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue));
+        if (errorCache)
+        {
+            if (!OpenFormula.IsError(value))
+            {
+                context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "This explicit source error cache has no XLSX error mapping.");
+            }
+            kind = CellKind.Error;
+        }
+        row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula));
     }
 
     private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text)

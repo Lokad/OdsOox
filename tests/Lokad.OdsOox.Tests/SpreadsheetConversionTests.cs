@@ -18,6 +18,7 @@ public sealed class SpreadsheetConversionTests
     [InlineData("merge")]
     [InlineData("whitespace")]
     [InlineData("date-style")]
+    [InlineData("formula")]
     public async Task PublicConversionMeetsIndependentIntentAndSchemas(string fixture)
     {
         using var budget = new TrackingBudget(16 * 1024 * 1024);
@@ -114,27 +115,13 @@ public sealed class SpreadsheetConversionTests
         Assert.True(output.Length < 5000);
     }
 
-    [Theory]
-    [InlineData("formula")]
-    public async Task StrictModeDiagnosesUnsupportedFeatures(string fixture)
-    {
-        using var budget = new TrackingBudget(16 * 1024 * 1024);
-        using var input = File.OpenRead(Path.Combine(Fixtures, "input", fixture + ".ods"));
-        using var output = new MemoryStream();
-        var sink = new DiagnosticSink();
-        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, sink, CancellationToken.None));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, error.Diagnostic.Code);
-        Assert.Equal(ConversionDiagnosticSeverity.Error, error.Diagnostic.Severity);
-        Assert.Contains(error.Diagnostic, sink.Diagnostics);
-        Assert.Equal(0, budget.Current);
-    }
-
     [Fact]
     public async Task LossyModeRetainsTextAndFormulaCacheAndReportsTheLoss()
     {
         using var budget = new TrackingBudget(16 * 1024 * 1024);
-        using var input = File.OpenRead(Path.Combine(Fixtures, "input", "formula.ods"));
+        using var input = Package("<table:table table:name=\"Formula\"><table:table-row><table:table-cell table:number-columns-repeated=\"2\"/>"
+            + "<table:table-cell xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" table:formula=\"of:=UNSUPPORTED()\" office:value-type=\"float\" office:value=\"5\"/>"
+            + "</table:table-row></table:table>");
         using var output = new MemoryStream();
         var sink = new DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);

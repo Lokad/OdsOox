@@ -47,12 +47,14 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/Program.cs') -D
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/ExampleMemoryScope.cs') -Destination $consumerRoot
 $fixtureTool = Join-Path $repoRoot 'tools/FixtureTool/bin/Release/net11.0/FixtureTool.dll'
 if (-not (Test-Path -LiteralPath $fixtureTool)) { throw 'Build the full solution in Release before package verification.' }
-foreach ($fixture in @('typed', 'whitespace', 'date-style')) {
+foreach ($fixture in @('typed', 'whitespace', 'date-style', 'formula')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/conformant/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Conformant consumer fixture packaging failed.' }
 }
-& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/number-formats.ods.xml') (Join-Path $consumerRoot 'number-formats.ods')
-if ($LASTEXITCODE -ne 0) { throw 'Numeric consumer fixture packaging failed.' }
+foreach ($fixture in @('number-formats', 'formulas')) {
+    & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
+    if ($LASTEXITCODE -ne 0) { throw 'Feature consumer fixture packaging failed.' }
+}
 $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
@@ -77,14 +79,17 @@ $receipt = @{
     odsTypedCellConversion = $true
     odsMultilineConversion = $true
     odsDateAndNumberFormats = $true
+    odsFormulasAndScopedNames = $true
     sourceFixtures = 'Schema-valid authored variants; source schema audit recorded separately.'
     odsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'typed.ods') -Algorithm SHA256).Hash
     odsMultilineFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'whitespace.ods') -Algorithm SHA256).Hash
     odsDateFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'date-style.ods') -Algorithm SHA256).Hash
     odsNumberFormatsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'number-formats.ods') -Algorithm SHA256).Hash
+    odsFormulaFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'formula.ods') -Algorithm SHA256).Hash
+    odsFormulaFeaturesFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'formulas.ods') -Algorithm SHA256).Hash
     consumerDirectory = $consumerRoot
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, typed/multiline/date/numeric ODS conversion: $packagePath"
+Write-Output "Qualified local package, typed/multiline/date/numeric/formula ODS conversion: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

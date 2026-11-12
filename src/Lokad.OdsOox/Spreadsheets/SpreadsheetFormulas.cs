@@ -1,0 +1,123 @@
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal readonly record struct DefinedFormula(string Name, int? Sheet, string Expression);
+
+internal sealed class SpreadsheetFormulas(IMemoryBudget budget, ConversionContext context) : IDisposable
+{
+    private readonly OpenFormula compiler = new(context);
+    private readonly List<DefinedFormula> definitions = [];
+    private readonly HashSet<(int? Sheet, string Name)> names = [];
+    private IMemoryReservation? reservation;
+    private long strings;
+    private bool earlyCalendar;
+    public IReadOnlyList<DefinedFormula> Definitions => definitions;
+    public bool HasCells { get; private set; }
+
+    public CellFormula? ReadCell(XmlPart xml)
+    {
+        var value = xml.Reader.GetAttribute("formula", OdfPackage.Table);
+        if (value is null) { return null; }
+        Admit();
+        var formula = Translate(xml, value, false);
+        if (formula is not null)
+        {
+            if (earlyCalendar) { CalendarConflict(); }
+            HasCells = true;
+        }
+        return formula;
+    }
+
+    public void RecordCalendar(string canonical)
+    {
+        if (string.CompareOrdinal(canonical, "1900-03-01") >= 0) { return; }
+        if (HasCells) { CalendarConflict(); }
+        earlyCalendar = true;
+    }
+
+    private void CalendarConflict() => context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
+        "Formulas together with pre-March-1900 calendar values require date-system-aware dependency translation, which is not implemented.");
+
+    public async Task ReadNamesAsync(XmlPart xml, int? sheet)
+    {
+        const string table = OdfPackage.Table;
+        xml.CheckAttributes();
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.Depth == depth + 1
+                && (xml.Is(table, "named-expression") || xml.Is(table, "named-range")))
+            {
+                Admit();
+                var name = xml.Reader.GetAttribute("name", table);
+                if (string.IsNullOrEmpty(name)) { context.Invalid("A named expression/range requires a name."); }
+                strings = checked(strings + name.Length * 4L);
+                Admit();
+                if (!names.Add((sheet, name.ToUpperInvariant()))) { context.Invalid("A named expression/range is duplicated in its scope."); }
+                var range = xml.Is(table, "named-range");
+                var expression = xml.Reader.GetAttribute(range ? "cell-range-address" : "expression", table);
+                if (string.IsNullOrEmpty(expression)) { context.Invalid("A named expression/range requires an expression/address."); }
+                CellFormula? formula = null;
+                if (!OpenFormula.IsName(name)) { context.Unsupported("A defined name cannot retain its identity in the supported XLSX name profile."); }
+                else if (range)
+                {
+                    if (expression.Length > 8192)
+                    {
+                        context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A named range exceeds the XLSX formula-length bound.");
+                    }
+                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, true);
+                }
+                else { formula = Translate(xml, expression, true); }
+                xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
+                if (formula is { } compiled)
+                {
+                    strings = checked(strings + compiled.Expression.Length * 4L);
+                    Admit();
+                    definitions.Add(new(name, sheet, compiled.Expression));
+                }
+                await RequireEmptyAsync(xml).ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("This defined-name feature has no preservation mapping.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in named expressions."); }
+        }
+    }
+
+    private CellFormula? Translate(XmlPart xml, string source, bool definition)
+    {
+        var colon = source.IndexOf(':');
+        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), definition);
+    }
+
+    private async Task RequireEmptyAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element || xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            {
+                context.Invalid("A named expression/range cannot have child content.");
+            }
+        }
+    }
+
+    private void Admit()
+    {
+        // Lazily owned parser scratch covers bounded tokens/frames, growth overlap and output.
+        // Retained definitions and both identity/output tables remain charged through finalization.
+        var required = checked(2 * 1024 * 1024L + strings + (names.Count + 1) * 512L);
+        var bytes = checked((required + 65535) / 65536 * 65536);
+        if (reservation is null) { reservation = context.Reserve(budget, bytes); }
+        else { context.Grow(reservation, bytes); }
+    }
+
+    public void Dispose() => reservation?.Dispose();
+}

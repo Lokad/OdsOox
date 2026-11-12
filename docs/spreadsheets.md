@@ -103,8 +103,10 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Automatic row height and multiline display | Source row-sizing flags and cached heights retained; hard breaks request native wrapping/fitting | Row/default/inheritance controls and actual whitespace rendering |
 | Basic number formats | Decimal/grouping/optional digits, scientific, Gregorian date/time, elapsed time, percentage, currency literals and text fields | Independent format-token checks and rendered feature grid |
 | Page styles and view/freeze settings | Diagnose and fail | Page geometry remains partial |
-| Formulas | Diagnose and fail | Frozen formula case |
-| Error/unknown value types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
+| Formulas | Token-based OpenFormula translation, scalar caches and recalculation intent | Frozen formula case and independent three-sheet feature grid |
+| Defined names | Workbook/sheet scope, constants and absolute named expressions/ranges | Scope/identity mutation controls; relative base-cell rebasing remains unsupported |
+| Error caches | Seven native errors when explicitly marked by the Calc value-type extension | Error-versus-literal-string control; unknown errors fail |
+| Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
 | Metadata, settings, images, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
 
 Rows are limited to 1,048,576, columns to 16,384 and cell text to 32,767 UTF-16 code units.
@@ -181,6 +183,9 @@ For numeric cells with calendar formats, only the common ODF-default/XLSX serial
 from March 1, 1900 through 9999 is supported: earlier values cannot keep both their number
 and calendar display across the 1900 discontinuity. Early typed calendar values with numeric
 or elapsed formats are also diagnosed. Custom calculation/null-date settings remain unsupported.
+Workbooks combining formulas with typed calendar values before March 1, 1900 also fail in both
+policies: their dependencies would require date-system-aware translation before recalculation.
+The converter does not silently let native formulas recalculate across different date epochs.
 
 `style:data-style-name` resolves through its originating document's automatic styles and
 common number styles, including inheritance/defaults. Explicit formats take precedence over
@@ -213,7 +218,7 @@ native numeric value and format with the consumer's usual floating-point precisi
 meaningful source records, not volatile metadata eligible for normalization.
 
 `AllowLossy` permits dropping unsupported attributes, styles and unknown subtrees/parts, with
-a warning for every encountered omission. Formula attributes are omitted while typed cached
+a warning for every encountered omission. Unsupported formula expressions are omitted while typed cached
 values survive. Unsupported span properties are dropped while supported formatting and text survive; hyperlinks lose their
 targets while visible text survives. Filter-hidden rows become manually hidden with a warning
 because filter behavior is not implemented. Noncontiguous header ranges retain the first
@@ -222,6 +227,59 @@ both policies. Source metadata is meaningful content: omitting it is an explicit
 never a metadata-normalization exception. Unsupported scalar types, invalid input, encryption,
 versions and target bounds still fail in either mode. Check the actual diagnostic stream;
 permission for loss is not a claim that every unsupported feature has a useful fallback.
+
+## Formulas and cached results
+
+Formula prefixes resolve through the XML namespace binding; aliases of the OpenFormula 1.2
+namespace work for both ODF input versions. The translator scans tokens and uses explicit
+frames. It preserves operators/parentheses, quoted string contents and escaped quotes;
+formula whitespace outside literals is not retained. OpenFormula and XLSX share the supported
+operator precedence, including unary signs, percentages and left-associative exponentiation.
+Argument separators become commas. Reference unions used as one function argument gain
+parentheses so they cannot become multiple arguments; intersections become native spaces.
+
+Bracketed A1 references retain relative/absolute row and column flags. Quoted sheet names,
+apostrophes, cross-sheet and 3D ranges, and whole rows/columns have native mappings. Repeated
+cells/rows expand the same authored formula content, as explicit repeated XML would; this is
+not a copy/fill operation that rewrites the authored cell addresses. Formula text beginning
+with `=` in an ordinary string cell remains text.
+
+The function subset uses these standard names with their existing argument order:
+
+- Aggregation: `SUM`, `AVERAGE`, `MIN`, `MAX`, `COUNT`, `COUNTA`, `COUNTBLANK`, `PRODUCT`, `SUMSQ`.
+- Arithmetic: `ABS`, `SQRT`, `POWER`, `MOD`, `INT`, `TRUNC`, `ROUND`, `ROUNDUP`, `ROUNDDOWN`,
+  `SIGN`, `EXP`, `LN`, `LOG`, `LOG10`, `SIN`, `COS`, `TAN`, `ASIN`, `ACOS`, `ATAN`, `ATAN2`, `PI`.
+- Logic/type checks: `AND`, `OR`, `NOT`, `TRUE`, `FALSE`, `IF`, `IFERROR`, `ISERROR`, `ISERR`,
+  `ISNA`, `ISNUMBER`, `ISTEXT`, `ISLOGICAL`, `ISBLANK`, `ISNONTEXT`, `NA`.
+- Text/references: `LEN`, `LEFT`, `RIGHT`, `MID`, `LOWER`, `UPPER`, `TRIM`, `CONCATENATE`,
+  `EXACT`, `REPLACE`, `REPT`, `SUBSTITUTE`, `FIND`, `ROW`, `COLUMN`, `ROWS`, `COLUMNS`, `INDEX`, `CHOOSE`.
+
+These are translation mappings, not an implementation of a calculation engine. Explicit source
+calculation settings remain diagnosed; criteria/regex, date-system-dependent, volatile, external,
+vendor-prefixed and other unlisted functions are not inferred from a familiar spelling. Inline
+arrays, matrix/spill formulas, labels and external source references remain unsupported. The
+target profile limits formulas to 8,192 decoded characters, 64 nested functions and 255 arguments
+per function. Invalid mapped grammar and coordinate bounds fail in either content policy.
+
+Named constants and expressions/ranges containing fully absolute, explicitly sheet-qualified
+references retain workbook or sheet scope through native `definedName` entries. Names resolve
+case-insensitively and duplicates in a scope fail. The supported name profile uses letters,
+digits and underscores, excludes target cell-reference/reserved names and limits names to 255
+characters. Relative names requiring `base-cell-address` rebasing are diagnosed; they are not
+silently made absolute. Source scopes and print-title definitions can coexist.
+
+Numeric lexical precision, booleans, strings (including empty strings) and missing caches remain
+distinct. String formula caches use `t="str"`; they cannot retain rich text runs, so that loss
+is diagnosed. A missing cache produces a formula without an invented value. Workbooks containing
+formulas request automatic full recalculation on open; the OpenFormula forced-recalculation
+marker also sets the cell formula's calculate flag. A spreadsheet application can recalculate
+and change a cache after opening; the converter itself never computes replacement results.
+
+The supported error constants are `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and
+`#VALUE!`. Error caches explicitly marked by `calcext:value-type="error"` in namespace
+`urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0` use native `t="e"`.
+Ordinary source strings beginning with `#` remain strings; error types are not guessed from
+their text. Unmapped explicit errors fail in both policies.
 
 ## Memory admission
 
@@ -236,7 +294,9 @@ buffer expansion and attribute copies. Its high-water charge remains until reade
 Rows keep compact repeated-cell records, bounded string builders, admitted nesting/run scratch
 and retained rich-run arrays; they release this storage after their last awaited write.
 Style definitions, inherited patches, font aliases, interned output tables and run-format
-lookups form one conversion-owned admitted group through finalization. Nesting is parsed
+lookups form one conversion-owned admitted group through finalization. Formula tokens/frames and
+output scratch have a lazy conversion-owned allowance; retained defined names and identity tables
+grow in coarse admitted blocks and survive their final workbook write. Nesting is parsed
 iteratively. Merge ranges and column declarations are retained only for the current sheet. A lazily
 admitted fixed-column interval index validates coverage and overlaps without expanding merge
 heights or repeated blank ranges. Sheet names, print titles and output ZIP metadata stay
@@ -249,9 +309,9 @@ estimates, not measurements of all framework allocations or a claim of exact mem
 
 ## Qualification boundary
 
-The empty, typed, merge, whitespace and date-style frozen inputs pass independent source-intent, OPC and Open XML SDK checks
-through the public API. The exact local NuGet consumer converts schema-valid typed, multiline, date and numeric inputs outside
-the checkout with an isolated cache. Focused tests inject refusal at every admission request,
+The empty, typed, merge, whitespace, date-style and formula frozen inputs pass independent source-intent, OPC and Open XML SDK checks
+through the public API. The exact local NuGet consumer converts schema-valid typed, multiline, date, numeric and formula inputs outside
+the checkout with an isolated cache, including formula/scoped-name inputs. Focused tests inject refusal at every admission request,
 exercise malformed/duplicate/encrypted/broken packages, and hold parsing/finalization I/O open
 while testing cancellation and ownership. Concurrent conversions overlap on one shared budget.
 Governed and unbounded example hosts produce identical bytes. Style-specific tests refuse
@@ -297,7 +357,15 @@ value/source-record checks; a schema-valid CAD→USD mutation is detected. Full-
 fails, and its format disagreements are recorded in the [feature findings](../tests/fixtures/features/README.md).
 New comparison, conformance and rendering evidence is under `artifacts/conversion/m3-numbers/`.
 
-This evidence covers the declared typed-cell, basic style and number-format profile. Broader
-styled workbooks, formula translation and text-document conversion remain subsequent milestones.
+The formula increment qualifies six frozen cases: cross-runtime raw/payload equality and
+independent intent/schema checks are 6/6. Historical reference raw/payload/normalized equality
+is 0/6, with 9/10/10/10/9/9 differing or missing parts. The schema-valid three-sheet formula
+feature grid additionally checks inputs, expressions, caches, scoped names and recalculation;
+schema-valid cache and name mutations fail the independent checker. Its formula spelling,
+reference recalculation and rendered-page differences are recorded separately under
+`artifacts/conversion/m3-formulas/`. No comparison allowlist changed.
+
+This evidence covers the declared typed-cell, basic style, number-format and formula subset.
+Relative defined-name rebasing, broader formula/layout support and text-document conversion remain open work.
 The existing Windows/Ubuntu CI
 configuration has not run on a remote repository; Linux execution is not yet locally qualified.

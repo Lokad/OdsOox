@@ -1,0 +1,211 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetFormulaTests
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Theory]
+    [InlineData("of:=SUM([.A1:.B1])", "SUM(A1:B1)")]
+    [InlineData("of:=IF([.$A1]>2;ROUND(3.14159;2);-4^2%)", "IF($A1>2,ROUND(3.14159,2),-4^2%)")]
+    [InlineData("of:=2^3^2", "2^3^2")]
+    [InlineData("of:= ( 1 + .5e+2 ) * --4", "(1+0.5e+2)*--4")]
+    [InlineData("of:=CONCATENATE(\"a;[.A1]~!\";\"say \"\"yes\"\"\")", "CONCATENATE(\"a;[.A1]~!\",\"say \"\"yes\"\"\")")]
+    [InlineData("of:=SUM([.A1]~[.B1];[.C1])", "SUM((A1,B1),C1)")]
+    [InlineData("of:=SUM(([.A1]~[.B1]);[.C1])", "SUM((A1,B1),C1)")]
+    [InlineData("of:=SUM([.A1:.C3]![.B1:.B4])", "SUM(A1:C3 B1:B4)")]
+    [InlineData("of:=IF(TRUE();;)", "IF(TRUE(),,)")]
+    [InlineData("of:=IFERROR([#REF!];#N/A)", "IFERROR(#REF!,#N/A)")]
+    [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
+    [InlineData("of:=SUM([.$1:.$3])", "SUM($1:$3)")]
+    [InlineData("of:=['Data O''Brien'.$B2]+[$Other.C$3]", "'Data O''Brien'!$B2+'Other'!C$3")]
+    [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
+    [InlineData("of:=Tax_Rate+$$Tax_Rate+'Other'.$$'Tax_Rate'", "Tax_Rate+Tax_Rate+'Other'!Tax_Rate")]
+    public async Task TokensPreserveOperatorsReferencesStringsAndArgumentBoundaries(string source, string expected)
+    {
+        using var input = Input(Cell(source, "float", "5"), "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Cells(zip).Single();
+        Assert.Equal(expected, cell.Element(S + "f")?.Value);
+        Assert.Equal("5", cell.Element(S + "v")?.Value);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task FormulaCachesRetainTypesPrecisionEmptyStringsAndMissingValues()
+    {
+        var cells = new[]
+        {
+            Cell("of:==SUM(2;3)", "float", "5.0000000000000000000001"),
+            Cell("of:=TRUE()", "boolean", "true"),
+            Cell("of:=CONCATENATE(\"_x0041_\";\" 世界\")", "string", "_x0041_ 世界"),
+            Cell("of:=IF(TRUE();\"\";\"x\")", "string", ""),
+            new XElement("table-cell", new XAttribute("formula", "of:=1+2"))
+        };
+        using var input = Input(cells, "");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var actual = Cells(zip);
+        Assert.Equal("1", actual[0].Element(S + "f")?.Attribute("ca")?.Value);
+        Assert.Equal(new[] { "n", "b", "str", "str", null }, actual.Select(c => c.Attribute("t")?.Value));
+        Assert.Equal(new[] { "5.0000000000000000000001", "1", "_x0041_ 世界", "", null }, actual.Select(c => c.Element(S + "v") is { } v ? System.Xml.XmlConvert.DecodeName(v.Value) : null));
+        Assert.All(actual, c => Assert.Null(c.Element(S + "is")));
+        Assert.Equal("CONCATENATE(\"_x0041_\",\" 世界\")", System.Xml.XmlConvert.DecodeName(actual[2].Element(S + "f")?.Value ?? ""));
+        var calc = Read(zip, "xl/workbook.xml").Root?.Element(S + "calcPr");
+        Assert.Equal("auto", calc?.Attribute("calcMode")?.Value);
+        Assert.Equal("1", calc?.Attribute("fullCalcOnLoad")?.Value);
+        Assert.Equal("1", calc?.Attribute("forceFullCalc")?.Value);
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task ExplicitCalcErrorCachesKeepErrorTypesWhileOrdinaryHashStringsRemainText()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Errors"><table:table-row>
+            <table:table-cell xmlns:calcext="urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0" table:formula="of:=1/0" office:value-type="string" calcext:value-type="error"><text:p>#DIV/0!</text:p></table:table-cell>
+            <table:table-cell table:formula="of:=CONCATENATE(&quot;#&quot;;&quot;DIV/0!&quot;)" office:value-type="string" office:string-value="#DIV/0!"/>
+            </table:table-row></table:table>
+            """);
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = Cells(zip);
+        Assert.Equal(new[] { "e", "str" }, cells.Select(c => c.Attribute("t")?.Value));
+        Assert.All(cells, c => Assert.Equal("#DIV/0!", c.Element(S + "v")?.Value));
+        await Validate(output);
+    }
+
+    [Fact]
+    public async Task AbsoluteNamedExpressionsAndRangesKeepScopeAndPrintTitles()
+    {
+        const string definitions = """
+            <table:named-expressions>
+            <table:named-range table:name="Amounts" table:cell-range-address="$'Data O''Brien'.$A$1:.$B$2"/>
+            <table:named-expression table:name="Tax_Rate" table:expression="of:=0.2"/>
+            <table:named-expression table:name="Net" table:expression="of:=SUM(Amounts)*(1-Tax_Rate)"/>
+            </table:named-expressions>
+            """;
+        var local = """
+            <table:named-expressions><table:named-expression table:name="Tax_Rate" table:expression="of:=0.3"/></table:named-expressions>
+            <table:table-header-rows><table:table-row><table:table-cell table:formula="of:=Net+Tax_Rate" office:value-type="float" office:value="4"/></table:table-row></table:table-header-rows>
+            """;
+        using var input = SpreadsheetStyleTests.Package("", "", definitions + "<table:table table:name=\"Data O'Brien\">" + local + "</table:table>");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var names = Read(zip, "xl/workbook.xml").Descendants(S + "definedName").ToArray();
+        Assert.Equal(5, names.Length);
+        Assert.Equal("'Data O''Brien'!$A$1:$B$2", names[0].Value);
+        Assert.Equal("SUM(Amounts)*(1-Tax_Rate)", names[2].Value);
+        Assert.Equal("0", names[3].Attribute("localSheetId")?.Value);
+        Assert.Equal("_xlnm.Print_Titles", names[4].Attribute("name")?.Value);
+        Assert.Null(names[0].Attribute("localSheetId"));
+        await Validate(output);
+    }
+
+    [Theory]
+    [InlineData("of:=SUM(")]
+    [InlineData("of:=1+")]
+    [InlineData("of:=1 2")]
+    [InlineData("of:=()")]
+    [InlineData("of:=SUM(1+;2)")]
+    [InlineData("of:=\"unfinished")]
+    [InlineData("of:=[.A0]")]
+    [InlineData("of:=[.A1:.2]")]
+    [InlineData("of:=1e+")]
+    [InlineData("of:=1;")]
+    public async Task MalformedExpressionsFailInBothPolicies(string formula)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Input(Cell(formula, "float", "5"), "");
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, new MemoryStream(), new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("of:=MYSTERY(1)", "Unsupported formula function: MYSTERY.")]
+    [InlineData("of:=COM.MICROSOFT.FOO()", "Unsupported formula function: COM.MICROSOFT.FOO.")]
+    [InlineData("other:=SUM(1)", "formula namespace")]
+    [InlineData("of:=['file:///unread.ods'#$Sheet.A1]", "External formula references")]
+    [InlineData("of:={1;2|3;4}", "array or label")]
+    [InlineData("of:='Label'", "Quoted labels")]
+    public async Task UnsupportedFormulaKeepsItsCacheOnlyWithAnExplicitLossWarning(string formula, string message)
+    {
+        using var input = Input(Cell(formula, "float", "5"), "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(message, Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Cells(zip).Single();
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("5", cell.Element(S + "v")?.Value);
+        input.Position = 0;
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, new MemoryStream(), new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("A1", error.Diagnostic.Cell);
+    }
+
+    [Fact]
+    public async Task RepeatedFormulaContentEqualsExplicitlyExpandedCellsWithoutDroppingCaches()
+    {
+        var cell = Cell("of:=[.A1]+[.$A$1]", "float", "8");
+        cell.Add(new XAttribute("number-columns-repeated", "2"));
+        using var input = Input(cell, "table:number-rows-repeated=\"2\"");
+        using var output = await Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = Cells(zip);
+        Assert.Equal(new[] { "A1", "B1", "A2", "B2" }, cells.Select(c => c.Attribute("r")?.Value));
+        Assert.All(cells, c => { Assert.Equal("A1+$A$1", c.Element(S + "f")?.Value); Assert.Equal("8", c.Element(S + "v")?.Value); });
+        using var expanded = Input(new[] { Cell("of:=[.A1]+[.$A$1]", "float", "8"), Cell("of:=[.A1]+[.$A$1]", "float", "8") }, "table:number-rows-repeated=\"2\"");
+        using var control = await Convert(expanded);
+        Assert.Equal(control.ToArray(), output.ToArray());
+    }
+
+    internal static XElement Cell(string formula, string type, string value)
+    {
+        var attribute = type switch { "string" => "string-value", "boolean" => "boolean-value", "date" => "date-value", "time" => "time-value", _ => "value" };
+        return new("table-cell", new XAttribute("formula", formula), new XAttribute("value-type", type), new XAttribute(attribute, value));
+    }
+    internal static MemoryStream Input(XElement cell, string rowAttributes) => Input(new[] { cell }, rowAttributes);
+    internal static MemoryStream Input(IEnumerable<XElement> cells, string rowAttributes)
+    {
+        XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var row = new XElement(table + "table-row");
+        foreach (var cell in cells)
+        {
+            row.Add(new XElement(table + "table-cell", cell.Attributes().Select(a => new XAttribute((a.Name.LocalName is "formula" or "number-columns-repeated" ? table : office) + a.Name.LocalName, a.Value))));
+        }
+        var xml = row.ToString(SaveOptions.DisableFormatting);
+        if (rowAttributes.Length != 0) { xml = xml.Insert(xml.IndexOf(' '), " " + rowAttributes); }
+        return SpreadsheetStyleTests.Package("", "", "<table:table table:name=\"Formulas\">" + xml + "</table:table>");
+    }
+    internal static async Task<MemoryStream> Convert(MemoryStream input)
+    {
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConversionTests.Convert(input, output, budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        return output;
+    }
+    internal static XElement[] Cells(ZipArchive zip) => Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
+    internal static XDocument Read(ZipArchive zip, string name) => SpreadsheetConversionTests.ReadXml(zip, name);
+    internal static async Task Validate(MemoryStream output)
+    {
+        var path = Path.Combine(Path.GetTempPath(), "OdsOox-formula-" + Guid.NewGuid().ToString("N") + ".xlsx");
+        try { await File.WriteAllBytesAsync(path, output.ToArray()); Assert.Empty(TargetValidation.Validate(path)); }
+        finally { File.Delete(path); }
+    }
+}

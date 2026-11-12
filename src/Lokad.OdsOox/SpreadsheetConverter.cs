@@ -52,11 +52,12 @@ public static class SpreadsheetConverter
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);
+        using var formulas = new SpreadsheetFormulas(scope, context);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
-            var writer = new XlsxWriter(archive, styles, scope, context);
-            await new OdsReader(package, writer, sheets, styles, scope, context).ConvertAsync().ConfigureAwait(false);
+            var writer = new XlsxWriter(archive, styles, formulas, scope, context);
+            await new OdsReader(package, writer, sheets, styles, formulas, scope, context).ConvertAsync().ConfigureAwait(false);
             await writer.FinishPartsAsync(sheets).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();

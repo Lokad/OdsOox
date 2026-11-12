@@ -2,8 +2,8 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
-internal enum CellKind { Blank, String, Number, Boolean, Date, DateTime, Time, Percentage, Currency }
-internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, int? Style, IReadOnlyList<TextRun> Runs, string? Currency, string? SourceValue);
+internal enum CellKind { Blank, String, Number, Boolean, Date, DateTime, Time, Percentage, Currency, Error }
+internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, int? Style, IReadOnlyList<TextRun> Runs, string? Currency, string? SourceValue, CellFormula? Formula);
 internal readonly record struct TextRun(int Start, int Length, FontPatch Font);
 internal readonly record struct RowFormat(bool Hidden, double? Height, int? Style, bool? Optimal);
 internal readonly record struct ColumnFormat(int First, int Last, bool Hidden, double? Width, int? Style);

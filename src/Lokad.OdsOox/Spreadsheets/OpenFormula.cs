@@ -1,0 +1,332 @@
+using System.Globalization;
+using System.Text;
+
+namespace Lokad.OdsOox;
+
+internal readonly record struct CellFormula(string Expression, bool Recalculate);
+
+// The two grammars have the same operator precedence. Tokens are translated without
+// evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
+internal sealed class OpenFormula(ConversionContext context)
+{
+    public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
+    private readonly List<Token> tokens = [];
+    private readonly List<Frame> frames = [];
+    private int characters;
+    private bool absoluteReferences;
+    private int functions;
+
+    public CellFormula? Translate(string source, string? namespaceUri, bool definition)
+    {
+        tokens.Clear(); frames.Clear(); characters = 0; functions = 0; absoluteReferences = true;
+        if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
+        var colon = source.IndexOf(':');
+        var position = colon + 1;
+        var recalculate = false;
+        if (position < source.Length && source[position] == '=')
+        {
+            position++;
+            if (position < source.Length && source[position] == '=') { recalculate = true; position++; }
+        }
+        frames.Add(new(false, 0, 0, false));
+        var operand = true;
+        while (position < source.Length)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var c = source[position];
+            if (c is ' ' or '\t' or '\r' or '\n') { position++; continue; }
+            if (c == ')')
+            {
+                if (frames.Count == 1) { Invalid(); }
+                var frame = frames[^1];
+                if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
+                FinishArgument(frame);
+                frames.RemoveAt(frames.Count - 1);
+                if (frame.Function) { functions--; }
+                Add(")"); position++; operand = false; continue;
+            }
+            if (c == ';')
+            {
+                var frame = frames[^1];
+                if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
+                FinishArgument(frame);
+                if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
+                Add(","); position++;
+                frames[^1] = new(true, tokens.Count, frame.Separators + 1, false);
+                operand = true; continue;
+            }
+            if (c == '(')
+            {
+                if (!operand) { Invalid(); }
+                Add("("); position++; frames.Add(new(false, tokens.Count, 0, false)); continue;
+            }
+            if (c == '%')
+            {
+                if (operand) { Invalid(); }
+                Add("%"); position++; continue;
+            }
+            if (c is '+' or '-' or '*' or '/' or '^' or '&' or '=' or '<' or '>' or ':' or '!' or '~')
+            {
+                if (operand && c is not ('+' or '-')) { Invalid(); }
+                var op = c.ToString(); position++;
+                if (c is '<' or '>' && position < source.Length && (source[position] == '=' || c == '<' && source[position] == '>'))
+                {
+                    op += source[position++];
+                }
+                if (c == '~') { frames[^1] = frames[^1] with { Union = true }; op = ","; }
+                if (c == '!') { op = " "; }
+                Add(op); operand = true; continue;
+            }
+            if (!operand) { Invalid(); }
+            if (c == '"')
+            {
+                var start = position++;
+                var closed = false;
+                while (position < source.Length)
+                {
+                    if (source[position++] != '"') { continue; }
+                    if (position < source.Length && source[position] == '"') { position++; continue; }
+                    closed = true; break;
+                }
+                if (!closed) { Invalid(); }
+                if (position - start > 8192) { Limit("A formula string exceeds the XLSX formula-length bound."); }
+                Add(source[start..position]); operand = false; continue;
+            }
+            if (char.IsAsciiDigit(c) || c == '.' && position + 1 < source.Length && char.IsAsciiDigit(source[position + 1]))
+            {
+                var start = position;
+                while (position < source.Length && char.IsAsciiDigit(source[position])) { position++; }
+                if (position < source.Length && source[position] == '.')
+                {
+                    position++;
+                    var decimalStart = position;
+                    while (position < source.Length && char.IsAsciiDigit(source[position])) { position++; }
+                    if (position == decimalStart) { Invalid(); }
+                }
+                if (position < source.Length && source[position] is 'e' or 'E')
+                {
+                    position++;
+                    if (position < source.Length && source[position] is '+' or '-') { position++; }
+                    var exponentStart = position;
+                    while (position < source.Length && char.IsAsciiDigit(source[position])) { position++; }
+                    if (position == exponentStart) { Invalid(); }
+                }
+                if (position - start > 8192) { Limit("A numeric constant exceeds the XLSX formula-length bound."); }
+                var number = source[start..position];
+                if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
+                {
+                    Limit("A formula constant exceeds finite XLSX numeric precision.");
+                }
+                Add(number[0] == '.' ? "0" + number : number); operand = false; continue;
+            }
+            if (c == '[')
+            {
+                var start = ++position;
+                var quote = false;
+                while (position < source.Length)
+                {
+                    if (source[position] == '\'')
+                    {
+                        if (quote && position + 1 < source.Length && source[position + 1] == '\'') { position += 2; continue; }
+                        quote = !quote;
+                    }
+                    if (!quote && source[position] == ']') { break; }
+                    position++;
+                }
+                if (position == source.Length || quote) { Invalid(); }
+                if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
+                var reference = Reference(source[start..position++]);
+                if (reference is null) { return null; }
+                Add(reference); operand = false; continue;
+            }
+            if (c == '#')
+            {
+                var error = Errors.FirstOrDefault(e => source.AsSpan(position).StartsWith(e, StringComparison.Ordinal));
+                if (error is null) { return Unsupported("This formula error constant has no XLSX mapping."); }
+                Add(error); position += error.Length; operand = false; continue;
+            }
+            string? sheet = null;
+            if (c == '\'')
+            {
+                sheet = Quoted(source, ref position);
+                if (position >= source.Length || source[position] != '.') { return Unsupported("Quoted labels and external named expressions are not implemented."); }
+                position++;
+            }
+            var explicitName = position + 1 < source.Length && source[position] == '$' && source[position + 1] == '$';
+            if (explicitName) { position += 2; }
+            string identifier;
+            if (explicitName && position < source.Length && source[position] == '\'') { identifier = Quoted(source, ref position); }
+            else
+            {
+                var start = position;
+                while (position < source.Length && (char.IsLetterOrDigit(source[position]) || source[position] is '_' or '.')) { position++; }
+                if (position == start) { return Unsupported("This formula syntax, array or label has no implemented translation."); }
+                if (position - start > 255) { return Unsupported("A formula identifier exceeds the supported XLSX name length."); }
+                identifier = source[start..position];
+            }
+            if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
+            {
+                var function = identifier.ToUpperInvariant();
+                if (!FunctionNames.Contains(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
+                Add(function + "("); position++; frames.Add(new(true, tokens.Count, 0, false)); operand = true; continue;
+            }
+            if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
+            Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
+            operand = false;
+        }
+        if (operand || frames.Count != 1) { Invalid(); }
+        if (definition && !absoluteReferences) { return Unsupported("Relative named expressions/ranges require base-cell rebasing, which is not implemented."); }
+        var output = new StringBuilder(characters);
+        foreach (var token in tokens)
+        {
+            if (token.Before) { output.Append('('); }
+            output.Append(token.Text);
+            if (token.After) { output.Append(')'); }
+        }
+        return new(output.ToString(), recalculate);
+    }
+
+    private string? Reference(string source)
+    {
+        if (source == "#REF!") { return source; }
+        var split = -1;
+        var quoted = false;
+        for (var index = 0; index < source.Length; index++)
+        {
+            if (source[index] == '\'')
+            {
+                if (quoted && index + 1 < source.Length && source[index + 1] == '\'') { index++; continue; }
+                quoted = !quoted;
+            }
+            else if (!quoted && source[index] == '#') { return UnsupportedReference("External formula references are not implemented."); }
+            else if (!quoted && source[index] == ':')
+            {
+                if (split >= 0) { Invalid(); }
+                split = index;
+            }
+        }
+        if (quoted) { Invalid(); }
+        var first = Endpoint(split < 0 ? source : source[..split]);
+        var last = split < 0 ? first : Endpoint(source[(split + 1)..]);
+        if (first is null || last is null) { return null; }
+        if (first.Value.Sheet is null || !source.StartsWith('$')
+            || split >= 0 && last.Value.Sheet is not null && source[split + 1] != '$') { absoluteReferences = false; }
+        if (first.Value.Shape != last.Value.Shape || split < 0 && first.Value.Shape != 0) { Invalid(); }
+        var sheet = first.Value.Sheet;
+        if (last.Value.Sheet is { } end && end != sheet) { sheet = (sheet ?? context.Sheet) + ":" + end; }
+        var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
+        return split < 0 ? result : result + ":" + last.Value.Address;
+    }
+
+    private (string? Sheet, string Address, int Shape)? Endpoint(string source)
+    {
+        var position = 0;
+        string? sheet = null;
+        if (source.StartsWith('$')) { position++; }
+        if (position < source.Length && source[position] == '\'')
+        {
+            sheet = Quoted(source, ref position);
+            if (position >= source.Length || source[position++] != '.') { Invalid(); }
+        }
+        else
+        {
+            var dot = source.IndexOf('.', position);
+            if (dot >= 0) { sheet = source[position..dot]; position = dot + 1; }
+            else { position = 0; }
+        }
+        if (sheet?.Length == 0) { sheet = null; }
+        if (sheet is not null && !ValidSheet(sheet)) { return UnsupportedEndpoint("A referenced sheet or subtable has no supported XLSX identity."); }
+        var start = position;
+        var absolute = position < source.Length && source[position] == '$';
+        if (absolute) { position++; }
+        var columnStart = position;
+        var column = 0;
+        while (position < source.Length && source[position] is >= 'A' and <= 'Z')
+        {
+            if (column > 16384) { Limit("A formula reference exceeds the XLSX column bound."); }
+            column = column * 26 + source[position++] - 'A' + 1;
+        }
+        var hasColumn = position != columnStart;
+        if (hasColumn && !absolute) { absoluteReferences = false; }
+        if (hasColumn) { absolute = position < source.Length && source[position] == '$'; if (absolute) { position++; } }
+        var rowStart = position;
+        var row = 0;
+        while (position < source.Length && char.IsAsciiDigit(source[position]))
+        {
+            if (row > 1_048_576) { Limit("A formula reference exceeds the XLSX row bound."); }
+            row = row * 10 + source[position++] - '0';
+        }
+        var hasRow = position != rowStart;
+        if (hasRow && !absolute) { absoluteReferences = false; }
+        if (position != source.Length || !hasRow && !hasColumn || hasRow && source[rowStart] == '0') { Invalid(); }
+        if (column > 16384 || row > 1_048_576) { Limit("A formula reference exceeds the XLSX coordinate bounds."); }
+        return (sheet, source[start..], hasRow ? hasColumn ? 0 : 2 : 1);
+    }
+
+    public static bool IsName(string name)
+    {
+        if (name.Length == 0 || name.Length > 255 || !(char.IsLetter(name[0]) || name[0] == '_')
+            || name.Any(c => !char.IsLetterOrDigit(c) && c != '_')
+            || name.Equals("R", StringComparison.OrdinalIgnoreCase) || name.Equals("C", StringComparison.OrdinalIgnoreCase)
+            || name.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || name.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
+            || name.StartsWith("_xlnm", StringComparison.OrdinalIgnoreCase)) { return false; }
+        // ODF identifiers exclude A1-shaped names even outside Excel's coordinate bounds.
+        var index = 0;
+        while (index < name.Length && char.IsAsciiLetter(name[index])) { index++; }
+        if (index > 0 && index < name.Length && name.AsSpan(index).IndexOfAnyExceptInRange('0', '9') < 0) { return false; }
+        if (name[0] is 'R' or 'r')
+        {
+            index = 1;
+            while (index < name.Length && char.IsAsciiDigit(name[index])) { index++; }
+            if (index < name.Length && name[index] is 'C' or 'c' && index > 1
+                && index + 1 < name.Length && name.AsSpan(index + 1).IndexOfAnyExceptInRange('0', '9') < 0) { return false; }
+        }
+        return true;
+    }
+
+    public static bool IsError(string value) => Errors.Contains(value, StringComparer.Ordinal);
+
+    private string Quoted(string source, ref int position)
+    {
+        var start = ++position;
+        while (position < source.Length)
+        {
+            if (source[position++] != '\'') { continue; }
+            if (position < source.Length && source[position] == '\'') { position++; continue; }
+            if (position - start > 8192) { Limit("A quoted name exceeds the XLSX formula-length bound."); }
+            return source[start..(position - 1)].Replace("''", "'", StringComparison.Ordinal);
+        }
+        Invalid(); return "";
+    }
+    private static bool ValidSheet(string name) => name.Length <= 31 && name.Length != 0 && name[0] != '\'' && name[^1] != '\''
+        && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
+    private static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
+    private void FinishArgument(Frame frame)
+    {
+        if (!frame.Function || !frame.Union) { return; }
+        tokens[frame.Start] = tokens[frame.Start] with { Before = true };
+        tokens[^1] = tokens[^1] with { After = true };
+        characters += 2; CheckLength();
+    }
+    private void Add(string text) { characters = checked(characters + text.Length); CheckLength(); tokens.Add(new(text, false, false)); }
+    private void CheckLength() { if (characters > 8192) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
+    private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
+    private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
+    private (string? Sheet, string Address, int Shape)? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
+    private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
+    private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
+    private readonly record struct Token(string Text, bool Before, bool After);
+    private readonly record struct Frame(bool Function, int Start, int Separators, bool Union);
+    private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
+    private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
+    {
+        "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",
+        "ABS", "SQRT", "POWER", "MOD", "INT", "TRUNC", "ROUND", "ROUNDUP", "ROUNDDOWN", "SIGN",
+        "EXP", "LN", "LOG", "LOG10", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2", "PI",
+        "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
+        "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
+        "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE"
+    };
+}

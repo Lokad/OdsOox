@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, SpreadsheetFormulas formulas, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -109,14 +109,16 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
                 if (cell.Kind == CellKind.Blank)
                 {
+                    await Formula().ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                     continue;
                 }
                 await writer.WriteAttributeStringAsync(null, "t", null, cell.Kind switch
                 {
-                    CellKind.String => "inlineStr", CellKind.Boolean => "b", _ => "n"
+                    CellKind.String => cell.Formula is null ? "inlineStr" : "str", CellKind.Boolean => "b", CellKind.Error => "e", _ => "n"
                 }).ConfigureAwait(false);
-                if (cell.Kind == CellKind.String)
+                await Formula().ConfigureAwait(false);
+                if (cell.Kind == CellKind.String && cell.Formula is null)
                 {
                     await writer.WriteStartElementAsync(null, "is", Main).ConfigureAwait(false);
                     if (cell.Runs.Count == 0) { await Text(cell.Value).ConfigureAwait(false); }
@@ -137,7 +139,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 }
                 else
                 {
-                    await writer.WriteElementStringAsync(null, "v", Main, cell.Value).ConfigureAwait(false);
+                    await writer.WriteStartElementAsync(null, "v", Main).ConfigureAwait(false);
+                    if (cell.Kind == CellKind.String) { await WriteTextAsync(writer, cell.Value).ConfigureAwait(false); }
+                    else { await writer.WriteStringAsync(cell.Value).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
                 if (cell.SourceValue is { } sourceValue)
                 {
@@ -157,6 +162,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+                async Task Formula()
+                {
+                    if (cell.Formula is not { } formula) { return; }
+                    await writer.WriteStartElementAsync(null, "f", Main).ConfigureAwait(false);
+                    if (formula.Recalculate) { await writer.WriteAttributeStringAsync(null, "ca", null, "1").ConfigureAwait(false); }
+                    await WriteTextAsync(writer, formula.Expression).ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -194,6 +208,20 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             var definitionsStarted = false;
+            foreach (var definition in formulas.Definitions)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!definitionsStarted)
+                {
+                    await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false);
+                    definitionsStarted = true;
+                }
+                await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "name", null, EscapeName(definition.Name)).ConfigureAwait(false);
+                if (definition.Sheet is { } sheet) { await writer.WriteAttributeStringAsync(null, "localSheetId", null, Invariant(sheet)).ConfigureAwait(false); }
+                await WriteTextAsync(writer, definition.Expression).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             for (var index = 0; index < sheets.Count; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -214,6 +242,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
+            if (formulas.HasCells)
+            {
+                await writer.WriteStartElementAsync(null, "calcPr", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "calcMode", null, "auto").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "fullCalcOnLoad", null, "1").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "forceFullCalc", null, "1").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, context).WriteAsync).ConfigureAwait(false);

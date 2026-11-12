@@ -102,6 +102,36 @@ foreach (var fixture in new[] { "date-style", "number-formats" })
     Console.WriteLine($"ODS -> XLSX: {fixture}, native numeric values and exact source scalar records verified; {numericOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 }
 
+foreach (var fixture in new[] { "formula", "formulas" })
+{
+    using var formulaInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, fixture + ".ods"));
+    using var formulaOutput = new MemoryStream();
+    await SpreadsheetConverter.ConvertAsync(formulaInput, formulaOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+    if (!formulaInput.CanRead || !formulaOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Formula conversion ownership/cleanup failed."); }
+    using var zip = new ZipArchive(formulaOutput, ZipArchiveMode.Read, true);
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    using var sheetStream = (zip.GetEntry(fixture == "formula" ? "xl/worksheets/sheet1.xml" : "xl/worksheets/sheet3.xml") ?? throw new InvalidDataException()).Open();
+    var cells = XDocument.Load(sheetStream).Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
+    var first = cells[fixture == "formula" ? "C1" : "A2"];
+    if (first.Element(s + "f")?.Value != (fixture == "formula" ? "SUM(A1:B1)" : "SUM('Inputs'!$A$1:$B$1)") || first.Element(s + "v")?.Value != "5")
+    {
+        throw new InvalidDataException("The installed package failed formula/cache translation.");
+    }
+    if (fixture == "formulas")
+    {
+        using var bookStream = (zip.GetEntry("xl/workbook.xml") ?? throw new InvalidDataException()).Open();
+        var book = XDocument.Load(bookStream);
+        if (cells["B2"].Attribute("t")?.Value != "b" || cells["A5"].Attribute("t")?.Value != "str" || cells["A5"].Element(s + "v")?.Value != ""
+            || cells["C5"].Element(s + "v") is not null || book.Descendants(s + "definedName").Count() != 4
+            || book.Descendants(s + "definedName").Single(n => n.Attribute("localSheetId")?.Value == "0").Value != "0.1"
+            || book.Root?.Element(s + "calcPr")?.Attribute("fullCalcOnLoad")?.Value != "1")
+        {
+            throw new InvalidDataException("The installed package failed typed/missing caches, scoped names or recalculation intent.");
+        }
+    }
+    Console.WriteLine($"ODS -> XLSX: {fixture}, native formulas and source caches verified; {formulaOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+}
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

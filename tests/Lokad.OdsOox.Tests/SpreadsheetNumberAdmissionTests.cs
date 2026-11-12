@@ -12,6 +12,7 @@ public sealed class SpreadsheetNumberAdmissionTests
     [InlineData("merge")]
     [InlineData("whitespace")]
     [InlineData("date-style")]
+    [InlineData("formula")]
     public async Task SchemaValidSourceVariantsKeepFrozenIntentAndIdenticalConverterBytes(string name)
     {
         var root = Path.Combine(AppContext.BaseDirectory, "fixtures");

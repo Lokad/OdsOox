@@ -44,17 +44,34 @@ public static class ContentExpectations
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
             var workbook = ReadXml("xl/workbook.xml");
             var sheets = workbook.Descendants(s + "sheet").ToArray();
-            Require(sheets.Length == 1, "Sheet count differs.");
-            if (sheets.Length == 0)
+            Require(sheets.Length == (intent.TryGetProperty("sheetCount", out var count) ? count.GetInt32() : 1), "Sheet count differs.");
+            var selected = sheets.Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
+            Require(selected.Length == 1, "Sheet name differs.");
+            if (selected.Length != 1)
             {
                 return;
             }
-            var sheet = sheets[0];
-            Require((string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString(), "Sheet name differs.");
+            var sheet = selected[0];
             var relationship = ReadXml("xl/_rels/workbook.xml.rels").Descendants(p + "Relationship")
                 .Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id"));
             var target = new Uri(new Uri("https://package.invalid/xl/workbook.xml"), (string?)relationship.Attribute("Target") ?? "");
             var worksheet = ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
+            if (intent.TryGetProperty("calculateOnLoad", out var calculation) && calculation.GetBoolean())
+            {
+                var properties = workbook.Root?.Element(s + "calcPr");
+                Require((string?)properties?.Attribute("calcMode") == "auto" && Enabled(properties, "fullCalcOnLoad"), "Workbook recalculation intent differs.");
+            }
+            if (intent.TryGetProperty("definedNames", out var definitions))
+            {
+                var actual = workbook.Descendants(s + "definedName").ToArray();
+                Require(actual.Length == definitions.GetArrayLength(), "Defined-name count differs.");
+                foreach (var definition in definitions.EnumerateArray())
+                {
+                    var local = definition.TryGetProperty("sheet", out var scope) ? scope.GetInt32().ToString(CultureInfo.InvariantCulture) : null;
+                    var matches = actual.Where(d => (string?)d.Attribute("name") == definition.GetProperty("name").GetString() && (string?)d.Attribute("localSheetId") == local).ToArray();
+                    Require(matches.Length == 1 && matches[0].Value == definition.GetProperty("expression").GetString(), "Defined-name scope/expression differs.");
+                }
+            }
             var cells = worksheet.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
             var strings = zip.GetEntry("xl/sharedStrings.xml") is null ? [] : ReadXml("xl/sharedStrings.xml").Descendants(s + "si").ToArray();
             var styles = ReadXml("xl/styles.xml");

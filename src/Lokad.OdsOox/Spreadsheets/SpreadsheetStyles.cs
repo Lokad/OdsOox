@@ -201,7 +201,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public int ValueStyle(int style, CellKind kind, string? currency, string value)
     {
         var format = formats.Values[style];
-        if (format.NumberFormat is null && kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean) { return style; }
+        if (format.NumberFormat is null && kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean or CellKind.Error) { return style; }
         var numeric = kind is CellKind.Number or CellKind.Percentage or CellKind.Currency or CellKind.Time;
         var serial = 0.0;
         var needsRange = format.NumberFormat?.Kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.ElapsedTime
@@ -221,7 +221,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An early calendar date with a numeric/elapsed format cannot retain its ODF display in the XLSX 1900 system.");
         }
-        if (format.NumberFormat is not null || kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean) { return style; }
+        if (format.NumberFormat is not null || kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean or CellKind.Error) { return style; }
         if (valueIds.TryGetValue((style, kind, currency), out var id)) { return id; }
         var code = kind switch
         {
