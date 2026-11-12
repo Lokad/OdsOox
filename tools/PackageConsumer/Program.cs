@@ -41,6 +41,39 @@ using (var zip = new ZipArchive(output, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: frozen typed fixture, blanks and empty strings verified; {output.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var multilineInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "whitespace.ods"));
+using var multilineOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(multilineInput, multilineOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!multilineInput.CanRead || !multilineOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed)
+{
+    throw new InvalidOperationException("The packaged multiline conversion did not honor caller ownership or root reuse.");
+}
+using (var zip = new ZipArchive(multilineOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    var sheet = Read("xl/worksheets/sheet1.xml");
+    var styles = Read("xl/styles.xml");
+    var cells = sheet.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
+    var first = cells["A1"];
+    var format = styles.Descendants(s + "cellXfs").Single().Elements().ElementAt((int?)first.Attribute("s") ?? 0);
+    if (cells.Count != 2 || string.Concat(first.Descendants(s + "t").Select(t => t.Value)) != " a  b \nnext\tline\nend"
+        || (string?)format.Element(s + "alignment")?.Attribute("wrapText") is not ("1" or "true")
+        || string.Concat(cells["B1"].Descendants(s + "t").Select(t => t.Value)) != "plain bold tail"
+        || !cells["B1"].Descendants(s + "r").Any(run => run.Element(s + "t")?.Value == "bold"
+            && (string?)run.Element(s + "rPr")?.Element(s + "b")?.Attribute("val") is "1" or "true")
+        || sheet.Descendants(s + "row").Any(row => (string?)row.Attribute("customHeight") is "1" or "true"))
+    {
+        throw new InvalidDataException("The installed package failed multiline wrapping, whitespace or rich text preservation.");
+    }
+
+    XDocument Read(string name)
+    {
+        using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing output part.")).Open();
+        return XDocument.Load(stream);
+    }
+}
+Console.WriteLine($"ODS -> XLSX: frozen multiline fixture, native wrapping and rich bold verified; {multilineOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

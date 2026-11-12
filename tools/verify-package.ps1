@@ -46,6 +46,7 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/PackageConsumer
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/Program.cs') -Destination $consumerRoot
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/ExampleMemoryScope.cs') -Destination $consumerRoot
 Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/fixtures/input/typed.ods') -Destination $consumerRoot
+Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/fixtures/input/whitespace.ods') -Destination $consumerRoot
 $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
@@ -68,10 +69,12 @@ $receipt = @{
     icon = '128x128 PNG'
     runtimeDependencies = 0
     odsTypedCellConversion = $true
+    odsMultilineConversion = $true
     odsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'typed.ods') -Algorithm SHA256).Hash
+    odsMultilineFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'whitespace.ods') -Algorithm SHA256).Hash
     consumerDirectory = $consumerRoot
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package and typed ODS conversion: $packagePath"
+Write-Output "Qualified local package, typed and multiline ODS conversion: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

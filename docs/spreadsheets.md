@@ -80,8 +80,8 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Blank versus explicit empty string | Preserved | Frozen `typed`, including the package consumer |
 | Finite numeric scalars | Original trimmed numeric lexical value, without a double round trip | Frozen `typed`; numeric mutation controls |
 | Boolean scalars | Native boolean cells, including false | Frozen `typed`; differs deliberately from the reference's numeric encoding |
-| Paragraphs, repeated spaces, tabs, line breaks | Text preserved with XML whitespace protection | Sparse/repeated text fixture |
-| Literal OOXML escape patterns and CR characters | Escaped to retain their literal text/value | Escape and CR controls |
+| Paragraphs, repeated spaces, tabs, line breaks | ODF paragraph whitespace rules; explicit whitespace and hard breaks preserved | Frozen `whitespace`; chunk/span/token controls |
+| Literal OOXML escape patterns and scalar-string CR characters | Escaped to retain their literal value | Escape and scalar CR controls |
 | Repeated rows/cells and sparse blanks | Repeated values preserved; blank ranges advance coordinates without expansion | Million-row sparse case |
 | Rectangular merges, including repeated horizontal merges | Ranges and covered-cell scalar data preserved; invalid overlaps/missing coverage fail | Frozen `merge`; independent grid and topology controls |
 | Manually hidden rows/columns | Preserved; hidden blank rows are emitted, column ranges stay compact | Visibility/repeat controls |
@@ -91,6 +91,7 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Fonts, solid fills, borders and alignment | Supported property subset preserved, including styled blanks | Independent font/fill/border/alignment checks and target schemas |
 | Nested rich spans | Text and relative font overrides preserved across row/column defaults | Frozen `whitespace`; nested/reset/repeated-column controls |
 | Absolute row heights and column widths | Supported units and Normal font metrics mapped; sparse defaults stay compact | Unit conversion, defaults and full-sheet blank-range controls |
+| Automatic row height and multiline display | Source row-sizing flags and cached heights retained; hard breaks request native wrapping/fitting | Row/default/inheritance controls and actual whitespace rendering |
 | Number formats, page styles and view/freeze settings | Diagnose and fail | Frozen date/style case; page geometry remains partial |
 | Formulas | Diagnose and fail | Frozen formula case |
 | Date/time/currency/percentage/error value types | Diagnose and fail; no preservation mapping yet | Unsupported type boundary |
@@ -99,6 +100,21 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 Rows are limited to 1,048,576, columns to 16,384 and cell text to 32,767 UTF-16 code units.
 Repeat counts use checked bounds before advancing coordinates or entering loops. There are
 no fuel counters, cumulative allocation quotas or processed-byte limits.
+
+Paragraph character data follows [ODF 1.3 §6.1.2](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html):
+literal XML tabs, CR and LF become spaces, runs of raw spaces collapse across spans, and raw
+leading/trailing paragraph spaces disappear. Explicit `text:s`, `text:tab` and `text:line-break`
+tokens retain their significance at edges and beside raw spaces; nonbreaking spaces remain
+unchanged. This is source-format interpretation, not normalization of comparison results.
+Collapsing streams across XML chunks and applies the target text bound to the resulting value.
+Scalar `office:string-value` attributes retain their literal value, including CR/LF.
+
+Paragraph boundaries, explicit line breaks and scalar-string LF enable wrapping on the cell's
+effective target format; single-line cells retain their formatting. Derived multiline formats
+share the ordinary admitted style table and preserve each column/row/cell base and rich runs.
+An authored `no-wrap` setting on a multiline cell fails strictly; lossy conversion enables
+wrapping with a warning once per affected base style. Explicit fixed row sizes stay fixed and
+can clip content as authored. Automatic fitting is delegated to the target consumer.
 
 Styles can be named in `styles.xml` or `content.xml`; automatic styles retain their document
 scope. Parents resolve through the same family's named styles. Source inheritance is resolved
@@ -129,11 +145,15 @@ strictly. Rich numeric/boolean display text also fails strictly: XLSX numeric ce
 carry rich string runs. Lossy conversion keeps their typed cached value with a warning.
 
 Physical sizes accept pt, pc, in, cm and mm. Row heights map to points, up to 409; source default
-heights become worksheet defaults. Column widths use 96-DPI Arial 10 Normal metrics with a
+heights become worksheet defaults. `use-optimal-row-height` maps to the inverse of XLSX
+`customHeight`, including inherited/default settings and cached source heights. Without a
+cached default height, an explicitly supplied default sizing flag uses the declared 15-point
+target fallback. The converter does not measure text or calculate replacement row heights.
+Column widths use 96-DPI Arial 10 Normal metrics with a
 7-pixel maximum digit width and the XLSX 1/256-character quantization, up to 255 characters.
 Other Normal fonts require a lossy warning before using that approximation. This metric
 mapping is deterministic; it is not a claim of rendered page equality or font substitution
-parity. Automatic sizing, relative widths/heights and unsupported units remain diagnosed.
+parity. Automatic column sizing, relative widths/heights and unsupported units remain diagnosed.
 The target is not a layout or font measurement engine.
 
 `AllowLossy` permits dropping unsupported attributes, styles and unknown subtrees/parts, with
@@ -174,7 +194,7 @@ estimates, not measurements of all framework allocations or a claim of exact mem
 ## Qualification boundary
 
 The empty, typed, merge and whitespace frozen inputs pass independent source-intent, OPC and Open XML SDK checks
-through the public API. The exact local NuGet consumer converts the frozen typed ODS outside
+through the public API. The exact local NuGet consumer converts frozen typed and multiline ODS inputs outside
 the checkout with an isolated cache. Focused tests inject refusal at every admission request,
 exercise malformed/duplicate/encrypted/broken packages, and hold parsing/finalization I/O open
 while testing cancellation and ownership. Concurrent conversions overlap on one shared budget.
@@ -204,12 +224,12 @@ The M3 style increment additionally qualifies all four supported frozen fixtures
 Against LibreOffice, raw/payload/normalized equality is 0/4, with 9/10/10/10 differing or missing
 parts for empty/typed/merge/whitespace respectively. No representation or metadata exception
 was added. Receipts and raw comparisons are under ignored `artifacts/conversion/m3-styles/qualified/`.
-The whitespace source/target render also fails exact page pixels: bold is present, but target
-default row sizing clips multiline text and default column/page spacing differs, including
-the absent source-import header/footer. All text remains in the cell payload; visible layout
-is not qualified. The inspected pages and failed receipt are under
-`artifacts/conversion/m3-styles/visual/`. This is an open fidelity finding, not waived content
-loss or a successful visual test. Automatic row sizing and page layout remain work to complete.
+The first whitespace source/target render failed exact page pixels and clipped multiline text.
+That retained failure is under `artifacts/conversion/m3-styles/visual/`. The multiline follow-up
+preserves hard breaks through native wrapping and fitting; its independently checked outputs
+and rendering are under `artifacts/conversion/m3-layout/`. Full-page pixel equality remains
+separate from the multiline display check, and default column/page spacing and the absent
+source-import header/footer remain open fidelity findings. No comparison allowlist changed.
 
 This evidence covers the declared typed-cell and basic style profile. Broader styled workbooks,
 number formats, formula translation and text-document conversion remain subsequent milestones.

@@ -108,7 +108,8 @@ public sealed class SpreadsheetConversionTests
         Assert.Equal(2, sheet.Descendants(Main + "row").Count());
         var cells = sheet.Descendants(Main + "c").ToArray();
         Assert.Equal(new[] { "C1000001", "D1000001", "C1000002", "D1000002" }, cells.Select(c => (string?)c.Attribute("r")));
-        Assert.All(cells, c => Assert.Equal(" a  b\t\n_x0041_\r世界 🧮\nend", XmlConvert.DecodeName(c.Descendants(Main + "t").Single().Value)));
+        // Raw CR in paragraph character data collapses to a space under ODF 6.1.2.
+        Assert.All(cells, c => Assert.Equal(" a  b\t\n_x0041_ 世界 🧮\nend", XmlConvert.DecodeName(c.Descendants(Main + "t").Single().Value)));
         Assert.True(output.Length < 5000);
     }
 

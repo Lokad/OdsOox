@@ -22,12 +22,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
     {
         var row = styles.Layout(StyleFamily.Row, null);
         var column = styles.Layout(StyleFamily.Column, null);
-        if (row.Optimal == true || column.Optimal == true) { context.Unsupported("Automatic default row or column sizing has no preservation mapping."); }
-        if (row.Height is not null || column.Width is not null)
+        if (column.Optimal == true) { context.Unsupported("Automatic default column sizing has no preservation mapping."); }
+        if (row.Height is not null || row.Optimal is not null || column.Width is not null)
         {
             await writer.WriteStartElementAsync(null, "sheetFormatPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "defaultRowHeight", null, (row.Height ?? 15).ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
-            if (row.Height is not null) { await writer.WriteAttributeStringAsync(null, "customHeight", null, "1").ConfigureAwait(false); }
+            if (row.Height is not null || row.Optimal is not null)
+            {
+                await writer.WriteAttributeStringAsync(null, "customHeight", null, row.Optimal == true ? "0" : "1").ConfigureAwait(false);
+            }
             if (column.Width is { } width) { await writer.WriteAttributeStringAsync(null, "defaultColWidth", null, ColumnWidth(width)).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
@@ -79,7 +82,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         if (format.Height is { } height)
         {
             await writer.WriteAttributeStringAsync(null, "ht", null, height.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "customHeight", null, "1").ConfigureAwait(false);
+        }
+        if (format.Height is not null || format.Optimal is not null)
+        {
+            await writer.WriteAttributeStringAsync(null, "customHeight", null, format.Optimal == true ? "0" : "1").ConfigureAwait(false);
         }
         if (format.Style is { } rowStyle)
         {
@@ -88,6 +94,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         }
         foreach (var cell in row.Cells)
         {
+            var multiline = cell.Kind == CellKind.String && cell.Value.Contains('\n');
             for (var repeat = 0; repeat < cell.Repeat; repeat++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -96,6 +103,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
                 var style = cell.Style ?? format.Style ?? geometry.ColumnStyle(cell.Column + repeat);
+                if (multiline) { style = styles.MultilineStyle(style); }
                 // Explicit General (index zero) must override row/column defaults too.
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
                 if (cell.Kind == CellKind.Blank)

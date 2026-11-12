@@ -10,7 +10,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
 internal sealed record BorderSide(string Style, string? Color);
 internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
 internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
-internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle);
+internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle, bool ExplicitNoWrap);
 internal readonly record struct NamedCellStyle(string Name, int Format);
 internal sealed record FontPatch
 {
@@ -77,6 +77,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly Dictionary<(bool Document, string Name), string> fontNames = [];
     private readonly Dictionary<StyleKey, int> cellIds = [];
     private readonly Dictionary<(int Font, FontPatch Patch), int> textIds = [];
+    private readonly Dictionary<int, int> multilineIds = [];
     private readonly StyleTable<FontSpec> fonts;
     private readonly StyleTable<string> fills;
     private readonly StyleTable<BorderSpec> borders;
@@ -186,6 +187,21 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     public int CellFont(int style) => formats.Values[style].Font;
 
+    public int MultilineStyle(int style)
+    {
+        var format = formats.Values[style];
+        if (format.Alignment.Wrap) { return style; }
+        if (multilineIds.TryGetValue(style, out var id)) { return id; }
+        if (format.ExplicitNoWrap)
+        {
+            context.Unsupported("Multiline cells with an explicit no-wrap style require wrapping in XLSX; their hard line breaks are preserved.");
+        }
+        id = InternFormat(format with { Alignment = format.Alignment with { Wrap = true }, ExplicitNoWrap = false });
+        Retain(0);
+        multilineIds.Add(style, id);
+        return id;
+    }
+
     public FontPatch TextPatch(string name)
     {
         var (_, definition) = Find(StyleFamily.Text, name);
@@ -212,7 +228,11 @@ internal sealed class SpreadsheetStyles : IDisposable
             patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom));
         var alignment = new AlignmentSpec(patch.Horizontal ?? "general", patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
-        var format = new CellFormat(font, fill, border, alignment, basis);
+        return InternFormat(new(font, fill, border, alignment, basis, patch.Wrap == false));
+    }
+
+    private int InternFormat(CellFormat format)
+    {
         if (formats.Values.Count >= 65490 && !formats.Contains(format))
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The workbook exceeds the supported XLSX cell-format count.");

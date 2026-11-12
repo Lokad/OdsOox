@@ -32,7 +32,7 @@ pwsh -File tools/verify-package.ps1
 
 Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
 local package into a fresh directory/cache outside the checkout and runs on both frameworks.
-It also converts the frozen typed ODS input through the installed package. Packages remain
+It also converts the frozen typed and multiline/rich-text ODS inputs through the installed package. Packages remain
 local development artifacts; the declared profile is limited and reference byte parity is pending.
 
 See [C# conventions](docs/csharp.md), [memory ownership](docs/memory.md) and

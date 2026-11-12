@@ -140,14 +140,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Row, layoutName);
-                CheckOptimal(layout);
                 var defaultStyle = ReadDefaultStyle(xml);
-                var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle);
+                var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
-                if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null)
+                if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
                 {
                     for (var index = 0; index < repeat; index++)
                     {
@@ -164,7 +163,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Column, layoutName);
-                CheckOptimal(layout);
+                CheckColumnSizing(layout);
                 var defaultStyle = ReadDefaultStyle(xml);
                 var width = layoutName is null ? null : layout.Width;
                 if (hidden || width is not null || defaultStyle is not null)
@@ -336,18 +335,19 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
 
     private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text)
     {
+        text.BeginParagraph();
         xml.CheckAttributes();
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
-            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return; }
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { text.EndParagraph(); return; }
             if (reader.NodeType == XmlNodeType.EndElement) { text.Exit(reader.Depth); }
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
             {
                 int count;
-                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.Append(xml.TextChunk(count)); }
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
             }
             else if (xml.Is(Text, "s"))
             {
@@ -430,9 +430,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         return name is null ? null : styles.CellStyle(name);
     }
 
-    private void CheckOptimal(StylePatch layout)
+    private void CheckColumnSizing(StylePatch layout)
     {
-        if (layout.Optimal == true) { context.Unsupported("Automatic row or column sizing is not implemented; only a supplied physical size can be preserved."); }
+        if (layout.Optimal == true) { context.Unsupported("Automatic column sizing is not implemented; only a supplied physical size can be preserved."); }
     }
 
     private void FormatLimit(string message) => context.Fail(ConversionFailure.UnsupportedInput,

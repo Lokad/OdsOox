@@ -11,5 +11,6 @@
   <ItemGroup>
     <PackageReference Include="Lokad.OdsOox" Version="$(OdsOoxPackageVersion)" />
     <None Include="typed.ods" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="whitespace.ods" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

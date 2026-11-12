@@ -67,8 +67,9 @@ boolean-type loss, DOCX findings and default-font differences must remain visibl
 reference evidence only. The [spreadsheet converter profile](spreadsheets.md) now qualifies
 empty/typed/merge/whitespace conversions independently; reference raw, payload and normalized
 equality remain 0/4. It preserves native boolean types rather than the reference's numeric loss.
-Merge and whitespace renderings still differ; the latter clips multiline text under target
-default row sizing. Content checks do not waive that open visual fidelity finding.
+Merge and whitespace renderings still differ. The initial whitespace target clipped multiline
+text; native wrapping/fitting now preserves hard breaks, while column/page geometry remains
+open. Content checks do not waive the remaining visual fidelity findings.
 
 ## Daily and live checks
 
