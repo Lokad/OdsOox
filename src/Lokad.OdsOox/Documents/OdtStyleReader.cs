@@ -1,0 +1,237 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdtStyleReader(TextStyles styles, ConversionContext context)
+{
+    public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+    private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+
+    public async Task ReadContainerAsync(XmlPart xml, bool document)
+    {
+        var container = xml.Reader.LocalName;
+        var scope = container == "automatic-styles"
+            ? document ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic : TextStyleScope.Named;
+        xml.CheckAttributes();
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (container == "font-face-decls" && xml.Is(Style, "font-face"))
+            {
+                var name = Required(xml.Reader.GetAttribute("name", Style));
+                var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
+                xml.CheckAttributes((Style, "name"), (Svg, "font-family"));
+                styles.AddFont(document, name, family);
+                await ReadEmptyAsync(xml).ConfigureAwait(false);
+            }
+            else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
+            {
+                await ReadStyleAsync(xml, scope, document).ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("This document style family or layout has no preservation mapping.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style container."); }
+        }
+    }
+
+    private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
+    {
+        var family = xml.Reader.GetAttribute("family", Style);
+        if (family is not ("text" or "paragraph"))
+        {
+            context.Unsupported("This document style family has no preservation mapping.");
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
+        var isDefault = xml.Is(Style, "default-style");
+        var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
+        var parent = xml.Reader.GetAttribute("parent-style-name", Style);
+        var display = xml.Reader.GetAttribute("display-name", Style);
+        if (isDefault) { xml.CheckAttributes((Style, "family")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name")); }
+        var run = new WordRunFormat();
+        var paragraph = new WordParagraphFormat();
+        string? alias = null;
+        var depth = xml.Reader.Depth;
+        var seenText = false;
+        var seenParagraph = false;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "text-properties"))
+                {
+                    if (seenText) { context.Invalid("Text properties are duplicated."); }
+                    seenText = true;
+                    (run, alias) = ReadText(xml);
+                    await ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
+                {
+                    if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
+                    seenParagraph = true;
+                    paragraph = ReadParagraph(xml);
+                    await ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                {
+                    context.Unsupported("This document style property group has no preservation mapping.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style."); }
+            }
+        }
+        styles.Add(new(family == "paragraph", scope, name), parent, display, new(run, paragraph), alias, document, isDefault);
+    }
+
+    private (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
+    {
+        var format = new WordRunFormat();
+        string? alias = null;
+        if (!xml.Reader.MoveToFirstAttribute()) { return (format, alias); }
+        do
+        {
+            var reader = xml.Reader;
+            var ns = reader.NamespaceURI;
+            var name = reader.LocalName;
+            var value = reader.Value;
+            if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
+            if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
+            else if (ns == Style && name == "font-name") { alias = Required(value); }
+            else if (ns == Fo && name == "font-size") { format = format with { HalfPoints = Length(value, 2, false) }; }
+            else if (ns == Fo && name == "font-weight") { format = format with { Bold = Choice(value, "bold", "normal") }; }
+            else if (ns == Fo && name == "font-style") { format = format with { Italic = Choice(value, "italic", "normal") }; }
+            else if (ns == Fo && name == "color")
+            {
+                if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { context.Invalid("The text color is invalid."); }
+                format = format with { Color = value[1..].ToUpperInvariant() };
+            }
+            else if (ns == Style && name == "text-underline-style") { format = format with { UnderlineEnabled = Choice(value, "solid", "none") }; }
+            else if (ns == Style && name == "text-underline-type")
+            {
+                if (value is not ("single" or "double" or "none")) { context.Unsupported("This text underline type has no preservation mapping."); }
+                else { format = format with { UnderlineType = value }; }
+            }
+            else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
+            else { context.Unsupported("This text property has no preservation mapping."); }
+        } while (xml.Reader.MoveToNextAttribute());
+        xml.Reader.MoveToElement();
+        return (format, alias);
+    }
+
+    private WordParagraphFormat ReadParagraph(XmlPart xml)
+    {
+        var format = new WordParagraphFormat();
+        if (!xml.Reader.MoveToFirstAttribute()) { return format; }
+        do
+        {
+            var reader = xml.Reader;
+            if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
+            var name = reader.LocalName;
+            var value = reader.Value;
+            if (reader.NamespaceURI == Fo && name == "text-align")
+            {
+                if (value is "left" or "center" or "right" or "justify" or "start" or "end")
+                {
+                    // ODF start/end are logical; w:start/w:end preserve direction-dependent alignment.
+                    format = format with { Alignment = value == "justify" ? "both" : value };
+                }
+                else { context.Unsupported("This paragraph alignment has no preservation mapping."); }
+            }
+            else if (reader.NamespaceURI == Fo && name is "margin-top" or "margin-bottom" or "margin-left" or "margin-right" or "text-indent")
+            {
+                var length = Length(value, 20, name is "margin-left" or "margin-right" or "text-indent");
+                format = name switch
+                {
+                    "margin-top" => format with { Before = length }, "margin-bottom" => format with { After = length },
+                    "margin-left" => format with { Left = length }, "margin-right" => format with { Right = length },
+                    _ => format with { FirstLine = length }
+                };
+            }
+            else { context.Unsupported("This paragraph property has no preservation mapping."); }
+        } while (xml.Reader.MoveToNextAttribute());
+        xml.Reader.MoveToElement();
+        return format;
+    }
+
+    private int? Length(string value, int unitsPerPoint, bool negative)
+    {
+        if (value.Length < 3) { context.Invalid("A physical text length is invalid."); }
+        var factor = value[^2..] switch { "pt" => 1m, "in" => 72m, "cm" => 72m / 2.54m, "mm" => 72m / 25.4m, "pc" => 12m, _ => 0m };
+        if (factor == 0) { context.Unsupported("Relative or unsupported text lengths have no preservation mapping."); return null; }
+        if (!decimal.TryParse(value.AsSpan(0, value.Length - 2), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var number) || (!negative && number < 0))
+        {
+            context.Invalid("A physical text length is invalid or out of range.");
+        }
+        var scale = factor * unitsPerPoint;
+        if (number > int.MaxValue / scale || number < int.MinValue / scale)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The physical length exceeds native Word units.");
+        }
+        var scaled = number * scale;
+        if (unitsPerPoint == 2 && (scaled < 2 || scaled > 3276)) { context.Unsupported("This font size exceeds the DOCX profile."); return null; }
+        // Map physical lengths to the nearest native unit (twips or half-points).
+        return (int)decimal.Round(scaled, 0, MidpointRounding.AwayFromZero);
+    }
+
+    private bool? Choice(string value, string enabled, string disabled)
+    {
+        if (value == enabled) { return true; }
+        if (value == disabled) { return false; }
+        context.Unsupported("This text property value has no preservation mapping.");
+        return null;
+    }
+
+    private string Required(string? value)
+    {
+        if (string.IsNullOrEmpty(value)) { context.Invalid("A document style identity is missing."); }
+        return value;
+    }
+
+    private string FontName(string value)
+    {
+        value = Required(value.Trim());
+        if (value[0] is '\'' or '"')
+        {
+            var end = value.IndexOf(value[0], 1);
+            if (end < 1) { context.Invalid("A quoted font family is invalid."); }
+            var tail = value.AsSpan(end + 1).Trim();
+            if (!tail.IsEmpty)
+            {
+                if (tail[0] != ',') { context.Invalid("A font family list is invalid."); }
+                context.Unsupported("The font fallback list is reduced to its first family.");
+            }
+            return Required(value[1..end]);
+        }
+        var comma = value.IndexOf(',');
+        if (comma >= 0)
+        {
+            context.Unsupported("The font fallback list is reduced to its first family.");
+            value = value[..comma].Trim();
+        }
+        return Required(value);
+    }
+
+    public async Task ReadEmptyAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element || xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            {
+                context.Invalid("An empty document token contains content.");
+            }
+        }
+    }
+}

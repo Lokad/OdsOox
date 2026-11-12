@@ -1,0 +1,176 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, IMemoryBudget budget, ConversionContext context)
+{
+    public async Task ReadStylesAsync()
+    {
+        if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
+        await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
+        styles.Prepare();
+    }
+
+    private async Task ReadStylePartAsync(string part, bool document)
+    {
+        await using var stream = await package.OpenPartAsync(part).ConfigureAwait(false);
+        await using var xml = new XmlPart(stream, budget, context);
+        var root = false;
+        var body = false;
+        var containers = new HashSet<string>(StringComparer.Ordinal);
+        var styleReader = new OdtStyleReader(styles, context);
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.Element && !root)
+            {
+                if (!xml.Is(OdfPackage.Office, document ? "document-styles" : "document-content")) { context.Invalid("The text document XML root is invalid."); }
+                root = true;
+                OdfPackage.CheckVersion(reader.GetAttribute("version", OdfPackage.Office), context);
+                xml.CheckAttributes((OdfPackage.Office, "version"));
+            }
+            else if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1)
+            {
+                if (reader.NamespaceURI == OdfPackage.Office && reader.LocalName is "font-face-decls" or "automatic-styles" or "styles")
+                {
+                    if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
+                    if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
+                    await styleReader.ReadContainerAsync(xml, document).ConfigureAwait(false);
+                }
+                else if (!document && xml.Is(OdfPackage.Office, "body"))
+                {
+                    if (body) { context.Invalid("The text document body is duplicated."); }
+                    body = true;
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else
+                {
+                    context.Unsupported("This document-level content or layout has no preservation mapping and is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside the document body."); }
+        }
+        if (!root || !document && !body) { context.Invalid("The text document root or body is missing."); }
+    }
+
+    public async Task WriteBodyAsync(XmlWriter writer)
+    {
+        await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
+        await using var xml = new XmlPart(stream, budget, context);
+        var textSeen = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.Element && reader.Depth == 1)
+            {
+                if (!xml.Is(OdfPackage.Office, "body")) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
+                xml.CheckAttributes();
+            }
+            else if (reader.NodeType == XmlNodeType.Element && reader.Depth == 2)
+            {
+                if (!xml.Is(OdfPackage.Office, "text")) { context.Invalid("The ODT body must contain a text document."); }
+                if (textSeen) { context.Invalid("The ODT text body is duplicated."); }
+                textSeen = true;
+                xml.CheckAttributes();
+                await WriteTextAsync(xml, writer).ConfigureAwait(false);
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a document paragraph."); }
+        }
+        if (!textSeen) { context.Invalid("The ODT text body is missing."); }
+    }
+
+    private async Task WriteTextAsync(XmlPart xml, XmlWriter writer)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Is(OdfPackage.Text, "p")) { await WriteParagraphAsync(xml, writer).ConfigureAwait(false); }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("This document block and its content have no preservation mapping and are omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Text document character data requires a paragraph."); }
+        }
+    }
+
+    private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer)
+    {
+        var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text));
+        var format = definition is null ? styles.Default : styles.ParagraphFormat(definition);
+        xml.CheckAttributes((OdfPackage.Text, "style-name"));
+        await DocxWriter.Start(writer, "p").ConfigureAwait(false);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph).ConfigureAwait(false);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition), styles.Default.Run, styles.TextDefault, budget, context);
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                var reader = xml.Reader;
+                if (reader.NodeType == XmlNodeType.EndElement)
+                {
+                    if (reader.Depth == depth) { break; }
+                    paragraph.Exit(reader.Depth);
+                }
+                else if (xml.Is(OdfPackage.Text, "span"))
+                {
+                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text));
+                    xml.CheckAttributes((OdfPackage.Text, "style-name"));
+                    paragraph.Enter(reader.Depth, style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
+                    if (reader.IsEmptyElement) { paragraph.Exit(reader.Depth); }
+                }
+                else if (xml.Is(OdfPackage.Text, "s"))
+                {
+                    var count = reader.GetAttribute("c", OdfPackage.Text);
+                    var spaces = count is null ? 1L : SpaceCount(count);
+                    xml.CheckAttributes((OdfPackage.Text, "c"));
+                    await paragraph.SpacesAsync(spaces).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
+                {
+                    var token = reader.LocalName == "tab" ? "tab" : "br";
+                    xml.CheckAttributes();
+                    await paragraph.TokenAsync(token).ConfigureAwait(false);
+                    await new OdtStyleReader(styles, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (reader.NodeType == XmlNodeType.Element)
+                {
+                    context.Unsupported("This inline document element and its content have no preservation mapping and are omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                {
+                    int count;
+                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                    {
+                        await paragraph.CharactersAsync(new string(xml.TextChunk(count))).ConfigureAwait(false);
+                    }
+                }
+            }
+        }
+        await paragraph.FinishAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private long SpaceCount(string value)
+    {
+        var digits = value.AsSpan().Trim();
+        if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
+        if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyExcept('0') < 0)
+        {
+            context.Invalid("The explicit space count must be a positive integer.");
+        }
+        if (!ulong.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count > uint.MaxValue)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                "The explicit spaces alone exceed the ZIP32 part size bound.");
+        }
+        return (long)count;
+    }
+}

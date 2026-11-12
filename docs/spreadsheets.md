@@ -412,7 +412,9 @@ reference recalculation and rendered-page differences are recorded separately un
 `artifacts/conversion/m3-formulas/`. No comparison allowlist changed.
 
 This evidence covers the declared typed-cell, basic style, number-format and formula subset.
-Relative defined-name rebasing, broader formula/layout support and text-document conversion remain open work.
+Relative defined-name rebasing and broader formula/layout support remain open work. The separate
+[document profile](documents.md) now implements the first paragraph/style ODT path; broader
+text-document coverage remains open.
 
 The hyperlink increment additionally qualifies a schema-valid two-sheet source with 19 cell
 values and 15 linked cells represented by 11 native hyperlink objects. Independent controls

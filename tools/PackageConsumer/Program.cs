@@ -158,6 +158,29 @@ using (var zip = new ZipArchive(linkOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: hyperlinks, external/internal targets, tooltips and repeated ranges verified; {linkOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var textInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "paragraphs.odt"));
+using var textOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(textInput, textOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!textInput.CanRead || !textOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Text conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(textOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/package/2006/relationships";
+    using var documentStream = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    using var relationshipsStream = (zip.GetEntry("word/_rels/document.xml.rels") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(documentStream);
+    var paragraphs = document.Descendants(w + "p").Select(p => string.Concat(p.Descendants().Select(e =>
+        e.Name == w + "t" ? e.Value : e.Name == w + "tab" ? "\t" : e.Name == w + "br" ? "\n" : ""))).ToArray();
+    if (!paragraphs.SequenceEqual(new[] { "Hello 世界 🧮", " a  b\tbold\nend", "" })
+        || !document.Descendants(w + "r").Any(run => run.Element(w + "t")?.Value == "bold" && (string?)run.Element(w + "rPr")?.Element(w + "b")?.Attribute(w + "val") == "1")
+        || zip.GetEntry("word/styles.xml") is null
+        || !XDocument.Load(relationshipsStream).Descendants(r + "Relationship").Any(e => (string?)e.Attribute("Target") == "styles.xml"))
+    {
+        throw new InvalidDataException("The installed package failed ODT paragraph, whitespace, bold or styles relationships.");
+    }
+}
+Console.WriteLine($"ODT -> DOCX: paragraph order, Unicode, explicit whitespace and bold verified; {textOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

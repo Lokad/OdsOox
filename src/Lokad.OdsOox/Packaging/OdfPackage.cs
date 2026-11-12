@@ -8,6 +8,7 @@ namespace Lokad.OdsOox;
 internal sealed class OdfPackage
 {
     public const string SpreadsheetMime = "application/vnd.oasis.opendocument.spreadsheet";
+    public const string TextMime = "application/vnd.oasis.opendocument.text";
     public const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     public const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
@@ -16,20 +17,22 @@ internal sealed class OdfPackage
     private readonly Dictionary<string, EntryIdentity> identities;
     private readonly ConversionContext context;
     private readonly IMemoryBudget budget;
+    private readonly string mime;
 
     private OdfPackage(Stream input, Dictionary<string, EntryIdentity> identities,
-        ConversionContext context, IMemoryBudget budget)
+        string mime, ConversionContext context, IMemoryBudget budget)
     {
         this.input = input;
         this.identities = identities;
         this.context = context;
         this.budget = budget;
+        this.mime = mime;
     }
 
-    public static async Task<OdfPackage> OpenAsync(Stream input, IMemoryBudget budget, ConversionContext context)
+    public static async Task<OdfPackage> OpenAsync(Stream input, string mime, IMemoryBudget budget, ConversionContext context)
     {
         var identities = await ReadDirectoryAsync(input, budget, context).ConfigureAwait(false);
-        var package = new OdfPackage(input, identities, context, budget);
+        var package = new OdfPackage(input, identities, mime, context, budget);
         await package.ValidateMimetypeAsync().ConfigureAwait(false);
         await package.ValidateManifestAsync().ConfigureAwait(false);
         return package;
@@ -54,12 +57,12 @@ internal sealed class OdfPackage
     private async Task ValidateMimetypeAsync()
     {
         if (!identities.TryGetValue("mimetype", out var identity) || identity.Offset != 0
-            || identity.Method != 0 || identity.Length != SpreadsheetMime.Length)
+            || identity.Method != 0 || identity.Length != mime.Length)
         {
-            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "Expected an uncompressed ODS mimetype as the first ZIP entry.");
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "Expected the uncompressed document mimetype as the first ZIP entry.");
         }
         await using var stream = await OpenPartAsync("mimetype").ConfigureAwait(false);
-        var bytes = new byte[SpreadsheetMime.Length + 1];
+        var bytes = new byte[mime.Length + 1];
         var count = 0;
         int read;
         while ((read = await stream.ReadAsync(bytes.AsMemory(count), context.CancellationToken).ConfigureAwait(false)) != 0)
@@ -67,9 +70,9 @@ internal sealed class OdfPackage
             count += read;
             if (count == bytes.Length) { break; }
         }
-        if (count != SpreadsheetMime.Length || !bytes.AsSpan(0, count).SequenceEqual("application/vnd.oasis.opendocument.spreadsheet"u8))
+        if (count != mime.Length || !bytes.AsSpan(0, count).SequenceEqual(Encoding.UTF8.GetBytes(mime)))
         {
-            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "The input is not an ODS spreadsheet package.");
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPackage, "The package mimetype does not match the requested document family.");
         }
     }
 
@@ -102,7 +105,7 @@ internal sealed class OdfPackage
                 if (name == "/")
                 {
                     packageSeen = true;
-                    if (media != SpreadsheetMime) { context.Invalid("The manifest document media type disagrees with the mimetype."); }
+                    if (media != mime) { context.Invalid("The manifest document media type disagrees with the mimetype."); }
                 }
                 else if (identities.TryGetValue(name, out var identity))
                 {
@@ -141,7 +144,7 @@ internal sealed class OdfPackage
         }
         if (!rootSeen || !packageSeen || !declared.Contains("content.xml"))
         {
-            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest lacks the spreadsheet or content identity.");
+            context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest lacks the document or content identity.");
         }
         foreach (var name in identities.Keys)
         {

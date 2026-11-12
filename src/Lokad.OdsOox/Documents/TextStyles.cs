@@ -1,0 +1,168 @@
+using System.Globalization;
+
+namespace Lokad.OdsOox;
+
+internal sealed record WordRunFormat
+{
+    public string? Font { get; init; }
+    public int? HalfPoints { get; init; }
+    public bool? Bold { get; init; }
+    public bool? Italic { get; init; }
+    public bool? Strike { get; init; }
+    public string? Color { get; init; }
+    public bool? UnderlineEnabled { get; init; }
+    public string? UnderlineType { get; init; }
+    public WordRunFormat Overlay(WordRunFormat child) => new()
+    {
+        Font = child.Font ?? Font, HalfPoints = child.HalfPoints ?? HalfPoints,
+        Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic, Strike = child.Strike ?? Strike,
+        Color = child.Color ?? Color, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
+        UnderlineType = child.UnderlineType ?? UnderlineType
+    };
+}
+
+internal sealed record WordParagraphFormat
+{
+    public string? Alignment { get; init; }
+    public int? Before { get; init; }
+    public int? After { get; init; }
+    public int? Left { get; init; }
+    public int? Right { get; init; }
+    public int? FirstLine { get; init; }
+    public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
+    {
+        Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
+        Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine
+    };
+}
+
+internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Paragraph)
+{
+    public static WordStyleFormat Empty { get; } = new(new(), new());
+    public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph));
+}
+
+internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
+internal readonly record struct TextStyleKey(bool Paragraph, TextStyleScope Scope, string Name);
+internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string displayName, WordStyleFormat patch, string? fontAlias, bool stylesDocument, string id, string part)
+{
+    public TextStyleKey Key { get; } = key;
+    public string? Parent { get; } = parent;
+    public string DisplayName { get; } = displayName;
+    public WordStyleFormat Patch { get; } = patch;
+    public string? FontAlias { get; } = fontAlias;
+    public bool StylesDocument { get; } = stylesDocument;
+    public string Id { get; } = id;
+    public string Part { get; } = part;
+    public WordStyleFormat? Resolved { get; set; }
+}
+
+internal sealed class TextStyles : IDisposable
+{
+    private static WordStyleFormat Initial { get; } = new(new()
+    {
+        Font = "Liberation Serif", HalfPoints = 24, Bold = false, Italic = false, Strike = false,
+        Color = "000000", UnderlineEnabled = false, UnderlineType = "single"
+    }, new() { Before = 0, After = 0 });
+    private readonly ConversionContext context;
+    private readonly IMemoryReservation reservation;
+    private readonly Dictionary<TextStyleKey, TextStyleDefinition> definitions = [];
+    private readonly Dictionary<(bool Document, string Name), string> fonts = [];
+    private readonly Dictionary<bool, TextStyleDefinition> defaults = [];
+    private long retained;
+    public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
+    private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
+    public WordStyleFormat Default => Initial.Overlay(SourceDefault);
+    public WordRunFormat TextDefault => defaults.TryGetValue(false, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;
+
+    public TextStyles(IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        reservation = context.Reserve(budget, 64 * 1024);
+    }
+
+    public void AddFont(bool document, string name, string family)
+    {
+        Admit(name.Length + (long)family.Length);
+        if (!fonts.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated."); }
+    }
+
+    public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, string? alias, bool document, bool isDefault)
+    {
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0));
+        var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, alias, document,
+            "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
+        if (isDefault)
+        {
+            if (!defaults.TryAdd(key.Paragraph, value)) { context.Invalid("A default text style is duplicated."); }
+        }
+        else if (!definitions.TryAdd(key, value)) { context.Invalid("A text style identity is duplicated."); }
+    }
+
+    public void Prepare()
+    {
+        foreach (var value in defaults.Values) { Resolve(value); }
+        foreach (var value in definitions.Values) { context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value); }
+    }
+
+    public TextStyleDefinition? Find(bool paragraph, string? name)
+    {
+        if (name is null) { return null; }
+        if (definitions.TryGetValue(new(paragraph, TextStyleScope.ContentAutomatic, name), out var value)
+            || definitions.TryGetValue(new(paragraph, TextStyleScope.Named, name), out value)) { return value; }
+        context.Invalid("A referenced text style is missing or belongs to another family.");
+        return null;
+    }
+
+    private WordStyleFormat Resolve(TextStyleDefinition value)
+    {
+        if (value.Resolved is { } known) { return known; }
+        // The table reservation covers a full inheritance path, hash set and resolved copies.
+        // Walk iteratively: arbitrary source depth must not consume the native call stack.
+        var path = new List<TextStyleDefinition>();
+        var visiting = new HashSet<TextStyleKey>();
+        var current = value;
+        WordStyleFormat result;
+        while (true)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (current.Resolved is { } cached) { result = cached; break; }
+            if (!visiting.Add(current.Key)) { context.Part = current.Part; context.Invalid("Text style inheritance contains a cycle."); }
+            path.Add(current);
+            if (current.Parent is { } parent)
+            {
+                if (!definitions.TryGetValue(new(current.Key.Paragraph, TextStyleScope.Named, parent), out var ancestor))
+                {
+                    context.Part = current.Part;
+                    context.Invalid("The named parent of a text style is missing.");
+                }
+                current = ancestor;
+            }
+            else { result = WordStyleFormat.Empty; break; }
+        }
+        for (var index = path.Count - 1; index >= 0; index--)
+        {
+            var item = path[index];
+            var patch = item.Patch;
+            if (item.FontAlias is { } alias)
+            {
+                if (!fonts.TryGetValue((item.StylesDocument, alias), out var family)) { context.Part = item.Part; context.Invalid("A referenced font-face declaration is missing."); }
+                patch = patch with { Run = patch.Run with { Font = family } };
+            }
+            result = result.Overlay(patch);
+            item.Resolved = result;
+        }
+        return result;
+    }
+
+    private void Admit(long characters)
+    {
+        retained = checked(retained + 4096 + characters * 8);
+        context.Grow(reservation, checked((retained + 65535) / 65536 * 65536));
+    }
+
+    public WordStyleFormat Format(TextStyleDefinition value) => Resolve(value);
+    public WordStyleFormat ParagraphFormat(TextStyleDefinition value) => Default.Overlay(Resolve(value));
+    public WordRunFormat ParagraphSourceFont(TextStyleDefinition? value) => value is null ? SourceDefault.Run : SourceDefault.Run.Overlay(Resolve(value).Run);
+    public void Dispose() => reservation.Dispose();
+}

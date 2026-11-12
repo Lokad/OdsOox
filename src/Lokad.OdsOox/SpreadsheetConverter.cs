@@ -31,7 +31,7 @@ public static class SpreadsheetConverter
         if (!input.CanRead) { throw new ArgumentException("The input must be readable.", nameof(input)); }
         if (!output.CanWrite) { throw new ArgumentException("The output must be writable.", nameof(output)); }
         if (ReferenceEquals(input, output)) { throw new ArgumentException("Input and output must be distinct streams.", nameof(output)); }
-        var context = new ConversionContext(options, diagnostics, cancellationToken);
+        var context = new ConversionContext(options.UnsupportedContent, diagnostics, cancellationToken);
         cancellationToken.ThrowIfCancellationRequested();
         if (!input.CanSeek)
         {
@@ -48,7 +48,7 @@ public static class SpreadsheetConverter
         // lookahead/name tables, output XML parts and row storage are separately admitted.
         _ = context.Reserve(scope, 1024 * 1024);
         using var source = new BorrowedStream(input, cancellationToken, false);
-        var package = await OdfPackage.OpenAsync(source, scope, context).ConfigureAwait(false);
+        var package = await OdfPackage.OpenAsync(source, OdfPackage.SpreadsheetMime, scope, context).ConfigureAwait(false);
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);

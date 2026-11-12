@@ -3,13 +3,16 @@
 A safe managed .NET library for converting OpenDocument spreadsheets to Excel workbooks
 (ODS → XLSX) and OpenDocument text documents to Word documents (ODT → DOCX).
 
-**Status: initial ODS → XLSX converter. ODT → DOCX is not implemented yet.** The package
+**Status: initial ODS → XLSX and paragraph/style ODT → DOCX converters.** The spreadsheet path
 converts typed-cell spreadsheets including dates, durations, currency and percentages,
 basic number/cell styles and rich strings, physical row/column sizes,
 rectangular merges, hidden rows/columns, print titles,
 hyperlinks, and a documented subset of formulas and scoped names
 through a governed stream API. Read the explicit
-[spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it:
+[spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it.
+The text-document path preserves paragraphs, Unicode text, explicit whitespace and basic
+paragraph/character formatting with style inheritance. Read its
+[document support profile](docs/documents.md): lists, tables and other document features remain open;
 unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks
 and fail-sensitive package comparisons. The [reference findings](tests/fixtures/REFERENCE.md)
@@ -34,7 +37,8 @@ pwsh -File tools/verify-package.ps1
 
 Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
 local package into a fresh directory/cache outside the checkout and runs on both frameworks.
-It also converts schema-valid typed, multiline, date, numeric, formula and hyperlink inputs through the installed package. Packages remain
+It also converts schema-valid typed, multiline, date, numeric, formula and hyperlink ODS inputs
+and a paragraph/whitespace/bold ODT input through the installed package. Packages remain
 local development artifacts; the declared profile is limited and reference byte parity is pending.
 
 See [C# conventions](docs/csharp.md), [memory ownership](docs/memory.md) and

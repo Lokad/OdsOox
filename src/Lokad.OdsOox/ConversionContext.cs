@@ -2,7 +2,7 @@ using System.Diagnostics.CodeAnalysis;
 
 namespace Lokad.OdsOox;
 
-internal sealed class ConversionContext(SpreadsheetConversionOptions options,
+internal sealed class ConversionContext(UnsupportedContentHandling unsupportedContent,
     IConversionDiagnosticSink diagnostics, CancellationToken cancellationToken)
 {
     public CancellationToken CancellationToken { get; } = cancellationToken;
@@ -21,7 +21,7 @@ internal sealed class ConversionContext(SpreadsheetConversionOptions options,
 
     public void Unsupported(string message)
     {
-        if (options.UnsupportedContent == UnsupportedContentHandling.Strict)
+        if (unsupportedContent == UnsupportedContentHandling.Strict)
         {
             Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, message);
         }

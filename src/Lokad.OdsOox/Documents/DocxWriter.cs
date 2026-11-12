@@ -1,0 +1,162 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, IMemoryBudget budget, ConversionContext context)
+{
+    public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+
+    public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
+    {
+        await Start(writer, "document").ConfigureAwait(false);
+        await Start(writer, "body").ConfigureAwait(false);
+        await reader.WriteBodyAsync(writer).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    });
+
+    public async Task FinishPartsAsync()
+    {
+        await WritePartAsync("word/styles.xml", async writer =>
+        {
+            await Start(writer, "styles").ConfigureAwait(false);
+            await Start(writer, "docDefaults").ConfigureAwait(false);
+            await Start(writer, "rPrDefault").ConfigureAwait(false);
+            await WriteRunPropertiesAsync(writer, styles.Default.Run, null).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await Start(writer, "pPrDefault").ConfigureAwait(false);
+            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            foreach (var definition in styles.Definitions)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
+                await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
+                await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
+                var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
+                if (definition.Key.Paragraph) { await WriteParagraphPropertiesAsync(writer, null, format.Paragraph).ConfigureAwait(false); }
+                await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await WritePartAsync("word/_rels/document.xml.rels", async writer =>
+        {
+            await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+            await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await WritePartAsync("_rels/.rels", async writer =>
+        {
+            await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+            await RelationshipAsync(writer, "rId1", "officeDocument", "word/document.xml").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await WritePartAsync("[Content_Types].xml", async writer =>
+        {
+            await writer.WriteStartElementAsync(null, "Types", ContentTypes).ConfigureAwait(false);
+            await writer.WriteStartElementAsync(null, "Default", ContentTypes).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "Extension", null, "rels").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-package.relationships+xml").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            foreach (var (part, type) in new[] { ("document", "document.main"), ("styles", "styles") })
+            {
+                await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + part + ".xml").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-officedocument.wordprocessingml." + type + "+xml").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+    }
+
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format)
+    {
+        await Start(writer, "pPr").ConfigureAwait(false);
+        if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
+        if (format.Before is not null || format.After is not null)
+        {
+            await Start(writer, "spacing").ConfigureAwait(false);
+            if (format.Before is { } before) { await Attribute(writer, "before", Invariant(before)).ConfigureAwait(false); }
+            if (format.After is { } after) { await Attribute(writer, "after", Invariant(after)).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (format.Left is not null || format.Right is not null || format.FirstLine is not null)
+        {
+            await Start(writer, "ind").ConfigureAwait(false);
+            if (format.Left is { } left) { await Attribute(writer, "left", Invariant(left)).ConfigureAwait(false); }
+            if (format.Right is { } right) { await Attribute(writer, "right", Invariant(right)).ConfigureAwait(false); }
+            if (format.FirstLine is { } first) { await Attribute(writer, first < 0 ? "hanging" : "firstLine", Math.Abs((long)first).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (format.Alignment is { } alignment) { await Value(writer, "jc", alignment).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style)
+    {
+        await Start(writer, "rPr").ConfigureAwait(false);
+        if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
+        if (format.Font is { } font)
+        {
+            await Start(writer, "rFonts").ConfigureAwait(false);
+            await Attribute(writer, "ascii", font).ConfigureAwait(false);
+            await Attribute(writer, "hAnsi", font).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (format.Bold is { } bold) { await Value(writer, "b", bold ? "1" : "0").ConfigureAwait(false); }
+        if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
+        if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
+        if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
+        if (format.HalfPoints is { } size) { await Value(writer, "sz", Invariant(size)).ConfigureAwait(false); }
+        if (format.UnderlineEnabled is not null || format.UnderlineType is not null)
+        {
+            var underline = format.UnderlineEnabled == false || format.UnderlineType == "none" ? "none" : format.UnderlineType ?? "single";
+            await Value(writer, "u", underline).ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public static Task Start(XmlWriter writer, string element) => writer.WriteStartElementAsync("w", element, Main);
+    private static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
+    private static async Task Value(XmlWriter writer, string name, string value)
+    {
+        await Start(writer, name).ConfigureAwait(false);
+        await Attribute(writer, "val", value).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task RelationshipAsync(XmlWriter writer, string id, string type, string target)
+    {
+        await writer.WriteStartElementAsync(null, "Relationship", PackageRelationships).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Id", null, id).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Type", null, Relationships + "/" + type).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Target", null, target).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private async Task WritePartAsync(string name, Func<XmlWriter, Task> write)
+    {
+        context.Part = name;
+        using var memory = context.Reserve(budget, 192 * 1024);
+        await using var stream = await archive.OpenPartAsync(name).ConfigureAwait(false);
+        await using var writer = XmlWriter.Create(stream, new XmlWriterSettings
+        {
+            Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false,
+            Indent = false, NewLineHandling = NewLineHandling.Entitize
+        });
+        await writer.WriteStartDocumentAsync().ConfigureAwait(false);
+        await write(writer).ConfigureAwait(false);
+        await writer.WriteEndDocumentAsync().ConfigureAwait(false);
+        await writer.FlushAsync().ConfigureAwait(false);
+    }
+
+    private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);
+}

@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $feed "Lokad.OdsOox.$packageVersion.
 $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
-    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md',
+    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md', 'docs/documents.md',
         'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
         'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
         if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }
@@ -56,6 +56,8 @@ foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks')) {
     if ($LASTEXITCODE -ne 0) { throw 'Feature consumer fixture packaging failed.' }
 }
 $escapedFeed = [System.Security.SecurityElement]::Escape($feed)
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/authored/paragraphs.odt.xml') (Join-Path $consumerRoot 'paragraphs.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT consumer fixture packaging failed.' }
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
@@ -81,6 +83,8 @@ $receipt = @{
     odsDateAndNumberFormats = $true
     odsFormulasAndScopedNames = $true
     odsHyperlinks = $true
+    odtParagraphsWhitespaceAndBold = $true
+    odtFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'paragraphs.odt') -Algorithm SHA256).Hash
     sourceFixtures = 'Schema-valid authored variants; source schema audit recorded separately.'
     odsFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'typed.ods') -Algorithm SHA256).Hash
     odsMultilineFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'whitespace.ods') -Algorithm SHA256).Hash
@@ -93,5 +97,5 @@ $receipt = @{
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, typed/multiline/date/numeric/formula/hyperlink ODS conversion: $packagePath"
+Write-Output "Qualified local package, seven ODS inputs and paragraph/whitespace/bold ODT conversion: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

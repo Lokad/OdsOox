@@ -74,6 +74,13 @@ Merge and whitespace renderings still differ. The initial whitespace target clip
 text; native wrapping/fitting now preserves hard breaks, while column/page geometry remains
 open. Content checks do not waive the remaining visual fidelity findings.
 
+The first [text-document profile](documents.md) qualifies the frozen paragraph fixture through
+the public ODT→DOCX API and installed package. Source and target schemas and independent text/
+whitespace/bold expectations pass. Reference raw/payload/normalized equality remains 0/1; native
+output bytes match across the two supported runtimes. Source/target page pixels differ in default
+margins and tab placement. The frozen reference rendering pass does not establish a converter
+visual pass. Broader document coverage remains M4 work, with no new normalization exceptions.
+
 ## Daily and live checks
 
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
