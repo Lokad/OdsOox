@@ -1,0 +1,181 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+// Independent, deliberately fixture-specific semantic checks. These do not normalize
+// package differences and are not a general-purpose equivalence proof.
+public static class ContentExpectations
+{
+    public static IReadOnlyList<string> Check(string packagePath, string expectationsPath, string fixture)
+    {
+        using var expected = JsonDocument.Parse(File.ReadAllBytes(expectationsPath));
+        using var zip = ZipFile.OpenRead(packagePath);
+        var errors = new List<string>();
+        if (Path.GetExtension(packagePath) == ".xlsx")
+        {
+            CheckSpreadsheet(expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture));
+        }
+        else if (Path.GetExtension(packagePath) == ".docx")
+        {
+            CheckDocument(expected.RootElement.GetProperty("documents").GetProperty(fixture));
+        }
+        else
+        {
+            throw new ArgumentException("Expected .xlsx or .docx.", nameof(packagePath));
+        }
+        return errors;
+
+        void Require(bool condition, string description)
+        {
+            if (!condition)
+            {
+                errors.Add(description);
+            }
+        }
+
+        void CheckSpreadsheet(JsonElement intent)
+        {
+            XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
+            var workbook = ReadXml("xl/workbook.xml");
+            var sheets = workbook.Descendants(s + "sheet").ToArray();
+            Require(sheets.Length == 1, "Sheet count differs.");
+            if (sheets.Length == 0)
+            {
+                return;
+            }
+            var sheet = sheets[0];
+            Require((string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString(), "Sheet name differs.");
+            var relationship = ReadXml("xl/_rels/workbook.xml.rels").Descendants(p + "Relationship")
+                .Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id"));
+            var target = new Uri(new Uri("https://package.invalid/xl/workbook.xml"), (string?)relationship.Attribute("Target") ?? "");
+            var worksheet = ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
+            var cells = worksheet.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
+            var strings = zip.GetEntry("xl/sharedStrings.xml") is null ? [] : ReadXml("xl/sharedStrings.xml").Descendants(s + "si").ToArray();
+            var styles = ReadXml("xl/styles.xml");
+            var xfs = styles.Root?.Element(s + "cellXfs")?.Elements().ToArray() ?? [];
+            var expectedAddresses = intent.GetProperty("cells").EnumerateObject().Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
+            foreach (var (address, cell) in cells)
+            {
+                var meaningful = cell.Element(s + "v") is not null || cell.Element(s + "f") is not null
+                    || cell.Element(s + "is") is not null || (string?)cell.Attribute("t") is "s" or "str" or "b" or "inlineStr";
+                Require(!meaningful || expectedAddresses.Contains(address), $"{address}: unexpected cell content.");
+            }
+            foreach (var cellIntent in intent.GetProperty("cells").EnumerateObject())
+            {
+                var address = cellIntent.Name;
+                var spec = cellIntent.Value;
+                cells.TryGetValue(address, out var cell);
+                var kind = (string?)cell?.Attribute("t");
+                var value = cell?.Element(s + "v")?.Value ?? "";
+                XElement? text = cell;
+                if (kind == "s")
+                {
+                    text = strings[int.Parse(value, CultureInfo.InvariantCulture)];
+                }
+                var expectedValue = spec.GetProperty("value").GetString() ?? "";
+                switch (spec.GetProperty("type").GetString())
+                {
+                    case "string":
+                        Require(cell is not null && kind is "s" or "inlineStr" or "str", $"{address}: string type differs (empty strings are data).");
+                        var actual = kind == "str" ? value : string.Concat(text?.Descendants(s + "t").Select(t => t.Value) ?? []);
+                        Require(actual == expectedValue, $"{address}: text/whitespace differs.");
+                        break;
+                    case "number":
+                        Require(cell is not null && kind is null or "n", $"{address}: number type differs.");
+                        Require(decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
+                            && number == decimal.Parse(expectedValue, NumberStyles.Float, CultureInfo.InvariantCulture), $"{address}: numeric/cached value differs.");
+                        break;
+                    case "boolean":
+                        Require(kind == "b" && value == expectedValue, $"{address}: boolean differs.");
+                        break;
+                    case "blank":
+                        Require(cell is null || kind is null && value.Length == 0 && !cell.Descendants(s + "t").Any(), $"{address}: blank became a value.");
+                        break;
+                    default:
+                        throw new InvalidDataException("Unknown expected cell type.");
+                }
+                if (spec.TryGetProperty("formula", out var formula))
+                {
+                    Require(cell?.Element(s + "f")?.Value == formula.GetString(), $"{address}: formula differs.");
+                }
+                if (spec.TryGetProperty("boldSubstring", out var boldText))
+                {
+                    Require(text?.Elements(s + "r").Any(run => string.Concat(run.Descendants(s + "t").Select(t => t.Value)) == boldText.GetString()
+                        && Enabled(run.Element(s + "rPr")?.Element(s + "b"), "val")) == true, $"{address}: rich bold run differs.");
+                }
+                if (spec.TryGetProperty("dateFormat", out var format))
+                {
+                    var xf = xfs[int.Parse((string?)cell?.Attribute("s") ?? "0", CultureInfo.InvariantCulture)];
+                    var formatId = (string?)xf.Attribute("numFmtId");
+                    var code = (string?)styles.Descendants(s + "numFmt").SingleOrDefault(f => (string?)f.Attribute("numFmtId") == formatId)?.Attribute("formatCode");
+                    Require(string.Equals(code?.Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal),
+                        format.GetString(), StringComparison.OrdinalIgnoreCase), $"{address}: date number format differs.");
+                    Require((string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("date1904") is not ("1" or "true"), "Unexpected 1904 date system.");
+                    if (spec.TryGetProperty("bold", out var bold) && bold.GetBoolean())
+                    {
+                        var font = styles.Root?.Element(s + "fonts")?.Elements().ElementAt(int.Parse((string?)xf.Attribute("fontId") ?? "0", CultureInfo.InvariantCulture));
+                        Require(Enabled(font?.Element(s + "b"), "val"), $"{address}: bold cell font differs.");
+                    }
+                    if (spec.TryGetProperty("fill", out var fill))
+                    {
+                        var fillElement = styles.Root?.Element(s + "fills")?.Elements().ElementAt(int.Parse((string?)xf.Attribute("fillId") ?? "0", CultureInfo.InvariantCulture));
+                        Require((string?)fillElement?.Element(s + "patternFill")?.Element(s + "fgColor")?.Attribute("rgb") == fill.GetString(), $"{address}: fill differs.");
+                    }
+                }
+            }
+            if (intent.TryGetProperty("merges", out var merges))
+            {
+                Require(worksheet.Descendants(s + "mergeCell").Select(m => (string?)m.Attribute("ref"))
+                    .SequenceEqual(merges.EnumerateArray().Select(m => m.GetString())), "Merged ranges differ.");
+            }
+        }
+
+        void CheckDocument(JsonElement intent)
+        {
+            XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            var document = ReadXml("word/document.xml");
+            var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
+            Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            if (intent.TryGetProperty("boldSubstring", out var bold))
+            {
+                Require(document.Descendants(w + "r").Any(run => string.Concat(run.Descendants(w + "t").Select(t => t.Value)) == bold.GetString()
+                    && Enabled(run.Element(w + "rPr")?.Element(w + "b"), w + "val")), "Bold document run differs.");
+            }
+            if (intent.TryGetProperty("numberedItems", out var numbered))
+            {
+                Require(document.Descendants(w + "pPr").Count(p => p.Element(w + "numPr")?.Element(w + "numId") is not null) == numbered.GetInt32(), "Numbered item count differs.");
+                Require(zip.GetEntry("word/numbering.xml") is not null, "Missing numbering definitions.");
+            }
+            if (intent.TryGetProperty("tableRows", out var rows))
+            {
+                var actualRows = document.Descendants(w + "tr").ToArray();
+                Require(actualRows.Length == rows.GetArrayLength(), "Table row count differs.");
+                foreach (var (row, index) in rows.EnumerateArray().Select((row, index) => (row, index)))
+                {
+                    Require(index < actualRows.Length && actualRows[index].Elements(w + "tc")
+                        .Select(c => string.Join("\n", c.Elements(w + "p").Select(ParagraphText)))
+                        .SequenceEqual(row.EnumerateArray().Select(c => c.GetString())), $"Table row {index}: cells differ.");
+                }
+            }
+
+            string ParagraphText(XElement paragraph) => string.Concat(paragraph.Descendants()
+                .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" ? "\t" : e.Name == w + "br" ? "\n" : ""));
+        }
+
+        XDocument ReadXml(string name)
+        {
+            using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException($"Missing part: {name}")).Open();
+            using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
+            return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
+        }
+    }
+
+    private static bool Enabled(XElement? element, XName attribute) => element is not null
+        && (string?)element.Attribute(attribute) is not ("0" or "false" or "off");
+}

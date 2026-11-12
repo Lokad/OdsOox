@@ -15,7 +15,11 @@ switch (args)
         var errors = TargetValidation.Validate(path);
         Console.WriteLine(JsonSerializer.Serialize(errors, json));
         return errors.Count == 0 ? 0 : 1;
+    case ["semantic", var path, var expectations, var fixture]:
+        var differences = ContentExpectations.Check(path, expectations, fixture);
+        Console.WriteLine(JsonSerializer.Serialize(differences, json));
+        return differences.Count == 0 ? 0 : 1;
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | semantic <xlsx|docx> <expectations.json> <fixture>");
         return 2;
 }

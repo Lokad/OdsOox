@@ -23,7 +23,8 @@ The versioned metadata allowlist is initially empty; there are no representation
 `validate <xlsx|docx>` checks internal OPC targets and identities plus Open XML SDK schemas.
 That SDK is development-only and is never a runtime dependency of Lokad.OdsOox.
 
-No reference output is qualified yet. Keep raw reference output separate from comparisons.
-Schema validity and byte equality do not prove semantics or visual agreement; record those
-separately. Larger inputs, profiles, fonts and investigation logs belong in ignored
-`artifacts/` or `external/`.
+The [frozen reference study](REFERENCE.md) records the pinned LibreOffice distribution,
+three runs per input, raw outputs/hashes, schema and semantic findings, and two rendered
+source/target cases. `corpus.json` distinguishes their coverage counts. Two fixtures retain
+explicit reference findings; these are not accepted converter losses. Offline tests run
+without LibreOffice. Use `tools/run-reference.ps1` for a separate live study.

@@ -52,6 +52,12 @@ public static class TargetValidation
                 }
             }
         }
+        if (errors.Count != 0)
+        {
+            // Broken targets can prevent the SDK opening the package at all. The OPC
+            // findings already fail validation; do not turn them into a tool crash.
+            return errors;
+        }
         using OpenXmlPackage package = Path.GetExtension(path) switch
         {
             ".xlsx" => SpreadsheetDocument.Open(path, false),

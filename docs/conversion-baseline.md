@@ -59,7 +59,12 @@ LibreOffice is a reference implementation, not authority to reproduce a confirme
 Adjudicate disagreements with the original document, [ODF specifications](https://docs.oasis-open.org/office/OpenDocument/v1.3/)
 and [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/),
 with independent expected-value checks. Preserve the raw mismatch and document each justified
-deviation. No baseline version, fixture corpus or conversion parity is qualified yet.
+deviation. The initial [frozen reference study](../tests/fixtures/REFERENCE.md) pins LibreOffice
+26.8.2.2 on Windows for eight authored ODF 1.3 inputs. It records 16/16 exact uncompressed
+repeat comparisons, 0/16 raw archive repeat matches, 7/8 schema checks, 6/8 independent source
+intent checks and 1/2 exact rendered-page checks. The metadata allowlist is empty. The recorded
+boolean-type loss, DOCX findings and default-font differences must remain visible. This is
+reference evidence only; no OdsOox conversion parity or runtime support is qualified yet.
 
 ## Daily and live checks
 

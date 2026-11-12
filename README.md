@@ -4,7 +4,10 @@ A safe managed .NET library for converting OpenDocument spreadsheets to Excel wo
 (ODS → XLSX) and OpenDocument text documents to Word documents (ODT → DOCX).
 
 **Status: development scaffold. Conversion is not implemented yet.** The current package
-contains cooperative memory contracts, build/package infrastructure and architecture checks.
+contains cooperative memory contracts and build/package infrastructure. Development tests
+include an authored ODF corpus, pinned frozen reference outputs, independent content checks
+and fail-sensitive package comparisons. The [reference findings](tests/fixtures/REFERENCE.md)
+are reported separately from converter support.
 ODS → XLSX is the first implementation milestone; ODT → DOCX follows.
 
 The intended runtime uses only .NET framework libraries, with stream-based input/output,

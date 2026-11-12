@@ -1,0 +1,11 @@
+{
+  "name": "LibreOffice",
+  "version": "26.8.2.2",
+  "buildId": "9dea406ab7695df6325b11b0e19fdca8db4b7276",
+  "platform": "Windows x86-64",
+  "distributionUrl": "https://download.documentfoundation.org/libreoffice/stable/26.8.2/win/x86_64/LibreOffice_26.8.2_Win_x86-64.msi",
+  "distributionSha256": "FF4B911403B67EE9E6249F820F9782C44BB32C94FDAA45B0DA53A8E419E5307A",
+  "executableSha256": "4F133ABA4D8DB66122EC34BC17EEAA8B274CFA5DED03FEB384953F6AE357D4CF",
+  "executable": "program/soffice.com",
+  "license": "MPL-2.0; development reference only, distribution is not included in this repository."
+}

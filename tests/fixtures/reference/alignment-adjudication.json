@@ -1,0 +1,37 @@
+{
+  "archiveUrl": "https://ecma-international.org/wp-content/uploads/ECMA-376-4_5th_edition_december_2016.zip",
+  "archiveSha256": "BD25DA1109F73762356596918BF5FF8B74A1331642DBA5F1C1D1DFC6BED34ECD",
+  "schema": "OfficeOpenXML-XMLSchema-Transitional.zip/wml.xsd",
+  "schemaSha256": "0F7784B36DDC42950E5FF354CD608B83B60E4DE39325D5568913F1225365029B",
+  "types": [
+    {
+      "type": "ST_JcTable",
+      "enumeration": [
+        "center",
+        "end",
+        "left",
+        "right",
+        "start"
+      ],
+      "permitsStart": true
+    },
+    {
+      "type": "ST_Jc",
+      "enumeration": [
+        "start",
+        "center",
+        "end",
+        "both",
+        "mediumKashida",
+        "distribute",
+        "numTab",
+        "highKashida",
+        "lowKashida",
+        "thaiDistribute",
+        "left",
+        "right"
+      ],
+      "permitsStart": true
+    }
+  ]
+}

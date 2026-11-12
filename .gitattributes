@@ -4,3 +4,5 @@
 *.xlsx binary
 *.docx binary
 *.png binary
+# The reference receipt hashes this inventory's original bytes, including line endings.
+/tests/fixtures/reference/fonts.json -text whitespace=cr-at-eol

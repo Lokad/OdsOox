@@ -1,0 +1,2677 @@
+[
+  {
+    "source": "system",
+    "name": "8514fix.fon",
+    "sha256": "9D79657757C94D0C8CE4DE56F4A3B9FAA8087D651961DBEA9EAA201513C05389"
+  },
+  {
+    "source": "system",
+    "name": "8514fixe.fon",
+    "sha256": "A759E33F495962390C837430EECF0D0C0E337A29BF0842DA33BC859A3B567BDE"
+  },
+  {
+    "source": "system",
+    "name": "8514fixg.fon",
+    "sha256": "3923CD47AABC282967831AB1571644C8BA5B3AC6D2E8B06BEA51667604E09E83"
+  },
+  {
+    "source": "system",
+    "name": "8514fixr.fon",
+    "sha256": "F857078946C68241DA69409BCA67B64CD29B9A16317302A0BC1005A25BE68315"
+  },
+  {
+    "source": "system",
+    "name": "8514fixt.fon",
+    "sha256": "231F67C6F23F9F9F8A17E9CBC17311879CB9674C49D639C7587D0EA84E4BECD6"
+  },
+  {
+    "source": "system",
+    "name": "8514oem.fon",
+    "sha256": "7E2D2FD03615A83A8246EFB5D3DF60C120F23A9AE0E31F73C44721CE57CEA83E"
+  },
+  {
+    "source": "system",
+    "name": "8514oeme.fon",
+    "sha256": "FE05ECB88DFDCB4BD45DC846903930A2B75695D22FB27F5DBE4A3DD97DCE51EA"
+  },
+  {
+    "source": "system",
+    "name": "8514oemg.fon",
+    "sha256": "E5CB8DD0D096FD6703EC44DE539DAF3284B87FFB02FFA863CA8CB1C21CE7F737"
+  },
+  {
+    "source": "system",
+    "name": "8514oemr.fon",
+    "sha256": "7F411475C0185F9DFECF704AD8C3EE5FCFDF42722A595BABE7CB93DD7BA6200C"
+  },
+  {
+    "source": "system",
+    "name": "8514oemt.fon",
+    "sha256": "4EAC0AE30C93C0EEED69B647E0DFC8F2DBC9BE7F8F7E62E041690FC28DBF98C6"
+  },
+  {
+    "source": "system",
+    "name": "8514sys.fon",
+    "sha256": "DC7E1C9BB168E22B7A8B1A10C5D9555D71EA8486DC0D628FA17D117698BAE61B"
+  },
+  {
+    "source": "system",
+    "name": "8514syse.fon",
+    "sha256": "8C9C9BCB4B9971D6ACBBC3205BF4D6BD1983B156AA3BF27B4D5628128AE1A05D"
+  },
+  {
+    "source": "system",
+    "name": "8514sysg.fon",
+    "sha256": "A685CE24284A81856F626CC2931A48EBB7AAD97FA8A17115CDDA318E66CC1A31"
+  },
+  {
+    "source": "system",
+    "name": "8514sysr.fon",
+    "sha256": "1DBCF0197ED2A6E4E0532593A70994BA584E9A39A3EF153A1FA941124ED0224A"
+  },
+  {
+    "source": "system",
+    "name": "8514syst.fon",
+    "sha256": "EB95AE18C7D35BEE9855927D4A65142CD1EDCC411037AAE44CB456000C486366"
+  },
+  {
+    "source": "system",
+    "name": "85775.fon",
+    "sha256": "B0A408D3453269FE80EB6F82FC700A746427ECC5F34EB366315AF93E052D241D"
+  },
+  {
+    "source": "system",
+    "name": "85855.fon",
+    "sha256": "19BFF2FB9EA139F2EA81BEA70EC977D9A583C2AE826141489ED84D225F6FC7C9"
+  },
+  {
+    "source": "system",
+    "name": "85f1255.fon",
+    "sha256": "63C47136E1196949EE076E7D64DC7571270C900A9E30644D9381A5DDA3B9E9B2"
+  },
+  {
+    "source": "system",
+    "name": "85f1256.fon",
+    "sha256": "D2F7649F00CECEDA86FF6F30721C2818B53DCA291D80104C3D8963B2D4D7E447"
+  },
+  {
+    "source": "system",
+    "name": "85f1257.fon",
+    "sha256": "95FDA1D9FE0057428E91CBCE6A2C5676EC934634C9231F8BC6BFA96A10CCA34A"
+  },
+  {
+    "source": "system",
+    "name": "85f874.fon",
+    "sha256": "D8990DC5EEE6C7F7168FABCFE7B334940434728DE1367B061F52C4ED1F802F4F"
+  },
+  {
+    "source": "system",
+    "name": "85s1255.fon",
+    "sha256": "F8D79640D3D9C54E0722A693641B4EBC95CEAAFB4B15DF92F50D4C951CCB9B99"
+  },
+  {
+    "source": "system",
+    "name": "85s1256.fon",
+    "sha256": "304B41BE9419ADE2F73C9C820FECBB05F6BB76A0F8461EBBF6608D94DBA88870"
+  },
+  {
+    "source": "system",
+    "name": "85s1257.fon",
+    "sha256": "DDD9CC04AE29E95EB2CD5735F9B3E6F81831D6805C0C5D64F7B412729F8ECF6F"
+  },
+  {
+    "source": "system",
+    "name": "85s874.fon",
+    "sha256": "E7B34F803DA510990F6D4ABAF729D129887BFF2C17CEADB39FEC823E7F15A1DD"
+  },
+  {
+    "source": "system",
+    "name": "AGENCYB.TTF",
+    "sha256": "4FDE694CC486B55266F7561C685FBD9153EA0003F0C0C39FC744B132051D40C5"
+  },
+  {
+    "source": "system",
+    "name": "AGENCYR.TTF",
+    "sha256": "D672EB87A3787BDAF8F75DF50F9ADE864E2D5C9CDEC5B07CE6DE9D7D39433EA2"
+  },
+  {
+    "source": "system",
+    "name": "ALGER.TTF",
+    "sha256": "D0B3B7CD48A047CDB7FA610D060807BE44FCA80F05CE4BF7557C4800F908E48A"
+  },
+  {
+    "source": "system",
+    "name": "alienware_caret_font.ttf",
+    "sha256": "F5F5A2589ABC9159110D0BA3136E9DC0DF673C0E0D49E4547D6A306475760223"
+  },
+  {
+    "source": "system",
+    "name": "ANTQUAB.TTF",
+    "sha256": "134A9F8ECF618660305D7D34B6905375C1D5D7838EA15CDB2789BA94317F4117"
+  },
+  {
+    "source": "system",
+    "name": "ANTQUABI.TTF",
+    "sha256": "BC546E3E96F8CDD9E6CF02EB5C8AC5551EF20EF4639FF701C338EA281F56FBD0"
+  },
+  {
+    "source": "system",
+    "name": "ANTQUAI.TTF",
+    "sha256": "6B00590BD7A52A94E9E90E35A28C1D2FA03F83F458D2F2DFBCED70A9C1EA0C80"
+  },
+  {
+    "source": "system",
+    "name": "app775.fon",
+    "sha256": "8C986307CA810AFFED23478218BC2415C626C921B24B725552C3704EDEC4F596"
+  },
+  {
+    "source": "system",
+    "name": "app850.fon",
+    "sha256": "F5920991EF1BDDB00D4AE09F844D0BA04672A5F26936567547815725A439E3FC"
+  },
+  {
+    "source": "system",
+    "name": "app852.fon",
+    "sha256": "3F5816F7490EB903C346CD0207FD14996032F4664A8B069395828A90A24C4C7B"
+  },
+  {
+    "source": "system",
+    "name": "app855.fon",
+    "sha256": "88848136CF7A08FB736B8CBD46389BA6A0618D39C709308B6AD3B3E615B64045"
+  },
+  {
+    "source": "system",
+    "name": "app857.fon",
+    "sha256": "A6C56BE4EC14B3FEA7080EAE98A165BC35A218B90B016FB91D8B03A34657AD6E"
+  },
+  {
+    "source": "system",
+    "name": "app866.fon",
+    "sha256": "18186536DB15E2DFFE640920D4B186BB15665177CC3B01A897BA3CC19C7C03D2"
+  },
+  {
+    "source": "system",
+    "name": "app932.fon",
+    "sha256": "F880EAC4EC426F6055FD82434D4A0F2EBA62B9E62103A09B772ACBEBA3EC0B50"
+  },
+  {
+    "source": "system",
+    "name": "app936.fon",
+    "sha256": "6E7CF06A6EE644F5D0FFF9361AFFC0A947D4F890C5D92ACA9840CB9ECD7D4167"
+  },
+  {
+    "source": "system",
+    "name": "app949.fon",
+    "sha256": "CEA1D9697B1D0985394E63CA635A31FBE94BED163FF428377D5951A2E6756A89"
+  },
+  {
+    "source": "system",
+    "name": "app950.fon",
+    "sha256": "A23E6B523D0E3D16CD197E5A525E3F299144577DBDB860AB91E7C14652AAD3D4"
+  },
+  {
+    "source": "system",
+    "name": "arial.ttf",
+    "sha256": "B3658EADAE55E682B5F69EB64C439C1ECC8F196C0BB8D4756D145D13BC86476A"
+  },
+  {
+    "source": "system",
+    "name": "arialbd.ttf",
+    "sha256": "E8F4E3BAF6CC35FED6FCCE3A540E8B39E8F6CDA1D22A28F2EC8F526FEF7A43F5"
+  },
+  {
+    "source": "system",
+    "name": "arialbi.ttf",
+    "sha256": "267A411525980D648F10A7222A6FF1EBE4D4FEEEFBF9B3100CAE2B5CFAB5594A"
+  },
+  {
+    "source": "system",
+    "name": "ariali.ttf",
+    "sha256": "86B32DB9A06F9694E2A3760C42E5117BCDC5CC1255BB5186CA8CE0305E22F288"
+  },
+  {
+    "source": "system",
+    "name": "ARIALN.TTF",
+    "sha256": "CAD552553CF2A75AFCA01955751AAA115E2A64FD6C6EEA42E1FBD236630B7E0A"
+  },
+  {
+    "source": "system",
+    "name": "ARIALNB.TTF",
+    "sha256": "6C4A4B643461DEF5411E0217B74A625DCF2FB681252EF5DA1DB0AF4EAE80AA7E"
+  },
+  {
+    "source": "system",
+    "name": "ARIALNBI.TTF",
+    "sha256": "161B859EFD20C69DDEBB23012A49F4F2030D56A0C1B9BCFD4DF753217CE3E358"
+  },
+  {
+    "source": "system",
+    "name": "ARIALNI.TTF",
+    "sha256": "FAF73AA7CE40B77AD19C09507A2263FE3F3CE9FA5642E8A1CD54FB3C9F52D599"
+  },
+  {
+    "source": "system",
+    "name": "ariblk.ttf",
+    "sha256": "10DF702864B1F89CB29BA0D6B97C04228338D16807E13E8D8C74B91ABA5E5F23"
+  },
+  {
+    "source": "system",
+    "name": "ARLRDBD.TTF",
+    "sha256": "D9352E7D73711F006A27F44E71808A74FEC109E2342E680E054C4458569F0A94"
+  },
+  {
+    "source": "system",
+    "name": "bahnschrift.ttf",
+    "sha256": "EAAD201DA94CB323401FDB8CC760650803DDF8FD704CB9FA56317E6C69BC6FD6"
+  },
+  {
+    "source": "system",
+    "name": "BASKVILL.TTF",
+    "sha256": "529C972A6D5C1992C76E908255F655F98989B74B146058C90555AF6D925A1715"
+  },
+  {
+    "source": "system",
+    "name": "BAUHS93.TTF",
+    "sha256": "8AFB4DA281E19745D582814BDC66006BD56F43EB2FD0D2F88D854771472420B3"
+  },
+  {
+    "source": "system",
+    "name": "BELL.TTF",
+    "sha256": "986A5B8BB70238E3C896E3113EF581DF26204131F72D59FC12D2DEEF7EF89E4C"
+  },
+  {
+    "source": "system",
+    "name": "BELLB.TTF",
+    "sha256": "DCC8D42EEBBAB6822F736A7B99E1C9D6EE6861B247A19049BB33E5955D991DDE"
+  },
+  {
+    "source": "system",
+    "name": "BELLI.TTF",
+    "sha256": "17B6E7689E333FEA42B19D817427CECF95B86A340BB0AF5BABBA3AB25E6A1B40"
+  },
+  {
+    "source": "system",
+    "name": "BERNHC.TTF",
+    "sha256": "8715897A451AA9E37353B6CCE5F5F3D853ECBE97DE87756838704EFF47C8CE86"
+  },
+  {
+    "source": "system",
+    "name": "BKANT.TTF",
+    "sha256": "C019F155A0004760F32079C22C29EF0DDD223D0C2C79E2487122E66D38A53B32"
+  },
+  {
+    "source": "system",
+    "name": "BOD_B.TTF",
+    "sha256": "051B0031DB491FA893FEDDD485B917B24A9D12F15A1E99E782C2420DA0A3FFB5"
+  },
+  {
+    "source": "system",
+    "name": "BOD_BI.TTF",
+    "sha256": "9729E2AE73B15871DB606A18A48B8674CE2BAE35D76A511D3510C4A9DB2385EF"
+  },
+  {
+    "source": "system",
+    "name": "BOD_BLAI.TTF",
+    "sha256": "29854F6597CA7B46DB601C7A2EB28C13E31EE0541C7A5A499581FDEE8DA1B1D5"
+  },
+  {
+    "source": "system",
+    "name": "BOD_BLAR.TTF",
+    "sha256": "63261985FC00D6DB2DDA4F22DA039C70F3C4C90AA0F087FC1B7A8C9856F2B551"
+  },
+  {
+    "source": "system",
+    "name": "BOD_CB.TTF",
+    "sha256": "F307DE012E77219A25EF59ADA33820A3E33F6865C911ACDD97440C15058713FD"
+  },
+  {
+    "source": "system",
+    "name": "BOD_CBI.TTF",
+    "sha256": "24FD78549262987502D83EA0BCE5B47A3A0AC85C3941921B241A73FCA08DD012"
+  },
+  {
+    "source": "system",
+    "name": "BOD_CI.TTF",
+    "sha256": "37194E3C2D5B000443D23DC324B1367CBE2BE40F28C2A6C693E6051210432CA3"
+  },
+  {
+    "source": "system",
+    "name": "BOD_CR.TTF",
+    "sha256": "0F1F746F293E547F8189783C49AEE22A8B839698F7493B5915CC5B432C65D843"
+  },
+  {
+    "source": "system",
+    "name": "BOD_I.TTF",
+    "sha256": "960458B4C0851B8B9F1D047FE50F7FA01DDFBECAEC692521D262660882E9596A"
+  },
+  {
+    "source": "system",
+    "name": "BOD_PSTC.TTF",
+    "sha256": "D0EFCBB58042808781F33898DC0FBE5342DA22D813415A4DCB394872B1D19AFA"
+  },
+  {
+    "source": "system",
+    "name": "BOD_R.TTF",
+    "sha256": "17B06990413AB318B9E9F2C05D3816059F56D7A678F4712849A3318A9E5E7C7A"
+  },
+  {
+    "source": "system",
+    "name": "BOOKOS.TTF",
+    "sha256": "8F2DF7DBC1F2B790F6E6FDD24DBB6C2A96B6E554BA2031C3AB0FE34D322A1B3E"
+  },
+  {
+    "source": "system",
+    "name": "BOOKOSB.TTF",
+    "sha256": "EC95C7380AB7F92EBC75BBA6C56A80646FCB450EF6CCCC631852A8B97BE75C55"
+  },
+  {
+    "source": "system",
+    "name": "BOOKOSBI.TTF",
+    "sha256": "2DE5E34DAF966BE8E165BD5604AC0714A7946EA2A0A08F86FF04E687ED54D8D7"
+  },
+  {
+    "source": "system",
+    "name": "BOOKOSI.TTF",
+    "sha256": "EC990C65DF2BA6EAD654BCB69F7F88BB76910B029F2EDF663710CAE3FDE5F7DD"
+  },
+  {
+    "source": "system",
+    "name": "BRADHITC.TTF",
+    "sha256": "1F7AD9E753A88DA096121BD831A7DF72868AC48B8EDEFC8C96C7A73303F1575D"
+  },
+  {
+    "source": "system",
+    "name": "BRITANIC.TTF",
+    "sha256": "1AA27A3E349A8C8DAF466E0F89E94B0DC5B9CBE82E0D7A77E04D3DD6E1588E3D"
+  },
+  {
+    "source": "system",
+    "name": "BRLNSB.TTF",
+    "sha256": "AD7D00C413FE11EC423FF5E2B63DA7D403049AB3BABF13D0B2AB34A43F4D4A55"
+  },
+  {
+    "source": "system",
+    "name": "BRLNSDB.TTF",
+    "sha256": "4C50D832F4E1401E226566159735DAE932DD224D795AC57772061096117E4147"
+  },
+  {
+    "source": "system",
+    "name": "BRLNSR.TTF",
+    "sha256": "0B6044C72E67AAAE9C2AE3C8B4BB06D066FDBC02779C68E3883984ACBBE24CB8"
+  },
+  {
+    "source": "system",
+    "name": "BROADW.TTF",
+    "sha256": "A252B1E5D460F1E0E4781146186393E5B217AB379DB237C7BCB8D7C353943EDC"
+  },
+  {
+    "source": "system",
+    "name": "BRUSHSCI.TTF",
+    "sha256": "B77D119749B51C7AE5242DD093360D5B1C94117469E578CFDD2DE03FDC55EDA5"
+  },
+  {
+    "source": "system",
+    "name": "BSSYM7.TTF",
+    "sha256": "3BD67D5982D259580A6D032F375C3B80E58C4496FFD8858B377DD69123809819"
+  },
+  {
+    "source": "system",
+    "name": "c8514fix.fon",
+    "sha256": "0BFDE78C2019D75AED7B87CD82A2443FE9B1815EE6C9AD0FF984AA0E055E9A72"
+  },
+  {
+    "source": "system",
+    "name": "c8514oem.fon",
+    "sha256": "B09551153B2EFB06ABA4809FB6FF0D682B1E13379B1D04B23B368849BC008120"
+  },
+  {
+    "source": "system",
+    "name": "c8514sys.fon",
+    "sha256": "81538026940FEDAC874529CF77980F0813C8A3AB3264E06BED007A280E224CE7"
+  },
+  {
+    "source": "system",
+    "name": "calibri.ttf",
+    "sha256": "57E93FF143572BCC092C1F56202D43DDC07BB119AA104C6D7AF163470FB551F6"
+  },
+  {
+    "source": "system",
+    "name": "calibrib.ttf",
+    "sha256": "0A8296747536EAD27D5F48F67E911CC3B207742B3F704E66995251D12FD422E5"
+  },
+  {
+    "source": "system",
+    "name": "calibrii.ttf",
+    "sha256": "7F150E9EABE5DB3E1B0F9469DCA5C96176BC2FBB306DC9D48B7029DC69C52763"
+  },
+  {
+    "source": "system",
+    "name": "calibril.ttf",
+    "sha256": "2DB491080305B349588B9851FB6FE960EEE04CD7C1097784A987287D782F0A54"
+  },
+  {
+    "source": "system",
+    "name": "calibrili.ttf",
+    "sha256": "64CA9B15CA79927C3C4C69094BB41F78E5F0D79E9501D9D381A8794B220EEAD1"
+  },
+  {
+    "source": "system",
+    "name": "calibriz.ttf",
+    "sha256": "760539BFEDBE24E7853CA8A621D9CB1F3DE52036C116E81AAE36B33C4AB60A7C"
+  },
+  {
+    "source": "system",
+    "name": "CALIFB.TTF",
+    "sha256": "9E23CBA751CDD44DD7466E019B38D29360CEE1ACA62BD4B75DFC5CCA93EA4B7A"
+  },
+  {
+    "source": "system",
+    "name": "CALIFI.TTF",
+    "sha256": "56B5168F5B847CE0F3280076D6C0ED026681CE3C5141629F5D8EBA92DD1FCCCC"
+  },
+  {
+    "source": "system",
+    "name": "CALIFR.TTF",
+    "sha256": "A779C135081030298594EA50FCDF59BCF5CD341008137931E2FD0E68D4CA65D6"
+  },
+  {
+    "source": "system",
+    "name": "CALIST.TTF",
+    "sha256": "F976B470E19FDE1971824107182927472CF67A08ACC42F8E2F23951312863A8C"
+  },
+  {
+    "source": "system",
+    "name": "CALISTB.TTF",
+    "sha256": "1B3949401E310A5967A4C108BB9BE49E28E69F73095AD088F783035E8F22D28F"
+  },
+  {
+    "source": "system",
+    "name": "CALISTBI.TTF",
+    "sha256": "9B9E45F016B013D92C3CAF1985DB22F85E39C8B1F208636F9AC21F9C135239CE"
+  },
+  {
+    "source": "system",
+    "name": "CALISTI.TTF",
+    "sha256": "C7F699A3F94E57187ED36F1ACEBFE3E0460615BA368D14ED0AAB45272844C1D5"
+  },
+  {
+    "source": "system",
+    "name": "cambria.ttc",
+    "sha256": "84E70CCC1664482F4A960442C7A166C91A1B2CF98FF88C33CB73F79403F66D7B"
+  },
+  {
+    "source": "system",
+    "name": "cambriab.ttf",
+    "sha256": "6685C657A7E292083E28F19BBF1A1E90509CE3E1130DBC4ED1C62BA3F9140543"
+  },
+  {
+    "source": "system",
+    "name": "cambriai.ttf",
+    "sha256": "6905F0AC846D1EC4326CD14A46CB7379204940AA293B098EE4C1A69723BBD165"
+  },
+  {
+    "source": "system",
+    "name": "cambriaz.ttf",
+    "sha256": "FA90F376AD37F308A819B341C8185F788D30A1012829278592EAB45A41818D1A"
+  },
+  {
+    "source": "system",
+    "name": "Candara.ttf",
+    "sha256": "002C1E3378D02ED7DBDB3DF1C94D433413A56F3F2F3AA8315A57720EE851DC45"
+  },
+  {
+    "source": "system",
+    "name": "Candarab.ttf",
+    "sha256": "EC0DCE5170AAAF2CF485D4BA39D86FBBA1DD1C76D9140CBF75A6B84B50FB20DE"
+  },
+  {
+    "source": "system",
+    "name": "Candarai.ttf",
+    "sha256": "C165DBBC35BBF1FEFAE865C3E6B02404C8D182074FE04E78E221BAB7D35CE3F8"
+  },
+  {
+    "source": "system",
+    "name": "Candaral.ttf",
+    "sha256": "C35742957794A81B6C73AA43D2F19E3D3D0C45A6DAFBC2EFCDDD04AD6B3AEAC8"
+  },
+  {
+    "source": "system",
+    "name": "Candarali.ttf",
+    "sha256": "FF22B2841BC0AA0664B50C9215E8440F1DA4F74BEDD27AB33865F63F433B2681"
+  },
+  {
+    "source": "system",
+    "name": "Candaraz.ttf",
+    "sha256": "A873581D9F0886441BD45C5E425A734E86E063EF583B9CF8081B1AA03B871F1C"
+  },
+  {
+    "source": "system",
+    "name": "CascadiaCode.ttf",
+    "sha256": "CFB6A8D474018FE46D53A427E5FBEE44B998822D0D3D8772914BD712CFC55AC4"
+  },
+  {
+    "source": "system",
+    "name": "CascadiaMono.ttf",
+    "sha256": "0E141CB99609F6F10AD05313FD1807D5CC9E28658DCBB35AB162E52FF67DC718"
+  },
+  {
+    "source": "system",
+    "name": "CASTELAR.TTF",
+    "sha256": "5D5DB8AE79E77ADCA68E52454088F3A456F363ACC9F577CC6DD08B18FA996BDA"
+  },
+  {
+    "source": "system",
+    "name": "CENSCBK.TTF",
+    "sha256": "8209F9295B20A9C3D0F7E5163D7EF9946353E653C40F25E7EF9F905856EC246A"
+  },
+  {
+    "source": "system",
+    "name": "CENTAUR.TTF",
+    "sha256": "1D9FEC6F9B2B72203EA56A4C7E3B40499984829FF99AE8AE53340FD8D5F07FCB"
+  },
+  {
+    "source": "system",
+    "name": "CENTURY.TTF",
+    "sha256": "21BE61FF5289C2125DBB48E2A739FD4DD98C3E58B37ABFC22CC0412DD8376D95"
+  },
+  {
+    "source": "system",
+    "name": "cga40737.fon",
+    "sha256": "A34CB51E4AF2F79769AC870DB861342EA3A61C4196D7326ABBB94E7C2EF3E373"
+  },
+  {
+    "source": "system",
+    "name": "cga40850.fon",
+    "sha256": "C16FB6D47E6DEF7B345E966F552E86DB94C520186DA5780E501271D077BF1FCE"
+  },
+  {
+    "source": "system",
+    "name": "cga40852.fon",
+    "sha256": "340D22E4AF183AD6028178D60C0F3A2BC4F4B8C2E2129904F21C38B8406FEFA6"
+  },
+  {
+    "source": "system",
+    "name": "cga40857.fon",
+    "sha256": "939EA97C0363F5118F48BC3BFC62972D2652E5AA03FC1970A00A7ABF9A5FBE20"
+  },
+  {
+    "source": "system",
+    "name": "cga40866.fon",
+    "sha256": "0147824AD222BEA351305B5A4411B31129DDA08AFC77043BF0FA7D99F368539D"
+  },
+  {
+    "source": "system",
+    "name": "cga40869.fon",
+    "sha256": "40DAE660A9C8635AB137E5F3531D991807FB37CA1F50669A9B2A47B8C9B9E4BC"
+  },
+  {
+    "source": "system",
+    "name": "cga40woa.fon",
+    "sha256": "32482989159A4D10AF71599300B99E7C618D768E97832BF7013B78E52FCEA4E9"
+  },
+  {
+    "source": "system",
+    "name": "cga80737.fon",
+    "sha256": "DD31BBC61473A6B24138A97AE14C93A7D09DEFA6C01AE602A1BB74696804CADC"
+  },
+  {
+    "source": "system",
+    "name": "cga80850.fon",
+    "sha256": "E564FDF7A7B32F24B2AA14E46D37314E8AFD4F4E0C6DC19345AAF0B91EEB3E58"
+  },
+  {
+    "source": "system",
+    "name": "cga80852.fon",
+    "sha256": "5488F8E0565A68E36CE087443BF218ECE112C9C653A3189085EA246291715ACE"
+  },
+  {
+    "source": "system",
+    "name": "cga80857.fon",
+    "sha256": "8B0B5000F2420F24297BF2E3492FA8C9137C05DE4DAE9B4011D6753BDCF683EE"
+  },
+  {
+    "source": "system",
+    "name": "cga80866.fon",
+    "sha256": "FB69AC0DB6F667258E71107546346E21EA90465406F1CBE6C686635A07D88E59"
+  },
+  {
+    "source": "system",
+    "name": "cga80869.fon",
+    "sha256": "820F2142925B9A619A29BA99357C0FC56DF88C0771CA0C17434D6241BFD67380"
+  },
+  {
+    "source": "system",
+    "name": "cga80woa.fon",
+    "sha256": "93E7C6C123D9B53A2D933F63093B4B85302023517F56ABF057F9EF8A94D83B8B"
+  },
+  {
+    "source": "system",
+    "name": "CHILLER.TTF",
+    "sha256": "64327EA7BCCC5583396D6796CBC535D27C0389906A36312E5811D9EC535C6A03"
+  },
+  {
+    "source": "system",
+    "name": "COLONNA.TTF",
+    "sha256": "7DA22B3012C6071B7756F6D077ADA0CBEF49D66DCCB7667AB74C97B3748675D5"
+  },
+  {
+    "source": "system",
+    "name": "comic.ttf",
+    "sha256": "FC7FBC3FB456A363F1F719B0EC62AE093C78124BB6DA046006AE7E217A6B8575"
+  },
+  {
+    "source": "system",
+    "name": "comicbd.ttf",
+    "sha256": "128FDCFDFDD358E1624C15DD1F84A4D0689E59AFCDEFB81F8105EFB2253B9C00"
+  },
+  {
+    "source": "system",
+    "name": "comici.ttf",
+    "sha256": "872CDEFEA79E25FF1A8A814109593C23ED66BA46F5BB843815D49E1AB4E0BE3C"
+  },
+  {
+    "source": "system",
+    "name": "comicz.ttf",
+    "sha256": "36EB300A76582B7D39F3D34834CE1255F0B9B2830FB2E81485C4B85A5FF7F03B"
+  },
+  {
+    "source": "system",
+    "name": "consola.ttf",
+    "sha256": "CF00B507B3286870CC5064EBD0633C303F70B491A4AF25EEC2D32DF413DB0179"
+  },
+  {
+    "source": "system",
+    "name": "consolab.ttf",
+    "sha256": "7E8DE70C92A891722BD3FBD623DB005CAAB2BFE267E5DAB5BE46B95A44E0C7F1"
+  },
+  {
+    "source": "system",
+    "name": "consolai.ttf",
+    "sha256": "0B5B0484CF69AE973BD39380069F141271A4C9299B8885FA2D13F42AADBEFEF9"
+  },
+  {
+    "source": "system",
+    "name": "consolaz.ttf",
+    "sha256": "9BC225EC52AA8F4B88B98BB735B1908BD72C9E31A12139FAFCC1BD6C86BED3B4"
+  },
+  {
+    "source": "system",
+    "name": "constan.ttf",
+    "sha256": "495577BF8EF74DEAB6ECC2E7ACF63CD966184148F9BC2044A1068CD58501577E"
+  },
+  {
+    "source": "system",
+    "name": "constanb.ttf",
+    "sha256": "B6C66A1858370FE575629E19D53C05350738BF5105E18CEAC07FE9EFC9CD008D"
+  },
+  {
+    "source": "system",
+    "name": "constani.ttf",
+    "sha256": "2314A03C53506FA79525BC479EA4BE9C036D1EBD86A1FFB5837CA5B43FF51F07"
+  },
+  {
+    "source": "system",
+    "name": "constanz.ttf",
+    "sha256": "9311AADCBD919746F50D222FA0215FB44266D6993221C14A196F0725FDAE464F"
+  },
+  {
+    "source": "system",
+    "name": "COOPBL.TTF",
+    "sha256": "0518E37FD63C8B97D63A6CE678EACA254F0677AB94D420E99860772ECF348636"
+  },
+  {
+    "source": "system",
+    "name": "COPRGTB.TTF",
+    "sha256": "F354B9E48583DD9CB2A60DCD79EAA787722396D768AAC0608D2AC0751D35BC3C"
+  },
+  {
+    "source": "system",
+    "name": "COPRGTL.TTF",
+    "sha256": "607520E814EBD77845CFB7824D0AFD47FFFF9EA4F335C8F2DB356D3C6396A99D"
+  },
+  {
+    "source": "system",
+    "name": "corbel.ttf",
+    "sha256": "A183B77B655DF66793639AF7874828FB50F748DC4AF57AE40F758156F7F34634"
+  },
+  {
+    "source": "system",
+    "name": "corbelb.ttf",
+    "sha256": "FA008372F8A94945D0DAEF9DAF0BFB9E3FBA3A25FD17F2607D47AC6861BD0303"
+  },
+  {
+    "source": "system",
+    "name": "corbeli.ttf",
+    "sha256": "9BE778C9ED418770F6B5A02064D9C0B47A8FDEA1137618F0BEC9AC4072430A45"
+  },
+  {
+    "source": "system",
+    "name": "corbell.ttf",
+    "sha256": "0E36DDF90102E476C6739CA4C8CC18BA8309D880C12558981D2E4D42DE78FC00"
+  },
+  {
+    "source": "system",
+    "name": "corbelli.ttf",
+    "sha256": "A031500BCCD32B5D6E819699B774FC679C696ED4965B643D51A94EB398475550"
+  },
+  {
+    "source": "system",
+    "name": "corbelz.ttf",
+    "sha256": "588F090AE3A6D31370457312683D14EE3A5BFBDAAA0A070B7C80225B55B23E78"
+  },
+  {
+    "source": "system",
+    "name": "coue1255.fon",
+    "sha256": "C810174DD38591BFCE5F7376CF46972F2CFE64CA15325E4EAEEC4137FA6A3BE6"
+  },
+  {
+    "source": "system",
+    "name": "coue1256.fon",
+    "sha256": "74AF47CC8536ACC196659F64875EB4614ACF55912B7427FB50E9F4A14AF4B77E"
+  },
+  {
+    "source": "system",
+    "name": "coue1257.fon",
+    "sha256": "DD21965157A30B34F3D9ACA131EA793DECBB27BEA0B79650FC8621513CBB04E8"
+  },
+  {
+    "source": "system",
+    "name": "couf1255.fon",
+    "sha256": "874E466930F025183614F3CF51F68DFF799FA64DFE8FCC84F5B7FEC528AE29E4"
+  },
+  {
+    "source": "system",
+    "name": "couf1256.fon",
+    "sha256": "5CF941A9A01465DF6E4EAB7D1A8912E77260DABCF319B88907085E3C259FA251"
+  },
+  {
+    "source": "system",
+    "name": "couf1257.fon",
+    "sha256": "7CA5905D6B4AF020874C626B7C5E5D7A6A146769BB41447EB0B28CCB7DBEA5AE"
+  },
+  {
+    "source": "system",
+    "name": "cour.ttf",
+    "sha256": "E4A66A0259718D0C8F4B6E14319B4803CED45AFBDDF3ABBA8B8C3E2006856206"
+  },
+  {
+    "source": "system",
+    "name": "courbd.ttf",
+    "sha256": "11E629CEF937CD08F942AA1BD994A71302DBE2819C72C6D4C183A623ACBB421A"
+  },
+  {
+    "source": "system",
+    "name": "courbi.ttf",
+    "sha256": "2D61F452DE49B57D9EF14CE8896BC1CD2ED8285C2E9FB2E73E78A4B23F91D308"
+  },
+  {
+    "source": "system",
+    "name": "coure.fon",
+    "sha256": "E81D15EF094F997D48CB144375866FB2F5D988B0B93B43C38CF58985E27ACF45"
+  },
+  {
+    "source": "system",
+    "name": "couree.fon",
+    "sha256": "6C879F57850F0C0FCE7160E15DA2CEF70216BFB2D862B3B99B0CDA4D0D7E3EA6"
+  },
+  {
+    "source": "system",
+    "name": "coureg.fon",
+    "sha256": "D5AA318E2B50B9EBAF6AAE017D37B578E1FFA5D97E488C613C4E7EAAE351BA08"
+  },
+  {
+    "source": "system",
+    "name": "courer.fon",
+    "sha256": "4D3E35D298B85982CBE68DAF7FD806A44E5BCCAAC3944C09E192ABDDC2E19B8A"
+  },
+  {
+    "source": "system",
+    "name": "couret.fon",
+    "sha256": "BBAEDE5C37C8EBA46052155E719204EC96273EB0C0727413FA985EC3829ABCB6"
+  },
+  {
+    "source": "system",
+    "name": "courf.fon",
+    "sha256": "CD5169425701D19EDC3D0C73F6974D1F77A28777FC079A4C09FDEEE07484777D"
+  },
+  {
+    "source": "system",
+    "name": "courfe.fon",
+    "sha256": "3DC6EE0E634A491910B3A1F00C9302F7EDA116BDD2C53C86C3719475C76F4AC4"
+  },
+  {
+    "source": "system",
+    "name": "courfg.fon",
+    "sha256": "011D64C61B5F2CA359EFCD2D1601D4A3E058B336DB6134A869290B8FA8737B78"
+  },
+  {
+    "source": "system",
+    "name": "courfr.fon",
+    "sha256": "53D21F5BE35C14AA6E85AB7F48D7171B3412DA884A29BD9E2D9A50FF0114B0BD"
+  },
+  {
+    "source": "system",
+    "name": "courft.fon",
+    "sha256": "051AA1902F28A005A4F39BB0CA9C907518C426DE90F4A26E0F9026E37D8A8E08"
+  },
+  {
+    "source": "system",
+    "name": "couri.ttf",
+    "sha256": "D82EEEB458F661D867F916D691FC6D3C53F8735FE4D5B04B54A5757321EE03E0"
+  },
+  {
+    "source": "system",
+    "name": "CURLZ___.TTF",
+    "sha256": "CAF7D153D2860F395F846DB58032173C3F76B57F9368EC08382F728742CF5A5D"
+  },
+  {
+    "source": "system",
+    "name": "cvgafix.fon",
+    "sha256": "70B6339CF8CD7F6FA5E16D2CE9F2ADB98CE3F713B505DEAE020CD11918E461DE"
+  },
+  {
+    "source": "system",
+    "name": "cvgasys.fon",
+    "sha256": "5DDC4FCBEEB13A81E3060EA62B1E168F447545012273BC2019940F47CFF09C20"
+  },
+  {
+    "source": "system",
+    "name": "desktop.ini",
+    "sha256": "F43B2682939B87531AF750275AB8984EF711821D595E08BDB56FEB0C698C3A4D"
+  },
+  {
+    "source": "system",
+    "name": "dos737.fon",
+    "sha256": "95F6427410DC4FF03FE0F34C55031767B856CD174024F3DC4C6C700C25FEC3A9"
+  },
+  {
+    "source": "system",
+    "name": "dos869.fon",
+    "sha256": "781369DFB44BEFD1B0D6DD0849C12E94F8BA68BB99F19C581D651D2D660F1A84"
+  },
+  {
+    "source": "system",
+    "name": "dosapp.fon",
+    "sha256": "0DA0D4ED89FD1E8810C7F2CDB5372ABFB02CB3D031ACACC1A5BBC853F879C2BD"
+  },
+  {
+    "source": "system",
+    "name": "DUBAI-BOLD.TTF",
+    "sha256": "B4CE691C229DD0AD05D945354DEE37EC2F75E031A0C7ADA786BAEC55B88AE230"
+  },
+  {
+    "source": "system",
+    "name": "DUBAI-LIGHT.TTF",
+    "sha256": "BD55D928275881A6ED2576C6B031D161C52F7E6F07EC396A75F00A00E6F6B51B"
+  },
+  {
+    "source": "system",
+    "name": "DUBAI-MEDIUM.TTF",
+    "sha256": "D460CC9F99A343531A93AE4D6DCAC016DD3BEFE64EAEF54FA9B7C4980DA951BC"
+  },
+  {
+    "source": "system",
+    "name": "DUBAI-REGULAR.TTF",
+    "sha256": "7A0BE62452C4A73B8F86F3B6C1B0915074C47FA40BB658255B3D0B1CDF6D2F2F"
+  },
+  {
+    "source": "system",
+    "name": "ebrima.ttf",
+    "sha256": "3C5CE79B86EF4E4DD5C61D9A976C89751FE3EC35AE15DD253F3FB0745F883EF9"
+  },
+  {
+    "source": "system",
+    "name": "ebrimabd.ttf",
+    "sha256": "08E47DF2F8C6D1E94067B4E50680B232FF29C517BC1BFF0C092C69F21C7549CA"
+  },
+  {
+    "source": "system",
+    "name": "ega40737.fon",
+    "sha256": "C95C0AB1D348A4C4A8B009B348E688FC9B97B967104F750AFCFF20A981FE4CA1"
+  },
+  {
+    "source": "system",
+    "name": "ega40850.fon",
+    "sha256": "3DEEF61582BEA18F8073C862873A9C373DF13143B7DE302F66CDFA23CB535C3F"
+  },
+  {
+    "source": "system",
+    "name": "ega40852.fon",
+    "sha256": "3FCE229F5FF861231AA2F890BCB7BDC18A86CFB9735ECBC837D3244210EA8AC1"
+  },
+  {
+    "source": "system",
+    "name": "ega40857.fon",
+    "sha256": "9BEDA2B5A9D4AD80CBB6B48867131A019F2BC669528C41700CAC45806B970937"
+  },
+  {
+    "source": "system",
+    "name": "ega40866.fon",
+    "sha256": "8D0348A310324986C9B6615108F1D740508C33193546F8885E1FEF15A23B7FDB"
+  },
+  {
+    "source": "system",
+    "name": "ega40869.fon",
+    "sha256": "C95C0AB1D348A4C4A8B009B348E688FC9B97B967104F750AFCFF20A981FE4CA1"
+  },
+  {
+    "source": "system",
+    "name": "ega40woa.fon",
+    "sha256": "A0E5DBE96D1CAE29501B481CD98A1EAC5F0F662AA367AA9712A419C3C32F4284"
+  },
+  {
+    "source": "system",
+    "name": "ega80737.fon",
+    "sha256": "15DD3A2497C20C85FB5AF31BC240C0861B0D0243525239CE20236B4FA9C1F1DE"
+  },
+  {
+    "source": "system",
+    "name": "ega80850.fon",
+    "sha256": "701650E81604585CE653413DFC3A802E882E68F4C2B373BEDFD3FBF94DAE8372"
+  },
+  {
+    "source": "system",
+    "name": "ega80852.fon",
+    "sha256": "6A9B2DF2D6B8B2E157AE51E7B862B4257C3CD677AA829FD2123EB49DC4A4AAD6"
+  },
+  {
+    "source": "system",
+    "name": "ega80857.fon",
+    "sha256": "B684255D2BCC5484A80DB0B22090C3A697BD6204B6F50CDEBCEC05B3FA4C86F0"
+  },
+  {
+    "source": "system",
+    "name": "ega80866.fon",
+    "sha256": "335F7722E371A57FD169EFDB554EF8080D8FB13DAE8270CE2B0116079DA27371"
+  },
+  {
+    "source": "system",
+    "name": "ega80869.fon",
+    "sha256": "6F6F807AE95F84316CB5EF863B809D5CF98F05561FEF2959C3BF6BC5715C15A4"
+  },
+  {
+    "source": "system",
+    "name": "ega80woa.fon",
+    "sha256": "6E7A86167874F989433A264345E5EA6C0E000861CBCA8153858B23D7D35D5ECC"
+  },
+  {
+    "source": "system",
+    "name": "ELEPHNT.TTF",
+    "sha256": "327EE1DA1A144B1BD7970A8715DAF00159EE1D0A9A81AEB33DCBF02631ED56E7"
+  },
+  {
+    "source": "system",
+    "name": "ELEPHNTI.TTF",
+    "sha256": "F9FF23ECB4DD03C511E5462D0B3563B733D4A924579D41C1DF8FCB68D647D2D9"
+  },
+  {
+    "source": "system",
+    "name": "ENGR.TTF",
+    "sha256": "944DD47CC65586F54D83ED55D654C82B179111B2651E6E1D575C2F4BDA55085C"
+  },
+  {
+    "source": "system",
+    "name": "ERASBD.TTF",
+    "sha256": "88D1A747CEC854B6EFD25A2721F250C5623F61A818A6EA5E219408485FC9A3BB"
+  },
+  {
+    "source": "system",
+    "name": "ERASDEMI.TTF",
+    "sha256": "9633185651DBEC620C26F03E96E8D604A743C93D85E2B51E2F57C795A86CD642"
+  },
+  {
+    "source": "system",
+    "name": "ERASLGHT.TTF",
+    "sha256": "D432C14B62C70F4777F9DB5901063B76D8DB88B27ACA46A5FB5B4A4C552C5C3A"
+  },
+  {
+    "source": "system",
+    "name": "ERASMD.TTF",
+    "sha256": "856137000A507908E4C289410917DB83D19DA88F6050AF71675211BA68E9E0B3"
+  },
+  {
+    "source": "system",
+    "name": "FELIXTI.TTF",
+    "sha256": "662AC854D07237D7D6A2E1C0EFBA28C6166002AE8CBE0DF0F58C43F65B21C54D"
+  },
+  {
+    "source": "system",
+    "name": "FORTE.TTF",
+    "sha256": "7407F0814D04A4CC45127933DF1D6FFAB5C90E5E888D33A7279CD82C36426B30"
+  },
+  {
+    "source": "system",
+    "name": "FRABK.TTF",
+    "sha256": "9AD3D0E5EF31C4A9A98CB0E169E4E625286AA34C712ADD3E001C0100138730D4"
+  },
+  {
+    "source": "system",
+    "name": "FRABKIT.TTF",
+    "sha256": "2FC6FF3C5253DCA997C68D592E8CFA066B516A782D4B2747ACF297C6523F9306"
+  },
+  {
+    "source": "system",
+    "name": "FRADM.TTF",
+    "sha256": "CFD1BB2C9B0E8B624952288ACF9BDADAA64E52BC846E4720E2F0653359E5B8C5"
+  },
+  {
+    "source": "system",
+    "name": "FRADMCN.TTF",
+    "sha256": "4AB0F4D87991CBDA91A625369E2804C4FB88969CDB1E4BD83B6BF37D07CF9CFD"
+  },
+  {
+    "source": "system",
+    "name": "FRADMIT.TTF",
+    "sha256": "478E980ECFB423400516403CF49587F5B2E6A6DFC2C41CFFCC51C109ADC24EE7"
+  },
+  {
+    "source": "system",
+    "name": "FRAHV.TTF",
+    "sha256": "D1A3A6E5937C5923D4138C1F622145F577AE2F97C7F2D0E899ECEC4D0412B839"
+  },
+  {
+    "source": "system",
+    "name": "FRAHVIT.TTF",
+    "sha256": "AC70B60F163536B2C0E2E2752262A6F8D1DB6AF43DA73D5CAAB855D369F1DA13"
+  },
+  {
+    "source": "system",
+    "name": "framd.ttf",
+    "sha256": "BAC844BD41F847CF138737026D41C983387A1065535C32E78AA22C48708B52AD"
+  },
+  {
+    "source": "system",
+    "name": "FRAMDCN.TTF",
+    "sha256": "1861E0824E53CA60A04EA1BC7BDB159131448FEC711ED079EBCCBF645DD345D1"
+  },
+  {
+    "source": "system",
+    "name": "framdit.ttf",
+    "sha256": "DF59F9EA915957B22A389D68580BF40DC5BD05822CC65B5FDCC188C706A694E7"
+  },
+  {
+    "source": "system",
+    "name": "FREESCPT.TTF",
+    "sha256": "2E131823861483B966F87CA23063BA6F3C0CECF9AC5D785D71ED1710DAB477D5"
+  },
+  {
+    "source": "system",
+    "name": "FRSCRIPT.TTF",
+    "sha256": "DDEDA8F737249E8A2AC17F3E0757525E20631375CBB8B78D99B1462A146CEF47"
+  },
+  {
+    "source": "system",
+    "name": "FTLTLT.TTF",
+    "sha256": "4FEEEAC17A284F6F45FC66BD28DA141E6BD904F291290C1214D25D06E7C542BD"
+  },
+  {
+    "source": "system",
+    "name": "Gabriola.ttf",
+    "sha256": "DDD852F9E43A5E81AF62A3F6654324BA7553D7D66101AB848ABC1BD2D626AC4B"
+  },
+  {
+    "source": "system",
+    "name": "gadugi.ttf",
+    "sha256": "0EC2BDBFC2BA99D9FB05B6F7C511E7AB8B7C055E2D644570AD777455D6E9796D"
+  },
+  {
+    "source": "system",
+    "name": "gadugib.ttf",
+    "sha256": "C96226CBA7F50E94B534A5F8ADE6A54F48A03BE7C73360524EDA5CBCE4DE34B6"
+  },
+  {
+    "source": "system",
+    "name": "GARA.TTF",
+    "sha256": "6204F2ACE1A6C196B95B079F10DED04AF8F431CE8EB2CF3945ACC89B594C3728"
+  },
+  {
+    "source": "system",
+    "name": "GARABD.TTF",
+    "sha256": "76487D4B739FFEA6D64F86D0E6A19A8D0031DC67BA2FA2518BBC1818351543FF"
+  },
+  {
+    "source": "system",
+    "name": "GARAIT.TTF",
+    "sha256": "9CDA64DABB9B2AEF5A810FE7ED231CA34C4CF42AE5A108C368AB6A21AF2C4CCF"
+  },
+  {
+    "source": "system",
+    "name": "georgia.ttf",
+    "sha256": "38DFFCAF1FAC89492F7C56C600A14DAF36AE42F7C21985CD4134AE113124A58F"
+  },
+  {
+    "source": "system",
+    "name": "georgiab.ttf",
+    "sha256": "72A6CD94FAB6C179392075D3FB361E269CDDDFAD41BB7AB385FA22A37E49A900"
+  },
+  {
+    "source": "system",
+    "name": "georgiai.ttf",
+    "sha256": "D3E4BAD27651D120AC8F2CEA42CF4B4F077264FB243F66B3CAFFCFD35465F49B"
+  },
+  {
+    "source": "system",
+    "name": "georgiaz.ttf",
+    "sha256": "3F9E512F82EAF6F1B7869B82013FB79F6EAF1A41E75A0E7B96F31F35B1022AE4"
+  },
+  {
+    "source": "system",
+    "name": "GIGI.TTF",
+    "sha256": "CF70B1CF7B70913C7F2288F037FE376E159D9E35F0619A2B412E88D7F3F5CE3A"
+  },
+  {
+    "source": "system",
+    "name": "GIL_____.TTF",
+    "sha256": "F6664B244192AB4CF3A58BB6A653700D1F345D03BB8879888BCEA1B6F8F3F97C"
+  },
+  {
+    "source": "system",
+    "name": "GILB____.TTF",
+    "sha256": "C95E47D509EADA17F78D730010A5BBB69F60A940C17DF6E4E7354C62262C1AB8"
+  },
+  {
+    "source": "system",
+    "name": "GILBI___.TTF",
+    "sha256": "E79F9C1768515A1844BD889092ECEBF5C40F301E4415AD1238A8E2F09CE8543E"
+  },
+  {
+    "source": "system",
+    "name": "GILC____.TTF",
+    "sha256": "3216F7D3A15D3107A457B93B5537784108C3237B3FB2D16494D8ECEE0A22CBD4"
+  },
+  {
+    "source": "system",
+    "name": "GILI____.TTF",
+    "sha256": "5B81F2B18D3B19BAA4CF151CD6EB6C49F8E0E58194FD0A02995CCCDEC803448E"
+  },
+  {
+    "source": "system",
+    "name": "GILLUBCD.TTF",
+    "sha256": "9C96A89A866BCC0B36D1D80F61EBB6BA9251CF9708E0060AC94546BE57DBD881"
+  },
+  {
+    "source": "system",
+    "name": "GILSANUB.TTF",
+    "sha256": "A74B5E4489BB98A96FF5F727BF33DD922703D0F3069F4CE95AA2C5D7F92D2253"
+  },
+  {
+    "source": "system",
+    "name": "GLECB.TTF",
+    "sha256": "962EBE317BFBA70511C4F04CEB3A7160DEF7E3CE8CFCB035FDDCE7EF202FF9B4"
+  },
+  {
+    "source": "system",
+    "name": "GLSNECB.TTF",
+    "sha256": "F44727CFDEF37B028EA00283FEE7FFA09B821CE2BBBFA28D518EC48976468EA5"
+  },
+  {
+    "source": "system",
+    "name": "GOTHIC.TTF",
+    "sha256": "3A9CBB5D75B2A2B0D22DC94571608E4E9DC7B88E825374985880C5722C1C9E5F"
+  },
+  {
+    "source": "system",
+    "name": "GOTHICB.TTF",
+    "sha256": "90CB613B492874A560C0FF18A3402B1D24FB7E846DFF11295D5C4644D6C75E83"
+  },
+  {
+    "source": "system",
+    "name": "GOTHICBI.TTF",
+    "sha256": "2DC5949D57D2E172601FB6F5093C1FBF15A463E29ED47C4C8FF2434BAF1C2B19"
+  },
+  {
+    "source": "system",
+    "name": "GOTHICI.TTF",
+    "sha256": "6CF57BE6F9D0BD60BD5DC6EEE7C11E87E5B19DF210156495A524B974185B9FB9"
+  },
+  {
+    "source": "system",
+    "name": "GOUDOS.TTF",
+    "sha256": "380E2CD97160E14042CEA52FF785CA92D966E29F873CF2B93E1746F3A582EC74"
+  },
+  {
+    "source": "system",
+    "name": "GOUDOSB.TTF",
+    "sha256": "F3CD0E13E4A0ED77522B1AB29061DA6658F449D1D89B56751CDCDEED86DA47E2"
+  },
+  {
+    "source": "system",
+    "name": "GOUDOSI.TTF",
+    "sha256": "71D2D85781689DE6326A229AEBA2D143A5B3E8A4F0FC93B75AF197FB63BF05BD"
+  },
+  {
+    "source": "system",
+    "name": "GOUDYSTO.TTF",
+    "sha256": "AB475061E2479350A315BF3F72D65AE9ACC37BEBEF4CF8DF979F8F6CED659216"
+  },
+  {
+    "source": "system",
+    "name": "h8514fix.fon",
+    "sha256": "CB01E1B85B291271EAF66F30BC7B71261C233D64B0CA47CB2669943200006C23"
+  },
+  {
+    "source": "system",
+    "name": "h8514oem.fon",
+    "sha256": "2DF26C466CCB1B281E80CF6CDFCDD45725BED38368D27BEF0211DE99F83A013A"
+  },
+  {
+    "source": "system",
+    "name": "h8514sys.fon",
+    "sha256": "739F0B71BD23F0D242FDD42D63644A02DF436425D147D7AD6AADD389874387FE"
+  },
+  {
+    "source": "system",
+    "name": "HARLOWSI.TTF",
+    "sha256": "A9488A827468A58C7BA78ABC284A949A27F7EF4BCB921674B354D926D1C216C0"
+  },
+  {
+    "source": "system",
+    "name": "HARNGTON.TTF",
+    "sha256": "F482F5760773767D798C64F470C08C140588E7B07510094497E7A89C3F2F319D"
+  },
+  {
+    "source": "system",
+    "name": "HATTEN.TTF",
+    "sha256": "40E898E471FA4DE3CA09A6DFED961D00D6395AF20FE6CF1C6B83C795BEA04543"
+  },
+  {
+    "source": "system",
+    "name": "himalaya.ttf",
+    "sha256": "FDEC3A7EFACD57913D3C14111837908CCBABEA5B0B44EC62527EB73ACF743AFB"
+  },
+  {
+    "source": "system",
+    "name": "HTOWERT.TTF",
+    "sha256": "D5ED7DBD872AE77E6E30CADA5287DBAA1BA755F962D0672C5ED14BEA08F08422"
+  },
+  {
+    "source": "system",
+    "name": "HTOWERTI.TTF",
+    "sha256": "8F7699A0FD02DE79D565FBD5205BE070B777B790F028C1FD7E6090E34ED81BDA"
+  },
+  {
+    "source": "system",
+    "name": "hvgafix.fon",
+    "sha256": "04443D1D5B0CE21932C5A8DDCE31D85FB00E994F757A87EA7F1AB48FB77A94D2"
+  },
+  {
+    "source": "system",
+    "name": "hvgasys.fon",
+    "sha256": "B904000CE079D3A87698A1E16D82F944DD49FC77E9326E698C9C402F2287133A"
+  },
+  {
+    "source": "system",
+    "name": "impact.ttf",
+    "sha256": "D8BBDB72E3F930157824B2E59677D3A912D4512C14A948E6656A2E3FB0C935AD"
+  },
+  {
+    "source": "system",
+    "name": "IMPRISHA.TTF",
+    "sha256": "9DB1F3315D5C18572381F3880BD2C171FA1F49A1CD6E5F5F8D97CC1317911F06"
+  },
+  {
+    "source": "system",
+    "name": "INFROMAN.TTF",
+    "sha256": "EE066D11D2933638A5D00C242A24F2C9B8BD68BD3DDB3B334123F8EFCD539F03"
+  },
+  {
+    "source": "system",
+    "name": "Inkfree.ttf",
+    "sha256": "C8AB96BC49EC1DC36936B5973FC143CA222C1A33AB27B87071A3BBC44D34CA9A"
+  },
+  {
+    "source": "system",
+    "name": "ITCBLKAD.TTF",
+    "sha256": "2934319D3C6BA08A4477A3DC4F08695D4B926FC81A316F7A278E780AB5C9609D"
+  },
+  {
+    "source": "system",
+    "name": "ITCEDSCR.TTF",
+    "sha256": "60C4F425563B12A6C0223D5C65212FFFB42F4B3D84789084AAE44C42F3416865"
+  },
+  {
+    "source": "system",
+    "name": "ITCKRIST.TTF",
+    "sha256": "A298C30E23BEB222A016AFA24D4D8F389F30AC3B8BE6763F9F94199C3B11FF0A"
+  },
+  {
+    "source": "system",
+    "name": "j8514fix.fon",
+    "sha256": "09FAA053119FB71E2F8A5AFC8B954A376122B6974D44594F37896C1A3F9E9FDF"
+  },
+  {
+    "source": "system",
+    "name": "j8514oem.fon",
+    "sha256": "03436D57A5224FA00409FAB4CA1F24C3165DCC32A0CADC7D4DBF3E004A705381"
+  },
+  {
+    "source": "system",
+    "name": "j8514sys.fon",
+    "sha256": "26A78FC33F8E190D01666E9A1F7D056E84D442F7BB3A85F150556D07D99080E0"
+  },
+  {
+    "source": "system",
+    "name": "javatext.ttf",
+    "sha256": "DF8D94382F73E6D2197B60653C3D55C28AB5CF127A82E65B8AF4ED1B52FDC412"
+  },
+  {
+    "source": "system",
+    "name": "JOKERMAN.TTF",
+    "sha256": "D0D2D8EFDBF07DF506C87F9CADCD5052A6E446C99570177B1F98555661C6937C"
+  },
+  {
+    "source": "system",
+    "name": "jsmalle.fon",
+    "sha256": "D8D504D28165D572D31441D3DFCD0DFB774D3C9D17497BB0578A326231586E40"
+  },
+  {
+    "source": "system",
+    "name": "jsmallf.fon",
+    "sha256": "8F51432DDDE758E386AC1C3F5C2A02278B1A0134EA30FFA879794087FF1D4D3F"
+  },
+  {
+    "source": "system",
+    "name": "JUICE___.TTF",
+    "sha256": "EFEF0FA6138C648F9B5694F11D3372CF2733AE6126C91DBC7B2327C00546A699"
+  },
+  {
+    "source": "system",
+    "name": "jvgafix.fon",
+    "sha256": "03DD51AFA043A2124C6E7B88B2216D990ADC5684BA0166B753DB3979AD9A0A3B"
+  },
+  {
+    "source": "system",
+    "name": "jvgasys.fon",
+    "sha256": "C7B31D6D41B52EA093FC845BB51F5FC8BB772B278A0CD8D0DAC980DC9E6B08EB"
+  },
+  {
+    "source": "system",
+    "name": "KUNSTLER.TTF",
+    "sha256": "8A9783E50F3BF892D958B7E61990D6CCAEE65DAAA0FFC246D3E1BD4FB0104B41"
+  },
+  {
+    "source": "system",
+    "name": "l_10646.ttf",
+    "sha256": "97226E81F19EFF8C8FB191745748BAB920472C005D3EC4E23D9A50A12C471D92"
+  },
+  {
+    "source": "system",
+    "name": "LATINWD.TTF",
+    "sha256": "D64B9E6668069915AE217548B010BE1B52BE99BC923E88E148A83619B0102868"
+  },
+  {
+    "source": "system",
+    "name": "LBRITE.TTF",
+    "sha256": "736EB3BDC990636D283384CF6428B03A6632AE16E81DC72CD28AECD0CDADB017"
+  },
+  {
+    "source": "system",
+    "name": "LBRITED.TTF",
+    "sha256": "8012EB0EC90AB1B7A40EEC8987927D5764055E332BDB19AB5EEB3C1CF67987C8"
+  },
+  {
+    "source": "system",
+    "name": "LBRITEDI.TTF",
+    "sha256": "B2D15815CE8F722E22885E67562A66F512F6412399D9400AC01FECD718D54839"
+  },
+  {
+    "source": "system",
+    "name": "LBRITEI.TTF",
+    "sha256": "D347D9AE8A42C63ED7DC15BBA992D00EE9E606E0AC499A8022757C275855F612"
+  },
+  {
+    "source": "system",
+    "name": "LCALLIG.TTF",
+    "sha256": "5C7E6C59E09C38C4E280504741BCFC051C95A9C931B3C92C03B7F2733F580622"
+  },
+  {
+    "source": "system",
+    "name": "LeelaUIb.ttf",
+    "sha256": "15F58CFF987DCE2CA1E7740CA6001B8E4E2589EA80898FDEDCA26D2726979F7E"
+  },
+  {
+    "source": "system",
+    "name": "LEELAWAD.TTF",
+    "sha256": "11E1960D6ACA5D6DE0FCBEDA530DBB3DEA8837D810596C54235B07A9FBE43F9E"
+  },
+  {
+    "source": "system",
+    "name": "LEELAWDB.TTF",
+    "sha256": "436BB96F8BBB151E7634FCEA07794044A8565B013E505245322DAFA13E6C3EFD"
+  },
+  {
+    "source": "system",
+    "name": "LeelawUI.ttf",
+    "sha256": "CA9A670F12D0E47C20441012A22F78AB17C1B126818E0E887EF7DB6ECF5E76B4"
+  },
+  {
+    "source": "system",
+    "name": "LeelUIsl.ttf",
+    "sha256": "F7A9D979C27BAAD75EBCD41EA45113919576C2E56AF9FFD483DD9D0EF9272A25"
+  },
+  {
+    "source": "system",
+    "name": "LFAX.TTF",
+    "sha256": "25B23E0E8BA977DA78FD0F6C13B76E561756010A73CB5A8187DD817496E25FEC"
+  },
+  {
+    "source": "system",
+    "name": "LFAXD.TTF",
+    "sha256": "1A8DD16D0D1456923C5D3824943771E63EB67E6B8660E5C1C479674FBBBA163D"
+  },
+  {
+    "source": "system",
+    "name": "LFAXDI.TTF",
+    "sha256": "FD16AF41073406530C7633BBF6976C1AECAC1F4BC9D1882135CF58EC9B31DD07"
+  },
+  {
+    "source": "system",
+    "name": "LFAXI.TTF",
+    "sha256": "27899B1624A2C13245CBFD28666090E3FE9CA17ECBA4CD6E19A615892F6C6DB5"
+  },
+  {
+    "source": "system",
+    "name": "LHANDW.TTF",
+    "sha256": "C5AB997A1C3E49CB0D34FA5A3F2C39934D39F2657DCA224FCB3B480768676501"
+  },
+  {
+    "source": "system",
+    "name": "LSANS.TTF",
+    "sha256": "EB3F949BA0F1368698E69396259E667D9FB913EBFDE3C742D493AAE5DD57141E"
+  },
+  {
+    "source": "system",
+    "name": "LSANSD.TTF",
+    "sha256": "76160CE9CD774532131CF4902B810A2D02C94F225DA238FF8C04E25875EB66C5"
+  },
+  {
+    "source": "system",
+    "name": "LSANSDI.TTF",
+    "sha256": "EB2D865BDADBDD19DACD2AA6F1A0D4E93263B3DAC13DE536106286E809ABC238"
+  },
+  {
+    "source": "system",
+    "name": "LSANSI.TTF",
+    "sha256": "CA117345D190CDA8AD6C7A41AF1D6D43C475D0FDC99C97B8D325986309597F7A"
+  },
+  {
+    "source": "system",
+    "name": "LTYPE.TTF",
+    "sha256": "B700D1BC51A11C77CA7B119B0677A9CD4DC1E61FE43A7130BC2044CD7DC9B116"
+  },
+  {
+    "source": "system",
+    "name": "LTYPEB.TTF",
+    "sha256": "993B8AD78909D2B9D67EA0001112CAC238FB65C6B31F6729FDB0B86C24E2B8AB"
+  },
+  {
+    "source": "system",
+    "name": "LTYPEBO.TTF",
+    "sha256": "187F363E9C2E328409938B4413027FE8F0C55423913BA66EA66D3F0D7FD5C74E"
+  },
+  {
+    "source": "system",
+    "name": "LTYPEO.TTF",
+    "sha256": "980E0CE5A0F4C407E90C72A16DA2A259B7FC2A0EA48D1FAF048028B2735FA941"
+  },
+  {
+    "source": "system",
+    "name": "lucon.ttf",
+    "sha256": "2CA2CFDE263FA420E8D39420F075EE9AC80BC0794272C53AC4571A88F8A075A6"
+  },
+  {
+    "source": "system",
+    "name": "MAGNETOB.TTF",
+    "sha256": "455964B4A07AF53205ED705E0F40778FF203F2C9E7C72A8BF2C4D7A3A834E895"
+  },
+  {
+    "source": "system",
+    "name": "MAIAN.TTF",
+    "sha256": "8CD40AC425585EE56A4A98F19A1F646828CEC1E9565B4A0BFAB1D4CE9D7A81C3"
+  },
+  {
+    "source": "system",
+    "name": "malgun.ttf",
+    "sha256": "7A183CF1C6C56B9609FCC16EDA8B5229FBC11758A21E669EC00343239B02192F"
+  },
+  {
+    "source": "system",
+    "name": "malgunbd.ttf",
+    "sha256": "E8CBC0B2AFCC14FB45DFB6086D5102C0B23A96E7B6E708F3122ACDE1B86C9082"
+  },
+  {
+    "source": "system",
+    "name": "malgunsl.ttf",
+    "sha256": "C0CA810A242C4482594182DB40F0F9D35A3D51BB2EEAC750E6E867B2110EB00E"
+  },
+  {
+    "source": "system",
+    "name": "marlett.ttf",
+    "sha256": "B7397ADF2DCC24CA790348A3C26DEB2122B45E5728FD25FC588DE4CF5A75B469"
+  },
+  {
+    "source": "system",
+    "name": "MATURASC.TTF",
+    "sha256": "E334BF287BDF4211FE5958C4926C8AD4DDD3F44F5FDCB2D9DCFA1394186D8132"
+  },
+  {
+    "source": "system",
+    "name": "micross.ttf",
+    "sha256": "89B42A12EA0379133FB2F4A1D1BD53058FB61E2343C1D509452D5761ACC85B7A"
+  },
+  {
+    "source": "system",
+    "name": "mingliub.ttc",
+    "sha256": "8F8AFDB3EC7047118F6DC51B29D395E697EE6770D0AFD0CD407457E2AD6E93CB"
+  },
+  {
+    "source": "system",
+    "name": "MISTRAL.TTF",
+    "sha256": "A03A3A71113D44D7BFB98E9720264F72A05BA112E191FB78EB08D11A3F41E500"
+  },
+  {
+    "source": "system",
+    "name": "mmrtext.ttf",
+    "sha256": "F9B362B1E0E09880CDF71852E3CC6DD6F7BABB3FB6C12019F39AF2135C6233CC"
+  },
+  {
+    "source": "system",
+    "name": "mmrtextb.ttf",
+    "sha256": "A96D49AA45E2800F49734578E5F5C1EAEB142E60A1FE1A4CC4D885170BE5DCFE"
+  },
+  {
+    "source": "system",
+    "name": "MOD20.TTF",
+    "sha256": "CD7C7867A456CEAE560D825CBEC1D95B3DE8CB62B00CE513DB6AFC293F243218"
+  },
+  {
+    "source": "system",
+    "name": "modern.fon",
+    "sha256": "B532BC33388B2AA350F1A497485FB63385ADFC9D25094725E4C00BB0BF77628C"
+  },
+  {
+    "source": "system",
+    "name": "monbaiti.ttf",
+    "sha256": "BF15E713F2AE14F85201AD31752054B0D88ADB64634D9A1F5A7BC032F981FF89"
+  },
+  {
+    "source": "system",
+    "name": "msgothic.ttc",
+    "sha256": "4BDE3E6392B96910FB59094C6C1A4DBFAE18FEE78D0BF13DC30616837C4F95DB"
+  },
+  {
+    "source": "system",
+    "name": "msjh.ttc",
+    "sha256": "1FD5FC7046E0EEA753988EE06D1A5A731DF68475614E2174FBBA9B4800F392AC"
+  },
+  {
+    "source": "system",
+    "name": "msjhbd.ttc",
+    "sha256": "7D55CD4801102131D991630CEA74534DCF73A9FABF4A33E54FE05DFB4F5AA790"
+  },
+  {
+    "source": "system",
+    "name": "msjhl.ttc",
+    "sha256": "15F1162A68B5859F246D89EA62AED711B1994817C72E78E3DF5D205C89C5C6E8"
+  },
+  {
+    "source": "system",
+    "name": "MSUIGHUB.TTF",
+    "sha256": "8AB5DE475B91361575858E67CE5A55F22A60FC9DC54D4025DFE3504D805CBD22"
+  },
+  {
+    "source": "system",
+    "name": "MSUIGHUR.TTF",
+    "sha256": "1DA9B5ACE583A0A52E85280264D84917630FF6D600CAEA9A1B99CBD7E8B7C07F"
+  },
+  {
+    "source": "system",
+    "name": "msyh.ttc",
+    "sha256": "D79C55E68B1131EEA0CC1C47BE4F572D964F28C682E143DB2AD09C1E4CB07A3F"
+  },
+  {
+    "source": "system",
+    "name": "msyhbd.ttc",
+    "sha256": "4508821B3DFFE01F0EF5E5326A3E60DF705A44633858811F67B6982DCE3F6EE6"
+  },
+  {
+    "source": "system",
+    "name": "msyhl.ttc",
+    "sha256": "7E9BDF90BB5D3FE1B5975FC8AE31944B8FA674122261F92C28D4EC0B9C482FA1"
+  },
+  {
+    "source": "system",
+    "name": "msyi.ttf",
+    "sha256": "80AEF1C25135B945E9DE7D09E6445C386405EB2E0EA7032D4CD00A2FE3EEF0AE"
+  },
+  {
+    "source": "system",
+    "name": "MTCORSVA.TTF",
+    "sha256": "A6F6DACB871BE365AD93FE1AAB09332F768CD2AA35FDFCA8E0053A38F5A2662B"
+  },
+  {
+    "source": "system",
+    "name": "MTEXTRA.TTF",
+    "sha256": "4B20E24F9FCAB717B90CE67EC59539B2B866ADF072B1DCAB71AF6EF34EA8CD78"
+  },
+  {
+    "source": "system",
+    "name": "mvboli.ttf",
+    "sha256": "5DFD7A4C708CAEEFAE42CDB9540946DE042BEEB8C069DFDE0DBC14C2FA0705AE"
+  },
+  {
+    "source": "system",
+    "name": "NIAGENG.TTF",
+    "sha256": "ECE195C4B0D53CE4EBAED656341708180ABFEBDDDADF219FB014A31E70410BDE"
+  },
+  {
+    "source": "system",
+    "name": "NIAGSOL.TTF",
+    "sha256": "EE5F2638432EFA7EA6273625AE2FE5DFA3D393AD0B51F8F5FB0F3D3C5AE65F6F"
+  },
+  {
+    "source": "system",
+    "name": "Nirmala.ttc",
+    "sha256": "AD02CDFC06E144AC45F318E8E5A64CBE04C7479D4BEB91D25F5A319A466B1767"
+  },
+  {
+    "source": "system",
+    "name": "ntailu.ttf",
+    "sha256": "DE0B632015447F28C2DB41C8E07C745CEDB05EAD5DBC2E73F19DA14D2E5F2151"
+  },
+  {
+    "source": "system",
+    "name": "ntailub.ttf",
+    "sha256": "CFC2ACBF9AE0205A0A258E564BDBF5466A4E49A95281A1D2E72690F149EC837B"
+  },
+  {
+    "source": "system",
+    "name": "OCRAEXT.TTF",
+    "sha256": "2B058A75FF9336C703E48B618EF759906DC9E37712E27698F74AA3EC0B949346"
+  },
+  {
+    "source": "system",
+    "name": "OLDENGL.TTF",
+    "sha256": "1D9D8D06AEC3DE7B9ABBCDAC2381F457D9D606B54F05E9B0E0187BF8565A1104"
+  },
+  {
+    "source": "system",
+    "name": "ONYX.TTF",
+    "sha256": "BABA81B90B5102D1E1807AED3A4F38ED8F3D0E45C2B12B27152D8101C4DE21FB"
+  },
+  {
+    "source": "system",
+    "name": "OUTLOOK.TTF",
+    "sha256": "1CC072157711F80296F3D013CEC95093FC1BE4E35A97406C46E76B14A97F41E1"
+  },
+  {
+    "source": "system",
+    "name": "pala.ttf",
+    "sha256": "E47D594E2E2BC31B28F87B6F66483D32F925843CEB002F919C7A403ACA48813D"
+  },
+  {
+    "source": "system",
+    "name": "palab.ttf",
+    "sha256": "8E14668BBAE03F78ED668DBE3261218881960DCD9FB80AD6C1D1DFB4226A57C3"
+  },
+  {
+    "source": "system",
+    "name": "palabi.ttf",
+    "sha256": "D0E722B91FFD5391CC2E7D6E976F274D5AEE9FE0B8D0FEDFFFE093763E695CDE"
+  },
+  {
+    "source": "system",
+    "name": "palai.ttf",
+    "sha256": "99F0AF2D1941707FECDA23DA38BAFBED5144A73A3720D773C05B9D4C445920ED"
+  },
+  {
+    "source": "system",
+    "name": "PALSCRI.TTF",
+    "sha256": "13093D9642D540CB5EFAD5CAD52AD703E11C0E1F5308BC23FF2CFD7737E7516C"
+  },
+  {
+    "source": "system",
+    "name": "PAPYRUS.TTF",
+    "sha256": "895FDEA742CDCCD53E8CE847A7D2D9C3DDBD7EBDBE0444E88246F0F9E4E2526D"
+  },
+  {
+    "source": "system",
+    "name": "PARCHM.TTF",
+    "sha256": "5B4A73788F013C252EB5877A7974E5836EEFFC1189DD7319A219080FCC908F80"
+  },
+  {
+    "source": "system",
+    "name": "PER_____.TTF",
+    "sha256": "F8202C3426B5C54B192969351F15EA35288DE44E811E9514D923898214B94184"
+  },
+  {
+    "source": "system",
+    "name": "PERB____.TTF",
+    "sha256": "8EB139CDEFF99C8297C95BF857D94DEF798116D02FDCF72CEFB88D43FE7A33D4"
+  },
+  {
+    "source": "system",
+    "name": "PERBI___.TTF",
+    "sha256": "F8346184D59314A919926DCFB60DA96421781AB19C2E04C2F76F0F82ACE8CEE4"
+  },
+  {
+    "source": "system",
+    "name": "PERI____.TTF",
+    "sha256": "2F52EC437A22912EC82C06AFDDE46C6B1C7593B44025C4627901D353A965B161"
+  },
+  {
+    "source": "system",
+    "name": "PERTIBD.TTF",
+    "sha256": "1024C55E896123DAD43B1A15F0C86640556B01E9348EB797E6D7C5A889178D6B"
+  },
+  {
+    "source": "system",
+    "name": "PERTILI.TTF",
+    "sha256": "5B90D215F586C91CBACEEE9E96D8840431E6B4713909DD47AB70084A067D0B10"
+  },
+  {
+    "source": "system",
+    "name": "phagspa.ttf",
+    "sha256": "538949482D964E9F353A3A8D860BB3EDA93B46B830F3B677E4F53EB2FF3A6E7D"
+  },
+  {
+    "source": "system",
+    "name": "phagspab.ttf",
+    "sha256": "03E4E45BB8EBB6D055A5584166CC26712BF7E746EA29CB6E548341361D31DC85"
+  },
+  {
+    "source": "system",
+    "name": "PLAYBILL.TTF",
+    "sha256": "673E9F49ACE279C73711DD778037B5D435790BE236C9E5892609794B0BB4377F"
+  },
+  {
+    "source": "system",
+    "name": "POORICH.TTF",
+    "sha256": "1A98BBB22C3097E418A263CA80B63AC1264E8CBD03D5F0A7143BC598297A387B"
+  },
+  {
+    "source": "system",
+    "name": "PRISTINA.TTF",
+    "sha256": "4BD22F9CFA8255C17EF5734964BDCEA39F0614C1975F9D495576A0110F5BF177"
+  },
+  {
+    "source": "system",
+    "name": "RAGE.TTF",
+    "sha256": "4E06CFA893F7E1E656709AC2CC240CF17CC82DA9FB8DF1AFBF689940E47C0CFD"
+  },
+  {
+    "source": "system",
+    "name": "RAVIE.TTF",
+    "sha256": "7019D811B304287BE2223F1667E0989F862951CBBA660BDE13A86BB103D97B80"
+  },
+  {
+    "source": "system",
+    "name": "REFSAN.TTF",
+    "sha256": "26D345F357D8213475EFF6459CCF2DBC9D707E2F8C0445540F3BB183F717C0F0"
+  },
+  {
+    "source": "system",
+    "name": "REFSPCL.TTF",
+    "sha256": "0F9CD250887E38B99FF7111769D249DAEE8634C2C875F49C3599017BD2586AAB"
+  },
+  {
+    "source": "system",
+    "name": "ROCC____.TTF",
+    "sha256": "967465E783B62CE5FDFB10183753DDFA0BA6396036340FD3CC67F85187D57689"
+  },
+  {
+    "source": "system",
+    "name": "ROCCB___.TTF",
+    "sha256": "BDA7C484B491BB10914D668300C6560621DE1B091784010F2D4D239020B6E5BE"
+  },
+  {
+    "source": "system",
+    "name": "ROCK.TTF",
+    "sha256": "0C61E5CE8296A55761CDB9D350D4C990BE4CDA8890CC70F2ABDEDFC357F96D00"
+  },
+  {
+    "source": "system",
+    "name": "ROCKB.TTF",
+    "sha256": "FC9FD442D2DCD719C88D42121D69F5DD9DDA02CC1C8AFA025D261EC28795468F"
+  },
+  {
+    "source": "system",
+    "name": "ROCKBI.TTF",
+    "sha256": "C8A0F6976209CC198BC47EE287FD872FD86690F4D2893057E7EE92DD1235FB5F"
+  },
+  {
+    "source": "system",
+    "name": "ROCKEB.TTF",
+    "sha256": "6C52077681D5D1831B9E8F6621DEB82DE960418D24FE39D8CDC88778FBB19E30"
+  },
+  {
+    "source": "system",
+    "name": "ROCKI.TTF",
+    "sha256": "70AF64A5BC061505E7A1CB1CD691811768A7CC84E53D48FCB526DEB53F8C7A57"
+  },
+  {
+    "source": "system",
+    "name": "roman.fon",
+    "sha256": "25733F3E5DDDEBEA00C32382D6E40438282EA740F23955010CB38C4B1E312297"
+  },
+  {
+    "source": "system",
+    "name": "s8514fix.fon",
+    "sha256": "C09FBE621F7E50BC25B83C990568408FD6A2753D6869A3B5AE758125E23D9AA1"
+  },
+  {
+    "source": "system",
+    "name": "s8514oem.fon",
+    "sha256": "CB4745A7D0A3A0D552367D086182BFEFBDCC974249AF5CDF1750AFAC9FAD7EB3"
+  },
+  {
+    "source": "system",
+    "name": "s8514sys.fon",
+    "sha256": "80D81E98BEA979A33C2E0E72DE623BF2D373E235B0F2F3D2D1883035143FD993"
+  },
+  {
+    "source": "system",
+    "name": "SansSerifCollection.ttf",
+    "sha256": "EB78C210D380FCE7D3822B3A5CCFA808F1EB0390DE6237F5460970679F393CE0"
+  },
+  {
+    "source": "system",
+    "name": "SCHLBKB.TTF",
+    "sha256": "A13C13A72C0AAFC2BE6BAF52FD28B1745AF6F0FD5FBD365499C7298F4EE416A1"
+  },
+  {
+    "source": "system",
+    "name": "SCHLBKBI.TTF",
+    "sha256": "8DECCA6DF27BE6BB2BD15801DD9CDE62502BF4FB20EFD835038861455FFE763B"
+  },
+  {
+    "source": "system",
+    "name": "SCHLBKI.TTF",
+    "sha256": "73FF30499A0C673440E6DF6E134E0731E586112AB99A0553F7C4DBB28F84366A"
+  },
+  {
+    "source": "system",
+    "name": "script.fon",
+    "sha256": "EACBFCA9A5EF05A108EF5337C773D82A43398BB8EA177E5EBEEF62934DD75811"
+  },
+  {
+    "source": "system",
+    "name": "SCRIPTBL.TTF",
+    "sha256": "EBD9CA7DC28FEE37C942B4084F377711BA571DA5FD7154125ABF8F81C9628CE6"
+  },
+  {
+    "source": "system",
+    "name": "segmdl2.ttf",
+    "sha256": "A2EFC8B8E51FBD031A7142A1ADE8866FA904C0C349511ABC579EE53F8A926F31"
+  },
+  {
+    "source": "system",
+    "name": "SegoeIcons.ttf",
+    "sha256": "AF496BD8ED18E8B45EA9C914BB3319204AB4FAC450E0F4D3AAB62BAC6C02E5E9"
+  },
+  {
+    "source": "system",
+    "name": "segoepr.ttf",
+    "sha256": "91046862E08FBADE0BDD648E81C4EFBE6A963947F8B6E32B64A28FE39073C468"
+  },
+  {
+    "source": "system",
+    "name": "segoeprb.ttf",
+    "sha256": "3CCED0162DDB9E5F1E63EE1B36FD6E581C090318DCE1A0AF01B77F5EA9952C80"
+  },
+  {
+    "source": "system",
+    "name": "segoesc.ttf",
+    "sha256": "B24AA49A4BCB99A0FFC60CAD77F00941E4B121153D8B0A519C03719D9BE6004E"
+  },
+  {
+    "source": "system",
+    "name": "segoescb.ttf",
+    "sha256": "6CD482205E1390B32A2B6327E1E5039424E346172C187074EAC12006BC51935E"
+  },
+  {
+    "source": "system",
+    "name": "segoeui.ttf",
+    "sha256": "704EADA12961A27FD271F7D3B09E2066520E758390C1776744EFF430FEE30F6E"
+  },
+  {
+    "source": "system",
+    "name": "segoeuib.ttf",
+    "sha256": "B169E636719880976A97E94E3B1CB3DBE5F4A38EABC037BF9F2A9165154C3AD2"
+  },
+  {
+    "source": "system",
+    "name": "segoeuii.ttf",
+    "sha256": "F9FEAEEE8B20751C15700B4FB03571B335F52E91EDECE7FB7AA1CEAA6EEB0DB7"
+  },
+  {
+    "source": "system",
+    "name": "segoeuil.ttf",
+    "sha256": "0DBDDF9E20B2DC0FACD568C877AA1155B3597C09A7CA41D00CA580AF25D1CC51"
+  },
+  {
+    "source": "system",
+    "name": "segoeuisl.ttf",
+    "sha256": "288A8E3FCD0F6090881DCC469B557F55E0A85864ABE1CC24330BB4F08105F69B"
+  },
+  {
+    "source": "system",
+    "name": "segoeuiz.ttf",
+    "sha256": "F2ECFF1A943929F07A7B872C948B1DE57FE688AC7D0BAB6FC9F624C95A97DBFE"
+  },
+  {
+    "source": "system",
+    "name": "seguibl.ttf",
+    "sha256": "BDF29C9B7484C631F19D6EF436A63D15F8A1A82BC856F1A0F6906C41A097D2B1"
+  },
+  {
+    "source": "system",
+    "name": "seguibli.ttf",
+    "sha256": "6EFCB158B0093BDEB6C308A93E10C2240E6510B99B756D9583CB59B7E219AAF9"
+  },
+  {
+    "source": "system",
+    "name": "seguiemj.ttf",
+    "sha256": "451DF9BB5546055AF625FF86AA72695DF43E8E170B4C6C1316FE44E9C7A22F7C"
+  },
+  {
+    "source": "system",
+    "name": "seguihis.ttf",
+    "sha256": "A162CEEAF701B55D11C542DAF1C39C52BFAF686496505BFF2EB75CA24814C136"
+  },
+  {
+    "source": "system",
+    "name": "seguili.ttf",
+    "sha256": "07BBF002D8DCCB6BF7DB8E31207076BF357FE92B1E5F82A20D2C941D59EBEB96"
+  },
+  {
+    "source": "system",
+    "name": "seguisb.ttf",
+    "sha256": "6C3FD894B19950B10C34BF64069EF821EAF2F58F959146306FEE5B367472E501"
+  },
+  {
+    "source": "system",
+    "name": "seguisbi.ttf",
+    "sha256": "16847ED882097CD1C0D45C63B6D75C3021F2133C64DB03796F57DAC198D0B2AD"
+  },
+  {
+    "source": "system",
+    "name": "seguisli.ttf",
+    "sha256": "032EB41F836C3D6FD765DC4C287EA87F7F0C392A454FFC58D7E5FBE29D1FEE86"
+  },
+  {
+    "source": "system",
+    "name": "seguisym.ttf",
+    "sha256": "A4A35DCC62CD30E1A6C97B695ECEF83E59D2B149E3AF834F6A49F11851D56B37"
+  },
+  {
+    "source": "system",
+    "name": "SegUIVar.ttf",
+    "sha256": "27CA1AB4BD5AD3B0404EE6A9A03B143408DBD7E5A4C9E4B2054639C03FC0F682"
+  },
+  {
+    "source": "system",
+    "name": "sere1255.fon",
+    "sha256": "D71C345A39618C4B65E80FFFFF436B25117CC3714015669B8FC203C1075D5656"
+  },
+  {
+    "source": "system",
+    "name": "sere1256.fon",
+    "sha256": "9BF2E455A0DED1F56FDBF0468C35EB78717D378190E7A96A093D6F878CCC5F59"
+  },
+  {
+    "source": "system",
+    "name": "sere1257.fon",
+    "sha256": "FEDD3963B48BF26E95BEEA23C378111E865F0F774B83CC4B0927C539DE4951C9"
+  },
+  {
+    "source": "system",
+    "name": "serf1255.fon",
+    "sha256": "1E605CDDE340353CF0F9EE05ABAF0F90D8CF6D34B2080915E45ADC91D6FE86B1"
+  },
+  {
+    "source": "system",
+    "name": "serf1256.fon",
+    "sha256": "D28F5F91888F1D1E34E2E3B859F318106D2ED7720A59C13C5E9A21D338C4C8AE"
+  },
+  {
+    "source": "system",
+    "name": "serf1257.fon",
+    "sha256": "9B517F0F2A9684062B08D1F0CF26FB394E20F780117C1BC4CD73D7C0304CEFEF"
+  },
+  {
+    "source": "system",
+    "name": "serife.fon",
+    "sha256": "19BFE5865332CA1F1392BF77950F79DBB7D9E5600F79BC546397567310364FE2"
+  },
+  {
+    "source": "system",
+    "name": "serifee.fon",
+    "sha256": "3AED0F6EC1E924E669DF63B57619656C45814AE8F7BFA481066CCB291C3F8F5C"
+  },
+  {
+    "source": "system",
+    "name": "serifeg.fon",
+    "sha256": "2879C43E213BC99E95D1A21A5C4D63B30FD12E2B3CD87218173BF16A9B262365"
+  },
+  {
+    "source": "system",
+    "name": "serifer.fon",
+    "sha256": "AC683ECDE85DF79711DC5EFA4367C94C1C6E7C6AF7CBD983AB2B7DE7D08BFAF2"
+  },
+  {
+    "source": "system",
+    "name": "serifet.fon",
+    "sha256": "ECD0B10493797CA6269C6FE2F6F56D3984E8E65C28F718643D61C133F8BA536A"
+  },
+  {
+    "source": "system",
+    "name": "seriff.fon",
+    "sha256": "03A22AFA8A2EB02D21C601FA575DDCC9E0496A2658C1DC73B8029566DC432E00"
+  },
+  {
+    "source": "system",
+    "name": "seriffe.fon",
+    "sha256": "FCFA955CCD3B5C2B21D2222E3044F3DB1A530547EC4386B3751AD9BA0516E3FB"
+  },
+  {
+    "source": "system",
+    "name": "seriffg.fon",
+    "sha256": "D28CEA1B91DC6EB4C27F6A4E3A56FCAB5A0A1666DBC2302A2ACD7F5FDCE2D96B"
+  },
+  {
+    "source": "system",
+    "name": "seriffr.fon",
+    "sha256": "47E4563BB47FE56480B6511888145734F84C89869D0AD1FEA3BEF12550BC3593"
+  },
+  {
+    "source": "system",
+    "name": "serifft.fon",
+    "sha256": "9677467FEB714A89DE457E262FF6647708B7DE66127671B77F7E1E92AA0C2F41"
+  },
+  {
+    "source": "system",
+    "name": "SHOWG.TTF",
+    "sha256": "80CD2486979C2C18F9DD59277C0FD800959AFA1CE23820DCF7BCE31F208647AF"
+  },
+  {
+    "source": "system",
+    "name": "simsun.ttc",
+    "sha256": "1526AC24375F51F6EB73BC2D3F8072DBE4A80A3A65217677C9D9A84F67DAB2AB"
+  },
+  {
+    "source": "system",
+    "name": "simsunb.ttf",
+    "sha256": "2A476CA00B5FBBBC12A4C5335634722B11A495ED87429284325701F1E36B596A"
+  },
+  {
+    "source": "system",
+    "name": "SimsunExtG.ttf",
+    "sha256": "9CADCD0AB3D549446B51001D9896773D87AD012D93D842532F321ECA514BFFD8"
+  },
+  {
+    "source": "system",
+    "name": "SitkaVF-Italic.ttf",
+    "sha256": "74D4B98AABE85E16CB2FA6583C93F9F17642234D030A38462C36D1BCDDE65928"
+  },
+  {
+    "source": "system",
+    "name": "SitkaVF.ttf",
+    "sha256": "9F71AABF76CCC757D25E18801D6A37E45CACC8B74C8B42A19E9F36CA99EEF594"
+  },
+  {
+    "source": "system",
+    "name": "smae1255.fon",
+    "sha256": "409B927D6CE8940A7FC42E899518AE8A82BA2DF165F9409D99B09A544415AB6C"
+  },
+  {
+    "source": "system",
+    "name": "smae1256.fon",
+    "sha256": "053EED809B2F3BBB473C3F34D5577B2B716F7FEE43AC1B4A6CD2E1B91425074B"
+  },
+  {
+    "source": "system",
+    "name": "smae1257.fon",
+    "sha256": "A1AA44A0012E283913977349E1C632F3306291EBA91063438FDAFBC6E3DD0A18"
+  },
+  {
+    "source": "system",
+    "name": "smaf1255.fon",
+    "sha256": "C687FEA5D8A8A28567323210E5CC868F7F54D72B2B4AB6B5CC8AC1F6A359ACAA"
+  },
+  {
+    "source": "system",
+    "name": "smaf1256.fon",
+    "sha256": "0E183F677D1E8AABF78259D571C270A305353EF855CE3846B46BB0DB484C8091"
+  },
+  {
+    "source": "system",
+    "name": "smaf1257.fon",
+    "sha256": "0D445E4012DFFE708F817B9B2F5D347591C5C3E2343257DEA358F9A09EFB9B2B"
+  },
+  {
+    "source": "system",
+    "name": "smalle.fon",
+    "sha256": "DE416395301DA32C96BF34625483EA6ECDCDAAEB9FF72CDCA00B5AF4D7092DA9"
+  },
+  {
+    "source": "system",
+    "name": "smallee.fon",
+    "sha256": "8D8CCFCCE003DE503F930FF9B564C75B8F044B04F61758390A5D7A48DF583470"
+  },
+  {
+    "source": "system",
+    "name": "smalleg.fon",
+    "sha256": "000CE547B8D2AE7EEFB656F3EE12DE2BB55EA14B5E038CA7D85609D7ACEAF06E"
+  },
+  {
+    "source": "system",
+    "name": "smaller.fon",
+    "sha256": "EEF58552BD1965BDEAEBC5C2B351267CED97932C6176CF2995027CF063AB5175"
+  },
+  {
+    "source": "system",
+    "name": "smallet.fon",
+    "sha256": "F58D2503D687451FF63C0E14F8BAC21A3392E99AD2F1B28EE687DED017602A73"
+  },
+  {
+    "source": "system",
+    "name": "smallf.fon",
+    "sha256": "371C8F75993177F8FFBBA9E6BA0B910EC5C88EE2F8EDBA23B3E08A20F861DCB3"
+  },
+  {
+    "source": "system",
+    "name": "smallfe.fon",
+    "sha256": "05A44B4AA110356E3A01D86934810ED17B5FE3F78FE7EE587B48E4F12C4D04EA"
+  },
+  {
+    "source": "system",
+    "name": "smallfg.fon",
+    "sha256": "0426A1C4864FA355F269659DCF43FECBEC844FEB4BCE1689AC05077B69953652"
+  },
+  {
+    "source": "system",
+    "name": "smallfr.fon",
+    "sha256": "4F24AB635890D31F6CCAD984754B7AE153E1634D11DF7625615AD40C2B547A47"
+  },
+  {
+    "source": "system",
+    "name": "smallft.fon",
+    "sha256": "EE2276481D638F38AF68CD4BA2C6A573B803692E96AA57057D0960DE59D64000"
+  },
+  {
+    "source": "system",
+    "name": "SNAP____.TTF",
+    "sha256": "B9E8A921CC54334132052F880FC1B8B236CB6F41B1CFA4618EA399014E6CEA4D"
+  },
+  {
+    "source": "system",
+    "name": "ssee1255.fon",
+    "sha256": "A4FB1CA3B12DA7856222F4225CD97CFBB4560D35F4BA4552B016C6105359F1DB"
+  },
+  {
+    "source": "system",
+    "name": "ssee1256.fon",
+    "sha256": "AC5CD31797C5A43E0AF855BCABBE140E77DCE6517E0BB25434E6644FEFF02495"
+  },
+  {
+    "source": "system",
+    "name": "ssee1257.fon",
+    "sha256": "293FF761817F2C94585DE089EB5D35AC8F83A2EDFB086E2BC233FCC9A1B9D360"
+  },
+  {
+    "source": "system",
+    "name": "ssee874.fon",
+    "sha256": "501E4BD0483D4547652C00FDDEBF5D083C628208D93B9A2334ACFB361A2F9859"
+  },
+  {
+    "source": "system",
+    "name": "ssef1255.fon",
+    "sha256": "3F769ABF418CD7552EF4AF292499797EA55D32E04AB52442A74C614655C03BF4"
+  },
+  {
+    "source": "system",
+    "name": "ssef1256.fon",
+    "sha256": "EA700C6429FF4FC8740C58A06F468F4DCD675C076159236C2EDC3FBF0B6B0AF3"
+  },
+  {
+    "source": "system",
+    "name": "ssef1257.fon",
+    "sha256": "6AD05B5DAFE23E41A2E914089E32B73EF1DAD3CD0AFCE01A7E47FCF1097589EC"
+  },
+  {
+    "source": "system",
+    "name": "ssef874.fon",
+    "sha256": "2368FD123E0E7D379677728B36FB4B5C18B1B4AAEF09DC928EE1A8EE1B285EF1"
+  },
+  {
+    "source": "system",
+    "name": "sserife.fon",
+    "sha256": "28877EEE4CCDA2A33E0FAC39DA7F3EFFDEA061E4FD9CC019F00D82405B9F9682"
+  },
+  {
+    "source": "system",
+    "name": "sserifee.fon",
+    "sha256": "B99AD27D296E74FD6DC795C524F3312F41D0B2EC5CE88554511FD7B3DBA2D4C7"
+  },
+  {
+    "source": "system",
+    "name": "sserifeg.fon",
+    "sha256": "CBA1D43181B319D7556FA4C096CF5D9A938E9EFA212EE77B56DB980C7C50B5D4"
+  },
+  {
+    "source": "system",
+    "name": "sserifer.fon",
+    "sha256": "0F94A8F3B69AD0DEDAEE83700AAD8F46B30388A4ACF7F4374A1DB861EB5F2EFD"
+  },
+  {
+    "source": "system",
+    "name": "sserifet.fon",
+    "sha256": "85E70EACB8C73A048B09EF2712EDDBC0AD2EA19A9D7B73649C7E5EF175674A68"
+  },
+  {
+    "source": "system",
+    "name": "sseriff.fon",
+    "sha256": "3C71CC8C20932FF14D89B4489BC83F2FB015D134DB0E537E859A80AF34D7B242"
+  },
+  {
+    "source": "system",
+    "name": "sseriffe.fon",
+    "sha256": "C6D83AB1031FA3FDAAA4BF0949F99037FB1047942E59D18E4250C71A73260805"
+  },
+  {
+    "source": "system",
+    "name": "sseriffg.fon",
+    "sha256": "681DC459995971C67BB56C2072CAA5FA4CA3CFF83DAB55F2F06CD49591318AC0"
+  },
+  {
+    "source": "system",
+    "name": "sseriffr.fon",
+    "sha256": "770EE7E6B277155FBE0AD0C6F5C8365B16CBF7F7CD86C89AD1F04E0D81695558"
+  },
+  {
+    "source": "system",
+    "name": "sserifft.fon",
+    "sha256": "A19E0D490AE390C8B9D788FFC1221887BDC5A9BE5343E3CB0BE1CCD5CEF0AD00"
+  },
+  {
+    "source": "system",
+    "name": "STENCIL.TTF",
+    "sha256": "5D53B38FA8FF33D15676CDCD78B261681BFDA861C449B4F7DDFD7574A5C11E18"
+  },
+  {
+    "source": "system",
+    "name": "svgafix.fon",
+    "sha256": "3A25851CB69C03C7B48E5D23E92D4E85A99E91CD0F5151593163767D1BC9A34D"
+  },
+  {
+    "source": "system",
+    "name": "svgasys.fon",
+    "sha256": "6B16818C057024F588F4F423CB1F50D24E092FCA3C9B5C8C1943CF5B3EA70759"
+  },
+  {
+    "source": "system",
+    "name": "sylfaen.ttf",
+    "sha256": "AC278D932D59558A76817E98051B1DAE53867AA81AD83E5198B1B4C4B8066A08"
+  },
+  {
+    "source": "system",
+    "name": "symbol.ttf",
+    "sha256": "BBF1192965E5266FBF23370416337D2861FC1E8BD349DEF93F2994BA67382FC3"
+  },
+  {
+    "source": "system",
+    "name": "tahoma.ttf",
+    "sha256": "9AF03D4AD44A3B413D92F7DE48B94AA7CC8A1471A75D498406EAE837F62EE1D1"
+  },
+  {
+    "source": "system",
+    "name": "tahomabd.ttf",
+    "sha256": "B16ED1A15E0CABEA8D41D9F8899C253CD61AC466AF5E3980D02BD0CF311C2267"
+  },
+  {
+    "source": "system",
+    "name": "taile.ttf",
+    "sha256": "F5151D081F6AFEA4C26464E0CD5E695F57A99209CFEEA2F483C3108684660EB6"
+  },
+  {
+    "source": "system",
+    "name": "taileb.ttf",
+    "sha256": "1878842D8DBDF8489794AF0BACE95A956DB270DFA506DDCAABF94FA827B769AC"
+  },
+  {
+    "source": "system",
+    "name": "TCB_____.TTF",
+    "sha256": "64DF8CE11B656BDDA3E35275B83DEC7C40FC8A0A73D8A921918FB99B538F62D0"
+  },
+  {
+    "source": "system",
+    "name": "TCBI____.TTF",
+    "sha256": "4FEE7243FFB931F65713DE0537A145F6AA1E7302C8398FEA68C4864D41E7FD98"
+  },
+  {
+    "source": "system",
+    "name": "TCCB____.TTF",
+    "sha256": "B068CD471C07907A772B6F39A415D33D6328D32D1EA0032BE9A717CB4B80B254"
+  },
+  {
+    "source": "system",
+    "name": "TCCEB.TTF",
+    "sha256": "9E8A6AF516706030B8536B2EA6535664CD9BEA916FB15304556D8139A6945FF9"
+  },
+  {
+    "source": "system",
+    "name": "TCCM____.TTF",
+    "sha256": "73655BC3A86553EA1D76DF8C8EED0E8D0DAEBC797ABA885CDE99833FFE9545DD"
+  },
+  {
+    "source": "system",
+    "name": "TCM_____.TTF",
+    "sha256": "10DF71CEF84AE0D7031D7FFA072B185343365BE0E59BEC4AC231E7C77811584B"
+  },
+  {
+    "source": "system",
+    "name": "TCMI____.TTF",
+    "sha256": "3FFA539609563836DC5546F473F6E7A3B7E4C9F7BA5876522925A980AB87FD7F"
+  },
+  {
+    "source": "system",
+    "name": "TEMPSITC.TTF",
+    "sha256": "1B20B818BE881CF16E711DAF7E3C44BE66A93B581BCD7B580A4423F18595FB35"
+  },
+  {
+    "source": "system",
+    "name": "times.ttf",
+    "sha256": "931C5DE5C70401D9324D5014C123802B4FB753000360CEB2F56C589403CD58C5"
+  },
+  {
+    "source": "system",
+    "name": "timesbd.ttf",
+    "sha256": "54FBE2C70AF7C85A97BED0573227E3CCC4B2486012E3CA2A40C6BC77065846F5"
+  },
+  {
+    "source": "system",
+    "name": "timesbi.ttf",
+    "sha256": "3A29D114CB5229E8DBDA5BEF6C69BE4A210A13B7277DE4D66E9FC86963226F6C"
+  },
+  {
+    "source": "system",
+    "name": "timesi.ttf",
+    "sha256": "E7F7A88B65188328AEA58670F955022E23C712F55679524729DA1E4E03C49D88"
+  },
+  {
+    "source": "system",
+    "name": "trebuc.ttf",
+    "sha256": "FE3E8BDD64C1C9F3B9CF5189D06510C80D72CEC28E03D04BFFC560F77EEC58D1"
+  },
+  {
+    "source": "system",
+    "name": "trebucbd.ttf",
+    "sha256": "DFCC306777A594D2815368547DD897E2AC82AFF8073E55D9E682569939E49B81"
+  },
+  {
+    "source": "system",
+    "name": "trebucbi.ttf",
+    "sha256": "87942234AB0CC4400088648BEF8D1F7AFC4C44E676C7ED6B32CA31462C18307D"
+  },
+  {
+    "source": "system",
+    "name": "trebucit.ttf",
+    "sha256": "9C9DC0CD0FD6B1A06E8F406D04BB15A88AAF20328D3E166C12D6BC7994B781D2"
+  },
+  {
+    "source": "system",
+    "name": "verdana.ttf",
+    "sha256": "6A8481FE107EE547893C018B13DBA291C2020BEC3DE5DA6525D9AC09F6BC2105"
+  },
+  {
+    "source": "system",
+    "name": "verdanab.ttf",
+    "sha256": "F3245F5F38F61BD1CEEFB0F1338A5B88A21E6220832C2F43A38BBC7E1547C36F"
+  },
+  {
+    "source": "system",
+    "name": "verdanai.ttf",
+    "sha256": "14F2EBCDAA1B77E5993A8533662E4BD3EBFE2C5771B6DAAFD8CCB39B2AD588B9"
+  },
+  {
+    "source": "system",
+    "name": "verdanaz.ttf",
+    "sha256": "D71F81C83EC63EAA32D36D5DF7BE1D9E71D3EA9150F47CEBDA2924923CBBF18A"
+  },
+  {
+    "source": "system",
+    "name": "vga737.fon",
+    "sha256": "03814E56747DCCC2E4CFDCDAE396E20A38A78EAF87F0ED0CD0D88E5FC3DB0BBF"
+  },
+  {
+    "source": "system",
+    "name": "vga775.fon",
+    "sha256": "BA97BC035BFCEB4C046EBE2C344FDD4E49154D1DD540DC019FB0D49CBBD1943F"
+  },
+  {
+    "source": "system",
+    "name": "vga850.fon",
+    "sha256": "59458279C5338248379476102A61CED0AFA566F3CE1D0EAA0F75E25667CD60CB"
+  },
+  {
+    "source": "system",
+    "name": "vga852.fon",
+    "sha256": "FC00005FF7B93F5260CDD56FEE9F8A06BE02391C44AAA4EA4A23C27501375304"
+  },
+  {
+    "source": "system",
+    "name": "vga855.fon",
+    "sha256": "4CA5D19A01D4564B698D0AE41F4577B1E1834B1558801F9A3172E4A02C6B8C1A"
+  },
+  {
+    "source": "system",
+    "name": "vga857.fon",
+    "sha256": "12CD95B177F807E9A1C42A0DFF4224350D4DD16BA117205D3E410CE346D308A8"
+  },
+  {
+    "source": "system",
+    "name": "vga860.fon",
+    "sha256": "598E54796E4301CE4565F3A5629AA96A2D97B0DE601E1DFF3018C31646199B00"
+  },
+  {
+    "source": "system",
+    "name": "vga861.fon",
+    "sha256": "D993D125FB4B79A116690EFCF80C80A986E5D9103521D8CA10D6DA00A0EB47E9"
+  },
+  {
+    "source": "system",
+    "name": "vga863.fon",
+    "sha256": "91E1F5975AD37BBF431306F8743D6FDFA173594B5F110CFF0FE360F1656FACDF"
+  },
+  {
+    "source": "system",
+    "name": "vga865.fon",
+    "sha256": "33E756A24027A878090FFF68702D84B9615490E1E3E5E719417BC85C2A824A59"
+  },
+  {
+    "source": "system",
+    "name": "vga866.fon",
+    "sha256": "1D714E4FE2AEFB9FAAEF0CD27D79AA1077983F46FCF202F9E8686C6E7F3B68FE"
+  },
+  {
+    "source": "system",
+    "name": "vga869.fon",
+    "sha256": "E398552E1514119EF20CAC3E6BE3BAA27411B086D61FE34A7FC20494DD5F39FE"
+  },
+  {
+    "source": "system",
+    "name": "vga932.fon",
+    "sha256": "477213515BAAA22B0FFEE373E885CC5DEF232164F14D734212A4C409B2805701"
+  },
+  {
+    "source": "system",
+    "name": "vga936.fon",
+    "sha256": "FF823B1114DD9B1A53A84F6741054397587D52C657CDACDB6C63E93BDD45482E"
+  },
+  {
+    "source": "system",
+    "name": "vga949.fon",
+    "sha256": "DE4F6AEF61A4798FCC2C13A093E0709DCB14C4FEF43B7F27FBC9CA50EA82FBFB"
+  },
+  {
+    "source": "system",
+    "name": "vga950.fon",
+    "sha256": "E0E62F368C03E50E38E74C706BCB3A287E844FAB4ED11E7C2C425BFF7AFBB5E3"
+  },
+  {
+    "source": "system",
+    "name": "vgaf1255.fon",
+    "sha256": "23855E29F60DC2CC50279A3DD2A5E3AA376B1F4504A1C48132D82E4F33960888"
+  },
+  {
+    "source": "system",
+    "name": "vgaf1256.fon",
+    "sha256": "766B20CD7A4C905B91EEA6D0782E71B852CAA1531A6A1FC43921943D95F6AA8E"
+  },
+  {
+    "source": "system",
+    "name": "vgaf1257.fon",
+    "sha256": "DFE8AE7A64BB0A97D726806D654348671CAE5A2C38060AC8891E31BF5CE1C80A"
+  },
+  {
+    "source": "system",
+    "name": "vgaf874.fon",
+    "sha256": "9AE1C525224824CBB209B46C64D19CFAC121F1BEE266A9924EC5319F7EA45295"
+  },
+  {
+    "source": "system",
+    "name": "vgafix.fon",
+    "sha256": "57402D1E89DC0D8368CDE612D720AB4A6A813BFE5E243E9DA2775013E06F2B0F"
+  },
+  {
+    "source": "system",
+    "name": "vgafixe.fon",
+    "sha256": "496B3A671D898D7F451831168AF63160C7BDEEA47D6EF023FA7DA0943744D355"
+  },
+  {
+    "source": "system",
+    "name": "vgafixg.fon",
+    "sha256": "F6D59963F752047509B8821DA16F2DCF5E484A45A03961DED29A4147EF634E79"
+  },
+  {
+    "source": "system",
+    "name": "vgafixr.fon",
+    "sha256": "E06A71BFCE25FFA6A93BCFA6F380484C88A992FC1282FB4F1F5A23FE6CC781D0"
+  },
+  {
+    "source": "system",
+    "name": "vgafixt.fon",
+    "sha256": "BBEB8B92164FCE63CB835F59BA1FF554A0E30EDF813D30477A44721030FBA3F4"
+  },
+  {
+    "source": "system",
+    "name": "vgaoem.fon",
+    "sha256": "011326F65E151D83C157EF6FDD23A2D851E8D0F2662D8409EA0B4A142E343A13"
+  },
+  {
+    "source": "system",
+    "name": "vgas1255.fon",
+    "sha256": "99F5C10E733A41A701F34969C5062932AFCAD780B8D1728C706CE2882B2B6CF5"
+  },
+  {
+    "source": "system",
+    "name": "vgas1256.fon",
+    "sha256": "9D9AD93CF4C0047F55E1E53183F65BA7B033988DE119A92DCD21B9FC375D2F33"
+  },
+  {
+    "source": "system",
+    "name": "vgas1257.fon",
+    "sha256": "1DAF098793B273F29EBE5B358AB0BDB158F560CCDE26A5DD1DB7B7F9C8DBBC76"
+  },
+  {
+    "source": "system",
+    "name": "vgas874.fon",
+    "sha256": "5F65C9A7BCF68C5EAA5FCD11A48CE27BE79360EFB5A7C6AB7DEF24C9138FEF94"
+  },
+  {
+    "source": "system",
+    "name": "vgasys.fon",
+    "sha256": "7BAEFA14EF8EF2355374D0B5061043DD5F4F8C33FF57680366E4A725F91646F8"
+  },
+  {
+    "source": "system",
+    "name": "vgasyse.fon",
+    "sha256": "FF5BC967C1A565F42BB0A02F43AEB7E5C2333CAFA5B75E7A3339CF1AAA5883BD"
+  },
+  {
+    "source": "system",
+    "name": "vgasysg.fon",
+    "sha256": "868BB859FA5A5DDB4027B1C8E7B6071FBCCB62AD9608EE7B56583BA3B705D823"
+  },
+  {
+    "source": "system",
+    "name": "vgasysr.fon",
+    "sha256": "F90C3A12A0A1ADACF59AEFA20E7020478B3B38FEF15BD4E1495A98750B3F57A3"
+  },
+  {
+    "source": "system",
+    "name": "vgasyst.fon",
+    "sha256": "824EA3F5EABD9C3B8E0041E78935FEB65545F58760CE0C47A0D938AD75F8E241"
+  },
+  {
+    "source": "system",
+    "name": "VINERITC.TTF",
+    "sha256": "2BBB4CAFA0C5767155971E7BC578483478351A36E55D035450E50B468422A962"
+  },
+  {
+    "source": "system",
+    "name": "VIVALDII.TTF",
+    "sha256": "13CC1CC1ED4B8192F1840291863551AFA3D950F01110A8FC3127DCA744740A1B"
+  },
+  {
+    "source": "system",
+    "name": "VLADIMIR.TTF",
+    "sha256": "EDE635464683BA465C949D7DD6894F9DFF49A76229618CB0B73E0C85B93E4169"
+  },
+  {
+    "source": "system",
+    "name": "webdings.ttf",
+    "sha256": "67461FABD8329D0D8AD62689CAC642B34FAC81C754FF9077AD211160EC62282D"
+  },
+  {
+    "source": "system",
+    "name": "wingding.ttf",
+    "sha256": "9BCD6064E3B52FA30A347EDD6E82506E2EC8B1602930B423C629A82C10468A5B"
+  },
+  {
+    "source": "system",
+    "name": "WINGDNG2.TTF",
+    "sha256": "FA671B6FDDEDD57F158AB90B6AA6A7C33DB6F41AB620DB72B7AD1E57C38BDA5F"
+  },
+  {
+    "source": "system",
+    "name": "WINGDNG3.TTF",
+    "sha256": "AC9EE085920A3D8B076D5E0C61DC9DF42C4BAC28D1FC968344F9CEDDB3972F69"
+  },
+  {
+    "source": "system",
+    "name": "YuGothB.ttc",
+    "sha256": "D923A57F781F06198167DA4F58287BE7AC64A954A47AFF4295E078A42B4B68B2"
+  },
+  {
+    "source": "system",
+    "name": "YuGothL.ttc",
+    "sha256": "0ACF409FC61E1560EA0384F8C72BF87C6FA7282077420657979680EE21DAD2A4"
+  },
+  {
+    "source": "system",
+    "name": "YuGothM.ttc",
+    "sha256": "CB2021BBFE40B21EC564848B8D702125661594E1B4F1EB2E77FD8A98B485CF19"
+  },
+  {
+    "source": "system",
+    "name": "YuGothR.ttc",
+    "sha256": "CD24B5617C1E26572B0A7FE7E558F7121CA42C36F7B50E8D9216AC222A1C0A93"
+  },
+  {
+    "source": "user",
+    "name": "UbuntuMono[wght].ttf",
+    "sha256": "FBF1E748836994F730E602F7DCF2525564D6D78AA336080CBB73AF909D0E08EE"
+  }
+]

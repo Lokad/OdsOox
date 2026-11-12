@@ -1,0 +1,35 @@
+{
+  "reference": {
+    "name": "LibreOffice",
+    "version": "26.8.2.2",
+    "buildId": "9dea406ab7695df6325b11b0e19fdca8db4b7276",
+    "platform": "Windows x86-64",
+    "distributionUrl": "https://download.documentfoundation.org/libreoffice/stable/26.8.2/win/x86_64/LibreOffice_26.8.2_Win_x86-64.msi",
+    "distributionSha256": "FF4B911403B67EE9E6249F820F9782C44BB32C94FDAA45B0DA53A8E419E5307A",
+    "executableSha256": "4F133ABA4D8DB66122EC34BC17EEAA8B274CFA5DED03FEB384953F6AE357D4CF",
+    "executable": "program/soffice.com",
+    "license": "MPL-2.0; development reference only, distribution is not included in this repository."
+  },
+  "sourceSha256": "FED49B86168EDEA5A5B2767BDC475D3A10002904461DFA4470BE96EE321DD039",
+  "dpi": 96,
+  "rendererSha256": "4A05B30CF28973CD0883C0D526379372F8D49A6AEDDD2DE2CA34BD889D27A08E",
+  "renderer": "10.06.0",
+  "pixelsEqual": false,
+  "targetSha256": "8C98CCF6CB2D564175AE528CB6360E6B750CF3C9B0E1849AE07FEDA44F5920A0",
+  "rasterFormat": "PPM RGB, exact page bytes",
+  "pages": {
+    "target": [
+      {
+        "page": "page-001.ppm",
+        "sha256": "822D6E60735BB2722215767F040B6BA31FE607A312CC0679AE68C9BCCE2CFC79"
+      }
+    ],
+    "source": [
+      {
+        "page": "page-001.ppm",
+        "sha256": "0833FBADF1B3FFEE7B399310D37E9FD5FA1A82E24C3E0FE8F4574078BA4ECD6C"
+      }
+    ]
+  },
+  "note": "This compares the pinned reference renderer on source and reference-exported target; it does not qualify OdsOox output."
+}
