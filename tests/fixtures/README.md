@@ -5,7 +5,10 @@ MIT license. Their complete source markup is in `authored/`; no office software 
 generated the expected source content. `expectations.json` records independent content and
 formatting intent, including blanks versus empty strings and cached formula values.
 
-The profile is ODF 1.3. The development reference uses the transitional XLSX and DOCX export
+The roots declare ODF 1.3. The later [source schema findings](SOURCE-SCHEMA.md) identify
+omitted required table structures in the six historical ODS inputs and provide schema-valid
+supplementary variants. The original frozen inputs and study remain unchanged.
+The development reference uses the transitional XLSX and DOCX export
 filters documented in [the baseline policy](../../docs/conversion-baseline.md). These inputs
 define tests, not a claim that the runtime converter supports their features.
 

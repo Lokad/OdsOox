@@ -1,0 +1,24 @@
+# Source schema findings
+
+The original eight frozen inputs declare ODF 1.3. Validation against the published OASIS
+ODF 1.3 Relax NG schema passes for the two ODT inputs and fails for the six ODS inputs:
+their tables omit required column declarations, and the empty table also lacks a row.
+The original authored XML, packaged inputs, reference outputs and historical study remain
+unchanged. A declared version is not proof of source schema conformance.
+
+[source-schema-findings.json](source-schema-findings.json) records source hashes, individual
+findings and the validator/schema identities. The schema is the
+[published OASIS ODF 1.3 schema](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/schemas/OpenDocument-v1.3-schema.rng),
+SHA-256 `40bad03efdbb02825230d357da0aa6ac679934c5bf56c6281752c0c24d58e4e6`.
+Validation used development-only lxml 5.3.2; the schema and validator are not runtime dependencies.
+
+The six XML variants under [features/conformant/](features/conformant/) validate against that
+schema. They add neutral explicit column declarations; the empty input also gains one blank
+row/cell. Their scalar values, formulas, styles and paragraph content are unchanged. The
+manifest records the exact edits and hashes. These variants supplement the frozen study;
+they do not replace its inputs or retroactively turn its source validation into a pass.
+
+The converter accepts the historical column-omitting inputs as a compatibility case. Target
+schema checks, source schema conformance, source intent, package equality and rendered-page
+evidence remain separate. Reference imports can repair missing structures, so historical
+reference output alone cannot establish source conformance.

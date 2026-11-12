@@ -1,10 +1,16 @@
 # Frozen reference evidence
 
-This is a Windows development baseline for eight original ODF 1.3 documents, not a declaration
+This is a Windows development baseline for eight authored documents declaring ODF 1.3, not a declaration
 of converter support. LibreOffice 26.8.2.2, build `9dea406ab7695df6325b11b0e19fdca8db4b7276`,
 was extracted from the publisher's Windows x86-64 MSI. Distribution and console executable
 SHA-256 pins are in [reference-pin.json](reference-pin.json). The distribution is not included.
 The reference is development-only; neither it nor the Open XML SDK is a runtime dependency.
+
+A subsequent [source schema audit](SOURCE-SCHEMA.md) found required table structures missing
+from the six frozen ODS sources. Only the two ODT sources validate against the published
+ODF 1.3 schema. The originals and this historical evidence remain unchanged; schema-valid
+supplementary variants are tracked separately. Target schema/intent results below do not
+establish source conformance.
 
 The exports use `xlsx:Calc Office Open XML` and `docx:Office Open XML Text`, producing
 transitional OOXML namespaces. Each run used a separate profile and output directory,

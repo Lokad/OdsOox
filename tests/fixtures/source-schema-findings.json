@@ -1,0 +1,198 @@
+{
+  "schemaUrl": "https://docs.oasis-open.org/office/OpenDocument/v1.3/os/schemas/OpenDocument-v1.3-schema.rng",
+  "schemaSha256": "40bad03efdbb02825230d357da0aa6ac679934c5bf56c6281752c0c24d58e4e6",
+  "validator": "lxml 5.3.2.0",
+  "libxml2": "2.11.9",
+  "legacySchemaValid": 2,
+  "legacyInputCount": 8,
+  "records": [
+    {
+      "source": "tests/fixtures/authored/date-style.ods.xml",
+      "sha256": "7b3029261b47745b0223dfe849adec75c8ec352a01efd2991ecb3d2dd92b522d",
+      "schemaValid": false,
+      "errors": [
+        {
+          "line": 7,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-column-group, got table-row"
+        },
+        {
+          "line": 7,
+          "type": "RELAXNG_ERR_ELEMWRONG",
+          "message": "Did not expect element table-row there"
+        },
+        {
+          "line": 7,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-header-columns, got table-row"
+        },
+        {
+          "line": 7,
+          "type": "RELAXNG_ERR_CONTENTVALID",
+          "message": "Element table failed to validate content"
+        }
+      ],
+      "conformantVariant": "tests/fixtures/features/conformant/date-style.ods.xml",
+      "conformantVariantSha256": "7c7aebf7864ba6e4ce34bca887eca1bf63338f4955efe1b2940fb2001c0d9da9",
+      "conformantSchemaValid": true,
+      "edits": "Add explicit neutral column declarations; empty table also gains one empty row/cell. Scalar values, styles, formulas and text are unchanged."
+    },
+    {
+      "source": "tests/fixtures/authored/empty.ods.xml",
+      "sha256": "64e3f7841ba91e869e8fe9e1fb7652573baa202b4e7250e2303f0715a4760310",
+      "schemaValid": false,
+      "errors": [
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_NOELEM",
+          "message": "Expecting an element table-column-group, got nothing"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_CONTENTVALID",
+          "message": "Element table failed to validate content"
+        }
+      ],
+      "conformantVariant": "tests/fixtures/features/conformant/empty.ods.xml",
+      "conformantVariantSha256": "81eed719580ccdc4bd84d99365e773c595a3371734430c2993f9553f5a1b469f",
+      "conformantSchemaValid": true,
+      "edits": "Add explicit neutral column declarations; empty table also gains one empty row/cell. Scalar values, styles, formulas and text are unchanged."
+    },
+    {
+      "source": "tests/fixtures/authored/formula.ods.xml",
+      "sha256": "01a331830f1a82077a95c8702508afdd00f4c6c3cf9cd53e90cd1e25542d3469",
+      "schemaValid": false,
+      "errors": [
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-column-group, got table-row"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_ELEMWRONG",
+          "message": "Did not expect element table-row there"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-header-columns, got table-row"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_CONTENTVALID",
+          "message": "Element table failed to validate content"
+        }
+      ],
+      "conformantVariant": "tests/fixtures/features/conformant/formula.ods.xml",
+      "conformantVariantSha256": "8935c6a24d418a9c8c1a379acabab034228b06e36c84ccc51b6c79a4bcd9ae88",
+      "conformantSchemaValid": true,
+      "edits": "Add explicit neutral column declarations; empty table also gains one empty row/cell. Scalar values, styles, formulas and text are unchanged."
+    },
+    {
+      "source": "tests/fixtures/authored/list-table.odt.xml",
+      "sha256": "1e71abdbff6083bce71db7254d3009d9900d77f2a8728208f6fb36f353e38870",
+      "schemaValid": true,
+      "errors": []
+    },
+    {
+      "source": "tests/fixtures/authored/merge.ods.xml",
+      "sha256": "83d5646eb2c8854e8b7afb76a6b990d15cfe93359e51000f3d21db6969bc6fd9",
+      "schemaValid": false,
+      "errors": [
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-column-group, got table-row"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_ELEMWRONG",
+          "message": "Did not expect element table-row there"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-header-columns, got table-row"
+        },
+        {
+          "line": 3,
+          "type": "RELAXNG_ERR_CONTENTVALID",
+          "message": "Element table failed to validate content"
+        }
+      ],
+      "conformantVariant": "tests/fixtures/features/conformant/merge.ods.xml",
+      "conformantVariantSha256": "88e0b0229f50cb6584c4c99a97f99790ee34e14308772f6935b34bb480c81b2c",
+      "conformantSchemaValid": true,
+      "edits": "Add explicit neutral column declarations; empty table also gains one empty row/cell. Scalar values, styles, formulas and text are unchanged."
+    },
+    {
+      "source": "tests/fixtures/authored/paragraphs.odt.xml",
+      "sha256": "4165cd727554b5a5a4e1444caa6d8ee0404d5d70608885fd328a3d86d9737697",
+      "schemaValid": true,
+      "errors": []
+    },
+    {
+      "source": "tests/fixtures/authored/typed.ods.xml",
+      "sha256": "06cfe4d0a901f93546d06521d957af12b3c1550c5f3e37b999b5f2a5f62c76d1",
+      "schemaValid": false,
+      "errors": [
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-column-group, got table-row"
+        },
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_ELEMWRONG",
+          "message": "Did not expect element table-row there"
+        },
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-header-columns, got table-row"
+        },
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_CONTENTVALID",
+          "message": "Element table failed to validate content"
+        }
+      ],
+      "conformantVariant": "tests/fixtures/features/conformant/typed.ods.xml",
+      "conformantVariantSha256": "6e09e2613e9c713055b104b648a106e4d1f049706b49ba9ce7c0cc3c1479cb8c",
+      "conformantSchemaValid": true,
+      "edits": "Add explicit neutral column declarations; empty table also gains one empty row/cell. Scalar values, styles, formulas and text are unchanged."
+    },
+    {
+      "source": "tests/fixtures/authored/whitespace.ods.xml",
+      "sha256": "1e92866c671a40b3bd83af584afd4ca0fcbda1d5a46e839de088fd1b2aa2d330",
+      "schemaValid": false,
+      "errors": [
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-column-group, got table-row"
+        },
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_ELEMWRONG",
+          "message": "Did not expect element table-row there"
+        },
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_ELEMNAME",
+          "message": "Expecting element table-header-columns, got table-row"
+        },
+        {
+          "line": 4,
+          "type": "RELAXNG_ERR_CONTENTVALID",
+          "message": "Element table failed to validate content"
+        }
+      ],
+      "conformantVariant": "tests/fixtures/features/conformant/whitespace.ods.xml",
+      "conformantVariantSha256": "eec6fbd7a7ace80c538740fc9ab800399929a280502c3ade83bc9287dbd44fba",
+      "conformantSchemaValid": true,
+      "edits": "Add explicit neutral column declarations; empty table also gains one empty row/cell. Scalar values, styles, formulas and text are unchanged."
+    }
+  ]
+}
