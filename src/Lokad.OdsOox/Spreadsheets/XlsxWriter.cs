@@ -10,21 +10,55 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public Task WriteWorksheetAsync(int index, Func<XmlWriter, Task> writeRows)
+    public Task WriteWorksheetAsync(int index, Func<XmlWriter, Task> writeSheet)
         => WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "sheetData", Main).ConfigureAwait(false);
-            await writeRows(writer).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writeSheet(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         });
 
-    public async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number)
+    public async Task StartRowsAsync(XmlWriter writer, IReadOnlyList<IndexRange> hiddenColumns)
+    {
+        if (hiddenColumns.Count != 0)
+        {
+            await writer.WriteStartElementAsync(null, "cols", Main).ConfigureAwait(false);
+            foreach (var range in hiddenColumns)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "col", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "min", null, Invariant(range.First)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "max", null, Invariant(range.Last)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteStartElementAsync(null, "sheetData", Main).ConfigureAwait(false);
+    }
+
+    public async Task WriteMergesAsync(XmlWriter writer, IReadOnlyList<MergeRange> merges)
+    {
+        if (merges.Count == 0) { return; }
+        await writer.WriteStartElementAsync(null, "mergeCells", Main).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "count", null, Invariant(merges.Count)).ConfigureAwait(false);
+        foreach (var merge in merges)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await writer.WriteStartElementAsync(null, "mergeCell", Main).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "ref", null,
+                Address(merge.FirstColumn, merge.FirstRow) + ":" + Address(merge.LastColumn, merge.LastRow)).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number, bool hidden)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         await writer.WriteStartElementAsync(null, "row", Main).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "r", null, Invariant(number)).ConfigureAwait(false);
+        if (hidden) { await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false); }
         foreach (var cell in row.Cells)
         {
             for (var repeat = 0; repeat < cell.Repeat; repeat++)
@@ -58,8 +92,9 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
         context.Cell = null;
     }
 
-    public async Task FinishPartsAsync(IReadOnlyList<string> sheets)
+    public async Task FinishPartsAsync(SheetNames workbook)
     {
+        var sheets = workbook.Names;
         context.Sheet = null;
         context.Cell = null;
         await WritePartAsync("xl/workbook.xml", async writer =>
@@ -76,6 +111,27 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            var definitionsStarted = false;
+            for (var index = 0; index < sheets.Count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!workbook.TryGetPrintTitles(index + 1, out var titles)) { continue; }
+                if (!definitionsStarted)
+                {
+                    await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false);
+                    definitionsStarted = true;
+                }
+                var name = "'" + sheets[index].Replace("'", "''", StringComparison.Ordinal) + "'!";
+                var ranges = new List<string>(2);
+                if (titles.Rows is { } rows) { ranges.Add(name + "$" + Invariant(rows.First) + ":$" + Invariant(rows.Last)); }
+                if (titles.Columns is { } columns) { ranges.Add(name + "$" + ColumnName(columns.First) + ":$" + ColumnName(columns.Last)); }
+                await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "name", null, "_xlnm.Print_Titles").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "localSheetId", null, Invariant(index)).ConfigureAwait(false);
+                await WriteTextAsync(writer, string.Join(',', ranges)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", async writer =>
@@ -200,9 +256,22 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, IMemoryBudget budge
     public static string Address(int column, int row)
     {
         Span<char> letters = stackalloc char[3];
+        var position = FormatColumn(column, letters);
+        return string.Concat(letters[position..], row.ToString(CultureInfo.InvariantCulture));
+    }
+
+    private static string ColumnName(int column)
+    {
+        Span<char> letters = stackalloc char[3];
+        var position = FormatColumn(column, letters);
+        return new string(letters[position..]);
+    }
+
+    private static int FormatColumn(int column, Span<char> letters)
+    {
         var position = letters.Length;
         do { column--; letters[--position] = (char)('A' + column % 26); column /= 26; } while (column > 0);
-        return string.Concat(letters[position..], row.ToString(CultureInfo.InvariantCulture));
+        return position;
     }
 
     private static string Invariant(int value) => value.ToString(CultureInfo.InvariantCulture);

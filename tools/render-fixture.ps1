@@ -63,7 +63,7 @@ $receipt = @{
     reference = $pin; renderer = $rendererVersion
     rendererSha256 = (Get-FileHash -LiteralPath $Ghostscript).Hash
     dpi = 96; rasterFormat = 'PPM RGB, exact page bytes'; pixelsEqual = $pixelsEqual; pages = $pages
-    note = 'This compares the pinned reference renderer on source and reference-exported target; it does not qualify OdsOox output.'
+    note = 'This compares source and supplied target with the pinned reference renderer. Editable content, package equality and renderer/OS coverage require separate evidence.'
 }
 $options = [System.Text.Json.JsonSerializerOptions]::new()
 $options.WriteIndented = $true

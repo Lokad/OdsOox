@@ -9,4 +9,7 @@
 - Initial governed ODS → XLSX stream conversion: typed cells, sparse repeats, explicit strict/
   lossy diagnostics, deterministic output, ownership/cancellation/refusal tests and installed
   package conversion. Source style/formula support and ODT → DOCX remain pending.
+- Rectangular merges with covered-cell values, repeated horizontal merges, hidden rows/columns
+  and contiguous print titles. Merge topology and new memory/cancellation boundaries are tested;
+  physical/page styles and visual parity remain pending.
 - Reference byte parity and broader fidelity qualification are pending.

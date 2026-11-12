@@ -101,7 +101,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var index = sheets.Add(name);
                 context.Sheet = name;
                 xml.CheckAttributes((Table, "name"));
-                await writer.WriteWorksheetAsync(index, output => ReadSheetAsync(xml, output)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, output => ReadSheetAsync(xml, output, index)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -114,47 +114,95 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet)
     {
         context.Part = "content.xml";
-        if (xml.Reader.IsEmptyElement) { return; }
+        using var geometry = new SheetGeometry(budget, context);
         var depth = xml.Reader.Depth;
         var rowNumber = 1;
         var declaredColumns = 0;
-        while (await xml.ReadAsync().ConfigureAwait(false))
+        var rowsStarted = false;
+        int? headerRowDepth = null;
+        int? headerColumnDepth = null;
+        var headerRowStart = 0;
+        var headerColumnStart = 0;
+        var empty = xml.Reader.IsEmptyElement;
+        while (!empty && await xml.ReadAsync().ConfigureAwait(false))
         {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Is(Table, "table-row") && xml.Reader.Depth == depth + 1)
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement)
             {
-                var repeat = Repetitions(xml.Reader.GetAttribute("number-rows-repeated", Table), MaxRows);
+                if (reader.Depth == depth) { break; }
+                if (reader.Depth == headerRowDepth)
+                {
+                    if (rowNumber > headerRowStart) { sheets.SetPrintTitles(sheet, new(headerRowStart, rowNumber - 1), true); }
+                    headerRowDepth = null;
+                }
+                if (reader.Depth == headerColumnDepth)
+                {
+                    if (declaredColumns >= headerColumnStart) { sheets.SetPrintTitles(sheet, new(headerColumnStart, declaredColumns), false); }
+                    headerColumnDepth = null;
+                }
+            }
+            else if (xml.Is(Table, "table-row"))
+            {
+                if (headerColumnDepth is not null) { context.Invalid("A column header container cannot contain rows."); }
+                if (!rowsStarted)
+                {
+                    await writer.StartRowsAsync(output, geometry.HiddenColumns).ConfigureAwait(false);
+                    rowsStarted = true;
+                }
+                var repeat = Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows);
                 if (repeat > MaxRows - rowNumber + 1) { FormatLimit("The sheet exceeds the XLSX row bound."); }
-                xml.CheckAttributes((Table, "number-rows-repeated"));
+                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
+                xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"));
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber).ConfigureAwait(false);
-                if (row.Cells.Count != 0)
+                geometry.ValidateRow(row, rowNumber, repeat);
+                if (row.Cells.Count != 0 || hidden)
                 {
                     for (var index = 0; index < repeat; index++)
                     {
-                        await writer.WriteRowAsync(output, row, rowNumber + index).ConfigureAwait(false);
+                        await writer.WriteRowAsync(output, row, rowNumber + index, hidden).ConfigureAwait(false);
                     }
                 }
                 rowNumber = checked(rowNumber + repeat);
             }
-            else if (xml.Is(Table, "table-column") && xml.Reader.Depth == depth + 1)
+            else if (xml.Is(Table, "table-column"))
             {
-                var repeat = Repetitions(xml.Reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
+                if (rowsStarted || headerRowDepth is not null) { context.Invalid("Column declarations must precede rows."); }
+                var repeat = Repetitions(reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
                 if (repeat > MaxColumns - declaredColumns) { FormatLimit("The sheet exceeds the XLSX column bound."); }
+                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
+                if (hidden) { geometry.HideColumns(declaredColumns + 1, declaredColumns + repeat); }
                 declaredColumns += repeat;
-                xml.CheckAttributes((Table, "number-columns-repeated"));
+                xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "visibility"));
                 await RequireEmptyAsync(xml).ConfigureAwait(false);
             }
-            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            else if (xml.Is(Table, "table-header-rows"))
+            {
+                if (headerRowDepth is not null || headerColumnDepth is not null) { context.Invalid("Header containers cannot be nested."); }
+                xml.CheckAttributes();
+                if (!reader.IsEmptyElement) { headerRowDepth = reader.Depth; headerRowStart = rowNumber; }
+            }
+            else if (xml.Is(Table, "table-header-columns"))
+            {
+                if (rowsStarted || headerRowDepth is not null || headerColumnDepth is not null) { context.Invalid("Column header declarations must precede rows and cannot be nested."); }
+                xml.CheckAttributes();
+                if (!reader.IsEmptyElement) { headerColumnDepth = reader.Depth; headerColumnStart = declaredColumns + 1; }
+            }
+            else if (xml.Is(Table, "table-rows") || xml.Is(Table, "table-columns")) { xml.CheckAttributes(); }
+            else if (reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("A sheet feature is outside the supported profile.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside spreadsheet rows."); }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside spreadsheet rows."); }
         }
+        geometry.Complete(rowNumber - 1);
+        if (!rowsStarted) { await writer.StartRowsAsync(output, geometry.HiddenColumns).ConfigureAwait(false); }
+        await output.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
     }
 
     private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber)
@@ -170,13 +218,18 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var repeat = Repetitions(xml.Reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
                 if (repeat > MaxColumns - column + 1) { FormatLimit("The row exceeds the XLSX column bound."); }
                 context.Cell = XlsxWriter.Address(column, rowNumber);
-                if (xml.Is(Table, "covered-table-cell"))
+                var covered = xml.Is(Table, "covered-table-cell");
+                var columns = Repetitions(xml.Reader.GetAttribute("number-columns-spanned", Table), MaxColumns);
+                var rows = Repetitions(xml.Reader.GetAttribute("number-rows-spanned", Table), MaxRows);
+                if (covered && (xml.Reader.GetAttribute("number-columns-spanned", Table) is not null
+                    || xml.Reader.GetAttribute("number-rows-spanned", Table) is not null))
                 {
-                    context.Unsupported("Covered cells and merged ranges are not yet supported.");
-                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    context.Invalid("A covered cell cannot itself span other cells.");
                 }
-                else { await ReadCellAsync(xml, row, column, repeat).ConfigureAwait(false); }
+                row.AddPlacement(new(column, repeat, columns, rows, covered));
+                await ReadCellAsync(xml, row, column, repeat).ConfigureAwait(false);
                 column = checked(column + repeat);
+                row.NextColumn = column;
                 context.Cell = null;
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -210,7 +263,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             _ => null
         };
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
-            (Office, "string-value"), (Table, "number-columns-repeated"));
+            (Office, "string-value"), (Table, "number-columns-repeated"),
+            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"));
         var text = new StringBuilder();
         var paragraphs = 0;
         if (!xml.Reader.IsEmptyElement)
@@ -340,6 +394,19 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         if (count < 1) { context.Invalid("A repeat count must be positive."); }
         if (count > maximum) { FormatLimit("A repeat count exceeds an XLSX format bound."); }
         return count;
+    }
+
+    private bool ReadVisibility(string? value)
+    {
+        if (value is null or "visible") { return false; }
+        if (value == "collapse") { return true; }
+        if (value == "filter")
+        {
+            context.Unsupported("Filter-hidden rows are represented as manually hidden rows without filter behavior.");
+            return true;
+        }
+        context.Invalid("The row or column visibility is invalid.");
+        return false;
     }
 
     private void Append(StringBuilder builder, ReadOnlySpan<char> value)

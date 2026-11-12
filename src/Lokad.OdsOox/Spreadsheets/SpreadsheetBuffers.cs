@@ -4,6 +4,9 @@ namespace Lokad.OdsOox;
 
 internal enum CellKind { String, Number, Boolean }
 internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value);
+internal readonly record struct CellPlacement(int Column, int Repeat, int Columns, int Rows, bool Covered);
+internal readonly record struct IndexRange(int First, int Last);
+internal readonly record struct PrintTitles(IndexRange? Rows, IndexRange? Columns);
 
 internal sealed class RowBuffer : IDisposable
 {
@@ -11,7 +14,10 @@ internal sealed class RowBuffer : IDisposable
     private readonly IMemoryReservation reservation;
     private long textBytes;
     private readonly List<CellData> cells = [];
+    private readonly List<CellPlacement> placements = [];
     public IReadOnlyList<CellData> Cells => cells;
+    public IReadOnlyList<CellPlacement> Placements => placements;
+    public int NextColumn { get; set; } = 1;
 
     public RowBuffer(IMemoryBudget budget, ConversionContext context)
     {
@@ -43,10 +49,22 @@ internal sealed class RowBuffer : IDisposable
         cells.Add(cell);
     }
 
+    public void AddPlacement(CellPlacement placement)
+    {
+        if (placements.Count == placements.Capacity)
+        {
+            var capacity = placements.Capacity == 0 ? 4 : checked(placements.Capacity * 2);
+            Admit(capacity);
+            placements.Capacity = capacity;
+        }
+        placements.Add(placement);
+    }
+
     private void Admit(int capacity)
     {
         // The estimate retains array-growth overlap; no reservations are made per cell.
-        var required = checked(256 * 1024L + textBytes + capacity * 128L);
+        capacity = Math.Max(capacity, Math.Max(cells.Capacity, placements.Capacity));
+        var required = checked(256 * 1024L + textBytes + capacity * 192L);
         var rounded = checked((required + 65535) / 65536 * 65536);
         context.Grow(reservation, rounded);
     }
@@ -58,6 +76,7 @@ internal sealed class SheetNames : IDisposable
 {
     private readonly List<string> names = [];
     private readonly HashSet<string> unique = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<int, PrintTitles> titles = [];
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
@@ -83,6 +102,7 @@ internal sealed class SheetNames : IDisposable
             context.Grow(reservation, checked(8192 + capacity * 512L));
             names.Capacity = capacity;
             unique.EnsureCapacity(capacity);
+            titles.EnsureCapacity(capacity);
         }
         if (!unique.Add(name))
         {
@@ -91,6 +111,24 @@ internal sealed class SheetNames : IDisposable
         names.Add(name);
         return names.Count;
     }
+
+    public void SetPrintTitles(int sheet, IndexRange range, bool rows)
+    {
+        titles.TryGetValue(sheet, out var current);
+        var previous = rows ? current.Rows : current.Columns;
+        if (previous is { } old)
+        {
+            if (old.Last + 1 != range.First)
+            {
+                context.Unsupported("Noncontiguous print-title ranges cannot be represented; the first range is preserved.");
+                return;
+            }
+            range = new(old.First, range.Last);
+        }
+        titles[sheet] = rows ? current with { Rows = range } : current with { Columns = range };
+    }
+
+    public bool TryGetPrintTitles(int sheet, out PrintTitles value) => titles.TryGetValue(sheet, out value);
 
     public void Dispose() => reservation.Dispose();
 }

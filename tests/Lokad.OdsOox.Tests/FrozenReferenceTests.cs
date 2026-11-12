@@ -88,6 +88,7 @@ public sealed class FrozenReferenceTests
     [InlineData("formula", "xl/worksheets/sheet1.xml", "C1: formula differs.")]
     [InlineData("date-style", "xl/styles.xml", "A1: date number format differs.")]
     [InlineData("whitespace", "xl/sharedStrings.xml", "A1: text/whitespace differs.")]
+    [InlineData("merge", "xl/worksheets/sheet1.xml", "Merged ranges differ.")]
     public void SchemaValidContentMutationsFailIndependentSemantics(string fixture, string part, string finding)
     {
         InMutatedReference(fixture + ".xlsx", part, document =>
@@ -112,6 +113,9 @@ public sealed class FrozenReferenceTests
                     {
                         text.Value = text.Value.Replace(" a  b ", "a b", StringComparison.Ordinal);
                     }
+                    break;
+                case "merge":
+                    document.Descendants(s + "mergeCell").Single().SetAttributeValue("ref", "A1:C1");
                     break;
             }
         }, path =>
