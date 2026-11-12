@@ -22,5 +22,6 @@
     <None Include="tables.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="list-table.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="document-links.odt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="images.odt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

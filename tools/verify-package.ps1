@@ -65,6 +65,8 @@ if ($LASTEXITCODE -ne 0) { throw 'ODT table consumer fixture packaging failed.' 
 Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/fixtures/input/list-table.odt') -Destination $consumerRoot
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/document-links.odt.xml') (Join-Path $consumerRoot 'document-links.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT link consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/images.odt.xml') (Join-Path $consumerRoot 'images.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT image consumer fixture packaging failed.' }
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
@@ -94,6 +96,8 @@ $receipt = @{
     odtListsAndCounters = $true
     odtTablesAndMerges = $true
     odtHyperlinksAndBookmarks = $true
+    odtImagePayloadsAndPlacements = $true
+    odtImageFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'images.odt') -Algorithm SHA256).Hash
     odtNavigationFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'document-links.odt') -Algorithm SHA256).Hash
     odtTableFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'tables.odt') -Algorithm SHA256).Hash
     odtFrozenTableFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'list-table.odt') -Algorithm SHA256).Hash
@@ -111,5 +115,5 @@ $receipt = @{
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, seven ODS inputs and five paragraph/list/table/navigation ODT inputs: $packagePath"
+Write-Output "Qualified local package, seven ODS inputs and six paragraph/list/table/navigation/image ODT inputs: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

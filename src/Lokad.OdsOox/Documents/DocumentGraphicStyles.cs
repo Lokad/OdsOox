@@ -1,0 +1,100 @@
+namespace Lokad.OdsOox;
+
+internal sealed record GraphicFormat
+{
+    public string? Anchor { get; init; }
+    public string? Horizontal { get; init; }
+    public string? HorizontalRelative { get; init; }
+    public string? Vertical { get; init; }
+    public string? VerticalRelative { get; init; }
+    public string? Wrap { get; init; }
+    public bool? Behind { get; init; }
+    public bool? FlowWithText { get; init; }
+    public bool? FlipHorizontal { get; init; }
+    public bool? FlipVertical { get; init; }
+    public int? Left { get; init; }
+    public int? Right { get; init; }
+    public int? Top { get; init; }
+    public int? Bottom { get; init; }
+    public GraphicFormat Overlay(GraphicFormat child) => new()
+    {
+        Anchor = child.Anchor ?? Anchor, Horizontal = child.Horizontal ?? Horizontal, HorizontalRelative = child.HorizontalRelative ?? HorizontalRelative,
+        Vertical = child.Vertical ?? Vertical, VerticalRelative = child.VerticalRelative ?? VerticalRelative, Wrap = child.Wrap ?? Wrap,
+        Behind = child.Behind ?? Behind, FlowWithText = child.FlowWithText ?? FlowWithText,
+        FlipHorizontal = child.FlipHorizontal ?? FlipHorizontal, FlipVertical = child.FlipVertical ?? FlipVertical,
+        Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom
+    };
+}
+
+internal sealed class DocumentGraphicStyles : IDisposable
+{
+    private readonly ConversionContext context;
+    private readonly IMemoryReservation memory;
+    private readonly Dictionary<(TextStyleScope Scope, string Name), Definition> styles = [];
+    private Definition? standard;
+    private long bytes;
+    public DocumentGraphicStyles(IMemoryBudget budget, ConversionContext context)
+    {
+        this.context = context;
+        memory = context.Reserve(budget, 0);
+    }
+
+    public void Add(TextStyleScope scope, string name, string? parent, GraphicFormat format, bool isDefault)
+    {
+        bytes = checked(bytes + 4096 + (name.Length + (long)(parent?.Length ?? 0)) * 8);
+        context.Grow(memory, checked((bytes + 65535) / 65536 * 65536));
+        var value = new Definition(scope, name, parent, format, context.Part);
+        if (isDefault)
+        {
+            if (standard is not null) { context.Invalid("A default graphic style is duplicated."); }
+            standard = value;
+        }
+        else if (!styles.TryAdd((scope, name), value)) { context.Invalid("A graphic style identity is duplicated."); }
+    }
+
+    public void Prepare()
+    {
+        if (standard is not null) { Resolve(standard); }
+        foreach (var value in styles.Values) { Resolve(value); }
+    }
+
+    public GraphicFormat Find(string? name)
+    {
+        var fallback = standard is null ? new GraphicFormat() : Resolve(standard);
+        if (name is null) { return fallback; }
+        if (!styles.TryGetValue((TextStyleScope.ContentAutomatic, name), out var definition) && !styles.TryGetValue((TextStyleScope.Named, name), out definition))
+        { context.Invalid("A referenced graphic style is missing or has the wrong family."); }
+        return fallback.Overlay(Resolve(definition));
+    }
+
+    private GraphicFormat Resolve(Definition value)
+    {
+        var path = new List<Definition>();
+        var seen = new HashSet<(TextStyleScope, string)>();
+        var current = value;
+        GraphicFormat result;
+        while (true)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (current.Resolved is { } known) { result = known; break; }
+            if (!seen.Add((current.Scope, current.Name))) { context.Part = current.Part; context.Invalid("Graphic style inheritance contains a cycle."); }
+            path.Add(current);
+            if (current.Parent is null) { result = new(); break; }
+            if (!styles.TryGetValue((TextStyleScope.Named, current.Parent), out var parent)) { context.Part = current.Part; context.Invalid("A named graphic parent style is missing."); }
+            current = parent;
+        }
+        for (var index = path.Count - 1; index >= 0; index--) { result = result.Overlay(path[index].Format); path[index].Resolved = result; }
+        return result;
+    }
+
+    public void Dispose() => memory.Dispose();
+    private sealed class Definition(TextStyleScope scope, string name, string? parent, GraphicFormat format, string part)
+    {
+        public TextStyleScope Scope { get; } = scope;
+        public string Name { get; } = name;
+        public string? Parent { get; } = parent;
+        public GraphicFormat Format { get; } = format;
+        public string Part { get; } = part;
+        public GraphicFormat? Resolved { get; set; }
+    }
+}

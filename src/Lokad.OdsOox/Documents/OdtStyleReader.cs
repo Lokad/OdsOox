@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, ConversionContext context)
+internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, ConversionContext context)
 {
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
@@ -48,6 +48,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private async Task ReadStyleAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
         var family = xml.Reader.GetAttribute("family", Style);
+        if (family == "graphic")
+        {
+            await new OdtGraphicStyleReader(graphics, this, context).ReadAsync(xml, scope).ConfigureAwait(false);
+            return;
+        }
         if (OdtTableStyleReader.Family(family) is { } tableFamily)
         {
             await new OdtTableStyleReader(tables, this, context).ReadAsync(xml, tableFamily, scope, document).ConfigureAwait(false);

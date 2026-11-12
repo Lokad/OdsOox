@@ -78,6 +78,23 @@ await TextDocumentConverter.ConvertAsync(input, output,
   the document start without adding a paragraph. Empty anchors preserve their destinations.
   Native bookmark naming is a representation limit: external deep links to renamed source
   names require the converted name. Duplicate source names or unbalanced ranges fail.
+- Embedded manifest-declared PNG/JPEG parts retain their original encoded bytes, including
+  recognized assets without a drawing reference. Package-member IRIs resolve percent escapes
+  and ordinary dot segments within the package; external image sources are never fetched.
+  Encoded-container checks cover signatures, lengths, PNG chunk checksums and required image
+  headers/end markers. They do not decode pixels or certify compressed scan data.
+- Native inline pictures and paragraph/character/page-relative floating pictures retain explicit
+  physical dimensions, supported reference areas/alignment/offsets, square/top-bottom/run-through
+  wrapping, side distances, drawing order and foreground/background placement. Baseline-relative
+  inline positioning maps to native run position. First-physical-page frames preceding body blocks attach to the
+  first paragraph; a one-twip carrier paragraph is required before a leading table or in an
+  otherwise picture-only body. Standalone frames inside cells or following body blocks, and
+  later physical pages, require pagination support and are unsupported.
+- Graphic-family default/named/automatic styles resolve named inheritance onto each drawing.
+  Picture names, title/description, horizontal/vertical mirrors and whole-picture hyperlinks
+  survive, including repeated table content with distinct native drawing IDs. Picture clicks
+  also use DrawingML hyperlink relationships; internal targets refer to mapped native bookmarks.
+  Graphic style names and parent-edit propagation are not recreated as native style definitions.
 
 Ordinary hierarchy and continuation share a native numbering instance. A restart, changed
 style or discontinuous ancestor context can require a new instance with level overrides.
@@ -114,11 +131,20 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Images, headings/outline semantics, sections,
+Headings/outline semantics, sections,
 page layouts, headers/footers, notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
-content.xml/styles.xml are diagnosed. This is the first M4 production path; those features remain
+content.xml/styles.xml and recognized image assets are diagnosed. This is the first M4 production path; those features remain
 required follow-up work, alongside the spreadsheet profile and qualification milestones.
+
+Unsupported picture behavior includes other image formats, inline base64, external targets,
+image-associated text, frame text/objects, crop/rotation/effects, conditional mirrors, unrepresented
+reference areas and dynamic wrapping. Missing dimensions fail strict mode; lossy mode explicitly
+reports an intrinsic-size/aspect fallback using PNG/JFIF density or 96 dpi. This fallback has no
+layout-fidelity qualification. Unsupported inline margins are diagnosed and omitted. Lossy mode
+reports each omitted frame/property/content group; malformed containers and missing member parts
+remain errors. EXIF orientation, color management, pixel decoding and independent pagination are
+outside this profile. Encoded payload preservation does not establish rendered-image equivalence.
 
 Unsupported list behavior includes image labels, deprecated numbered-paragraph markup,
 per-item style overrides, consecutive counters across levels, synchronized Latin letters
@@ -181,6 +207,12 @@ Repeated uses of a target do not accumulate relationships. Paragraph scratch inc
 span/link frames and deferred zero-width markers: a marker following raw whitespace waits until
 the whitespace is retained or discarded, preserving both text and bookmark/link positions.
 
+Recognized image identities own coarse retained map reservations. Media parts stream before
+document.xml, with a fixed 320 KiB scratch allowance covering copy, validation and deflate buffers;
+neither encoded length nor pixel count determines retained storage. Each live drawing owns a
+coarse frame reservation plus admitted metadata/string growth. Deferred floats and body-level
+page frames retain that ownership through serialization, including delayed I/O and cancellation.
+
 The first fixture is the frozen, ODF-schema-valid `paragraphs.odt`. Independent expectations
 check paragraph count/order, exact whitespace, Unicode and bold text; target validation checks
 DOCX schemas, OPC relationships and content types. Public tests additionally exercise source
@@ -242,6 +274,23 @@ differences; the native relative link uses the resolved package base. Evidence i
 `artifacts/conversion/m4-links/`.
 Reference raw/payload/normalized equality and exact page-pixel equality remain failed gates.
 
+The ODF-schema-valid image fixture checks seven native placements across eight paragraphs,
+four exact PNG/JPEG payloads (one unreferenced), inline/paragraph/character/first-page anchors,
+mirroring, metadata, picture clicks and table repetition. Schema-valid payload/extent/anchor/
+metadata/click mutations fail independent intent. Admission refusal, cancellation, delayed media
+and metadata I/O, async-only concurrency and large-payload/repeated-drawing checks pass.
+The pinned reference cannot load its valid percent-escaped image-member IRI; controls isolate
+that failure from ZIP integrity and image decoding. A separate source variant changes only those
+IRIs to an existing member containing identical PNG bytes. It loads and renders, but exports
+only one of the two repeated picture cells and rounds some extents to twips. Inspected compatible
+source/native renderings retain colored pictures and mirrors, with different inline baseline,
+page/margin and text layout. Neither original-source reference conversion nor visual equality
+is claimed. Original/control evidence is retained under `artifacts/conversion/m4-images/`.
+On the compatible variant, reference raw/payload/normalized equality fails with 17 differing
+or absent parts; the normalization allowlist stays empty. Its two SDK findings concern logical
+table alignment and a duplicate VML fallback shape ID. A mirrored-JPEG PNG representation is
+also present in the reference; the native output retains the original JPEG and mirror transform.
+
 Mapping references: [ODF 1.3 Part 3, whitespace §6.1.2 and style inheritance §16.2](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html),
 [WordprocessingML document structure](https://learn.microsoft.com/en-us/office/open-xml/word/structure-of-a-wordprocessingml-document),
 and [Word toggle-property behavior](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/f7130225-2368-48f3-acae-a9d278d0fb25).
@@ -250,3 +299,7 @@ the 63-cell limit follow [Word table behavior](https://learn.microsoft.com/en-us
 Native navigation follows [Word hyperlinks](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.hyperlink),
 [bookmark naming](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/da8b8f59-2af1-49d9-8553-f0c1ff2fb18d)
 and [hyperlink metadata limits](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/a88b0d50-6dd2-48a7-94c0-e636a6531557).
+Picture mapping follows ODF §§10.4.2, 10.4.4, 19.759, 20.298–299, 20.397–400 and
+[Part 2 §3.7 member-IRI resolution](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part2-packages/OpenDocument-v1.3-os-part2-packages.html),
+with native [DrawingML pictures](https://learn.microsoft.com/en-us/office/open-xml/word/how-to-insert-a-picture-into-a-word-processing-document)
+and [floating anchors](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.drawing.wordprocessing.anchor).

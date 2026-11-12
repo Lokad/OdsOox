@@ -7,10 +7,11 @@ internal sealed class WordParagraph : IDisposable
 {
     private readonly XmlWriter writer;
     private readonly ConversionContext context;
+    private readonly DocumentLinks links;
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
-    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link)> markers = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image)> markers = [];
     private readonly WordRunFormat paragraphDefault;
     private readonly WordRunFormat textDefault;
     private WordRunFormat font;
@@ -23,13 +24,14 @@ internal sealed class WordParagraph : IDisposable
     private (WordRunFormat Font, string? Style, WordHyperlink? Link)? pendingSpace;
     private bool content;
 
-    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, IMemoryBudget budget, ConversionContext context)
+    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
     {
         this.writer = writer;
         this.font = font;
         this.paragraphDefault = paragraphDefault;
         this.textDefault = textDefault;
         this.context = context;
+        this.links = links;
         reservation = context.Reserve(budget, 64 * 1024);
         buffer = new(4097);
     }
@@ -86,7 +88,49 @@ internal sealed class WordParagraph : IDisposable
             Admit(frames.Capacity, capacity);
             markers.Capacity = capacity;
         }
-        markers.Add((bookmark, end, hyperlink));
+        markers.Add((bookmark, end, hyperlink, null));
+    }
+
+    public async Task DrawingAsync(ImageFrame frame)
+    {
+        if (frame.Inline)
+        {
+            try
+            {
+                await FlushSpaceAsync().ConfigureAwait(false);
+                await FlushAsync().ConfigureAwait(false);
+                await DrawAsync(frame, link).ConfigureAwait(false);
+                content = true;
+            }
+            finally { frame.Dispose(); }
+        }
+        else if (pendingSpace is null)
+        {
+            try { await FlushAsync().ConfigureAwait(false); await DrawAsync(frame, link).ConfigureAwait(false); }
+            finally { frame.Dispose(); }
+        }
+        else
+        {
+            try
+            {
+                if (markers.Count == markers.Capacity)
+                {
+                    var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
+                    Admit(frames.Capacity, capacity); markers.Capacity = capacity;
+                }
+                markers.Add((null, false, link, frame));
+            }
+            catch { frame.Dispose(); throw; }
+        }
+    }
+
+    private async Task DrawAsync(ImageFrame frame, WordHyperlink? hyperlink)
+    {
+        await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
+        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style, frame.Baseline).ConfigureAwait(false);
+        await WordImageWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
     public async Task CharactersAsync(string text)
@@ -194,7 +238,12 @@ internal sealed class WordParagraph : IDisposable
         foreach (var marker in markers)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link).ConfigureAwait(false);
+            if (marker.Image is { } image)
+            {
+                try { await DrawAsync(image, marker.Link).ConfigureAwait(false); }
+                finally { image.Dispose(); }
+            }
+            else { await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link).ConfigureAwait(false); }
         }
         markers.Clear();
     }
@@ -232,6 +281,10 @@ internal sealed class WordParagraph : IDisposable
     private void Admit(int frameCapacity, int markerCapacity)
         => context.Grow(reservation, checked(64 * 1024 + frameCapacity * 1024L + markerCapacity * 512L));
 
-    public void Dispose() => reservation.Dispose();
+    public void Dispose()
+    {
+        foreach (var marker in markers) { marker.Image?.Dispose(); }
+        reservation.Dispose();
+    }
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }

@@ -31,6 +31,7 @@ public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, 
             if (element.Name == w + "p") { paragraph++; offset = 0; }
             else if (element.Name == w + "t") { offset += element.Value.Length; }
             else if (element.Name == w + "br" || element.Name == w + "tab" && element.Parent?.Name == w + "r") { offset++; }
+            else if (element.Name == w + "drawing" && element.Elements().Any(e => e.Name.LocalName == "inline")) { offset++; }
             else if (element.Name == w + "bookmarkStart")
             {
                 var name = (string?)element.Attribute(w + "name") ?? "";
@@ -57,7 +58,7 @@ public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, 
                         || (string?)relationship.Attribute("Type") != r.NamespaceName + "/hyperlink") { errors.Add("Unresolved hyperlink relationship."); }
                     else { target = (string?)relationship.Attribute("Target"); }
                 }
-                var text = string.Concat(element.Descendants().Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "br" ? "\n" : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : ""));
+                var text = string.Concat(element.Descendants().Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "br" ? "\n" : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "drawing" && e.Elements().Any(child => child.Name.LocalName == "inline") ? "\uFFFC" : ""));
                 links.Add(new(position, text.Length, target, (string?)element.Attribute(w + "anchor"), (string?)element.Attribute(w + "tooltip"), (string?)element.Attribute(w + "tgtFrame")));
             }
         }

@@ -1,0 +1,121 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+public sealed record PicturePart(string Media, string Sha256);
+public sealed record ImagePlacement
+{
+    public int Paragraph { get; init; }
+    public int Offset { get; init; }
+    public bool Inline { get; init; }
+    public string Name { get; init; } = "";
+    public string? Title { get; init; }
+    public string? Description { get; init; }
+    public long Width { get; init; }
+    public long Height { get; init; }
+    public string Media { get; init; } = "";
+    public string Sha256 { get; init; } = "";
+    public string HorizontalReference { get; init; } = "";
+    public string HorizontalPosition { get; init; } = "";
+    public string VerticalReference { get; init; } = "";
+    public string VerticalPosition { get; init; } = "";
+    public string Wrap { get; init; } = "";
+    public string? WrapSide { get; init; }
+    public long Left { get; init; }
+    public long Right { get; init; }
+    public long Top { get; init; }
+    public long Bottom { get; init; }
+    public uint ZOrder { get; init; }
+    public bool Behind { get; init; }
+    public bool LayoutInCell { get; init; }
+    public bool FlipHorizontal { get; init; }
+    public bool FlipVertical { get; init; }
+    public int Baseline { get; init; }
+    public string? ClickTarget { get; init; }
+}
+public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, IReadOnlyList<PicturePart> Parts, IReadOnlyList<string> Errors)
+{
+    public static DocumentPictures Read(string path)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        XNamespace wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
+        XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
+        var relationships = ReadPart("word/_rels/document.xml.rels").Descendants(rel + "Relationship").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
+        var types = ReadPart("[Content_Types].xml").Descendants(ct + "Override").ToDictionary(e => (string?)e.Attribute("PartName") ?? "", e => (string?)e.Attribute("ContentType") ?? "");
+        var defaults = ReadPart("[Content_Types].xml").Descendants(ct + "Default").ToDictionary(e => (string?)e.Attribute("Extension") ?? "", e => (string?)e.Attribute("ContentType") ?? "");
+        var errors = new List<string>();
+        var parts = new Dictionary<string, PicturePart>();
+        foreach (var relationship in relationships.Values.Where(e => (string?)e.Attribute("Type") == r.NamespaceName + "/image"))
+        {
+            var part = Resolve(relationship);
+            var entry = zip.GetEntry(part);
+            if (entry is null) { errors.Add("Image relationship has no payload."); continue; }
+            var media = types.TryGetValue("/" + part, out var type) ? type : defaults.GetValueOrDefault(Path.GetExtension(part).TrimStart('.'), "");
+            using var stream = entry.Open();
+            parts[part] = new(media, Convert.ToHexString(SHA256.HashData(stream)));
+        }
+        var placements = new List<ImagePlacement>();
+        var ids = new HashSet<string>();
+        var paragraph = -1;
+        var offset = 0;
+        foreach (var element in ReadPart("word/document.xml").Descendants())
+        {
+            if (element.Name == w + "p") { paragraph++; offset = 0; }
+            else if (element.Name == w + "t") { offset += element.Value.Length; }
+            else if (element.Name == w + "br" || element.Name == w + "tab" && element.Parent?.Name == w + "r") { offset++; }
+            else if (element.Name == w + "drawing")
+            {
+                var frame = element.Element(wp + "inline") ?? element.Element(wp + "anchor");
+                if (frame is null) { errors.Add("Drawing has no inline/anchor frame."); continue; }
+                var inline = frame.Name == wp + "inline";
+                var properties = frame.Element(wp + "docPr");
+                if (!ids.Add((string?)properties?.Attribute("id") ?? "")) { errors.Add("Drawing IDs are duplicated."); }
+                var embed = (string?)frame.Descendants(a + "blip").FirstOrDefault()?.Attribute(r + "embed") ?? "";
+                if (!relationships.TryGetValue(embed, out var imageRelationship) || !parts.TryGetValue(Resolve(imageRelationship), out var image))
+                { errors.Add("Drawing image relationship cannot be resolved."); continue; }
+                var extent = frame.Element(wp + "extent");
+                var transform = frame.Descendants(a + "xfrm").FirstOrDefault();
+                if ((string?)extent?.Attribute("cx") != (string?)transform?.Element(a + "ext")?.Attribute("cx")
+                    || (string?)extent?.Attribute("cy") != (string?)transform?.Element(a + "ext")?.Attribute("cy")) { errors.Add("Drawing/shape extents differ."); }
+                var wrap = frame.Elements().FirstOrDefault(e => e.Name.LocalName.StartsWith("wrap", StringComparison.Ordinal));
+                string? click = null;
+                if ((string?)properties?.Element(a + "hlinkClick")?.Attribute(r + "id") is { } target)
+                {
+                    if (!relationships.TryGetValue(target, out var relationship) || (string?)relationship.Attribute("Type") != r.NamespaceName + "/hyperlink" || (string?)relationship.Attribute("TargetMode") != "External")
+                    { errors.Add("Drawing click relationship cannot be resolved."); }
+                    else { click = (string?)relationship.Attribute("Target"); }
+                }
+                placements.Add(new()
+                {
+                    Paragraph = paragraph, Offset = offset, Inline = inline, Name = (string?)properties?.Attribute("name") ?? "",
+                    Title = (string?)properties?.Attribute("title"), Description = (string?)properties?.Attribute("descr"),
+                    Width = (long?)extent?.Attribute("cx") ?? 0, Height = (long?)extent?.Attribute("cy") ?? 0, Media = image.Media, Sha256 = image.Sha256,
+                    HorizontalReference = (string?)frame.Element(wp + "positionH")?.Attribute("relativeFrom") ?? "",
+                    HorizontalPosition = frame.Element(wp + "positionH")?.Elements().FirstOrDefault()?.Value ?? "",
+                    VerticalReference = (string?)frame.Element(wp + "positionV")?.Attribute("relativeFrom") ?? "",
+                    VerticalPosition = frame.Element(wp + "positionV")?.Elements().FirstOrDefault()?.Value ?? "",
+                    Wrap = wrap?.Name.LocalName ?? "", WrapSide = (string?)wrap?.Attribute("wrapText"),
+                    Left = (long?)frame.Attribute("distL") ?? 0, Right = (long?)frame.Attribute("distR") ?? 0,
+                    Top = (long?)frame.Attribute("distT") ?? 0, Bottom = (long?)frame.Attribute("distB") ?? 0,
+                    ZOrder = (uint?)frame.Attribute("relativeHeight") ?? 0, Behind = Enabled(frame.Attribute("behindDoc")), LayoutInCell = Enabled(frame.Attribute("layoutInCell")),
+                    FlipHorizontal = Enabled(transform?.Attribute("flipH")), FlipVertical = Enabled(transform?.Attribute("flipV")),
+                    Baseline = int.TryParse((string?)element.Parent?.Element(w + "rPr")?.Element(w + "position")?.Attribute(w + "val"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var baseline) ? baseline : 0,
+                    ClickTarget = click
+                });
+                if (inline) { offset++; }
+            }
+        }
+        return new(placements, parts.Values.ToArray(), errors);
+
+        static bool Enabled(XAttribute? attribute) => attribute?.Value is "1" or "true" or "on";
+        static string Resolve(XElement relationship) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/word/document.xml"), (string?)relationship.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
+        XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
+    }
+}

@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, ConversionContext context)
+internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, ConversionContext context)
 {
     private const string Text = OdfPackage.Text;
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
@@ -157,7 +157,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("List character data requires a paragraph."); }
         }
 
-        OdtListStyleReader Integers() => new(new(styles, numbering, tables, context), numbering, context);
+        OdtListStyleReader Integers() => new(new(styles, numbering, tables, graphics, context), numbering, context);
 
         void Enter()
         {

@@ -44,3 +44,9 @@ No instruction fuel, processed-byte quota or cumulative allocation limit belongs
 Cooperative cancellation handles stopping. File-format bounds and checked arithmetic remain
 correctness requirements. A refusal or canceled operation can leave partial output; callers
 discard that output. Scope cleanup must allow a later conversion to use the shared allowance.
+
+Document image payloads stream through fixed admitted scratch before document XML is opened.
+Encoded-container metadata uses bounded state; pixels are never decoded or allocated. Retained
+asset identities and each live drawing/alternative-text frame have separate coarse reservations.
+A deferred frame remains charged until its awaited write and disposal finish, including during
+cancellation; source image length and repeated placement count are not cumulative allowances.

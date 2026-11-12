@@ -266,6 +266,39 @@ using (var zip = new ZipArchive(navigationOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: hyperlinks, forward bookmarks, relative targets and empty anchors verified; {navigationOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var imageInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "images.odt"));
+using var imageOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(imageInput, imageOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!imageInput.CanRead || !imageOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Image conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(imageOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XNamespace wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
+    XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    using var part = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+    using var relationships = (zip.GetEntry("word/_rels/document.xml.rels") ?? throw new InvalidDataException()).Open();
+    var document = XDocument.Load(part);
+    var drawing = document.Descendants(w + "drawing").ToArray();
+    var identities = document.Descendants(wp + "docPr").ToArray();
+    var rels = XDocument.Load(relationships).Descendants().Where(e => e.Attribute("Id") is not null).ToDictionary(e => (string?)e.Attribute("Id") ?? "");
+    var media = zip.Entries.Where(e => e.FullName.StartsWith("word/media/", StringComparison.Ordinal)).ToArray();
+    var hashes = media.Select(e => { using var bytes = e.Open(); return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)); }).Order().ToArray();
+    string[] expected = ["6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880", "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880", "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106", "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D"];
+    if (drawing.Length != 7 || identities.Select(e => (string?)e.Attribute("id")).Distinct().Count() != 7
+        || media.Length != 4 || !hashes.SequenceEqual(expected.Order())
+        || document.Descendants(wp + "inline").Count() != 4 || document.Descendants(wp + "anchor").Count() != 3
+        || (string?)identities[1].Attribute("name") != "inline _x0041_ 🧮" || (string?)identities[1].Attribute("title") != "Tile title"
+        || (string?)identities[1].Attribute("descr") != "Four colors\nsecond line"
+        || (string?)drawing[1].Descendants(wp + "extent").Single().Attribute("cx") != "609600"
+        || (string?)drawing[2].Descendants(a + "xfrm").Single().Attribute("flipH") != "1"
+        || document.Descendants(a + "blip").Any(e => !rels.ContainsKey((string?)e.Attribute(r + "embed") ?? ""))
+        || !document.Descendants(a + "hlinkClick").Any(e => (string?)rels[(string?)e.Attribute(r + "id") ?? ""].Attribute("Target") == "https://example.invalid/image#view")
+        || document.Descendants(a + "hlinkClick").Count(e => (string?)rels[(string?)e.Attribute(r + "id") ?? ""].Attribute("Target") == "#Finish") != 2)
+    { throw new InvalidDataException("Installed image payloads, native placements, metadata, mirrors or click targets differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: four original PNG/JPEG parts, seven drawings and picture links verified; {imageOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

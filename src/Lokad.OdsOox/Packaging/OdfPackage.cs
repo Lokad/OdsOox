@@ -39,6 +39,8 @@ internal sealed class OdfPackage
     }
 
     public bool Contains(string part) => identities.ContainsKey(part);
+    public IEnumerable<(string Name, string Media)> Images => identities.Values
+        .Where(entry => entry.Media is not null).Select(entry => (entry.Name, entry.Media ?? ""));
 
     public ValueTask<Stream> OpenPartAsync(string part)
     {
@@ -111,6 +113,11 @@ internal sealed class OdfPackage
                 {
                     // Retain the already admitted ZIP identity, not arbitrary manifest strings.
                     name = identity.Name;
+                    if (mime == TextMime && media is "image/png" or "image/jpeg")
+                    {
+                        // Retain only recognized MIME constants within the admitted ZIP index.
+                        identities[name] = identity with { Media = media == "image/png" ? "image/png" : "image/jpeg" };
+                    }
                 }
                 else if (name.EndsWith('/') && IsCanonicalPath(name))
                 {
@@ -153,7 +160,7 @@ internal sealed class OdfPackage
             {
                 context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A document part is absent from the manifest.");
             }
-            if (name is not ("content.xml" or "styles.xml"))
+            if (name is not ("content.xml" or "styles.xml") && identities[name].Media is null)
             {
                 context.Part = name;
                 context.Unsupported("This package part will not be preserved by the implemented profile.");
@@ -170,7 +177,10 @@ internal sealed class OdfPackage
     }
 
     private sealed record EntryIdentity(string Name, uint Length, uint CompressedLength, uint Crc,
-        ushort Flags, ushort Method, uint Offset, long DataOffset);
+        ushort Flags, ushort Method, uint Offset, long DataOffset)
+    {
+        public string? Media { get; init; }
+    }
 
     private static async Task<Dictionary<string, EntryIdentity>> ReadDirectoryAsync(Stream input, IMemoryBudget budget, ConversionContext context)
     {

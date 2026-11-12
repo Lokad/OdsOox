@@ -3,9 +3,10 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
-    private readonly OdtListReader lists = new(styles, numbering, tables, context);
+    private readonly OdtListReader lists = new(styles, numbering, tables, graphics, context);
+    private readonly List<ImageFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
     private bool suppressIdentities;
     private bool lastBlockIsParagraph;
@@ -16,6 +17,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         styles.Prepare();
         numbering.Prepare();
         tables.Prepare();
+        graphics.Prepare();
         links.Prepare();
         if (styles.HasListReferences)
         {
@@ -32,7 +34,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var root = false;
         var body = false;
         var containers = new HashSet<string>(StringComparer.Ordinal);
-        var styleReader = new OdtStyleReader(styles, numbering, tables, context);
+        var styleReader = new OdtStyleReader(styles, numbering, tables, graphics, context);
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -92,18 +94,35 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a document paragraph."); }
         }
         if (!textSeen) { context.Invalid("The ODT text body is missing."); }
+        if (pendingImages.Count != 0)
+        {
+            await WriteImageCarrierAsync(writer).ConfigureAwait(false);
+        }
     }
 
     private async Task WriteTextAsync(XmlPart xml, XmlWriter writer)
     {
         if (xml.Reader.IsEmptyElement) { return; }
+        var body = xml.Is(OdfPackage.Office, "text");
+        var blockSeen = false;
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Is(OdfPackage.Text, "p")) { await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
-            else if (xml.Is(OdfPackage.Text, "list")) { await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false); }
-            else if (xml.Is(OdfPackage.Table, "table")) { await WriteTableAsync(xml, writer).ConfigureAwait(false); }
+            if (xml.Is(OdfPackage.Text, "p")) { blockSeen = true; await WriteParagraphAsync(xml, writer, null).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Text, "list")) { blockSeen = true; await lists.WriteAsync(xml, writer, WriteParagraphAsync, WriteTableAsync, suppressIdentities).ConfigureAwait(false); }
+            else if (xml.Is(OdfPackage.Table, "table")) { blockSeen = true; await WriteTableAsync(xml, writer).ConfigureAwait(false); }
+            else if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
+            {
+                if (!body || blockSeen)
+                {
+                    context.Unsupported("A standalone page frame must precede body blocks in the implemented profile; the frame is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    continue;
+                }
+                var image = await ImageReader().ReadAsync(xml, styles.Default.Paragraph, true).ConfigureAwait(false);
+                if (image is not null) { pendingImages.Add(image); }
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This document block and its content have no preservation mapping and are omitted.");
@@ -115,6 +134,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
+        // A first-page object must be anchored before a potentially paginated table.
+        if (pendingImages.Count != 0) { await WriteImageCarrierAsync(writer).ConfigureAwait(false); }
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
@@ -170,7 +191,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list,
             inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run))).ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, links, budget, context);
+        await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         var depth = xml.Reader.Depth;
         int? anchorDepth = null;
         if (!xml.Reader.IsEmptyElement)
@@ -197,9 +219,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     var spaces = count is null ? 1L : SpaceCount(count);
                     xml.CheckAttributes((OdfPackage.Text, "c"));
                     await paragraph.SpacesAsync(spaces).ConfigureAwait(false);
-                    await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
-                else if (xml.Is(OdfPackage.Text, "a"))
+                else if (xml.Is(OdfPackage.Text, "a") || xml.Is(OdtGraphicStyleReader.Draw, "a"))
                 {
                     if (anchorDepth is not null) { context.Invalid("Nested source hyperlinks are not valid paragraph markup."); }
                     var hyperlink = links.ReadHyperlink(xml);
@@ -222,14 +244,19 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                         if (token != "bookmark-end") { await paragraph.BookmarkAsync(bookmark, false).ConfigureAwait(false); }
                         if (token != "bookmark-start") { await paragraph.BookmarkAsync(bookmark, true).ConfigureAwait(false); }
                     }
-                    await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";
                     xml.CheckAttributes();
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
-                    await new OdtStyleReader(styles, numbering, tables, context).ReadEmptyAsync(xml).ConfigureAwait(false);
+                    await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
+                {
+                    var image = await ImageReader().ReadAsync(xml, format.Paragraph, false).ConfigureAwait(false);
+                    if (image is not null) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
                 {
@@ -266,4 +293,29 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         return (long)count;
     }
+
+    private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, context);
+    private OdtImageReader ImageReader() => new(images, graphics, StyleReader(), budget, context);
+    private async Task WritePendingImagesAsync(WordParagraph paragraph)
+    {
+        foreach (var image in pendingImages) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
+        pendingImages.Clear();
+    }
+    private async Task WriteImageCarrierAsync(XmlWriter writer)
+    {
+        await DocxWriter.Start(writer, "p").ConfigureAwait(false);
+        await DocxWriter.Start(writer, "pPr").ConfigureAwait(false);
+        await DocxWriter.Start(writer, "spacing").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "before", "0").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "after", "0").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "line", "1").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "lineRule", "exact").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, links, budget, context);
+        await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
+        await paragraph.FinishAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } }
 }

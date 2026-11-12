@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -71,6 +71,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await RelationshipAsync(writer, link.Value, "hyperlink", link.Key, true).ConfigureAwait(false);
             }
+            foreach (var image in images.Parts) { await RelationshipAsync(writer, image.Relationship, "image", image.Part).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("_rels/.rels", async writer =>
@@ -92,6 +93,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + part + ".xml").ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-officedocument.wordprocessingml." + type + "+xml").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            foreach (var image in images.Parts)
+            {
+                await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + image.Part).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, image.Media).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -142,6 +150,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style)
+        => await WriteRunPropertiesAsync(writer, format, style, 0).ConfigureAwait(false);
+
+    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline)
     {
         await Start(writer, "rPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
@@ -156,6 +167,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
         if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
+        if (baseline != 0) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
         if (format.HalfPoints is { } size) { await Value(writer, "sz", Invariant(size)).ConfigureAwait(false); }
         if (format.UnderlineEnabled is not null || format.UnderlineType is not null)
         {

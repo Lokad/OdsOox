@@ -224,6 +224,17 @@ public static class ContentExpectations
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            if (intent.TryGetProperty("images", out var imageIntent))
+            {
+                var pictures = DocumentPictures.Read(packagePath);
+                foreach (var error in pictures.Errors) { Require(false, error); }
+                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+                var images = imageIntent.EnumerateArray().Select(item => JsonSerializer.Deserialize<ImagePlacement>(item.GetRawText(), options));
+                Require(pictures.Placements.SequenceEqual(images), "Image payload, position, geometry, metadata or click target differs.");
+                var parts = intent.GetProperty("imageParts").EnumerateArray().Select(item => JsonSerializer.Deserialize<PicturePart>(item.GetRawText(), options));
+                Require(pictures.Parts.OrderBy(p => p.Sha256, StringComparer.Ordinal).ThenBy(p => p.Media, StringComparer.Ordinal)
+                    .SequenceEqual(parts.OrderBy(p => p?.Sha256, StringComparer.Ordinal).ThenBy(p => p?.Media, StringComparer.Ordinal)), "Preserved image-part payloads/types differ.");
+            }
             if (intent.TryGetProperty("bookmarks", out var bookmarks) && intent.TryGetProperty("links", out var hyperlinks))
             {
                 var navigation = DocumentNavigation.Read(packagePath);

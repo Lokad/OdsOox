@@ -169,6 +169,18 @@ internal sealed class DocumentLinks : IDisposable
         return new(relationship, anchor, tooltip, frame);
     }
 
+    public string? DrawingRelationship(WordHyperlink? link)
+    {
+        if (link?.Relationship is { } existing) { return existing; }
+        if (link?.Anchor is not { } anchor) { return null; }
+        var target = "#" + anchor;
+        if (relationships.TryGetValue(target, out var known)) { return known; }
+        Admit(1024 + target.Length * 8L);
+        var id = "h" + relationships.Count.ToString(CultureInfo.InvariantCulture);
+        relationships.Add(target, id);
+        return id;
+    }
+
     public async Task WriteTopAsync(XmlWriter writer)
     {
         if (top is null) { return; }
@@ -204,7 +216,7 @@ internal sealed class DocumentLinks : IDisposable
         Grammar.Table when ns == OdfPackage.Table && name is "table-rows" or "table-row-group" or "table-header-rows" => Grammar.Table,
         Grammar.Table when ns == OdfPackage.Table && name == "table-row" => Grammar.Row,
         Grammar.Row when ns == OdfPackage.Table && name == "table-cell" => Grammar.Cell,
-        Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name is "a" or "span" => Grammar.Inline,
+        Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name is "a" or "span" || ns == OdtGraphicStyleReader.Draw && name == "a" => Grammar.Inline,
         _ => Grammar.Omitted
     };
 

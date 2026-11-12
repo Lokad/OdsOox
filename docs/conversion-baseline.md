@@ -97,6 +97,14 @@ spelling and relative URI rebasing are representation differences; they do not w
 clickable destinations. Native content/schema checks and rendered-page/package mismatches stay
 separate, with source and target images retained.
 
+The image increment checks original PNG/JPEG hashes separately from native placement and
+clickable ranges. Valid-schema changes to payloads, extents, anchor areas, descriptions or picture
+click targets must fail the independent intent check. Container checks do not certify compressed
+pixels. The pinned reference cannot load a valid percent-escaped member IRI; that evidence is
+unavailable, never a passing comparison. A separately recorded source variant uses an existing
+member with identical PNG bytes and permits reference/render inspection. Its omitted repeated
+picture cell, rounded extents and differing layout remain visible without normalization exceptions.
+
 ## Daily and live checks
 
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.

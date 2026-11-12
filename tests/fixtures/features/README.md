@@ -1,5 +1,29 @@
 # Supplementary feature fixtures
 
+`images.odt.xml` and its `images.odt.parts/Pictures/` sidecar form an authored ODF 1.3
+schema-valid fixture. The tiny analytic PNG/JPEG assets are original MIT-licensed test material:
+four colored quadrants and a transparent purple rectangle. Packaging preserves their bytes and
+declares MIME identities. Independent expectations inspect eight paragraphs, seven placements,
+four media parts (one unreferenced), exact payload hashes, dimensions, anchor/reference areas,
+wrap/margins/order, mirrors, names/title/description and external/internal picture clicks.
+Repeated table cells share the source image but receive distinct native drawing IDs. An encoded
+space in a member IRI exercises IRI-to-ZIP resolution. Schema-valid mutations change payload,
+extent, anchor, description or click target and must fail intent.
+
+Pinned LibreOffice 26.8.2.2 cannot import the percent-escaped-space member IRI. Valid ZIP/ODF
+and simple plain/raw-space/escaped-space controls isolate that failure. Evidence under
+`artifacts/conversion/m4-images/` retains the original failure and a separate compatible variant
+that substitutes an existing member containing identical PNG bytes. This is a changed source,
+not an output-normalization rule. The variant exports six pictures versus the required seven:
+only one of the repeated picture cells survives. Some extents round to twips. Inspected source/
+native pages retain colors and mirrors, with differences in baseline, page/margin and text
+layout. Missing-dimension probes are unqualified; strict mode requires explicit dimensions and
+lossy intrinsic/aspect fallback is diagnosed. Reference and pixel equality are not claimed.
+Compatible-reference raw/payload/normalized comparisons report 17 differing or absent parts,
+without allowlist changes. The reference adds a PNG representation for the mirrored JPEG;
+the native output retains JPEG bytes plus the editable mirror transform. Its SDK findings
+are logical table alignment and duplicate VML fallback shape identity, kept in the receipt.
+
 `document-links.odt.xml` validates against the pinned ODF 1.3 Relax NG schema. It contains
 12 paragraphs, 14 authored hyperlinks, point/range and forward bookmarks, a cross-paragraph
 range, space/case name conflicts, table-cell repetition and an empty anchor. Independent
