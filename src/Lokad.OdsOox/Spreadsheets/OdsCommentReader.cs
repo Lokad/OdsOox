@@ -1,0 +1,165 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+{
+    private const string Dc = "http://purl.org/dc/elements/1.1/";
+    private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private const string Draw = OdsPictureReader.Draw;
+    private const string Text = OdfPackage.Text;
+    private const string Office = OdfPackage.Office;
+
+    public async Task ReadAsync(XmlPart xml, SheetComments comments, int column, int row, int columns, int rows)
+    {
+        using var scratch = new RowBuffer(budget, context);
+        using var metadata = context.Reserve(budget, 65536);
+        var r = xml.Reader;
+        var display = r.GetAttribute("display", Office)?.Trim() ?? "false";
+        if (display is not ("true" or "false" or "1" or "0")) { context.Invalid("The annotation display flag is invalid."); }
+        var x = Length("x", true); var y = Length("y", true);
+        var width = Length("width", false) ?? 144; var height = Length("height", false) ?? 79;
+        var graphic = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
+        if (graphic.PictureFlipHorizontal == true || graphic.PictureFlipVertical == true)
+        { context.Unsupported("Annotation mirroring has no Excel note mapping and is omitted."); }
+        var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
+        xml.CheckAttributes((Office, "display"), (Office, "name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
+            (Draw, "style-name"), (Draw, "text-style-name"));
+        var text = new CellTextBuilder(scratch, context);
+        text.Enter(-1, basePatch.Font);
+        string? author = null; string? alignment = null; var paragraphs = 0;
+        var depth = r.Depth;
+        if (!r.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+                if (xml.Is(Dc, "creator"))
+                {
+                    if (author is not null) { context.Invalid("An annotation author is duplicated."); }
+                    author = await AuthorAsync().ConfigureAwait(false);
+                }
+                else if (xml.Is(Text, "p") || xml.Is(Text, "h"))
+                {
+                    if (xml.Is(Text, "h")) { context.Unsupported("Annotation heading structure is flattened to note text."); }
+                    if (paragraphs++ != 0) { text.Append("\n"); }
+                    await ParagraphAsync().ConfigureAwait(false);
+                }
+                else if (xml.Is(Text, "list") || xml.Is(Text, "list-item") || xml.Is(Text, "list-header"))
+                {
+                    context.Unsupported("Annotation list structure and generated labels have no Excel note mapping; paragraph text is retained.");
+                    // Continue into the container so that explicit list text is not discarded.
+                }
+                else if (xml.Is(Dc, "date") || r.NamespaceURI == "urn:oasis:names:tc:opendocument:xmlns:meta:1.0"
+                    && r.LocalName is "date-string" or "creator-initials")
+                {
+                    context.Unsupported("Annotation dates and author initials have no legacy Excel note field and are omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (r.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This annotation content has no Excel note mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside an annotation paragraph."); }
+            }
+        }
+        comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), display is "true" or "1", x, y, width, height, alignment ?? "Left"), column, row, columns, rows);
+
+        decimal? Length(string name, bool negative)
+        {
+            if (r.GetAttribute(name, Svg) is not { } value) { return null; }
+            var span = value.AsSpan().Trim(); var (numerator, denominator) = span.Length < 2 ? (0m, 1m) : span[^2..] switch
+            { "in" => (72m, 1m), "cm" => (3600m, 127m), "mm" => (360m, 127m), "pt" => (1m, 1m), "pc" => (12m, 1m), _ => (0m, 1m) };
+            if (numerator == 0) { context.Unsupported("Relative annotation geometry has no fixed Excel note mapping; the native default is used."); return null; }
+            var lexical = span[..^2]; var digits = 0; var dot = false;
+            for (var i = 0; i < lexical.Length; i++)
+            {
+                if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
+                if (i == 0 && lexical[i] is '+' or '-') { continue; }
+                if (lexical[i] == '.' && !dot) { dot = true; continue; }
+                if (!char.IsAsciiDigit(lexical[i])) { context.Invalid("An annotation length is malformed."); }
+                digits++;
+            }
+            if (digits == 0) { context.Invalid("An annotation length requires a number."); }
+            if (!decimal.TryParse(lexical, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An annotation length exceeds the supported numeric range."); }
+            if (!negative && number < 0) { context.Invalid("An annotation size must not be negative."); }
+            if (number < -2147483648m * denominator / numerator || number > 2147483647m * denominator / numerator)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An annotation length exceeds the native VML point range."); }
+            return number * numerator / denominator;
+        }
+        async Task<string> AuthorAsync()
+        {
+            xml.CheckAttributes(); if (r.IsEmptyElement) { return ""; }
+            var builder = new StringBuilder(); var authorDepth = r.Depth;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (r.NodeType == XmlNodeType.EndElement && r.Depth == authorDepth) { break; }
+                if (r.NodeType == XmlNodeType.Element) { context.Invalid("Annotation author metadata must contain text only."); }
+                if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                {
+                    int count;
+                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                    { context.Grow(metadata, checked(65536 + (builder.Length + (long)count) * 8)); builder.Append(xml.TextChunk(count)); }
+                }
+            }
+            return builder.ToString();
+        }
+        async Task ParagraphAsync()
+        {
+            var name = r.GetAttribute("style-name", Text);
+            var paragraph = name is null ? new StylePatch() : styles.Layout(StyleFamily.Paragraph, name);
+            var horizontal = paragraph.Horizontal ?? basePatch.Horizontal ?? "left";
+            var native = horizontal switch { "left" => "Left", "right" => "Right", "center" => "Center", _ => "Left" };
+            if (horizontal == "justify") { context.Unsupported("Justified note paragraphs have no qualified mapping; left alignment is used."); }
+            if (alignment is not null && alignment != native) { context.Unsupported("Different paragraph alignments in one note have no native mapping; the first alignment is retained."); }
+            alignment ??= native;
+            xml.CheckAttributes((Text, "style-name"));
+            if (r.IsEmptyElement) { return; }
+            var paragraphDepth = r.Depth; text.BeginParagraph(); text.Enter(paragraphDepth, paragraph.Font);
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (r.NodeType == XmlNodeType.EndElement)
+                { text.Exit(r.Depth); if (r.Depth == paragraphDepth) { text.EndParagraph(); return; } }
+                else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                {
+                    int count; while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
+                }
+                else if (xml.Is(Text, "span"))
+                {
+                    var spanName = r.GetAttribute("style-name", Text); xml.CheckAttributes((Text, "style-name"));
+                    if (!r.IsEmptyElement) { text.Enter(r.Depth, spanName is null ? new() : styles.TextPatch(spanName)); }
+                }
+                else if (xml.Is(Text, "s"))
+                {
+                    var value = r.GetAttribute("c", Text)?.Trim() ?? "1";
+                    var digits = value.AsSpan(); if (digits.StartsWith("+")) { digits = digits[1..]; }
+                    if (digits.Length == 0 || digits.IndexOfAnyExceptInRange('0', '9') >= 0) { context.Invalid("An annotation space count is invalid."); }
+                    if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var count) || count > 32767 - text.Length)
+                    { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The note exceeds the XLSX text bound."); }
+                    if (count == 0) { context.Invalid("An annotation space count must be positive."); }
+                    text.Spaces(count); xml.CheckAttributes((Text, "c")); await EmptyAsync().ConfigureAwait(false);
+                }
+                else if (xml.Is(Text, "tab") || xml.Is(Text, "line-break"))
+                { text.Append(xml.Is(Text, "tab") ? "\t" : "\n"); xml.CheckAttributes(); await EmptyAsync().ConfigureAwait(false); }
+                else if (xml.Is(Text, "a"))
+                {
+                    context.Unsupported("Hyperlinks in Excel note text have no clickable mapping; their display text is retained.");
+                    var linkName = r.GetAttribute("style-name", Text);
+                    if (!r.IsEmptyElement) { text.Enter(r.Depth, linkName is null ? new() : styles.TextPatch(linkName)); }
+                }
+                else if (r.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This annotation text feature is omitted from the note."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            }
+        }
+        async Task EmptyAsync()
+        {
+            if (r.IsEmptyElement) { return; } var elementDepth = r.Depth;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (r.NodeType == XmlNodeType.EndElement && r.Depth == elementDepth) { return; }
+                if (r.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("This annotation whitespace element must be empty."); }
+            }
+        }
+    }
+}

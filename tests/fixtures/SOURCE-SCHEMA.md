@@ -92,3 +92,11 @@ an unused image and a percent-escaped-space IRI. The separate reference-compatib
 substitutes an added plain member with identical PNG bytes; both sources remain distinct.
 The audit is under `artifacts/conversion/m3-images/final/source-schema.json`. Native image
 meaning, reference behavior, retained media bytes and rendered appearance are separate gates.
+
+The spreadsheet annotation fixture's content and styles pass ODF 1.3. Ten cell/inline notes
+include author metadata, paragraph/text styles, explicit whitespace, visibility and physical
+boxes, empty/repeated note cells and a second sheet. Typed/formula values and hyperlinks remain
+independent cell data. Annotation dates/initials and richer behavior have separate diagnostic
+controls; the positive source does not claim their native preservation. The source audit is
+under `artifacts/conversion/m3-comments/final/source-schema.json`. Reference export/import
+findings and rendered pages are separate evidence.

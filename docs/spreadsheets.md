@@ -115,9 +115,29 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Error caches | Seven native errors when explicitly marked by the Calc value-type extension | Error-versus-literal-string control; unknown errors fail |
 | Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
 | Embedded PNG/JPEG pictures | Original media bytes, absolute/one-cell/two-cell anchors, mirrors, names/title/description, ordering and repeated placements | Authored two-sheet/eight-placement source with resolved graph, geometry and mutation checks |
-| Metadata, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
+| Cell annotations | Native Excel notes with authors, Unicode/rich text, repeated placements, fixed physical boxes, visibility and cell bindings | Authored two-sheet/ten-note fixture; independent live graph and schema-valid mutations |
+| Annotation timestamps, initials, text ranges, lists, hyperlinks and effects | Diagnose and fail; explicit lossy mode retains supported note/paragraph text | Loss controls distinguish unsupported metadata, behavior and additional notes on one cell |
+| Metadata, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
 
-Rows are limited to 1,048,576, columns to 16,384 and cell text to 32,767 UTF-16 code units.
+Rows are limited to 1,048,576, columns to 16,384 and cell/note text to 32,767 UTF-16 code units.
+
+Cell annotations use the standard comments part and one VML note drawing per worksheet, alongside
+ordinary picture drawings and hyperlink relationships. Authors and text preserve literal OOXML
+escape patterns. Paragraphs become note line breaks, with the existing ODF whitespace rules and
+font overlays. A note's text and font base are independent of the cell value and cell text spans.
+Empty notes and notes on otherwise empty cells remain actual objects without fabricated cell values.
+Repeated cells/rows receive separate cell attachments and shape identities while sharing body storage.
+
+Visibility and absolute point geometry use VML CSS; cell binding uses its Row/Column fields.
+No cell-grid layout engine is needed to invent pixel anchors. Source lengths in in/cm/mm/pt/pc
+are mapped to points; unspecified boxes use deterministic native defaults. Arbitrary relative
+geometry, transforms, effects, resizing endpoints and other source anchor policies diagnose loss.
+Note paragraphs may share left/center/right alignment; differing alignments and justification
+require explicit fallback. Annotation creation dates/date strings and author initials have no
+legacy note field and are diagnosed as omitted, never treated as volatile package metadata.
+List structure/generated labels, clickable note text and range endpoints also require explicit
+loss permission. Multiple annotations attached to one cell retain only the first in lossy mode.
+No threaded-comment identities, replies or external user lookup are invented.
 Repeat counts use checked bounds before advancing coordinates or entering loops. There are
 no fuel counters, cumulative allocation quotas or processed-byte limits.
 
@@ -596,3 +616,13 @@ assignments and disabled headers isolate those differences. Each side renders th
 but grid/headings, header/footer content and geometry differ. Exact pixels and reference
 raw/payload/normalized equality fail. Evidence is under `artifacts/conversion/m3-print/`;
 no normalization exception or complete spreadsheet print-compatibility claim is introduced.
+
+The cell-note increment qualifies a schema-valid two-sheet source with ten notes and independently
+checked cell data. Live comments/VML graph checks and fourteen valid-schema mutations distinguish
+text, author, font/color, attachment, visibility and fixed boxes. The pinned reference omits an
+inline annotation; native import/reexport keeps all ten but changes empty authors, rounds box
+geometry and emits duplicate VML shape identities. Source renders four pages, native two:
+comment-at-end printing differs. Both native and reference-generated XLSX renders shrink visible
+boxes despite their retained stored sizes. Textbox controls isolate that renderer behavior.
+These findings remain under `artifacts/conversion/m3-comments/`; reference byte/payload/
+normalized equality and exact pixels remain failed comparisons with an empty allowlist.

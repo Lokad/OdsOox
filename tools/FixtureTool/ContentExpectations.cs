@@ -44,6 +44,7 @@ public static class ContentExpectations
             if (intent.TryGetProperty("views", out _)) { errors.AddRange(ViewExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("printStories", out _)) { errors.AddRange(PrintStoryExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("pictures", out _)) { errors.AddRange(SpreadsheetPictures.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("comments", out _)) { errors.AddRange(SpreadsheetComments.Check(packagePath, intent)); }
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -345,28 +346,27 @@ public static class ContentExpectations
             string ParagraphText(XElement paragraph) => DocumentText.Read(paragraph);
         }
 
-        // ST_Xstring escapes apply to each string item once. Eight-digit XML-name
-        // escapes and patterns formed across rich-text run boundaries stay literal.
-        static string DecodeXstring(string value)
-        {
-            if (!value.Contains("_x", StringComparison.Ordinal)) { return value; }
-            var result = new StringBuilder(value.Length);
-            for (var i = 0; i < value.Length; i++)
-            {
-                if (i + 6 < value.Length && value[i] == '_' && value[i + 1] == 'x' && value[i + 6] == '_'
-                    && ushort.TryParse(value.AsSpan(i + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code))
-                { result.Append((char)code); i += 6; }
-                else { result.Append(value[i]); }
-            }
-            return result.ToString();
-        }
-
         XDocument ReadXml(string name)
         {
             using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException($"Missing part: {name}")).Open();
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         }
+    }
+
+    // Decode each ST_Xstring item once; patterns spanning runs and eight-digit names stay literal.
+    internal static string DecodeXstring(string value)
+    {
+        if (!value.Contains("_x", StringComparison.Ordinal)) { return value; }
+        var result = new StringBuilder(value.Length);
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (i + 6 < value.Length && value[i] == '_' && value[i + 1] == 'x' && value[i + 6] == '_'
+                && ushort.TryParse(value.AsSpan(i + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code))
+            { result.Append((char)code); i += 6; }
+            else { result.Append(value[i]); }
+        }
+        return result.ToString();
     }
 
     private static bool Enabled(XElement? element, XName attribute) => element is not null

@@ -59,6 +59,13 @@ covers list/hash growth and copy overlap. Ordinary rows retain no drawing histor
 their references stay owned through awaited drawing and relationship writes; the package media
 index remains owned through content-type output. No encoded raster is decoded into pixels.
 
+Spreadsheet cell notes use one retained sheet owner for actual bodies, rich runs, authors,
+bindings and repeated placements. A temporary ordinary text buffer supplies the existing bounded
+ODF whitespace/span parser; the sheet admits retained values before that scratch is released.
+Author builders admit growth and copy overlap. Repeated placements share bodies and font runs.
+The owner survives awaited comment, VML and relationship writes, including cancellation during
+outstanding I/O. Ordinary rows retain no processed note history.
+
 Headings reuse the native list-pattern/instance owners, with nine document counter slots and a
 coarse cache of selected formats. Sequential headings reuse their pattern and numbering instance;
 restarts/format changes may retain additional native segments. Heading state remains owned through

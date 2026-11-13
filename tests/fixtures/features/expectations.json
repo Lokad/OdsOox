@@ -1,6 +1,214 @@
 {
   "license": "MIT; original project-authored supplementary feature grid. Separate from the eight-input frozen reference study.",
   "spreadsheets": {
+    "comments": {
+      "sheet": "Notes",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "cell value",
+          "hyperlink": {
+            "target": "https://example.invalid/cell"
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "42"
+        },
+        "C1": {
+          "type": "number",
+          "value": "3",
+          "formula": "1+2"
+        },
+        "A2": {
+          "type": "string",
+          "value": "beforeafter"
+        }
+      },
+      "comments": [
+        {
+          "sheet": "Notes",
+          "notes": [
+            {
+              "cell": "A1",
+              "column": 0,
+              "row": 0,
+              "author": "Ada _x0041_ 🧮",
+              "text": "First bold  line\tend\nSecond _x0041_ 🧮",
+              "visible": true,
+              "x": 72,
+              "y": 36,
+              "width": 144,
+              "height": 72,
+              "runs": [
+                {
+                  "text": "First ",
+                  "bold": false,
+                  "italic": false,
+                  "size": 10,
+                  "font": "Arial",
+                  "color": ""
+                },
+                {
+                  "text": "bold",
+                  "bold": true,
+                  "italic": false,
+                  "size": 10,
+                  "font": "Arial",
+                  "color": "FFAB1234"
+                },
+                {
+                  "text": "  line\tend\n",
+                  "bold": false,
+                  "italic": false,
+                  "size": 10,
+                  "font": "Arial",
+                  "color": ""
+                },
+                {
+                  "text": "Second",
+                  "bold": false,
+                  "italic": true,
+                  "size": 10,
+                  "font": "Arial",
+                  "color": ""
+                },
+                {
+                  "text": " _x0041_ 🧮",
+                  "bold": false,
+                  "italic": false,
+                  "size": 10,
+                  "font": "Arial",
+                  "color": ""
+                }
+              ]
+            },
+            {
+              "cell": "B1",
+              "column": 1,
+              "row": 0,
+              "author": "Grace",
+              "text": "numeric note",
+              "visible": false,
+              "x": 216,
+              "y": 36,
+              "width": 108,
+              "height": 36
+            },
+            {
+              "cell": "C1",
+              "column": 2,
+              "row": 0,
+              "author": "Ada _x0041_ 🧮",
+              "text": "formula note",
+              "visible": false,
+              "width": 144,
+              "height": 79
+            },
+            {
+              "cell": "A2",
+              "column": 0,
+              "row": 1,
+              "author": "",
+              "text": "inline note",
+              "visible": false,
+              "x": 0,
+              "y": 108,
+              "width": 144,
+              "height": 36
+            },
+            {
+              "cell": "A3",
+              "column": 0,
+              "row": 2,
+              "author": "Ada _x0041_ 🧮",
+              "text": "repeat",
+              "visible": false,
+              "x": 72,
+              "y": 180,
+              "width": 72,
+              "height": 36
+            },
+            {
+              "cell": "B3",
+              "column": 1,
+              "row": 2,
+              "author": "Ada _x0041_ 🧮",
+              "text": "repeat",
+              "visible": false,
+              "x": 72,
+              "y": 180,
+              "width": 72,
+              "height": 36
+            },
+            {
+              "cell": "A4",
+              "column": 0,
+              "row": 3,
+              "author": "Ada _x0041_ 🧮",
+              "text": "repeat",
+              "visible": false,
+              "x": 72,
+              "y": 180,
+              "width": 72,
+              "height": 36
+            },
+            {
+              "cell": "B4",
+              "column": 1,
+              "row": 3,
+              "author": "Ada _x0041_ 🧮",
+              "text": "repeat",
+              "visible": false,
+              "x": 72,
+              "y": 180,
+              "width": 72,
+              "height": 36
+            },
+            {
+              "cell": "A5",
+              "column": 0,
+              "row": 4,
+              "author": "",
+              "text": "",
+              "visible": true,
+              "x": 288,
+              "y": 108,
+              "width": 72,
+              "height": 36
+            }
+          ]
+        },
+        {
+          "sheet": "Other O'Brien",
+          "notes": [
+            {
+              "cell": "A1",
+              "column": 0,
+              "row": 0,
+              "author": "Grace",
+              "text": "other sheet",
+              "visible": true,
+              "x": 72,
+              "y": 36,
+              "width": 144,
+              "height": 36
+            }
+          ]
+        }
+      ]
+    },
+    "comments-other": {
+      "sheet": "Other O'Brien",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "second"
+        }
+      }
+    },
     "pictures": {
       "sheet": "Pictures",
       "sheetCount": 2,

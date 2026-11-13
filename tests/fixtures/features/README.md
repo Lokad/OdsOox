@@ -458,3 +458,27 @@ Source/reference/native/import outputs, raw failed intent, source audits, font/r
 identities and source/target rasters are retained under `artifacts/conversion/m3-images/`.
 Reference raw/payload/normalized equality and exact pixels remain separate failed comparisons.
 No metadata or representation exception waives the findings.
+
+### Spreadsheet cell notes
+
+`comments.ods.xml` and its MIT-licensed style sidecar define ten notes on two sheets:
+rich Unicode/escaped-literal text, multiple authors, numeric/formula cells, inline annotation,
+four repeated otherwise-empty cells, an empty visible note, explicit boxes and hidden notes.
+The cell values, formula cache and hyperlink remain separate from annotation text.
+
+Independent checks follow the live workbook, worksheet, comments and VML relationships and
+compare authors, text, per-character fonts/colors, cell binding, visibility and physical boxes.
+Fourteen schema-valid mutations change those properties or retarget live parts with original
+canonical parts left present. Equivalent run splitting, author order and boolean spelling
+preserve meaning without normalizing package bytes.
+
+The pinned reference loses the inline annotation. Native import/reexport keeps all ten notes
+but changes empty authors, rounds boxes and emits duplicate VML shape identities. Four source
+pages versus two native pages reflect different comment-at-end printing. The PDF renderer
+shrinks visible note boxes even when stored sizes survive reexport; separate missing/fixed
+textbox controls produce identical rasters, and the reference-generated XLSX also shrinks.
+Source text, original package metadata, stored geometry and rendered appearance remain distinct.
+Annotation dates/initials, lists, clickable text and range endpoints require diagnosed loss;
+no threaded-comment evaluator or external identity lookup is added. Raw sources, reference,
+native/import outputs, controls, fonts and rendered pages remain under
+`artifacts/conversion/m3-comments/`; no normalization exception is introduced.

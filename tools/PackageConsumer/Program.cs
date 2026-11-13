@@ -630,6 +630,34 @@ using (var zip = new ZipArchive(pictureOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: original PNG/JPEG payloads, eight native absolute/cell/resizing picture placements, repetitions and mirrors verified; {pictureOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var commentInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "comments.ods"));
+using var commentOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(commentInput, commentOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!commentInput.CanRead || !commentOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed comment conversion ownership failed."); }
+using (var zip = new ZipArchive(commentOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XNamespace x = "urn:schemas-microsoft-com:office:excel";
+    XNamespace v = "urn:schemas-microsoft-com:vml";
+    XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
+    XDocument ReadPart(string name) { using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing note part.")).Open(); return XDocument.Load(stream); }
+    var notes = ReadPart("xl/comments1.xml"); var shapes = ReadPart("xl/drawings/notes1.vml");
+    var sheet = ReadPart("xl/worksheets/sheet1.xml"); var links = ReadPart("xl/worksheets/_rels/sheet1.xml.rels");
+    var first = notes.Descendants(s + "comment").First();
+    if (notes.Descendants(s + "comment").Count() != 9 || ReadPart("xl/comments2.xml").Descendants(s + "comment").Count() != 1
+        || !notes.Descendants(s + "comment").Select(e => (string?)e.Attribute("ref")).SequenceEqual(new[] { "A1", "B1", "C1", "A2", "A3", "B3", "A4", "B4", "A5" })
+        || notes.Descendants(s + "author").First().Value != "Ada _x005F_x0041_ 🧮"
+        || string.Concat(first.Descendants(s + "t").Select(t => t.Value)) != "First bold  line\tend\nSecond _x005F_x0041_ 🧮"
+        || !first.Descendants(s + "b").Any(e => (string?)e.Attribute("val") == "1")
+        || shapes.Descendants(v + "shape").Count() != 9 || shapes.Descendants(x + "Visible").Count() != 2
+        || !((string?)shapes.Descendants(v + "shape").First().Attribute("style") ?? "").Contains("width:144pt", StringComparison.Ordinal)
+        || links.Root?.Elements(p + "Relationship").Any(e => (string?)e.Attribute("Id") == "rIdNotes" && (string?)e.Attribute("Target") == "../drawings/notes1.vml") != true
+        || sheet.Descendants(s + "c").Count() != 4 || sheet.Descendants(s + "f").Single().Value != "1+2"
+        || sheet.Descendants(s + "hyperlink").Count() != 1)
+    { throw new InvalidDataException("Installed note text, authors, rich runs, geometry, visibility, cell bindings or cell data differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: ten native cell notes, original authors, rich text, empty/repeated placements, fixed geometry and visibility verified; {commentOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

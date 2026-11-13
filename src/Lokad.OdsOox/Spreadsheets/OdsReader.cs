@@ -95,7 +95,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, (output, hyperlinks, pictures) => ReadSheetAsync(xml, output, index, hyperlinks, pictures)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -112,7 +112,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments)
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
@@ -159,7 +159,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
-                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, sheets.Names[sheet - 1]).ConfigureAwait(false);
+                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1]).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
                 hyperlinks.Add(row, rowNumber, repeat);
                 if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
@@ -236,7 +236,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
     }
 
-    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, string sheet)
+    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, SheetComments comments, string sheet)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
@@ -258,7 +258,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     context.Invalid("A covered cell cannot itself span other cells.");
                 }
                 row.AddPlacement(new(column, repeat, columns, rows, covered));
-                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, sheet).ConfigureAwait(false);
+                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet).ConfigureAwait(false);
                 column = checked(column + repeat);
                 row.NextColumn = column;
                 context.Cell = null;
@@ -272,7 +272,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows, SheetPictures pictures, string sheet)
+    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows, SheetPictures pictures, SheetComments comments, string sheet)
     {
         var formula = formulas.ReadCell(xml);
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
@@ -327,8 +327,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (xml.Is(Text, "p") && xml.Reader.Depth == depth + 1)
                 {
                     if (paragraphs++ != 0) { text.Append("\n"); }
-                    await ReadParagraphAsync(xml, text, row).ConfigureAwait(false);
+                    await ReadParagraphAsync(xml, text, row, comments, column, rowNumber, repeat, rows).ConfigureAwait(false);
                 }
+                else if (xml.Is(Office, "annotation") && xml.Reader.Depth == depth + 1)
+                { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (xml.Is(OdsPictureReader.Draw, "frame") && xml.Reader.Depth == depth + 1)
                 { await new OdsPictureReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -417,7 +419,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula, text.ResolveLink(kind, value)));
     }
 
-    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row)
+    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments, int column, int rowNumber, int columns, int rows)
     {
         text.BeginParagraph();
         xml.CheckAttributes();
@@ -433,6 +435,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 int count;
                 while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
             }
+            else if (xml.Is(Office, "annotation"))
+            { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, columns, rows).ConfigureAwait(false); }
+            else if (xml.Is(Office, "annotation-end"))
+            { context.Unsupported("Annotation text ranges have no cell-note mapping; the note remains attached to its starting cell."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Is(Text, "s"))
             {
                 var repeat = Repetitions(reader.GetAttribute("c", Text), MaxText);

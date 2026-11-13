@@ -8,7 +8,7 @@ converts typed-cell spreadsheets including dates, durations, currency and percen
 basic number/cell styles and rich strings, physical row/column sizes,
 rectangular merges, hidden rows/columns, print titles/areas, paper geometry and scaling,
 workbook/worksheet views and frozen panes, printed header/footer regions and page variants,
-original PNG/JPEG media with native picture anchors and mirrors,
+original PNG/JPEG media with native picture anchors and mirrors, cell notes with authors and rich text,
 hyperlinks, and a documented subset of formulas and scoped names
 through a governed stream API. Read the explicit
 [spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it.
@@ -48,7 +48,7 @@ pwsh -File tools/verify-package.ps1
 
 Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
 local package into a fresh directory/cache outside the checkout and runs on both frameworks.
-It also converts schema-valid typed, multiline, date, numeric, formula, hyperlink, print, view, header/footer and picture ODS inputs
+It also converts schema-valid typed, multiline, date, numeric, formula, hyperlink, print, view, header/footer, picture and comment ODS inputs
 and paragraph/list/table/navigation ODT inputs through the installed package. Packages remain
 local development artifacts; the declared profile is limited and reference byte parity is pending.
 
