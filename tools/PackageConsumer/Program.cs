@@ -387,6 +387,41 @@ using (var zip = new ZipArchive(headerOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: header/footer variants, master changes, clearing, scoped styles, list/table/image content and local relationships verified; {headerOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var noteInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "notes.odt"));
+using var noteOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(noteInput, noteOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!noteInput.CanRead || !noteOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed note conversion ownership failed."); }
+using (var zip = new ZipArchive(noteOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing note part.")).Open(); return XDocument.Load(stream); }
+    var main = ReadPart("word/document.xml"); var foot = ReadPart("word/footnotes.xml"); var end = ReadPart("word/endnotes.xml");
+    var references = main.Descendants(w + "footnoteReference").ToArray();
+    var footnotes = foot.Descendants(w + "footnote").Where(n => n.Attribute(w + "type") is null).ToArray();
+    var endnote = end.Descendants(w + "endnote").Single(n => n.Attribute(w + "type") is null);
+    var settings = ReadPart("word/settings.xml");
+    XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    var imageId = (string?)endnote.Descendants(a + "blip").Single().Attribute(r + "embed");
+    var imageTarget = ReadPart("word/_rels/endnotes.xml.rels").Root?.Elements().Single(e => (string?)e.Attribute("Id") == imageId).Attribute("Target")?.Value ?? throw new InvalidDataException("Missing note image relationship.");
+    var imagePart = Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/word/endnotes.xml"), imageTarget).AbsolutePath.TrimStart('/'));
+    using var image = (zip.GetEntry(imagePart) ?? throw new InvalidDataException("Missing note picture.")).Open();
+    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image));
+    if (references.Length != 3 || footnotes.Length != 3 || main.Descendants(w + "endnoteReference").Count() != 1
+        || !references.Select(r => (string?)r.Attribute(w + "id")).SequenceEqual(footnotes.Select(n => (string?)n.Attribute(w + "id")))
+        || (string?)references[1].Attribute(w + "customMarkFollows") != "1" || foot.Descendants(w + "footnoteRef").Count() != 2
+        || !foot.Descendants(w + "t").Any(t => t.Value == "bold") || !foot.Descendants(w + "t").Any(t => t.Value.Contains("世界 🧮", StringComparison.Ordinal))
+        || !endnote.Descendants(w + "t").Any(t => t.Value == "Endnote cell.") || (string?)endnote.Descendants(w + "gridCol").Single().Attribute(w + "w") != "4320"
+        || !endnote.Descendants().Any(e => e.Name.LocalName == "blip") || hash != "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880"
+        || (string?)settings.Descendants(w + "footnotePr").Single().Element(w + "numStart")?.Attribute(w + "val") != "3"
+        || (string?)settings.Descendants(w + "endnotePr").Single().Element(w + "numStart")?.Attribute(w + "val") != "2"
+        || main.Descendants(w + "sectPr").Any(s => (string?)s.Element(w + "footnotePr")?.Element(w + "numRestart")?.Attribute(w + "val") != "continuous")
+        || ReadPart("word/_rels/footnotes.xml.rels").Root?.Elements().Any(e => (string?)e.Attribute("Target") == "https://example.invalid/note") != true
+        || ReadPart("word/_rels/document.xml.rels").Root?.Elements().Any(e => (string?)e.Attribute("Target") == "https://example.invalid/note") == true)
+    { throw new InvalidDataException("Installed native note references, marks, numbering, bodies, table, picture or relationships differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: native footnotes/endnotes, custom marks, continued numbering, rich/list/table/image bodies and local relationships verified; {noteOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

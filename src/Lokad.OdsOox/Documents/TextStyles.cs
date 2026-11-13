@@ -123,6 +123,14 @@ internal sealed class TextStyles : IDisposable
     public TextStyleDefinition? Find(bool paragraph, string? name)
         => Find(paragraph, name, false);
 
+    public TextStyleDefinition? FindNamed(bool paragraph, string? name)
+    {
+        if (name is null) { return null; }
+        if (definitions.TryGetValue(new(paragraph, TextStyleScope.Named, name), out var value)) { return value; }
+        context.Invalid("A referenced named text style is missing or belongs to another family.");
+        return null;
+    }
+
     public TextStyleDefinition? Find(bool paragraph, string? name, bool stylesDocument)
     {
         if (name is null) { return null; }

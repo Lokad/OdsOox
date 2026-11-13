@@ -182,6 +182,60 @@
       "numberedItems": 17
     },
     "paragraphs": { "paragraphs": ["Hello 世界 🧮", " a  b\tbold\nend", ""], "boldSubstring": "bold" },
-    "list-table": { "paragraphs": ["First", "Second", "left", "right"], "numberedItems": 2, "tableRows": [["left", "right"]] }
+    "list-table": { "paragraphs": ["First", "Second", "left", "right"], "numberedItems": 2, "tableRows": [["left", "right"]] },
+    "notes": {
+      "paragraphs": [
+        "First call, custom*, end.",
+        "Second page call, go to footnote."
+      ],
+      "notes": [
+        {
+        "kind": "footnote", "paragraph": 0, "offset": 10,
+          "paragraphs": [
+            "Foot bold  世界 🧮 back.",
+            "Note list one.",
+            "Note list two."
+          ],
+          "bold": "bold"
+        },
+        {
+        "kind": "footnote", "paragraph": 0, "offset": 18,
+          "mark": "*",
+          "paragraphs": [
+            "*Custom note external."
+          ]
+        },
+        {
+        "kind": "endnote", "paragraph": 0, "offset": 24,
+          "paragraphs": [
+            "Endnote introduction.",
+            "Endnote cell.",
+            "Endnote picture."
+          ],
+          "tableWidth": 4320
+        },
+        {
+        "kind": "footnote", "paragraph": 1, "offset": 16,
+          "paragraphs": [
+            "Second automatic footnote."
+          ]
+        }
+      ],
+      "footnoteSettings": {
+        "format": "decimal",
+        "start": 3,
+        "restart": "continuous"
+      },
+      "endnoteSettings": {
+        "format": "lowerRoman",
+        "start": 2,
+        "restart": "continuous"
+      },
+      "noteListLabels": [
+        "1.",
+        "2."
+      ],
+      "noteImageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880"
+    }
   }
 }

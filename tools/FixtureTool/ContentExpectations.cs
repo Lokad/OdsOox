@@ -224,6 +224,7 @@ public static class ContentExpectations
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
             if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
             if (intent.TryGetProperty("sections", out var sectionIntent))
             {

@@ -473,3 +473,48 @@ exports completed. Receipts, font inventory and failed/corrected runs remain und
 Header/footer mapping follows ODF §§16.6–15, 17.5 and 19.475, with native
 [header references](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.headerreference)
 and [even/odd settings](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.evenandoddheaders).
+
+## Footnotes and endnotes
+
+Body `text:note` elements become native note references and separate footnotes/endnotes parts.
+Note bodies reuse the ordinary paragraph/span/list/table/picture/link path. Empty and table-first
+bodies receive a citation paragraph. Named configuration styles govern the call-site citation,
+body citation and default note paragraphs; automatic name collisions do not change those named
+references. Without configured citation styles, native superscript marks are the implementation
+default. Cached automatic citation strings are not numbering authority. A `text:label` creates
+a custom mark at both locations and does not advance the automatic counter.
+
+Document-level configuration supports decimal, lower/upper Roman and repeated Latin-letter
+numbering, nonnegative starts, continuous numbering and page restarts for footnotes. Defaults
+are decimal footnotes, lower-Roman endnotes, starting at one with continuous numbering. Footnotes
+appear at the page bottom; endnotes use document-end placement. Explicit settings accompany
+each native section so a layout boundary does not silently change numbering. Native note IDs
+are independent of source IDs; each expanded repeated cell receives a fresh note and body.
+Bookmark ranges cannot cross into or out of a note. External links and images use note-local
+relationships; bookmarks can link between the body and notes.
+
+Section-specific collection/configuration, chapter restarts, note master pages, prefixes/suffixes,
+synchronized letter numbering and continuation notices remain unsupported. Lossy mode diagnoses
+these settings and retains note text using the documented fallback. Notes inside another note or
+a header/footer remain unsupported content. Cross-reference fields (`text:note-ref`) and broader
+field semantics remain unimplemented. Existing unsupported style properties still require loss
+permission; configured citation styles do not add general superscript/font-scaling support.
+
+Only note identities, marks and settings remain indexed. A later streaming content.xml pass
+writes each note class; repeated copies use one admitted source snapshot at a time. Note text
+is not accumulated for ordinary notes. Source/replay XML, native part buffers and metadata remain
+owned through awaited I/O and cancellation cleanup.
+
+The schema-valid authored fixture checks four references, a custom mark, starts 3/2, continued
+footnotes across a page break, bold/Unicode/explicit spaces, two list labels, cross-story links,
+a table and a PNG. Seven schema-valid mutations fail independent intent, including a moved
+reference whose body and surrounding paragraph text remain unchanged. The native rendering
+shows footnotes 3/4 and endnote ii; the pinned source renderer/export instead starts at 4/iii.
+ODF §19.874.5 defines the first value, not a zero-based offset. The reference also drops the
+endnote table and its cell text; native output retains it. This is substantive content loss.
+The source has three rendered pages and the native target two: endnote page placement, citation
+appearance, separator length and small geometry differ. No pixel or reference equality is claimed.
+Initial native rendering exposed a renderer ignoring document-only numbering starts; explicit
+section settings correct that result. Both runs remain under `artifacts/conversion/m4-notes/`.
+Mapping follows ODF §§6.3, 16.31 and 19.874.5 and native
+[footnote properties](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.footnoteproperties).

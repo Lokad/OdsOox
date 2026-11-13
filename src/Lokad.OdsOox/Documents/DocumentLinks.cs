@@ -10,6 +10,7 @@ internal sealed record WordHyperlink(string? Relationship, string? Anchor, strin
 
 internal sealed record DocumentBookmark(string Name, int Id, bool Range)
 {
+    public int SourceStory { get; init; }
     public string NativeName { get; set; } = "";
     public bool Eligible { get; set; }
     public bool Closed { get; set; }
@@ -48,6 +49,7 @@ internal sealed class DocumentLinks : IDisposable
     }
     private long bytes;
     private DocumentBookmark? top;
+    private int nextStory;
     public IEnumerable<KeyValuePair<string, string>> Relationships => CurrentRelationships;
 
     public DocumentLinks(IMemoryBudget budget, ConversionContext context)
@@ -61,12 +63,14 @@ internal sealed class DocumentLinks : IDisposable
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
     public Task ReadBookmarksAsync(XmlPart xml) => ReadBookmarksAsync(xml, false);
-    public async Task ReadBookmarksAsync(XmlPart xml, bool story)
+    public Task ReadBookmarksAsync(XmlPart xml, bool story) => ReadBookmarksAsync(xml, story, _ => { });
+    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart> observeNote)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var first = ordered.Count;
         using var memory = context.Reserve(budget, 64 * 1024);
-        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section)> { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null) };
+        var rootStory = ++nextStory;
+        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section, int Story)> { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null, rootStory) };
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -81,6 +85,9 @@ internal sealed class DocumentLinks : IDisposable
             {
                 var parent = frames[^1].Kind;
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
+                if (kind == Grammar.Note && (story || frames[^1].Story != rootStory)) { kind = Grammar.Omitted; }
+                if (kind == Grammar.Note) { observeNote(xml); }
+                var sourceStory = kind == Grammar.Note ? ++nextStory : frames[^1].Story;
                 DocumentBookmark? section = null;
                 if (xml.Is(OdfPackage.Text, "section"))
                 {
@@ -97,13 +104,14 @@ internal sealed class DocumentLinks : IDisposable
                     if (reader.LocalName == "bookmark-end")
                     {
                         if (!bookmarks.TryGetValue(name, out var entry) || !entry.Range || entry.Closed) { context.Invalid("A bookmark range end has no open start."); }
+                        if (entry.SourceStory != sourceStory) { context.Invalid("A bookmark range crosses a note/body/header/footer story boundary."); }
                         entry.Closed = true;
                         entry.Eligible &= eligible;
                     }
                     else
                     {
                         Admit(1024 + name.Length * 12L);
-                        var entry = new DocumentBookmark(name, ordered.Count, reader.LocalName == "bookmark-start") { Eligible = eligible, Closed = reader.LocalName == "bookmark" };
+                        var entry = new DocumentBookmark(name, ordered.Count, reader.LocalName == "bookmark-start") { Eligible = eligible, Closed = reader.LocalName == "bookmark", SourceStory = sourceStory };
                         if (!bookmarks.TryAdd(name, entry)) { context.Invalid("A source bookmark name is duplicated."); }
                         ordered.Add(entry);
                     }
@@ -121,7 +129,7 @@ internal sealed class DocumentLinks : IDisposable
                         context.Grow(memory, checked(64 * 1024 + capacity * 256L));
                         frames.Capacity = capacity;
                     }
-                    frames.Add((reader.Depth, kind, section));
+                    frames.Add((reader.Depth, kind, section, sourceStory));
                 }
             }
         }
@@ -256,6 +264,8 @@ internal sealed class DocumentLinks : IDisposable
 
     private static Grammar Child(Grammar parent, string ns, string name) => parent switch
     {
+        Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name == "note" => Grammar.Note,
+        Grammar.Note when ns == OdfPackage.Text && name == "note-body" => Grammar.Block,
         Grammar.Body when ns == OdfPackage.Office && name == "text" => Grammar.Block,
         Grammar.Block or Grammar.Cell when ns == OdfPackage.Text && name == "section" => Grammar.Block,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name is "p" or "h" => Grammar.Paragraph,
@@ -276,5 +286,5 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    private enum Grammar { Body, Block, List, Item, Table, Row, Cell, Paragraph, Inline, Omitted }
+    private enum Grammar { Body, Block, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Omitted }
 }

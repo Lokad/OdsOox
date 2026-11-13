@@ -249,3 +249,25 @@ The first source PDF export timed out and was terminated; the failed attempt rem
 The first pages were inspected: target labels, rich text and link coloring survive; full-page
 pixels differ, including source-import header/footer and page/column geometry. Rendering alone
 does not establish which cells retain live editable hyperlinks.
+
+`notes.odt.xml` and its styles/PNG sidecar are original MIT fixtures for native footnotes and
+endnotes. Four calls cover starts 3/2, a custom `*` mark, continued numbering across a page break,
+exact attachment positions, Unicode/explicit spaces, bold text, two list items, internal/external
+links, an endnote table and an inline image. Source content/styles pass ODF 1.3; native SDK/core
+schemas and independent intent pass. Seven schema-valid mutations change bodies, attachment IDs,
+positions, custom numbering, settings or table width and fail intent.
+
+The pinned source import/export adds one to both configured note starts and loses the endnote
+table/cell. Native output keeps the normative starts and cell. Final render inspection covers
+three source pages and two native pages: native footnotes show 3/4 and endnote ii. Endnote page
+placement, citation appearance, separator width and small geometry differ. Initial native output
+had only global starts, which the pinned DOCX renderer ignored; explicit section properties fix
+the starts and keep continuous numbering. That failed run remains visible under `qualified/`.
+
+Final native outputs are 5998 bytes and identical across .NET 10/11. Reference raw/payload/
+normalized equality fails with seventeen differing parts; the metadata allowlist stays empty.
+Repeated reference payloads agree while ZIP bytes differ. The reference has eighteen SDK logical
+`start` alignment findings; all eight reference Word parts pass the base ECMA schemas after
+validation-only removal of `mc:Ignorable`. Native Word parts pass both independent validators.
+Receipts, renderings, original/corrected runs and hashed font inventory are retained under
+`artifacts/conversion/m4-notes/`. These checks do not claim universal note or layout support.

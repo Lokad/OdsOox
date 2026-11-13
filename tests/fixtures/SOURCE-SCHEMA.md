@@ -38,3 +38,8 @@ The authored header/footer content and styles, including deliberately colliding 
 names in their separate declaring parts, also pass the ODF 1.3 schema. The final source audit is
 recorded under `artifacts/conversion/m4-headers/final/source-schema.json`. Scope, layout, reference
 rendering and exact-byte comparisons remain separate checks.
+
+The authored note content and styles also pass the ODF 1.3 schema; the qualified audit is under
+`artifacts/conversion/m4-notes/final/source-schema.json`. The initial source missed required
+hyperlink attributes and failed validation. Corrected source conformance does not waive the
+reference's changed note starts, lost endnote table or the remaining rendered-page differences.

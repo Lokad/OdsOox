@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal static class WordSectionWriter
 {
-    public static async Task WriteAsync(XmlWriter writer, NativeSection section, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, ConversionContext context)
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -27,6 +27,7 @@ internal static class WordSectionWriter
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }
+        await notes.WritePropertiesAsync(writer).ConfigureAwait(false);
         await DocxWriter.Value(writer, "type", section.Start).ConfigureAwait(false);
         await DocxWriter.Start(writer, "pgSz").ConfigureAwait(false);
         await Attribute("w", page.Width).ConfigureAwait(false); await Attribute("h", page.Height).ConfigureAwait(false);

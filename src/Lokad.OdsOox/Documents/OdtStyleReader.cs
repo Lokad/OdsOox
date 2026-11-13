@@ -10,7 +10,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
 
-    public async Task ReadContainerAsync(XmlPart xml, bool document)
+    public async Task ReadContainerAsync(XmlPart xml, bool document, Func<XmlPart, Task> readNotes)
     {
         var container = xml.Reader.LocalName;
         var scope = container == "automatic-styles"
@@ -36,6 +36,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
                 await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
+            }
+            else if (xml.Is(OdfPackage.Text, "notes-configuration"))
+            {
+                if (!document || container != "styles") { context.Invalid("Document note configuration belongs in styles.xml named styles."); }
+                await readNotes(xml).ConfigureAwait(false);
             }
             else if (xml.Is(Style, "page-layout") || xml.Is(Style, "default-page-layout"))
             {

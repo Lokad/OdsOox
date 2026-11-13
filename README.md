@@ -16,7 +16,8 @@ including nesting, restarts and continuation, plus tables with rectangular merge
 nested content and basic cell formatting, native hyperlinks, point/range bookmarks and embedded
 PNG/JPEG pictures with native placements, outline headings, heading numbering, explicit page
 geometry and master assignments, section columns, page/column breaks, and native headers/footers
-with ordinary, left-page and first-page variants. Read its
+with ordinary, left-page and first-page variants, plus native footnotes/endnotes with custom
+citation marks and rich note bodies. Read its
 [document support profile](docs/documents.md): broader document layout and semantics remain open;
 unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks

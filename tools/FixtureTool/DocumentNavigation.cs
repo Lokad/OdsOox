@@ -66,7 +66,7 @@ public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, 
             }
         }
         if (starts.Count != 0) { errors.Add("Native bookmark start has no end."); }
-        foreach (var entry in zip.Entries.Where(e => e.FullName == "word/document.xml" || e.FullName.StartsWith("word/header", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal) || e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+        foreach (var entry in zip.Entries.Where(e => e.FullName is "word/document.xml" or "word/footnotes.xml" or "word/endnotes.xml" || e.FullName.StartsWith("word/header", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal) || e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
         { foreach (var bookmark in ReadPart(entry.FullName).Descendants(w + "bookmarkStart")) { if (bookmark.Attribute(w + "name") is { } name) { names.Add(name.Value); } } }
         foreach (var link in links)
         {

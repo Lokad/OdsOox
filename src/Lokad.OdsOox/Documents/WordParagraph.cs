@@ -183,6 +183,33 @@ internal sealed class WordParagraph : IDisposable
         content = true;
     }
 
+    public async Task NoteAsync(DocumentNote note, WordRunFormat patch, string? citationStyle, bool body)
+    {
+        await FlushSpaceAsync().ConfigureAwait(false);
+        await FlushAsync().ConfigureAwait(false);
+        await SwitchLinkAsync(link).ConfigureAwait(false);
+        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont.Overlay(patch), citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
+        if (!body || note.Mark is null)
+        {
+            await DocxWriter.Start(writer, (note.Endnote ? "endnote" : "footnote") + (body ? "Ref" : "Reference")).ConfigureAwait(false);
+            if (!body)
+            {
+                await DocxWriter.Attribute(writer, "id", note.Id.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                if (note.Mark is not null) { await DocxWriter.Attribute(writer, "customMarkFollows", "1").ConfigureAwait(false); }
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (note.Mark is { } mark)
+        {
+            await DocxWriter.Start(writer, "t").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
+            await writer.WriteStringAsync(mark).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        content = true;
+    }
+
     private async Task FlushSpaceAsync()
     {
         if (pendingSpace is not { } pending) { return; }

@@ -131,6 +131,18 @@ actual heading level; original inputs and source/native renders remain visible. 
 cover implicit ancestors, enabled restarts and ordinary-list precedence. Broader page layout,
 fields and editor behavior remain separate qualification work.
 
+The note increment checks reference-to-body binding and attachment positions separately from
+paragraph text, with native automatic/custom citations, settings, lists, rich text, navigation,
+a table and an image. Its source validates against ODF 1.3. Native output validates through SDK
+and core XSD checks and is byte-identical across the two runtimes. The pinned source renderer
+and reference export add one to the configured starts; the reference also drops the endnote
+table and cell text. Native output keeps the normative starts and cell. This loss cannot become
+a metadata or representation exception. Three source pages versus two native pages, citation
+appearance, separators and small geometry remain explicit visual differences. Reference raw,
+payload and normalized comparisons fail; repeat payloads agree while raw ZIPs differ.
+The eighteen SDK logical-alignment findings and eight passing reference core-XSD parts remain
+separate results. No normalization exception is introduced.
+
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
 A separate opt-in/live job regenerates and compares using the exact pinned reference. Missing
 tools mean unavailable evidence, never a pass. The fixture generator must not use OdsOox to

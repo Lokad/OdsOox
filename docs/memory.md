@@ -67,3 +67,9 @@ streaming styles.xml pass uses the ordinary content writer; it does not snapshot
 Part-local hyperlink/image sets have coarse retained reservations. Input XML and output part
 buffers remain owned across every awaited story write, including cancellation. A large header
 paragraph does not accumulate live text storage or consume a cumulative processing allowance.
+
+Notes retain source positions, native IDs, custom marks and numbering settings under one coarse
+owner. Ordinary bodies stream in later content.xml passes. Expanded repeated notes replay one
+admitted snapshot at a time, including original list/note positions; growth accounts for overlap.
+Note-local relationships share the existing retained navigation owner. All XML and output I/O
+finishes before those owners are refunded, including cancellation during a held note-part write.

@@ -10,9 +10,11 @@ internal sealed class OdtSourceSnapshot : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation memory;
     private readonly List<XmlSourcePosition> lists = [];
+    private readonly List<XmlSourcePosition> notes = [];
     private readonly BufferStream bytes;
     public bool HasIdentities { get; private set; }
     public IReadOnlyList<XmlSourcePosition> ListPositions => lists;
+    public IReadOnlyList<XmlSourcePosition> NotePositions => notes;
 
     public OdtSourceSnapshot(IMemoryBudget budget, ConversionContext context)
     {
@@ -46,6 +48,16 @@ internal sealed class OdtSourceSnapshot : IDisposable
                         lists.Capacity = capacity;
                     }
                     lists.Add(source.ListPosition);
+                }
+                if (source.Is(OdfPackage.Text, "note"))
+                {
+                    if (notes.Count == notes.Capacity)
+                    {
+                        var capacity = notes.Capacity == 0 ? 4 : checked(notes.Capacity * 2);
+                        context.Grow(memory, checked(192 * 1024 + bytes.Capacity * 4L + lists.Capacity * 32L + capacity * 32L));
+                        notes.Capacity = capacity;
+                    }
+                    notes.Add(source.NotePosition);
                 }
                 await writer.WriteStartElementAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI).ConfigureAwait(false);
                 if (reader.MoveToFirstAttribute())
@@ -82,7 +94,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
     }
 
     private void Admit(int capacity, int listCapacity)
-        => context.Grow(memory, checked(192 * 1024 + capacity * 4L + listCapacity * 32L));
+        => context.Grow(memory, checked(192 * 1024 + capacity * 4L + listCapacity * 32L + notes.Capacity * 32L));
 
     public void Dispose() => memory.Dispose();
 

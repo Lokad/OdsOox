@@ -1,0 +1,146 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed record NoteSettings(string Format, int Start, string Restart, string? Citation, string? BodyCitation, string? Paragraph);
+internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Position, string? Mark, bool SuppressIdentities);
+
+// Retains identities and numbering settings, never complete note bodies. Bodies are
+// replayed from the borrowed package after the main document has been written.
+internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext context) : IDisposable
+{
+    private static readonly NoteSettings DefaultFootnote = new("decimal", 1, "continuous", null, null, null);
+    private static readonly NoteSettings DefaultEndnote = new("lowerRoman", 1, "continuous", null, null, null);
+    private readonly IMemoryReservation memory = context.Reserve(budget, 0);
+    private readonly Dictionary<XmlSourcePosition, List<DocumentNote>> notes = [];
+    private readonly Dictionary<string, XmlSourcePosition> identities = new(StringComparer.Ordinal);
+    private readonly NoteSettings?[] settings = new NoteSettings?[2];
+    private long bytes;
+    private int count;
+    public bool Footnotes { get; private set; }
+    public bool Endnotes { get; private set; }
+    public bool Any => Footnotes || Endnotes;
+    public NoteSettings Settings(bool endnote) => settings[endnote ? 1 : 0] ?? (endnote ? DefaultEndnote : DefaultFootnote);
+    public IReadOnlyList<DocumentNote> At(XmlSourcePosition position) => notes.TryGetValue(position, out var found) ? found : [];
+    public void Observe(XmlPart xml)
+    { if (Class(xml.Reader.GetAttribute("note-class", OdfPackage.Text))) { Endnotes = true; } else { Footnotes = true; } }
+
+    public async Task WritePropertiesAsync(XmlWriter writer)
+    {
+        foreach (var endnote in new[] { false, true })
+        {
+            if (endnote ? !Endnotes : !Footnotes) { continue; }
+            var config = Settings(endnote);
+            await DocxWriter.Start(writer, endnote ? "endnotePr" : "footnotePr").ConfigureAwait(false);
+            await DocxWriter.Value(writer, "pos", endnote ? "docEnd" : "pageBottom").ConfigureAwait(false);
+            await DocxWriter.Value(writer, "numFmt", config.Format).ConfigureAwait(false);
+            await DocxWriter.Value(writer, "numStart", config.Start.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            await DocxWriter.Value(writer, "numRestart", config.Restart).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+    }
+    public void Prepare(TextStyles styles)
+    {
+        foreach (var config in settings)
+        {
+            if (config is null) { continue; }
+            context.Part = "styles.xml";
+            styles.FindNamed(false, config.Citation); styles.FindNamed(false, config.BodyCitation); styles.FindNamed(true, config.Paragraph);
+        }
+    }
+
+    public async Task ReadConfigurationAsync(XmlPart xml)
+    {
+        var r = xml.Reader;
+        var endnote = Class(r.GetAttribute("note-class", OdfPackage.Text));
+        var slot = endnote ? 1 : 0;
+        if (settings[slot] is not null) { context.Invalid("A document note-class configuration is duplicated."); }
+        var format = r.GetAttribute("num-format", OdtStyleReader.Style);
+        var native = format switch { null => endnote ? "lowerRoman" : "decimal", "1" => "decimal", "i" => "lowerRoman", "I" => "upperRoman", "a" => "lowerLetter", "A" => "upperLetter", _ => null };
+        if (native is null) { context.Unsupported("This note number format has no mapping; decimal numbering is used."); native = "decimal"; }
+        var start = 1;
+        if (r.GetAttribute("start-value", OdfPackage.Text) is { } value && (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out start) || start < 0))
+        { context.Invalid("The note numbering start must be a nonnegative native integer."); }
+        var restart = r.GetAttribute("start-numbering-at", OdfPackage.Text);
+        if (restart is not (null or "document" or "page" or "chapter")) { context.Invalid("The note numbering restart is invalid."); }
+        if (restart == "chapter" || endnote && restart == "page") { context.Unsupported("This note numbering restart has no qualified mapping; numbering remains continuous."); restart = "document"; }
+        var position = r.GetAttribute("footnotes-position", OdfPackage.Text);
+        if (position is not (null or "page" or "text" or "section" or "document")) { context.Invalid("The footnote position is invalid."); }
+        if (!endnote && position is not (null or "page")) { context.Unsupported("Footnotes collected away from the page have no qualified mapping; page footnotes are retained."); }
+        if (r.GetAttribute("master-page-name", OdfPackage.Text) is { Length: > 0 }) { context.Unsupported("Note master-page selection has no qualified mapping and is omitted."); }
+        foreach (var name in new[] { "num-prefix", "num-suffix" })
+        { if (r.GetAttribute(name, OdtStyleReader.Style) is { Length: > 0 }) { context.Unsupported("Note number prefixes/suffixes have no qualified mapping and are omitted."); } }
+        if (r.GetAttribute("num-letter-sync", OdtStyleReader.Style) is { } sync)
+        {
+            if (sync is not ("false" or "0" or "true" or "1")) { context.Invalid("The note letter synchronization flag is invalid."); }
+            if (sync is "true" or "1") { context.Unsupported("Synchronized note letter numbering has no qualified mapping and is omitted."); }
+        }
+        var citation = r.GetAttribute("citation-style-name", OdfPackage.Text);
+        var body = r.GetAttribute("citation-body-style-name", OdfPackage.Text);
+        var paragraph = r.GetAttribute("default-style-name", OdfPackage.Text);
+        Admit(8192 + (citation?.Length ?? 0) * 8L + (body?.Length ?? 0) * 8L + (paragraph?.Length ?? 0) * 8L);
+        settings[slot] = new(native, start, restart == "page" ? "eachPage" : "continuous", citation, body, paragraph);
+        xml.CheckAttributes((OdfPackage.Text, "note-class"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "start-numbering-at"), (OdfPackage.Text, "footnotes-position"),
+            (OdfPackage.Text, "master-page-name"), (OdfPackage.Text, "citation-style-name"), (OdfPackage.Text, "citation-body-style-name"), (OdfPackage.Text, "default-style-name"),
+            (OdtStyleReader.Style, "num-format"), (OdtStyleReader.Style, "num-prefix"), (OdtStyleReader.Style, "num-suffix"), (OdtStyleReader.Style, "num-letter-sync"));
+        if (r.IsEmptyElement) { return; }
+        var depth = r.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { return; }
+            if (r.NodeType == XmlNodeType.Element) { context.Unsupported("Note continuation notices have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in note configuration."); }
+        }
+    }
+
+    public async Task<DocumentNote> ReadAsync(XmlPart xml, bool suppress)
+    {
+        var r = xml.Reader; var position = xml.NotePosition;
+        var endnote = Class(r.GetAttribute("note-class", OdfPackage.Text));
+        var identity = r.GetAttribute("id", OdfPackage.Text);
+        if (identity is not null && identities.TryGetValue(identity, out var prior) && prior != position) { context.Invalid("A source note identity is duplicated."); }
+        xml.CheckAttributes((OdfPackage.Text, "note-class"), (OdfPackage.Text, "id"));
+        var depth = r.Depth; var citation = false; var body = false; string? mark = null;
+        if (!r.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+                if (xml.Is(OdfPackage.Text, "note-citation") && !citation && !body)
+                {
+                    citation = true; mark = r.GetAttribute("label", OdfPackage.Text);
+                    xml.CheckAttributes((OdfPackage.Text, "label"));
+                    if (!r.IsEmptyElement)
+                    {
+                        var citationDepth = r.Depth;
+                        while (await xml.ReadAsync().ConfigureAwait(false))
+                        {
+                            if (r.NodeType == XmlNodeType.EndElement && r.Depth == citationDepth) { break; }
+                            if (r.NodeType == XmlNodeType.Element) { context.Invalid("A note citation must contain character data only."); }
+                        }
+                    }
+                }
+                else if (xml.Is(OdfPackage.Text, "note-body") && citation && !body)
+                { body = true; xml.CheckAttributes(); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (r.NodeType == XmlNodeType.Element || r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                { context.Invalid("A note requires one citation followed by one note body."); }
+            }
+        }
+        if (!citation || !body) { context.Invalid("A note requires one citation followed by one note body."); }
+        if (mark is "") { context.Unsupported("An empty custom note mark has no qualified mapping; automatic numbering is used."); mark = null; }
+        Admit(8192 + (mark?.Length ?? 0) * 8L + (identity?.Length ?? 0) * 8L);
+        if (count == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native note identities are exhausted."); }
+        var note = new DocumentNote(++count, endnote, position, mark, suppress);
+        if (!notes.TryGetValue(position, out var found)) { found = []; notes.Add(position, found); }
+        found.Add(note);
+        if (identity is not null) { identities.TryAdd(identity, position); }
+        if (endnote) { Endnotes = true; } else { Footnotes = true; }
+        return note;
+    }
+
+    private bool Class(string? value)
+    { if (value is not ("footnote" or "endnote")) { context.Invalid("A note class must be footnote or endnote."); } return value == "endnote"; }
+    private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, Math.Max(65536, next)); bytes = next; }
+    public void Dispose() => memory.Dispose();
+}
