@@ -658,6 +658,31 @@ using (var zip = new ZipArchive(commentOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: ten native cell notes, original authors, rich text, empty/repeated placements, fixed geometry and visibility verified; {commentOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var validationInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "validation.ods"));
+using var validationOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(validationInput, validationOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!validationInput.CanRead || !validationOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed validation conversion ownership failed."); }
+using (var zip = new ZipArchive(validationOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing validation worksheet.")).Open(); return XDocument.Load(stream); }
+    var sheet = ReadPart("xl/worksheets/sheet1.xml");
+    var rules = sheet.Descendants(s + "dataValidation").ToDictionary(e => (string?)e.Attribute("sqref") ?? "");
+    var quantity = rules["A1"]; var rate = rules["B1"]; var code = rules["C1"]; var hint = rules["D1"];
+    if (rules.Count != 6 || !rules.ContainsKey("A2:B4") || !rules.ContainsKey("C6")
+        || (string?)quantity.Attribute("type") != "whole" || quantity.Element(s + "formula1")?.Value != "1" || quantity.Element(s + "formula2")?.Value != "10"
+        || (string?)quantity.Attribute("allowBlank") != "0" || (string?)quantity.Attribute("showErrorMessage") != "1"
+        || (string?)quantity.Attribute("promptTitle") != "Quantity _x005F_x0041_"
+        || (string?)quantity.Attribute("prompt") != "Enter 1 through 10._x000A_Whole numbers only."
+        || (string?)rate.Attribute("type") != "decimal" || rate.Element(s + "formula1")?.Value != "-1.25" || (string?)rate.Attribute("errorStyle") != "warning"
+        || (string?)code.Attribute("type") != "textLength" || (string?)code.Attribute("operator") != "notBetween" || (string?)code.Attribute("errorStyle") != "information"
+        || (string?)hint.Attribute("type") != "none" || (string?)hint.Attribute("showInputMessage") != "1" || (string?)hint.Attribute("showErrorMessage") != "0"
+        || (string?)ReadPart("xl/worksheets/sheet2.xml").Descendants(s + "dataValidation").Single().Attribute("sqref") != "A1:B2"
+        || sheet.Descendants(s + "c").Count() != 3 || sheet.Descendants(s + "v").First().Value != "99")
+    { throw new InvalidDataException("Installed validation kinds, literal bounds, messages, actions, bindings or existing values differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: literal whole/decimal/text-length validation, messages, native actions and repeated blank-cell ranges verified; {validationOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

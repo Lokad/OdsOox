@@ -1,0 +1,262 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed record ValidationCondition(string Type, string Operator, string? First, string? Second);
+internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
+internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error);
+
+// Definitions precede tables in ODF. Only literal operands are compiled: no evaluation,
+// relative-reference rebasing, date-serial inference or dependency on worksheet contents.
+internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionContext context) : IDisposable
+{
+    private const string Table = OdfPackage.Table;
+    private const string Text = OdfPackage.Text;
+    private readonly Dictionary<string, ValidationRule> rules = new(StringComparer.Ordinal);
+    private IMemoryReservation? reservation;
+    private long characters;
+
+    public ValidationRule Resolve(string name)
+    {
+        if (!rules.TryGetValue(name, out var rule)) { context.Invalid("A cell names an undefined content validation."); }
+        return rule;
+    }
+
+    public async Task ReadAsync(XmlPart xml)
+    {
+        xml.CheckAttributes();
+        if (xml.Reader.IsEmptyElement) { context.Invalid("The content-validation collection must contain a definition."); }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Is(Table, "content-validation") && xml.Reader.Depth == depth + 1)
+            { await ReadRuleAsync(xml).ConfigureAwait(false); }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            { context.Unsupported("This content-validation definition is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("Unexpected text outside a content-validation definition."); }
+        }
+    }
+
+    private async Task ReadRuleAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var name = reader.GetAttribute("name", Table);
+        if (name is null) { context.Invalid("A content validation requires a name."); }
+        if (rules.ContainsKey(name)) { context.Invalid("A content-validation name is duplicated."); }
+        var source = reader.GetAttribute("condition", Table);
+        using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0)) * 8));
+        var condition = Compile(source, reader);
+        var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
+        var displayList = reader.GetAttribute("display-list", Table)?.Trim();
+        if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
+        xml.CheckAttributes((Table, "name"), (Table, "condition"), (Table, "base-cell-address"),
+            (Table, "allow-empty-cell"), (Table, "display-list"));
+        ValidationMessage? help = null; ValidationMessage? error = null;
+        var depth = reader.Depth;
+        if (!reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+                if (reader.Depth == depth + 1 && (xml.Is(Table, "help-message") || xml.Is(Table, "error-message")))
+                {
+                    var isError = xml.Is(Table, "error-message");
+                    if (isError ? error is not null : help is not null) { context.Invalid("A validation message is duplicated."); }
+                    var message = await ReadMessageAsync(xml, isError).ConfigureAwait(false);
+                    if (isError) { error = message; } else { help = message; }
+                }
+                else if (reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("Validation macros and other unmapped rule content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                { context.Invalid("Unexpected text outside a validation message."); }
+            }
+        }
+        Retain(name.Length + (long)(condition?.First?.Length ?? 0) + (condition?.Second?.Length ?? 0));
+        rules.Add(name, new(condition, allowEmpty, help, error));
+    }
+
+    private ValidationCondition? Compile(string? source, XmlReader reader)
+    {
+        if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null); }
+        var expression = source.AsSpan().Trim();
+        var colon = expression.IndexOf(':');
+        if (colon >= 0)
+        {
+            if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
+            expression = expression[(colon + 1)..].Trim();
+        }
+        var type = "textLength";
+        if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
+        else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
+        if (type != "textLength")
+        {
+            if (!expression.StartsWith("and", StringComparison.Ordinal) || expression.Length <= 3 || !char.IsWhiteSpace(expression[3])) { return Unsupported(); }
+            expression = expression[3..].TrimStart();
+        }
+        var stem = type == "textLength" ? "cell-content-text-length" : "cell-content";
+        string op;
+        ReadOnlySpan<char> first;
+        ReadOnlySpan<char> second = [];
+        if (Take(ref expression, stem + "-is-not-between(")) { op = "notBetween"; }
+        else if (Take(ref expression, stem + "-is-between(")) { op = "between"; }
+        else
+        {
+            if (!Take(ref expression, stem + "()")) { return Unsupported(); }
+            if (Take(ref expression, ">=")) { op = "greaterThanOrEqual"; }
+            else if (Take(ref expression, "<=")) { op = "lessThanOrEqual"; }
+            else if (Take(ref expression, "!=")) { op = "notEqual"; }
+            else if (Take(ref expression, ">")) { op = "greaterThan"; }
+            else if (Take(ref expression, "<")) { op = "lessThan"; }
+            else if (Take(ref expression, "=")) { op = "equal"; }
+            else { return Unsupported(); }
+            first = expression.Trim();
+            if (!Number(first)) { return Unsupported(); }
+            Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
+            return new(type, op, first.ToString(), null);
+        }
+        var comma = expression.IndexOf(',');
+        if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
+        first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
+        if (!Number(first) || !Number(second)) { return Unsupported(); }
+        Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
+        Bound(second.Length, 255, "A validation operand exceeds the native formula bound.");
+        return new(type, op, first.ToString(), second.ToString());
+
+        ValidationCondition? Unsupported()
+        {
+            context.Unsupported("Only whole-number, decimal and text-length validation with literal decimal comparisons or bounds is mapped; this rule is omitted.");
+            return null;
+        }
+    }
+
+    private static bool Take(ref ReadOnlySpan<char> source, string token)
+    {
+        if (!source.StartsWith(token, StringComparison.Ordinal)) { return false; }
+        source = source[token.Length..].TrimStart();
+        return true;
+    }
+
+    private bool Number(ReadOnlySpan<char> value)
+    {
+        var digits = 0; var dot = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
+            if (i == 0 && value[i] is '+' or '-') { continue; }
+            if (value[i] == '.' && !dot) { dot = true; continue; }
+            if (!char.IsAsciiDigit(value[i])) { return false; }
+            digits++;
+        }
+        return digits != 0 && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+            CultureInfo.InvariantCulture, out var number) && double.IsFinite(number);
+    }
+
+    private async Task<ValidationMessage> ReadMessageAsync(XmlPart xml, bool error)
+    {
+        var reader = xml.Reader;
+        var display = Boolean(reader.GetAttribute("display", Table), false);
+        var title = reader.GetAttribute("title", Table) ?? "";
+        Bound(title.Length, 32, "A validation message title exceeds 32 UTF-16 code units.");
+        var style = error ? reader.GetAttribute("message-type", Table)?.Trim() ?? "stop" : "stop";
+        if (style is not ("stop" or "warning" or "information")) { context.Invalid("The validation error-message type is invalid."); }
+        if (error) { xml.CheckAttributes((Table, "display"), (Table, "title"), (Table, "message-type")); }
+        else { xml.CheckAttributes((Table, "display"), (Table, "title")); }
+        using var buffer = new RowBuffer(budget, context);
+        var text = new CellTextBuilder(buffer, context);
+        // Office's base SpreadsheetML profile limits errors to 224, prompts to 255.
+        var maximum = error ? 224 : 255;
+        var depth = reader.Depth; var paragraphs = 0; int? paragraphDepth = null;
+        if (!reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (reader.NodeType == XmlNodeType.EndElement)
+                {
+                    if (reader.Depth == depth) { break; }
+                    if (reader.Depth == paragraphDepth) { text.EndParagraph(); paragraphDepth = null; }
+                }
+                else if (xml.Is(Text, "p") && reader.Depth == depth + 1)
+                {
+                    xml.CheckAttributes();
+                    if (paragraphs++ != 0) { text.Append("\n"); }
+                    text.BeginParagraph();
+                    if (!reader.IsEmptyElement) { paragraphDepth = reader.Depth; }
+                }
+                else if (paragraphDepth is not null && xml.Is(Text, "span")) { xml.CheckAttributes(); }
+                else if (paragraphDepth is not null && (xml.Is(Text, "s") || xml.Is(Text, "tab") || xml.Is(Text, "line-break")))
+                {
+                    if (xml.Is(Text, "s"))
+                    {
+                        var value = reader.GetAttribute("c", Text);
+                        var count = 1;
+                        if (value is not null && (!int.TryParse(value.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out count) || count < 1))
+                        { context.Invalid("A validation message space count is invalid."); }
+                        Bound(count, maximum - text.Length, "A validation message exceeds its Office text bound.");
+                        xml.CheckAttributes((Text, "c")); text.Spaces(count);
+                    }
+                    else { xml.CheckAttributes(); text.Append(xml.Is(Text, "tab") ? "\t" : "\n"); }
+                    await EmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This validation-message content is omitted; XLSX messages retain plain text only."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                {
+                    if (paragraphDepth is null)
+                    {
+                        if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a validation-message paragraph."); }
+                    }
+                    else
+                    {
+                        int count;
+                        while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                        { text.AppendCharacters(xml.TextChunk(count)); Bound(text.Length, maximum, "A validation message exceeds its Office text bound."); }
+                    }
+                }
+                Bound(text.Length, maximum, "A validation message exceeds its Office text bound.");
+            }
+        }
+        var content = text.RetainText();
+        Retain(title.Length + content.Length);
+        return new(display, title, content, style);
+    }
+
+    private async Task EmptyAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("A validation whitespace element must be empty."); }
+        }
+    }
+
+    private bool Boolean(string? value, bool fallback)
+    {
+        if (value is null) { return fallback; }
+        value = value.Trim();
+        if (value is not ("true" or "false" or "1" or "0")) { context.Invalid("A content-validation boolean is invalid."); }
+        return value is "true" or "1";
+    }
+
+    private void Retain(long count)
+    {
+        characters = checked(characters + count);
+        // Definitions, dictionary capacity/copy overlap, strings and bounded output escapes.
+        var required = checked(65536 + characters * 8 + (rules.Count + 1L) * 1024);
+        var bytes = checked((required + 65535) / 65536 * 65536);
+        if (reservation is null) { reservation = context.Reserve(budget, bytes); }
+        else { context.Grow(reservation, bytes); }
+    }
+
+    private void Bound(int length, int maximum, string message)
+    {
+        if (length > maximum) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message); }
+    }
+
+    public void Dispose() => reservation?.Dispose();
+}

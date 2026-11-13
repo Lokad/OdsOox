@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    SpreadsheetStyles styles, SpreadsheetFormulas formulas, PackageImages images, IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetValidations validations, PackageImages images, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -76,6 +76,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         xml.CheckAttributes();
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
+        var validationsSeen = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
@@ -95,13 +96,21 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments)).ConfigureAwait(false);
+                using var bindings = new SheetValidations(validations, budget, context);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings,
+                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
             else if (xml.Is(Table, "named-expressions") && xml.Reader.Depth == depth + 1)
             {
                 await formulas.ReadNamesAsync(xml, null).ConfigureAwait(false);
+            }
+            else if (xml.Is(Table, "content-validations") && xml.Reader.Depth == depth + 1)
+            {
+                if (validationsSeen || sheets.Names.Count != 0) { context.Invalid("One content-validation collection must precede spreadsheet tables."); }
+                validationsSeen = true;
+                await validations.ReadAsync(xml).ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
@@ -112,7 +121,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings)
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
@@ -159,7 +168,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
-                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1]).ConfigureAwait(false);
+                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1], bindings).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
                 hyperlinks.Add(row, rowNumber, repeat);
                 if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
@@ -236,7 +245,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
     }
 
-    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, SheetComments comments, string sheet)
+    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, SheetComments comments, string sheet, SheetValidations bindings)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
@@ -258,6 +267,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     context.Invalid("A covered cell cannot itself span other cells.");
                 }
                 row.AddPlacement(new(column, repeat, columns, rows, covered));
+                bindings.Add(xml.Reader.GetAttribute("content-validation-name", Table), column, repeat, rowNumber, rowRepeat);
                 await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, comments, sheet).ConfigureAwait(false);
                 column = checked(column + repeat);
                 row.NextColumn = column;
@@ -314,7 +324,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         int? style = styleName is null ? null : styles.CellStyle(styleName);
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
-            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (CalcExtension, "value-type"));
+            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (CalcExtension, "value-type"));
         var text = new CellTextBuilder(row, context);
         var keepRuns = true;
         var paragraphs = 0;

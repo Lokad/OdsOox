@@ -235,3 +235,13 @@ while leaving the old canonical part present must fail. Stored zeros and cell st
 independent data checks. An office export that keeps only one source view fails the declared
 multi-view intent. PDF pages cannot prove UI freezing; schema, state and any actual visual
 evidence must be named separately.
+
+Validation qualification resolves live worksheet relationships before checking covered cell
+areas, kind, operation, exact literal operands, blank policy, messages and error actions.
+Existing cell values remain an independent check, including a cached value that violates
+its authored rule. Schema-valid changes to ranges, numeric precision, flags, text or the live
+worksheet target must fail intent. Equivalent rectangle splitting, numeric lexical forms and
+boolean spellings can preserve declared meaning without normalizing package bytes. Duplicate
+or overlapping bindings fail. Native XML and schemas establish stored editing controls;
+PDF pages cannot establish dropdown behavior, input rejection, paste/delete policy or an
+editor's Unicode-length mode. Missing or timed-out reference output is unavailable evidence.

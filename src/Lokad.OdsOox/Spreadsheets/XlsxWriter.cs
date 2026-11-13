@@ -12,7 +12,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
     private readonly List<int> drawings = [];
     private readonly List<int> commentSheets = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
     {
         views.Match(name, index);
         views.ValidateZeros(print?.Layout.Zeros ?? true);
@@ -25,6 +25,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
             if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print).ConfigureAwait(false); }
             await XlsxViewWriter.WorksheetAsync(writer, views, name, index, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks, pictures, comments).ConfigureAwait(false);
+            await validations.WriteAsync(writer).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
             {
                 await writer.WriteStartElementAsync(null, "hyperlinks", Main).ConfigureAwait(false);

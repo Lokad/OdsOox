@@ -500,6 +500,40 @@ destinations are interned per sheet without changing their URI spelling. The sup
 is 65,530 native hyperlink objects per sheet, not a cumulative processed-cell quota. A range
 covering 65,531 cells is separately tested from an input exceeding the object bound.
 
+## Cell content validation
+
+Workbook `table:content-validations` precedes sheets. Named definitions bind through
+`table:content-validation-name`, including otherwise blank, repeated and covered cells.
+Native `dataValidation` elements retain whole-number, decimal and text-length checks:
+all six relational operators, inclusive between and not-between, with literal XML decimal
+operands. The OpenFormula namespace is resolved by URI; an omitted prefix has ODF's standard
+meaning. A base-cell address is inert for these literal operands. Existing values and formula
+caches remain unchanged, including values that violate the stored validation rule.
+
+Rules without a condition can retain an input prompt. Plain help/error paragraphs preserve
+ODF collapsed whitespace, explicit spaces, tabs, breaks, multiple paragraphs and escaped
+literal text. Native allow-blank and input/error visibility flags retain the ODF defaults
+(true, false, false); stop, warning and information actions remain distinct. Titles retain
+up to 32 UTF-16 code units, prompts 255 and errors 224, following the documented
+[Office compatibility limits](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/0114969a-4859-443e-ae3e-0c1fdebfcc64).
+Literal operand text is limited to 255 code units in this profile. Longer text fails with
+`FormatLimit` under either policy; it is never truncated.
+
+List conditions/order/dropdowns, date/time conditions, formula or cell-reference operands,
+custom predicates and other condition grammars are unsupported. Strict conversion fails;
+explicit loss permission omits the rule and diagnoses each bound cell record at its source
+location. Rich message styles, links, macros and other unmapped content also require diagnosed
+loss. No formula is evaluated, no list is sorted, and no existing invalid value is removed.
+These are preserved native editing controls; schema/state checks do not certify every editor's
+interactive validation behavior, Unicode-length mode or delete/paste policy.
+
+Bindings retain compact rectangles and join adjacent rows with identical column spans/rules.
+A blank rule can cover the entire XLSX grid without materializing its cells or rows.
+Undefined names, duplicate definitions/collections, invalid flags and definitions after sheets
+fail as invalid input. `validation.ods.xml` ties this profile to two sheets, four definitions,
+seven native regions, plain messages and stored values. Independent checks resolve live
+worksheet relationships and compare covered areas separately from rule spelling and cell data.
+
 ## Memory admission
 
 The borrowed allowance is shared; conversion owns only its scopes/reservations. ZIP directory
@@ -601,7 +635,8 @@ both fail intent checks. Pinned reference differences include omitted numeric/fo
 titles, source-label representation and relative/fragment URI representation. Full-page pixels
 remain a separate check; current evidence is under `artifacts/conversion/m3-hyperlinks/`.
 The existing Windows/Ubuntu CI
-configuration has not run on a remote repository; Linux execution is not yet locally qualified.
+configuration has not run on a remote repository. Local Windows and Ubuntu 24.04 WSL2
+qualification covers both frameworks; this does not claim remote CI execution.
 
 The print increment qualifies a schema-valid two-sheet source with native common-paper setup,
 inherited table/master/default layouts, disjoint print areas and title composition. Independent

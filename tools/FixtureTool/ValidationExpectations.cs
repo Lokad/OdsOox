@@ -1,0 +1,145 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Numerics;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+// Literal validation intent follows live OPC relationships and compares covered areas
+// without expanding cells. Equivalent rectangle splitting and numeric spellings pass.
+public static class ValidationExpectations
+{
+    public static IReadOnlyList<string> Check(string path, JsonElement intent)
+    {
+        using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
+        XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
+        var roots = Links("").Where(e => (string?)e.Attribute("Type") == r.NamespaceName + "/officeDocument").ToArray();
+        Require(roots.Length == 1, "Validation workbook root differs."); if (roots.Length != 1) { return errors; }
+        var bookPart = Target("", roots[0]); var book = Read(bookPart); var links = Links(bookPart);
+        var sheets = book.Descendants(s + "sheet").ToArray();
+        var specifications = intent.GetProperty("validations").EnumerateArray().ToArray();
+        Require(sheets.Length == specifications.Length, "Validation worksheet count differs.");
+        foreach (var spec in specifications)
+        {
+            var selected = sheets.Where(e => (string?)e.Attribute("name") == spec.GetProperty("sheet").GetString()).ToArray();
+            Require(selected.Length == 1, "Validation sheet identity differs."); if (selected.Length != 1) { continue; }
+            var related = links.Where(e => (string?)e.Attribute("Id") == (string?)selected[0].Attribute(r + "id")
+                && (string?)e.Attribute("Type") == r.NamespaceName + "/worksheet" && (string?)e.Attribute("TargetMode") != "External").ToArray();
+            Require(related.Length == 1, "Validation worksheet relationship differs."); if (related.Length != 1) { continue; }
+            var sheet = Read(Target(bookPart, related[0]));
+            var actual = new List<(Rectangle Area, XElement Rule)>();
+            foreach (var node in sheet.Descendants(s + "dataValidation"))
+            {
+                var references = ((string?)node.Attribute("sqref") ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+                Require(references.Length != 0, "A validation binding is empty.");
+                foreach (var reference in references)
+                {
+                    if (Rectangle.TryParse(reference, out var area)) { actual.Add((area, node)); }
+                    else { Require(false, "A validation range is invalid."); }
+                }
+            }
+            var expected = spec.GetProperty("rules").EnumerateArray().Select(rule =>
+            {
+                if (!Rectangle.TryParse(rule.GetProperty("range").GetString() ?? "", out var area)) { throw new InvalidDataException("Invalid authored validation area."); }
+                return (Area: area, Rule: rule);
+            }).ToArray();
+            foreach (var wanted in expected)
+            {
+                long covered = 0;
+                foreach (var found in actual)
+                {
+                    var overlap = wanted.Area.Intersection(found.Area);
+                    if (overlap == 0) { continue; }
+                    covered += overlap; CheckRule(found.Rule, wanted.Rule);
+                }
+                Require(covered == wanted.Area.Size, "Validation coverage differs.");
+            }
+            for (var i = 0; i < actual.Count; i++)
+            {
+                var area = actual[i].Area;
+                Require(expected.Sum(wanted => wanted.Area.Intersection(area)) == area.Size, "An unexpected cell has validation.");
+                for (var j = 0; j < i; j++) { Require(area.Intersection(actual[j].Area) == 0, "Validation bindings overlap."); }
+            }
+        }
+        return errors;
+
+        void CheckRule(XElement node, JsonElement wanted)
+        {
+            var type = (string?)node.Attribute("type") ?? "none";
+            Require(type == wanted.GetProperty("type").GetString(), "Validation type differs.");
+            if (type != "none")
+            {
+                Require(((string?)node.Attribute("operator") ?? "between") == wanted.GetProperty("operator").GetString(), "Validation operator differs.");
+            }
+            Operand("formula1", "first"); Operand("formula2", "second");
+            Flag("allowBlank", "allowEmpty"); Flag("showInputMessage", "showInput"); Flag("showErrorMessage", "showError");
+            Require(((string?)node.Attribute("errorStyle") ?? "stop") == wanted.GetProperty("errorStyle").GetString(), "Validation error action differs.");
+            foreach (var name in new[] { "promptTitle", "prompt", "errorTitle", "error" })
+            {
+                Require(ContentExpectations.DecodeXstring((string?)node.Attribute(name) ?? "") == wanted.GetProperty(name).GetString(), "Validation " + name + " differs.");
+            }
+            void Flag(string name, string property)
+            {
+                var value = (string?)node.Attribute(name) ?? "false";
+                Require(value is "true" or "false" or "1" or "0", "A validation flag is invalid.");
+                Require((value is "true" or "1") == wanted.GetProperty(property).GetBoolean(), "Validation " + name + " differs.");
+            }
+            void Operand(string name, string property)
+            {
+                var values = node.Elements(s + name).ToArray();
+                if (!wanted.TryGetProperty(property, out var value)) { Require(values.Length == 0, "Unexpected validation operand."); return; }
+                Require(values.Length == 1 && Number(values[0].Value) is { } number && number == Number(value.GetString() ?? ""), "Validation literal operand differs.");
+            }
+        }
+        void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
+        XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing validation part.")).Open(); return XDocument.Load(stream); }
+        XElement[] Links(string part)
+        {
+            var slash = part.LastIndexOf('/'); var rel = part.Length == 0 ? "_rels/.rels" : part[..(slash + 1)] + "_rels/" + part[(slash + 1)..] + ".rels";
+            return Read(rel).Root?.Elements(p + "Relationship").ToArray() ?? [];
+        }
+        static string Target(string source, XElement link) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/" + source), (string?)link.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
+    }
+
+    private static string? Number(string source)
+    {
+        var value = source.AsSpan().Trim(); if (value.StartsWith("=")) { value = value[1..].Trim(); }
+        var e = value.IndexOfAny('e', 'E'); var exponent = BigInteger.Zero;
+        if (e >= 0)
+        {
+            if (!BigInteger.TryParse(value[(e + 1)..], NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out exponent)) { return null; }
+            value = value[..e];
+        }
+        var negative = value.StartsWith("-"); if (value.StartsWith("-") || value.StartsWith("+")) { value = value[1..]; }
+        var dot = value.IndexOf('.');
+        if (dot >= 0) { exponent -= value.Length - dot - 1; }
+        var digits = value.ToString().Replace(".", "", StringComparison.Ordinal);
+        if (digits.Length == 0 || digits.AsSpan().IndexOfAnyExceptInRange('0', '9') >= 0 || dot >= 0 && value[(dot + 1)..].Contains('.')) { return null; }
+        digits = digits.TrimStart('0'); if (digits.Length == 0) { return "0"; }
+        var trimmed = digits.TrimEnd('0'); exponent += digits.Length - trimmed.Length;
+        return (negative ? "-" : "") + trimmed + "e" + exponent.ToString(CultureInfo.InvariantCulture);
+    }
+
+    private readonly record struct Rectangle(int Left, int Top, int Right, int Bottom)
+    {
+        public long Size => (Right - Left + 1L) * (Bottom - Top + 1L);
+        public long Intersection(Rectangle other) => Math.Max(0, Math.Min(Right, other.Right) - Math.Max(Left, other.Left) + 1L)
+            * Math.Max(0, Math.Min(Bottom, other.Bottom) - Math.Max(Top, other.Top) + 1L);
+        public static bool TryParse(string reference, out Rectangle result)
+        {
+            result = default; var parts = reference.Split(':');
+            if (parts.Length is < 1 or > 2 || !Cell(parts[0], out var left, out var top) || !Cell(parts[^1], out var right, out var bottom) || left > right || top > bottom) { return false; }
+            result = new(left, top, right, bottom); return true;
+        }
+        private static bool Cell(string source, out int column, out int row)
+        {
+            column = 0; row = 0; var position = 0; var value = source.Replace("$", "", StringComparison.Ordinal).AsSpan();
+            while (position < value.Length && value[position] is >= 'A' and <= 'Z')
+            { column = column * 26 + value[position++] - 'A' + 1; if (column > 16384) { return false; } }
+            return column > 0 && int.TryParse(value[position..], NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is >= 1 and <= 1048576;
+        }
+    }
+}

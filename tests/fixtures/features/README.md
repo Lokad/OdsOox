@@ -482,3 +482,40 @@ Annotation dates/initials, lists, clickable text and range endpoints require dia
 no threaded-comment evaluator or external identity lookup is added. Raw sources, reference,
 native/import outputs, controls, fonts and rendered pages remain under
 `artifacts/conversion/m3-comments/`; no normalization exception is introduced.
+
+### Spreadsheet validation
+
+`validation.ods.xml` is an MIT-licensed, schema-valid two-sheet source with four named
+validation definitions and seven native regions. It covers whole-number between bounds,
+a decimal comparison, text-length not-between, an optional prompt, all three error actions,
+suppressed messages, explicit whitespace and literal escape patterns. Repeated blank cells
+retain their bindings, and the existing invalid quantity 99 remains stored.
+
+Independent intent checks follow the live workbook/worksheet relationship graph and compare
+covered areas without expanding the grid. Seventeen schema-valid mutations alter a rule,
+operand precision, policy/message, range, overlap or live worksheet target and must fail.
+Equivalent numeric/boolean spelling and rectangle splitting/reordering pass separately.
+The public API tests also cover the entire blank grid, covered cells, loss diagnostics,
+message compatibility bounds, admission refusal, cancellation, outstanding I/O and reuse.
+
+The source passes the unmodified ODF 1.3 RELAX NG grammar/datatypes through Jing `-i`;
+supplementary DTD ID/IDREF compatibility checking is excluded because the published schema
+itself fails those checks. An invalid source boolean is rejected. Native outputs validate
+through SDK/OPC checks and are byte-identical across .NET 10/11 on Windows and Ubuntu WSL2.
+These results do not certify interactive editor or visual behavior. Raw source, native
+outputs, failed reference runs and comparison evidence are retained under
+`artifacts/conversion/m3-validation/` with an empty normalization allowlist.
+
+The published `CT_DataValidations` type passes independently for both native containers;
+an invalid-operator negative control fails. Whole-worksheet XSD checking retains the known
+`xml:space`/simple-`ST_Xstring` finding on sheet one; sheet two passes. No production
+text or attribute is removed to make the component result stand in for a whole-part pass.
+
+Pinned LibreOffice 26.8.2.2 produced no output before the 240-second first-run and 900-second
+fresh-profile retry limits. A separately schema-valid control with all validation definitions
+and bindings removed also produced no output before its 300-second limit. Each owned process
+tree was terminated, with logs and identities retained. Repeat-reference and native-import
+exports were not started after the failed primary run. Reference raw/payload/normalized
+comparisons, reference intent and editor behavior are therefore unavailable, not passing or
+equal. These runs do not establish a validation-specific reference defect. No PDF rendering
+is offered as proof of validation UI behavior.

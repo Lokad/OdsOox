@@ -140,3 +140,10 @@ bounded scalar metadata. Scalar text admits builder/growth/copy overlap before a
 retained sheet names and active-sheet identities are admitted before scratch is released.
 The index survives worksheet and workbook output, including cancellation during outstanding
 I/O. Views are matched once per sheet; sequential ordinary rows reuse the same state.
+
+Spreadsheet validation definitions retain literal operands, messages and identities under one
+conversion owner. Bounded parsing/message scratch admits temporary text and retained-copy
+overlap before release. Each sheet retains only actual binding rectangles and a joining index;
+ordinary rows and adjacent repeated validations do not accumulate processed history. Growth
+admits list/dictionary capacity and copy overlap. Definitions and bindings survive all awaited
+worksheet writes, including held I/O after cancellation, before reservations are refunded.

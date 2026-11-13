@@ -53,6 +53,7 @@ public static class SpreadsheetConverter
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);
         using var formulas = new SpreadsheetFormulas(scope, context);
+        using var validations = new SpreadsheetValidations(scope, context);
         using var views = new SpreadsheetViews(scope, context);
         await views.ReadAsync(package).ConfigureAwait(false);
         using var images = new PackageImages(package, scope, context);
@@ -61,7 +62,7 @@ public static class SpreadsheetConverter
         {
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
             var writer = new XlsxWriter(archive, styles, formulas, views, images, scope, context);
-            await new OdsReader(package, writer, sheets, styles, formulas, images, scope, context).ConvertAsync().ConfigureAwait(false);
+            await new OdsReader(package, writer, sheets, styles, formulas, validations, images, scope, context).ConvertAsync().ConfigureAwait(false);
             await writer.FinishPartsAsync(sheets).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();

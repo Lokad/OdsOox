@@ -1,6 +1,136 @@
 {
   "license": "MIT; original project-authored supplementary feature grid. Separate from the eight-input frozen reference study.",
   "spreadsheets": {
+    "validation": {
+      "sheet": "Entry",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "99"
+        },
+        "B1": {
+          "type": "number",
+          "value": "2.25"
+        },
+        "C1": {
+          "type": "string",
+          "value": "ABC"
+        }
+      },
+      "validations": [
+        {
+          "sheet": "Entry",
+          "rules": [
+            {
+              "range": "A1",
+              "type": "whole",
+              "allowEmpty": false,
+              "showInput": true,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "Quantity _x0041_",
+              "prompt": "Enter 1 through 10.\nWhole numbers only.",
+              "errorTitle": "Invalid quantity",
+              "error": "Use a whole number from 1 to 10.",
+              "operator": "between",
+              "first": "1",
+              "second": "10"
+            },
+            {
+              "range": "B1",
+              "type": "decimal",
+              "allowEmpty": true,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "warning",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Rate warning",
+              "error": "Rate must be at least -1.25.",
+              "operator": "greaterThanOrEqual",
+              "first": "-1.25"
+            },
+            {
+              "range": "C1",
+              "type": "textLength",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "information",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Code length",
+              "error": "Choose another length.",
+              "operator": "notBetween",
+              "first": "4",
+              "second": "8"
+            },
+            {
+              "range": "D1",
+              "type": "none",
+              "allowEmpty": true,
+              "showInput": true,
+              "showError": false,
+              "errorStyle": "stop",
+              "promptTitle": "Optional",
+              "prompt": "A plain  hint\t🧮\nSecond _x0041_ line.",
+              "errorTitle": "Suppressed",
+              "error": "This message stays disabled."
+            },
+            {
+              "range": "A2:B4",
+              "type": "whole",
+              "allowEmpty": false,
+              "showInput": true,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "Quantity _x0041_",
+              "prompt": "Enter 1 through 10.\nWhole numbers only.",
+              "errorTitle": "Invalid quantity",
+              "error": "Use a whole number from 1 to 10.",
+              "operator": "between",
+              "first": "1",
+              "second": "10"
+            },
+            {
+              "range": "C6",
+              "type": "textLength",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "information",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Code length",
+              "error": "Choose another length.",
+              "operator": "notBetween",
+              "first": "4",
+              "second": "8"
+            }
+          ]
+        },
+        {
+          "sheet": "Other",
+          "rules": [
+            {
+              "range": "A1:B2",
+              "type": "decimal",
+              "allowEmpty": true,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "warning",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Rate warning",
+              "error": "Rate must be at least -1.25.",
+              "operator": "greaterThanOrEqual",
+              "first": "-1.25"
+            }
+          ]
+        }
+      ]
+    },
     "comments": {
       "sheet": "Notes",
       "sheetCount": 2,
