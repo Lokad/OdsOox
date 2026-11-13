@@ -1,0 +1,13 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+  </PropertyGroup>
+  <ItemGroup>
+    <AssemblyMetadata Include="BuildSdkVersion" Value="$(NETCoreSdkVersion)" />
+    <PackageReference Include="BenchmarkDotNet" />
+    <ProjectReference Include="../FixtureTool/FixtureTool.csproj" />
+    <None Include="../../tests/fixtures/features/notes.odt.xml" Link="fixtures/notes.odt.xml" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/fixtures/features/notes.odt.parts/**/*" Link="fixtures/notes.odt.parts/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tests/fixtures/expectations.json" Link="fixtures/document-expectations.json" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

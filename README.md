@@ -55,3 +55,7 @@ local development artifacts; the declared profile is limited and reference byte 
 See [C# conventions](docs/csharp.md), [memory ownership](docs/memory.md) and
 [conversion reference policy](docs/conversion-baseline.md). The package embeds a 128×128 PNG
 icon with its editable SVG source in the repository. Licensed under MIT.
+
+The development-only [benchmark harness](docs/benchmarks.md) generates and verifies representative
+conversion workloads before timing. It reports allocations, live admission estimates and process
+memory separately; shared-machine observations do not establish a stable performance comparison.

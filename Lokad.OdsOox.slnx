@@ -6,6 +6,7 @@
     <Project Path="tests/Lokad.OdsOox.Tests/Lokad.OdsOox.Tests.csproj" />
   </Folder>
   <Folder Name="/tools/">
+    <Project Path="tools/Benchmarks/Benchmarks.csproj" />
     <Project Path="tools/FixtureTool/FixtureTool.csproj" />
   </Folder>
 </Solution>

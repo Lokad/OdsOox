@@ -6,6 +6,7 @@
 **/obj/
 /TestResults/
 /BenchmarkDotNet.Artifacts/
+**/.bdn/
 /.vs/
 *.user
 *.suo

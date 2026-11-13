@@ -22,6 +22,7 @@
     <None Include="../../docs/memory.md" Pack="true" PackagePath="docs/" />
     <None Include="../../docs/spreadsheets.md" Pack="true" PackagePath="docs/" />
     <None Include="../../docs/documents.md" Pack="true" PackagePath="docs/" />
+    <None Include="../../docs/benchmarks.md" Pack="true" PackagePath="docs/" />
   </ItemGroup>
   <Target Name="RequireReleasePackage" BeforeTargets="GenerateNuspec" Condition="'$(Configuration)' != 'Release'">
     <Error Text="Produce NuGet packages with -c Release." />
