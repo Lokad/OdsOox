@@ -4,19 +4,22 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, SpreadsheetFormulas formulas, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public async Task WriteWorksheetAsync(int index, SheetPrintLayout? print, Func<XmlWriter, SheetHyperlinks, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, Func<XmlWriter, SheetHyperlinks, Task> writeSheet)
     {
+        views.Match(name, index);
+        views.ValidateZeros(print?.Layout.Zeros ?? true);
         using var hyperlinks = new SheetHyperlinks(budget, context);
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
             if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print).ConfigureAwait(false); }
+            await XlsxViewWriter.WorksheetAsync(writer, views, name, index, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
             {
@@ -236,6 +239,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
             await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await XlsxViewWriter.WorkbookAsync(writer, views, context).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "sheets", Main).ConfigureAwait(false);
             for (var index = 0; index < sheets.Count; index++)
             {

@@ -95,7 +95,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
-                await writer.WriteWorksheetAsync(index, print, (output, hyperlinks) => ReadSheetAsync(xml, output, index, hyperlinks)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, (output, hyperlinks) => ReadSheetAsync(xml, output, index, hyperlinks)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }

@@ -41,6 +41,7 @@ public static class ContentExpectations
         void CheckSpreadsheet(JsonElement intent)
         {
             if (intent.TryGetProperty("printing", out _)) { errors.AddRange(PrintExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("views", out _)) { errors.AddRange(ViewExpectations.Check(packagePath, intent)); }
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";

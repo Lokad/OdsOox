@@ -275,6 +275,316 @@
           "value": "4"
         }
       }
+    },
+    "views": {
+      "sheet": "Both O'Brien 🧮",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Both O'Brien 🧮"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42"
+        },
+        "C1": {
+          "type": "string",
+          "value": "世界 🧮"
+        },
+        "A2": {
+          "type": "string",
+          "value": "literal _x0041_"
+        },
+        "B2": {
+          "type": "number",
+          "value": "0"
+        },
+        "C2": {
+          "type": "number",
+          "value": "3.5"
+        },
+        "F8": {
+          "type": "string",
+          "value": "pane origin"
+        },
+        "I10": {
+          "type": "string",
+          "value": "cursor"
+        },
+        "H11": {
+          "type": "string",
+          "value": "tail"
+        }
+      },
+      "views": [
+        {
+          "activeSheet": "Rows",
+          "tabs": false,
+          "sheets": [
+            {
+              "sheet": "Both O'Brien 🧮",
+              "topLeft": "A1",
+              "origin": "F8",
+              "columns": 2,
+              "rows": 3,
+              "pane": "bottomRight",
+              "cursor": "I10",
+              "normalZoom": 150,
+              "pageZoom": 75,
+              "grid": false,
+              "headers": true,
+              "zeros": true,
+              "outline": false,
+              "preview": false
+            },
+            {
+              "sheet": "Rows",
+              "topLeft": "D1",
+              "origin": "D6",
+              "columns": 0,
+              "rows": 1,
+              "pane": "bottomLeft",
+              "cursor": "D7",
+              "normalZoom": 125,
+              "pageZoom": 70,
+              "grid": false,
+              "headers": true,
+              "zeros": true,
+              "outline": false,
+              "preview": false
+            },
+            {
+              "sheet": "Plain",
+              "topLeft": "E6",
+              "origin": null,
+              "columns": 0,
+              "rows": 0,
+              "pane": "topLeft",
+              "cursor": "E7",
+              "normalZoom": 125,
+              "pageZoom": 70,
+              "grid": false,
+              "headers": true,
+              "zeros": true,
+              "outline": false,
+              "preview": false
+            },
+            {
+              "sheet": "Scrolled Freeze",
+              "topLeft": "B3",
+              "origin": "H10",
+              "columns": 3,
+              "rows": 3,
+              "pane": "bottomRight",
+              "cursor": "H11",
+              "normalZoom": 125,
+              "pageZoom": 70,
+              "grid": false,
+              "headers": true,
+              "zeros": true,
+              "outline": false,
+              "preview": false
+            }
+          ]
+        },
+        {
+          "activeSheet": "Both O'Brien 🧮",
+          "tabs": true,
+          "sheets": [
+            {
+              "sheet": "Both O'Brien 🧮",
+              "topLeft": "A1",
+              "origin": "F8",
+              "columns": 2,
+              "rows": 3,
+              "pane": "bottomRight",
+              "cursor": "I10",
+              "normalZoom": 110,
+              "pageZoom": 80,
+              "grid": true,
+              "headers": false,
+              "zeros": true,
+              "outline": true,
+              "preview": true
+            },
+            {
+              "sheet": "Rows",
+              "topLeft": "D1",
+              "origin": "D6",
+              "columns": 0,
+              "rows": 1,
+              "pane": "bottomLeft",
+              "cursor": "D7",
+              "normalZoom": 90,
+              "pageZoom": 65,
+              "grid": false,
+              "headers": false,
+              "zeros": true,
+              "outline": true,
+              "preview": true
+            },
+            {
+              "sheet": "Plain",
+              "topLeft": "E6",
+              "origin": null,
+              "columns": 0,
+              "rows": 0,
+              "pane": "topLeft",
+              "cursor": "E7",
+              "normalZoom": 90,
+              "pageZoom": 65,
+              "grid": true,
+              "headers": false,
+              "zeros": true,
+              "outline": true,
+              "preview": true
+            },
+            {
+              "sheet": "Scrolled Freeze",
+              "topLeft": "B3",
+              "origin": "H10",
+              "columns": 3,
+              "rows": 3,
+              "pane": "bottomRight",
+              "cursor": "H11",
+              "normalZoom": 90,
+              "pageZoom": 65,
+              "grid": true,
+              "headers": false,
+              "zeros": true,
+              "outline": true,
+              "preview": true
+            }
+          ]
+        }
+      ]
+    },
+    "views-1": {
+      "sheet": "Rows",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Rows"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42"
+        },
+        "C1": {
+          "type": "string",
+          "value": "世界 🧮"
+        },
+        "A2": {
+          "type": "string",
+          "value": "literal _x0041_"
+        },
+        "B2": {
+          "type": "number",
+          "value": "0"
+        },
+        "C2": {
+          "type": "number",
+          "value": "3.5"
+        },
+        "F8": {
+          "type": "string",
+          "value": "pane origin"
+        },
+        "I10": {
+          "type": "string",
+          "value": "cursor"
+        },
+        "H11": {
+          "type": "string",
+          "value": "tail"
+        }
+      }
+    },
+    "views-2": {
+      "sheet": "Plain",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Plain"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42"
+        },
+        "C1": {
+          "type": "string",
+          "value": "世界 🧮"
+        },
+        "A2": {
+          "type": "string",
+          "value": "literal _x0041_"
+        },
+        "B2": {
+          "type": "number",
+          "value": "0"
+        },
+        "C2": {
+          "type": "number",
+          "value": "3.5"
+        },
+        "F8": {
+          "type": "string",
+          "value": "pane origin"
+        },
+        "I10": {
+          "type": "string",
+          "value": "cursor"
+        },
+        "H11": {
+          "type": "string",
+          "value": "tail"
+        }
+      }
+    },
+    "views-3": {
+      "sheet": "Scrolled Freeze",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Scrolled Freeze"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42"
+        },
+        "C1": {
+          "type": "string",
+          "value": "世界 🧮"
+        },
+        "A2": {
+          "type": "string",
+          "value": "literal _x0041_"
+        },
+        "B2": {
+          "type": "number",
+          "value": "0"
+        },
+        "C2": {
+          "type": "number",
+          "value": "3.5"
+        },
+        "F8": {
+          "type": "string",
+          "value": "pane origin"
+        },
+        "I10": {
+          "type": "string",
+          "value": "cursor"
+        },
+        "H11": {
+          "type": "string",
+          "value": "tail"
+        }
+      }
     }
   },
   "documents": {}

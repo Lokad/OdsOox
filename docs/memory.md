@@ -112,3 +112,9 @@ Print-area parsing admits token/builder/copy overlap and retains completed expre
 sheet index before releasing scratch. These owners remain live through worksheet and workbook
 writes, including cancellation during held I/O. Sequential ordinary rows reuse the layout;
 processed rows and cells do not accumulate print reservations.
+
+Spreadsheet view settings use one retained owner for workbook views, sheet-name indexes and
+bounded scalar metadata. Scalar text admits builder/growth/copy overlap before allocation;
+retained sheet names and active-sheet identities are admitted before scratch is released.
+The index survives worksheet and workbook output, including cancellation during outstanding
+I/O. Views are matched once per sheet; sequential ordinary rows reuse the same state.

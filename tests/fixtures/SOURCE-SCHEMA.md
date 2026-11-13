@@ -71,3 +71,9 @@ inheritance, automatic page-layout name collisions, default/side margins, scalin
 overrides and quoted print-area lists. The independent audit is under
 `artifacts/conversion/m3-print/final/source-schema.json`. Source conformance, native setup/value
 intent, target schemas, reference import/export and rendered geometry remain separate checks.
+
+The worksheet view feature's content/settings parts pass ODF 1.3. The settings name uses a
+different namespace prefix for the Calc view-settings QName, and its indexed views contain
+named per-sheet settings with declared scalar types. Source conformance does not establish
+equivalent application behavior or prove that the reference preserves every stored view.
+The independent source audit is under `artifacts/conversion/m3-views/final/source-schema.json`.

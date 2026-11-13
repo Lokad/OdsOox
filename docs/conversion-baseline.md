@@ -226,3 +226,12 @@ findings. A separate component check can validate each print element against the
 published complex type through a temporary global declaration; it is a component pass, not a
 whole-package XSD pass. Do not remove significant whitespace attributes from production output.
 See [Microsoft's shared-string whitespace example](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/working-with-the-shared-string-table).
+
+View qualification checks native workbook-view order/IDs and follows live sheet relationships
+before checking active/selected sheets, origins, frozen counts, active panes/cells, zoom and
+display policies. Reordering worksheet views by their IDs and equivalent numeric/boolean
+spellings can preserve intent without normalizing package bytes. Retargeting a live worksheet
+while leaving the old canonical part present must fail. Stored zeros and cell strings remain
+independent data checks. An office export that keeps only one source view fails the declared
+multi-view intent. PDF pages cannot prove UI freezing; schema, state and any actual visual
+evidence must be named separately.

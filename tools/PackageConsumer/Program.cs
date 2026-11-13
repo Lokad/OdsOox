@@ -554,6 +554,33 @@ using (var zip = new ZipArchive(printOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: native paper geometry, print options, scaling, inherited master pages and scoped print areas/titles verified; {printOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var viewInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "views.ods"));
+using var viewOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(viewInput, viewOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!viewInput.CanRead || !viewOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed view conversion ownership failed."); }
+using (var zip = new ZipArchive(viewOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument ReadPart(string name) { using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing view part.")).Open(); return XDocument.Load(stream); }
+    var workbook = ReadPart("xl/workbook.xml"); var windows = workbook.Descendants(s + "workbookView").ToArray();
+    var both = ReadPart("xl/worksheets/sheet1.xml"); var scrolled = ReadPart("xl/worksheets/sheet4.xml");
+    var first = both.Descendants(s + "sheetView").First(); var second = both.Descendants(s + "sheetView").Last(); var pane = first.Element(s + "pane");
+    var offset = scrolled.Descendants(s + "sheetView").First(); var offsetPane = offset.Element(s + "pane");
+    if (windows.Length != 2 || (string?)windows[0].Attribute("activeTab") != "1" || (string?)windows[1].Attribute("activeTab") != "0"
+        || (string?)windows[0].Attribute("showSheetTabs") != "0" || both.Descendants(s + "sheetView").Count() != 2
+        || (string?)first.Attribute("showGridLines") != "0" || (string?)second.Attribute("showGridLines") != "1"
+        || (string?)first.Attribute("showZeros") != "1" || (string?)first.Attribute("zoomScale") != "150"
+        || (string?)second.Attribute("view") != "pageBreakPreview" || (string?)second.Attribute("zoomScale") != "80"
+        || (string?)pane?.Attribute("xSplit") != "2" || (string?)pane?.Attribute("ySplit") != "3" || (string?)pane?.Attribute("topLeftCell") != "F8"
+        || (string?)pane?.Attribute("state") != "frozen" || (string?)pane?.Attribute("activePane") != "bottomRight"
+        || (string?)first.Elements(s + "selection").Last().Attribute("activeCell") != "I10"
+        || (string?)offset.Attribute("topLeftCell") != "B3" || (string?)offsetPane?.Attribute("xSplit") != "3" || (string?)offsetPane?.Attribute("ySplit") != "3"
+        || both.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == "B2").Element(s + "v")?.Value != "0"
+        || both.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == "A2").Descendants(s + "t").Single().Value != "literal _x005F_x0041_")
+    { throw new InvalidDataException("Installed view graph, frozen boundaries, scrolling, zoom, flags or retained data differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: two workbook views, four worksheet bindings, native frozen panes, scroll/cursor state, zoom and display flags verified; {viewOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

@@ -383,3 +383,28 @@ Raw, payload and normalized reference equality fail with the comparison allowlis
 Evidence, source/native page rasters, controls and font hashes are under
 `artifacts/conversion/m3-print/`. Final source/native hashes match the completed review renders;
 a fresh reference attempt during concurrent delivery testing timed out and remains recorded.
+
+`views.ods.xml` and its settings sidecar are original MIT ODF 1.3 inputs for four sheets
+and two stored views. Intent is authored from the source settings, separately from converter
+and reference output. It checks ordered workbook-view bindings, active/selected sheets, grid/
+headers/zeros/outline/tabs, normal and preview zoom, preview mode, active cells, unsplit scrolling,
+frozen row/column boundaries and nonzero visible origins. Every nonempty cell on all four sheets
+is checked, including a stored zero and a literal escape-pattern string.
+
+Twenty-two schema-valid mutations change settings or retarget a live worksheet/workbook while
+leaving the old canonical parts present. All must fail independent intent. Worksheet-view
+element order and equivalent boolean/numeric spellings can retain meaning without normalizing
+package bytes. Unknown settings and unsupported movable/dynamic views remain explicit losses.
+Source part conformance, target schema checks, memory/cancellation behavior and view meaning
+are independent gates.
+
+The pinned source exporter keeps only the last stored view. A native XLSX import/reexport keeps
+the first native view; separate single-view controls recover each view's active sheet, frozen
+counts, scrolled origins and current zoom. The four-sheet source includes a boundary at column 4/
+row 5 with visible origin column 1/row 2, which correctly becomes three frozen columns/rows.
+A headless native-to-ODS export emits no stored views, so it does not prove UI-state fidelity.
+The native import/reexport controls lose the separately stored future preview-zoom values;
+their independent intent failures remain even when frozen geometry and current zoom agree.
+Neither PDF printing nor schema validity establishes interactive visual parity. Original
+reference/repeat outputs, native import controls and state dumps are retained under
+`artifacts/conversion/m3-views/`; no comparison allowlist exception is introduced.

@@ -1,0 +1,79 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal static class XlsxViewWriter
+{
+    private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    public static async Task WorkbookAsync(XmlWriter writer, SpreadsheetViews settings, ConversionContext context)
+    {
+        settings.Validate();
+        if (settings.Views.Count == 0) { return; }
+        await writer.WriteStartElementAsync(null, "bookViews", Main).ConfigureAwait(false);
+        foreach (var view in settings.Views)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            await writer.WriteStartElementAsync(null, "workbookView", Main).ConfigureAwait(false);
+            await Attribute("activeTab", view.ActiveIndex.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            await Attribute("showSheetTabs", view.Tabs ? "1" : "0").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
+    }
+
+    public static async Task WorksheetAsync(XmlWriter writer, SpreadsheetViews settings, string name, int index, ConversionContext context)
+    {
+        if (settings.Views.Count == 0) { return; }
+        await writer.WriteStartElementAsync(null, "sheetViews", Main).ConfigureAwait(false);
+        for (var id = 0; id < settings.Views.Count; id++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var view = settings.Views[id]; var table = view.Tables.GetValueOrDefault(name);
+            var modeX = table?.ModeX == 2; var modeY = table?.ModeY == 2;
+            var left = table?.Left ?? 0; var top = modeY ? table?.Top ?? 0 : table?.Bottom ?? 0;
+            var boundaryX = table?.TwipsX ?? table?.SplitX ?? 0; var boundaryY = table?.TwipsY ?? table?.SplitY ?? 0;
+            var right = modeX ? Math.Max(boundaryX, table?.Right ?? 0) : left;
+            var bottom = modeY ? Math.Max(boundaryY, table?.Bottom ?? 0) : top;
+            var active = (table?.ActivePane ?? 2) & ((modeX ? 1 : 0) | (modeY ? 2 : 0));
+            var zoom = table?.Zoom ?? view.Zoom ?? 100; var pageZoom = table?.PageZoom ?? view.PageZoom ?? 60;
+            await writer.WriteStartElementAsync(null, "sheetView", Main).ConfigureAwait(false);
+            await Integer("workbookViewId", id).ConfigureAwait(false);
+            await Flag("tabSelected", view.Active is null ? index == 1 : view.Active == name).ConfigureAwait(false);
+            await Flag("showGridLines", (view.Grid ?? true) && (table?.Grid ?? true)).ConfigureAwait(false);
+            await Flag("showRowColHeaders", view.Headers).ConfigureAwait(false); await Flag("showZeros", view.Zeros).ConfigureAwait(false);
+            await Flag("showOutlineSymbols", view.Outline).ConfigureAwait(false);
+            await Attribute("view", view.Preview ? "pageBreakPreview" : "normal").ConfigureAwait(false);
+            await Integer("zoomScale", view.Preview ? pageZoom : zoom).ConfigureAwait(false);
+            await Integer("zoomScaleNormal", zoom).ConfigureAwait(false); await Integer("zoomScaleSheetLayoutView", pageZoom).ConfigureAwait(false);
+            await Attribute("topLeftCell", Address(left, top)).ConfigureAwait(false);
+            if (modeX || modeY)
+            {
+                await writer.WriteStartElementAsync(null, "pane", Main).ConfigureAwait(false);
+                if (modeX) { await Integer("xSplit", boundaryX - left).ConfigureAwait(false); }
+                if (modeY) { await Integer("ySplit", boundaryY - top).ConfigureAwait(false); }
+                await Attribute("state", "frozen").ConfigureAwait(false); await Attribute("activePane", Pane(active)).ConfigureAwait(false);
+                await Attribute("topLeftCell", Address(right, bottom)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            for (var pane = 0; pane < 4; pane++)
+            {
+                if ((pane & 1) != 0 && !modeX || (pane & 2) != 0 && !modeY) { continue; }
+                var cell = pane == active ? Address(table?.CursorX ?? 0, table?.CursorY ?? 0) : Address((pane & 1) == 0 ? left : right, (pane & 2) == 0 ? top : bottom);
+                await writer.WriteStartElementAsync(null, "selection", Main).ConfigureAwait(false);
+                if (modeX || modeY) { await Attribute("pane", Pane(pane)).ConfigureAwait(false); }
+                await Attribute("activeCell", cell).ConfigureAwait(false); await Attribute("sqref", cell).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        Task Attribute(string key, string value) => writer.WriteAttributeStringAsync(null, key, null, value);
+        Task Integer(string key, int value) => Attribute(key, value.ToString(CultureInfo.InvariantCulture));
+        Task Flag(string key, bool value) => Attribute(key, value ? "1" : "0");
+    }
+
+    private static string Pane(int value) => value switch { 0 => "topLeft", 1 => "topRight", 2 => "bottomLeft", _ => "bottomRight" };
+    private static string Address(int column, int row) => XlsxWriter.ColumnName(column + 1) + (row + 1).ToString(CultureInfo.InvariantCulture);
+}

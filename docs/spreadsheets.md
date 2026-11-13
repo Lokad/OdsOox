@@ -106,7 +106,8 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Spreadsheet page layouts and table/master assignments | Common physical paper sizes, orientation, absolute margins, ordering, centering and first-page numbering | Authored two-sheet print fixture, inheritance and declaring-part scope controls |
 | Print scaling and options | Integer percentages 10–400; independent axis fitting; one-page fitting; grid/headings and comment-at-end settings | Scaling, option and malformed/unsupported boundary controls |
 | Print areas | Same-sheet absolute cell/range unions with quoted sheet identities; cells outside the areas remain data | Authored disjoint areas, local scope, print-title composition and data checks |
-| View/freeze settings and printed header/footer content | Diagnose and fail | Separate from the supported worksheet print setup |
+| Calc workbook/worksheet views and frozen panes | Multiple views, active sheets/cells, scrolling, frozen axes, percentage zoom, preview mode and display flags | Four-sheet/two-view source with independent binding/geometry and mutation checks |
+| Printed header/footer content and movable split panes | Diagnose and fail | Explicit lossy fallback retains the active pane's cell/scrolling while removing movable splits |
 | Formulas | Token-based OpenFormula translation, scalar caches and recalculation intent | Frozen formula case and independent three-sheet feature grid |
 | Defined names | Workbook/sheet scope, constants and absolute named expressions/ranges | Scope/identity mutation controls; relative base-cell rebasing remains unsupported |
 | Whole-cell hyperlinks | External URI relationships, internal cell/range/name locations, titles and declared fonts | Independent two-sheet fixture, target mutations, repeated-range and lifetime controls |
@@ -211,7 +212,42 @@ See [Microsoft's pageSetup implementation notes](https://learn.microsoft.com/en-
 Printed header/footer content and geometry, alternating/side-specific pages, master-page
 sequences, print-only formula/zero display, independently disabled graphics printing and
 nonprintable tables remain diagnosed. Lossy conversion keeps usable cell data and warns about
-the affected policy. View/freeze settings, comments and media content remain separate features.
+the affected policy. Worksheet views are separate from printing; comments/media content remain open.
+
+## Worksheet views
+
+The separate settings.xml profile reads Calc's namespace-qualified view-settings set, indexed
+Views and named Tables. Source view identities map to ordered native workbook-view IDs; every
+sheet receives the matching worksheet views, including sheets without an explicit table entry.
+Active/selected sheets, the active cell, scrolling, fixed percentage zoom, page-break-preview
+mode and its separate zoom are retained. Grid, row/column headers, zero display, outline symbols
+and sheet tabs are view settings; they do not change stored cell values.
+The effective grid flag combines the global and per-sheet settings.
+
+Native zero display also controls printed zero visibility. Strict conversion requires the
+source zero-printing policy to agree with every stored view's zero-display policy. Matching
+hidden-zero policies map together; different policies require a lossy warning while retaining
+the view flags and actual zero values. This includes a hidden-zero view paired with the
+source's default policy of printing zeros. Explicit native print options remain independent.
+
+Frozen boundaries are absolute zero-based source coordinates. Native frozen counts are relative
+to the visible origin, so a boundary at column 4 with origin at column 1 freezes three columns.
+The scrollable pane retains its own origin and active pane. Source bottom-left scrolling maps
+to an unsplit native view. Newer frozen-position fields also carry cell coordinates despite
+their Twips names. Conflicting old/new positions require an explicit lossy warning.
+Cell/scroll coordinates must fit the native 16,384-column/1,048,576-row bounds.
+
+Missing percentages use this profile's 100-percent normal and 60-percent preview defaults;
+explicit percentages outside 10–400 require a warning before clamping. Dynamic fitting and
+movable splits remain unqualified. Lossy split removal uses the active pane's origin and retains
+its cell. Unknown settings, custom grid colors, additional UI/drawing policies and other setting
+sets remain diagnosed; settings are not silently treated as disposable metadata. Declared scalar
+types, duplicate properties/maps and referenced sheet identities are checked. Settings for ODT
+remain outside this spreadsheet profile. The runtime uses no office process or application API.
+
+Native schema and independent state checks establish the mapped view graph, not a screenshot
+of an interactive Excel/Calc session. PDF printing does not demonstrate frozen-pane behavior.
+Reference export and import/roundtrip state are separate evidence; no UI visual parity is claimed.
 
 ## Numeric values and formats
 

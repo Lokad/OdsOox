@@ -20,6 +20,7 @@ internal sealed record PrintLayout
     public bool? Headings { get; init; }
     public bool? Grid { get; init; }
     public bool? Annotations { get; init; }
+    public bool? Zeros { get; init; }
     public uint? Scale { get; init; }
     public uint? FitWidth { get; init; }
     public uint? FitHeight { get; init; }
@@ -30,7 +31,7 @@ internal sealed record PrintLayout
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         Orientation = child.Orientation ?? Orientation, Order = child.Order ?? Order,
         CenterHorizontal = child.CenterHorizontal ?? CenterHorizontal, CenterVertical = child.CenterVertical ?? CenterVertical,
-        Headings = child.Headings ?? Headings, Grid = child.Grid ?? Grid, Annotations = child.Annotations ?? Annotations,
+        Headings = child.Headings ?? Headings, Grid = child.Grid ?? Grid, Annotations = child.Annotations ?? Annotations, Zeros = child.Zeros ?? Zeros,
         Scale = child.Scale ?? (child.FitWidth is not null || child.FitHeight is not null ? null : Scale),
         FitWidth = child.FitWidth ?? (child.Scale is not null ? null : FitWidth),
         FitHeight = child.FitHeight ?? (child.Scale is not null ? null : FitHeight), Start = child.Start ?? Start
@@ -198,9 +199,9 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
     {
         var flags = value.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
         foreach (var flag in flags) { context.CancellationToken.ThrowIfCancellationRequested(); if (flag is not ("headers" or "grid" or "annotations" or "objects" or "charts" or "drawings" or "formulas" or "zero-values")) { context.Invalid("A spreadsheet print option is invalid."); } }
-        if (flags.Contains("formulas") || !flags.Contains("zero-values")) { context.Unsupported("Print-only formula display or zero suppression has no mapping independent of native worksheet view settings; cached cell display is retained."); }
+        if (flags.Contains("formulas")) { context.Unsupported("Print-only formula display has no mapping independent of native worksheet view settings; cached cell display is retained."); }
         if (!flags.Contains("objects") || !flags.Contains("charts") || !flags.Contains("drawings")) { context.Unsupported("Separate graphics printing policies have no qualified native mapping; native graphics printing remains enabled."); }
-        return patch with { Headings = flags.Contains("headers"), Grid = flags.Contains("grid"), Annotations = flags.Contains("annotations") };
+        return patch with { Headings = flags.Contains("headers"), Grid = flags.Contains("grid"), Annotations = flags.Contains("annotations"), Zeros = flags.Contains("zero-values") };
     }
 
     private PrintMeasure? Measure(string value, bool positive)

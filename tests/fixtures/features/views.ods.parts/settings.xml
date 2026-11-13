@@ -1,0 +1,157 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:cfg="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:v="http://openoffice.org/2004/office" office:version="1.3">
+  <office:settings>
+    <cfg:config-item-set cfg:name="v:view-settings">
+      <cfg:config-item-map-indexed cfg:name="Views">
+        <cfg:config-item-map-entry>
+          <cfg:config-item cfg:name="ViewId" cfg:type="string">window-0</cfg:config-item>
+          <cfg:config-item cfg:name="ActiveTable" cfg:type="string">Rows</cfg:config-item>
+          <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">false</cfg:config-item>
+          <cfg:config-item cfg:name="HasColumnRowHeaders" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="HasSheetTabs" cfg:type="boolean">false</cfg:config-item>
+          <cfg:config-item cfg:name="ShowZeroValues" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="IsOutlineSymbolsSet" cfg:type="boolean">false</cfg:config-item>
+          <cfg:config-item cfg:name="ShowPageBreakPreview" cfg:type="boolean">false</cfg:config-item>
+          <cfg:config-item cfg:name="ZoomType" cfg:type="short">0</cfg:config-item>
+          <cfg:config-item cfg:name="ZoomValue" cfg:type="int">125</cfg:config-item>
+          <cfg:config-item cfg:name="PageViewZoomValue" cfg:type="int">70</cfg:config-item>
+          <cfg:config-item-map-named cfg:name="Tables">
+            <cfg:config-item-map-entry cfg:name="Both O'Brien 🧮">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">2</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">3</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">7</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">3</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">8</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">9</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+              <cfg:config-item cfg:name="ZoomType" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="ZoomValue" cfg:type="int">150</cfg:config-item>
+              <cfg:config-item cfg:name="PageViewZoomValue" cfg:type="int">75</cfg:config-item>
+            </cfg:config-item-map-entry>
+            <cfg:config-item-map-entry cfg:name="Rows">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">1</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">3</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">3</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">6</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">false</cfg:config-item>
+            </cfg:config-item-map-entry>
+            <cfg:config-item-map-entry cfg:name="Plain">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">4</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">4</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">6</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+            </cfg:config-item-map-entry>
+            <cfg:config-item-map-entry cfg:name="Scrolled Freeze">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">4</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">1</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">2</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">7</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">9</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">3</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">7</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">10</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+            </cfg:config-item-map-entry>
+          </cfg:config-item-map-named>
+        </cfg:config-item-map-entry>
+        <cfg:config-item-map-entry>
+          <cfg:config-item cfg:name="ViewId" cfg:type="string">window-1</cfg:config-item>
+          <cfg:config-item cfg:name="ActiveTable" cfg:type="string">Both O'Brien 🧮</cfg:config-item>
+          <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="HasColumnRowHeaders" cfg:type="boolean">false</cfg:config-item>
+          <cfg:config-item cfg:name="HasSheetTabs" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="ShowZeroValues" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="IsOutlineSymbolsSet" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="ShowPageBreakPreview" cfg:type="boolean">true</cfg:config-item>
+          <cfg:config-item cfg:name="ZoomType" cfg:type="short">0</cfg:config-item>
+          <cfg:config-item cfg:name="ZoomValue" cfg:type="int">90</cfg:config-item>
+          <cfg:config-item cfg:name="PageViewZoomValue" cfg:type="int">65</cfg:config-item>
+          <cfg:config-item-map-named cfg:name="Tables">
+            <cfg:config-item-map-entry cfg:name="Both O'Brien 🧮">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">2</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">3</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">7</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">3</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">8</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">9</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+              <cfg:config-item cfg:name="ZoomType" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="ZoomValue" cfg:type="int">110</cfg:config-item>
+              <cfg:config-item cfg:name="PageViewZoomValue" cfg:type="int">80</cfg:config-item>
+            </cfg:config-item-map-entry>
+            <cfg:config-item-map-entry cfg:name="Rows">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">1</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">3</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">3</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">6</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">false</cfg:config-item>
+            </cfg:config-item-map-entry>
+            <cfg:config-item-map-entry cfg:name="Plain">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">0</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">4</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">0</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">4</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">6</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+            </cfg:config-item-map-entry>
+            <cfg:config-item-map-entry cfg:name="Scrolled Freeze">
+              <cfg:config-item cfg:name="HorizontalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitMode" cfg:type="short">2</cfg:config-item>
+              <cfg:config-item cfg:name="HorizontalSplitPosition" cfg:type="int">4</cfg:config-item>
+              <cfg:config-item cfg:name="VerticalSplitPosition" cfg:type="int">5</cfg:config-item>
+              <cfg:config-item cfg:name="PositionLeft" cfg:type="int">1</cfg:config-item>
+              <cfg:config-item cfg:name="PositionTop" cfg:type="int">2</cfg:config-item>
+              <cfg:config-item cfg:name="PositionRight" cfg:type="int">7</cfg:config-item>
+              <cfg:config-item cfg:name="PositionBottom" cfg:type="int">9</cfg:config-item>
+              <cfg:config-item cfg:name="ActiveSplitRange" cfg:type="short">3</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionX" cfg:type="int">7</cfg:config-item>
+              <cfg:config-item cfg:name="CursorPositionY" cfg:type="int">10</cfg:config-item>
+              <cfg:config-item cfg:name="ShowGrid" cfg:type="boolean">true</cfg:config-item>
+            </cfg:config-item-map-entry>
+          </cfg:config-item-map-named>
+        </cfg:config-item-map-entry>
+      </cfg:config-item-map-indexed>
+    </cfg:config-item-set>
+  </office:settings>
+</office:document-settings>
