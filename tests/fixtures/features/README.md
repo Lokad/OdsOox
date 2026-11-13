@@ -707,9 +707,13 @@ none/default/unsorted dropdown modes and the original messages/actions remain di
 The three authored sheets include helper-like names, repeated blank bindings, stored empty
 text, numeric values that violate their rule, original global/local names and deliberately
 unresolved name/worksheet references with cached values. Source content passes ODF 1.3 Jing
-`-i`; strict native output passes SDK/OPC and complete source/list intent on both Windows
-runtimes, with identical 4,465-byte outputs. These are stored-state checks, not editor/UI or
-visual qualification.
+`-i`; strict native output passes SDK/OPC and complete source/list intent on .NET 10 and
+.NET 11, on Windows and Ubuntu WSL2, with identical 4,465-byte outputs. Clean delivery gates
+pass 1,511 tests and 32 installed-package inputs per framework and OS, with zero-warning
+Release builds, locked restore and exact local package assets. The previous 31 consumer
+outputs are unchanged; 73 test cases are added and the earlier unsupported literal-list
+argument becomes a range-expression refusal control. The pinned SDK is prerelease RC3.
+These are stored-state checks, not editor/UI or visual qualification.
 
 The fixture-specific reader follows live workbook, worksheet, defined-name and shared-string
 bindings. Every original cell/name and unresolved reference stays checked. Auxiliary sheets
@@ -749,3 +753,25 @@ clipping and an additional nearly empty source page. The source displays recalcu
 while the native render displays the stored `99` caches. Original helper-like sheets print;
 the added hidden source sheet does not. These pages cannot establish dropdown behavior or
 interactive input rejection, and no visual or editor pass is claimed.
+
+The pinned native-XLSX import reconstructs all five list names and sixteen ordered source
+values, including empty/duplicate/formula-looking entries, Unicode, whitespace and the long
+choice. It retains the hidden source and suppressed-dropdown state; empty strings may use
+ODF empty-cell serialization. This is development parser evidence, not interactive Excel
+qualification. Exact consumed source ZIPs differ in their packager's OS container fields;
+all entry payloads match. The four native OS/runtime probes use identical full input bytes.
+
+A separate case-specific audit resolves the actual `x12ac:list` choices in both completed
+reference outputs and preserves all nine punctuation-list entries. Their base fallbacks split
+the comma-containing choice. Four changed-choice controls are detected. This distinction
+refines the general intent reader's unresolved-extension finding; it adds no normalization
+rule or claim that all consumers support the [Office 2013 extension](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.office2010.excelac.list).
+
+A first clean qualification exposed an incorrectly escaped equivalent-name control; the
+reader now decodes named-range expressions consistently and the control protects literal
+escape-like text. The failed source snapshot and results remain retained. A queued Windows
+build overlapped that correction and produced mixed revision metadata; its exact binaries
+and owned-process audit are retained, and it is excluded from passing qualification. A fresh
+clean build completed after those readers exited. Exact delivery evidence and current
+source/package bindings are under `artifacts/conversion/list-validation/delivery/` and
+`artifacts/tests/list-validation/delivery-v2/`. Packages remain local and unpublished.
