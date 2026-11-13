@@ -2,7 +2,10 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct XmlSourcePosition(int Line, int Column);
+internal readonly record struct XmlSourcePosition(int Line, int Column)
+{
+    public string? Part { get; init; }
+}
 
 internal sealed class XmlPart : IAsyncDisposable
 {
@@ -12,9 +15,10 @@ internal sealed class XmlPart : IAsyncDisposable
     private readonly char[] chunk;
     private readonly IReadOnlyList<XmlSourcePosition>? listPositions;
     private int listIndex;
+    private readonly string sourcePart;
     public XmlReader Reader { get; }
     public XmlSourcePosition ListPosition { get; private set; }
-    public XmlSourcePosition Position => Reader is IXmlLineInfo location ? new(location.LineNumber, location.LinePosition) : default;
+    public XmlSourcePosition Position => Reader is IXmlLineInfo location ? new(location.LineNumber, location.LinePosition) { Part = sourcePart } : default;
 
     public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context)
         : this(stream, budget, context, null) { }
@@ -22,6 +26,7 @@ internal sealed class XmlPart : IAsyncDisposable
     public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, IReadOnlyList<XmlSourcePosition>? listPositions)
     {
         this.context = context;
+        sourcePart = context.Part;
         this.listPositions = listPositions;
         scope = budget.CreateScope();
         try
@@ -59,7 +64,7 @@ internal sealed class XmlPart : IAsyncDisposable
             if (result && Is(OdfPackage.Text, "list"))
             {
                 if (listPositions is not null) { ListPosition = listPositions[listIndex++]; }
-                else if (Reader is IXmlLineInfo location) { ListPosition = new(location.LineNumber, location.LinePosition); }
+                else { ListPosition = Position; }
             }
             return result;
         }

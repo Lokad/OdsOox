@@ -223,6 +223,7 @@ public static class ContentExpectations
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
+            if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
             if (intent.TryGetProperty("sections", out var sectionIntent))
             {

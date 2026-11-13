@@ -19,6 +19,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         }
         var patch = new PagePatch();
         var seen = false;
+        var header = false; var footer = false;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -29,8 +30,16 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 {
                     if (seen) { context.Invalid("Page layout properties are duplicated."); }
                     seen = true;
-                    patch = ReadPageProperties(xml);
+                    patch = patch.Overlay(ReadPageProperties(xml));
                     patch = patch with { Columns = await ReadColumnGroupAsync(xml).ConfigureAwait(false) };
+                }
+                else if (xml.Is(Style, "header-style") || xml.Is(Style, "footer-style"))
+                {
+                    var isFooter = xml.Is(Style, "footer-style");
+                    if (isFooter ? footer : header) { context.Invalid("A header/footer layout is duplicated."); }
+                    if (isFooter) { footer = true; } else { header = true; }
+                    var layout = await new OdtHeaderFooterStyleReader(properties, values, context).ReadAsync(xml, isFooter).ConfigureAwait(false);
+                    patch = isFooter ? patch with { Footer = layout } : patch with { Header = layout };
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { context.Unsupported("This header/footer/page layout group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -40,7 +49,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         pages.AddLayout(scope, name, patch with { SourcePart = context.Part });
     }
 
-    public async Task ReadMastersAsync(XmlPart xml)
+    public async Task ReadMastersAsync(XmlPart xml, Func<XmlPart, Task> readStory)
     {
         xml.CheckAttributes();
         var depth = xml.Reader.Depth;
@@ -61,7 +70,14 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     while (await xml.ReadAsync().ConfigureAwait(false))
                     {
                         if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == masterDepth) { break; }
-                        if (xml.Reader.NodeType == XmlNodeType.Element)
+                        if (xml.Reader.NamespaceURI == Style && xml.Reader.LocalName is "header" or "header-left" or "header-first" or "footer" or "footer-left" or "footer-first")
+                        {
+                            var display = xml.Reader.GetAttribute("display", Style) is not { } flag || values.Boolean(flag);
+                            xml.CheckAttributes((Style, "display"));
+                            pages.Stories.Add(name, xml.Reader.LocalName, display, xml.Position);
+                            await readStory(xml).ConfigureAwait(false);
+                        }
+                        else if (xml.Reader.NodeType == XmlNodeType.Element)
                         { context.Unsupported("Master-page header/footer content and its layout have no implemented mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                         else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected master-page character data."); }
                     }

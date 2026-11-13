@@ -61,3 +61,9 @@ owners. Column builders admit growth and retained-copy overlap before releasing 
 A streaming source pass plans boundaries without retaining document text or every paragraph.
 Sequential ordinary paragraphs reuse that state. Nested section frames retain admitted capacity
 and yield across recursive boundaries; all output I/O completes before their owners are refunded.
+
+Header/footer definitions retain only source positions, identities and layout metadata. A later
+streaming styles.xml pass uses the ordinary content writer; it does not snapshot complete stories.
+Part-local hyperlink/image sets have coarse retained reservations. Input XML and output part
+buffers remain owned across every awaited story write, including cancellation. A large header
+paragraph does not accumulate live text storage or consume a cumulative processing allowance.

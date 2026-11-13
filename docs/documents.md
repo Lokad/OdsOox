@@ -150,7 +150,7 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Headers/footers, notes, fields, tracked changes, equations, embedded objects,
+Notes, fields, tracked changes, equations, embedded objects,
 scripts and authored metadata have no mapping in this first increment. Package parts other than
 content.xml/styles.xml and recognized image assets are diagnosed. This is the first M4 production path; those features remain
 required follow-up work, alongside the spreadsheet profile and qualification milestones.
@@ -223,7 +223,7 @@ its original ODF master/break assignment. Nested source regions become sequentia
 their bookmark ranges retain names rather than a nested editing model. Positive page dimensions
 and column widths must fit Word's 22-inch/twip limits; column count is at most 32767.
 No pagination engine chooses automatic master changes. Different-geometry next-master chains,
-mirrored/left/right-only pages, headers/footers and their content, page backgrounds/borders,
+mirrored/left/right-only pages, page backgrounds/borders,
 column separators, nonzero outer column indents, unbalanced columns, protected/conditional/hidden
 or linked-section behavior require loss permission. Lossy mode retains cached section text and
 diagnoses omitted behavior; external section sources are never fetched. Column changes inside
@@ -231,6 +231,39 @@ table cells, cell page/column breaks, a column break immediately before a table,
 break combined with changed page/column geometry also require loss permission. Negative margins
 are diagnosed and become zero in lossy mode. Missing references, cycles and invalid dimensions
 remain errors. Unrepresentable native geometry is a format-limit failure.
+
+## Header and footer mapping
+
+Headers and footers use native parts, section references and part-local hyperlink/image
+relationships. Ordinary, left-page and first-page variants remain separate. Missing variants
+fall back to ordinary content; absent/disabled headers and footers explicitly clear Word's
+previous-section inheritance. Disabled source variants retain their cached content in an unused
+part. Global even/odd settings do not change masters that use ordinary content on both sides.
+First-page activation follows master changes rather than page-number parity or a repeated
+assignment of the same master.
+Continuous column sections inherit the preceding header/footer relationships and do not
+reapply first-page activation. The reader controls automatic pagination.
+
+Header/footer content reuses the paragraph, rich-text, list, table, picture and navigation path.
+Automatic styles resolve from styles.xml for these parts; identically named content.xml styles
+remain confined to the body. Bookmark names resolve across preserved parts, while bookmark
+ranges must end within their body/header/footer story. List hints carry their declaring XML part
+identity. Header/footer text streams from a second styles.xml pass without retained story text.
+Heading counters are separate for the body and each stored header/footer variant; repeating a
+part on another page does not create another source heading.
+
+Fixed/minimum header/footer extents, body gaps, horizontal indents and dynamic spacing use
+native page margins and a borderless table container. Layout properties inherit individually
+from the default page layout. Explicit empty gap rows and one-twip table-ending paragraphs carry
+the native layout; source paragraphs, including authored empty paragraphs, remain intact.
+These containers add native structure and do not recreate ODF's editing model. Nonzero outer
+margins, backgrounds, borders, padding and unrepresented layout properties require loss permission;
+lossy mode reports omitted formatting and retains supported content. Page/column controls in
+header/footer content and column regions inside these parts require loss permission. Notes,
+fields and spreadsheet-style left/center/right header regions remain unsupported content.
+Automatic next-master changes that select different header/footer definitions also require loss
+permission; explicit master assignments remain mapped. Fixed extents must leave positive content
+height after the body gap, and active header/footer minima must leave positive page body height.
 
 ## Ownership and qualification
 
@@ -412,3 +445,31 @@ Page/section mapping follows ODF §§16.9, 19.501, 19.503 and 20.328, with nativ
 [section starts](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.sectiontype),
 [columns](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.columns),
 and [column break controls](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.break).
+
+The header/footer fixture qualifies six stored variants, a master without either part,
+continuous columns, scoped text/table/graphic styles, inferred list labels, a PNG and links
+between stored parts and the body. Source and native schemas and native intent pass. Seven
+schema-valid mutations change text, references, counters, links, images, table width or even/odd
+activation and fail intent. Shared or duplicated native parts resolve through relationships;
+every matching copy is checked. Ordinary empty source paragraphs are not layout carriers.
+
+All five source/native pages were inspected. First/left/ordinary variants, clearing, colored
+text, picture and footer content survive. The pinned DOCX renderer displays header labels 7/8
+despite native definitions resolving 1/2; the source ODT renderer uses bullets for the inferred
+list. Link appearance and small page/line geometry differ. Separate explicit-break and automatic
+pagination probes qualify inherited header references at continuous column boundaries. A heading
+probe repeats a stored header heading's label on both pages. A disabled-variant probe exposes
+the pinned source renderer displaying cached first/left content despite `style:display=false`.
+The native mapping clears those variants rather than displaying their cached content.
+
+Reference raw/payload/normalized equality fails with thirty differing parts. The SDK reports
+twenty logical `start` alignment findings. Sixteen of eighteen reference Word parts pass direct
+base-schema checks; the remaining two contain markup-compatibility choices and pass a separate,
+validation-only fallback projection. That projection does not change packages, intent or the
+normalization allowlist. Repeated reference payloads agree, while ZIP bytes differ. The first
+final reference export timed out; its process tree was stopped and awaited, and fresh isolated
+exports completed. Receipts, font inventory and failed/corrected runs remain under
+`artifacts/conversion/m4-headers/`. No reference or pixel parity is claimed.
+Header/footer mapping follows ODF §§16.6–15, 17.5 and 19.475, with native
+[header references](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.headerreference)
+and [even/odd settings](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.evenandoddheaders).

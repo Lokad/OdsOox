@@ -9,13 +9,16 @@ public sealed record DocumentHyperlink(DocumentPosition Start, int Length, strin
 public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, IReadOnlyList<DocumentHyperlink> Links, IReadOnlyList<string> Errors)
 {
     public static DocumentNavigation Read(string path)
+        => Read(path, "word/document.xml");
+    public static DocumentNavigation Read(string path, string documentPart)
     {
         using var zip = ZipFile.OpenRead(path);
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
-        var document = ReadPart("word/document.xml");
-        var relationships = ReadPart("word/_rels/document.xml.rels").Descendants(rel + "Relationship")
+        var document = ReadPart(documentPart);
+        var relationshipPart = Path.GetDirectoryName(documentPart)?.Replace('\\', '/') + "/_rels/" + Path.GetFileName(documentPart) + ".rels";
+        var relationships = (zip.GetEntry(relationshipPart) is null ? new XDocument() : ReadPart(relationshipPart)).Descendants(rel + "Relationship")
             .ToDictionary(e => (string?)e.Attribute("Id") ?? "");
         var starts = new Dictionary<string, (string Name, DocumentPosition Position)>();
         var ids = new HashSet<string>(StringComparer.Ordinal);
@@ -63,6 +66,8 @@ public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, 
             }
         }
         if (starts.Count != 0) { errors.Add("Native bookmark start has no end."); }
+        foreach (var entry in zip.Entries.Where(e => e.FullName == "word/document.xml" || e.FullName.StartsWith("word/header", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal) || e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)))
+        { foreach (var bookmark in ReadPart(entry.FullName).Descendants(w + "bookmarkStart")) { if (bookmark.Attribute(w + "name") is { } name) { names.Add(name.Value); } } }
         foreach (var link in links)
         {
             if (link.Target is null && (link.Anchor is null || !names.Contains(link.Anchor))) { errors.Add("Internal hyperlink has no native bookmark destination."); }

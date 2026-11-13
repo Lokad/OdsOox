@@ -23,6 +23,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var hasBlock = false;
         var enabled = pages.HasPageSettings;
         string? pending = null;
+        string? activeMaster = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var r = xml.Reader;
@@ -72,6 +73,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         void Block(WordStyleFormat format, bool table, DocumentColumns? region)
         {
             var master = format.MasterPage;
+            var firstPage = master is { Length: > 0 } && master != activeMaster;
             var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
             var columns = region ?? nextPage.Columns;
             var jump = Merge(pending, Break(format.Paragraph.BreakBefore));
@@ -87,11 +89,12 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             var number = jump == "nextPage" && format.Paragraph.PageNumber is >= 0 ? format.Paragraph.PageNumber : null;
             enabled |= number is not null;
-            if (!hasBlock) { current = new(nextPage, columns, "nextPage", number); }
+            if (!hasBlock) { current = new(nextPage, columns, "nextPage", number) { FirstPage = firstPage }; }
             else if (different || jump is not null)
-            { End(); current = new(nextPage, columns, jump ?? "continuous", number); enabled = true; }
+            { End(); current = new(nextPage, columns, jump ?? "continuous", number) { FirstPage = firstPage }; enabled = true; }
             if (!columns.Same(nextPage.Columns)) { enabled = true; }
             previous = xml.Position; previousTable = table; hasBlock = true; page = nextPage;
+            if (master is { Length: > 0 }) { activeMaster = master; }
             pending = Break(format.Paragraph.BreakAfter);
         }
         void End()

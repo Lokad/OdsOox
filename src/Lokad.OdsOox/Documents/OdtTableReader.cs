@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtTableReader(DocumentTableStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
 {
     private const string Table = OdfPackage.Table;
     private readonly List<WordTableColumn> columns = [];
@@ -17,7 +17,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, IMemoryBudget b
     {
         using var memory = context.Reserve(budget, 64 * 1024);
         var name = xml.Reader.GetAttribute("name", Table);
-        var format = styles.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", Table));
+        var format = styles.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", Table), stylesDocument);
         xml.CheckAttributes((Table, "name"), (Table, "style-name"));
         var depth = xml.Reader.Depth;
         var opened = false;
@@ -38,7 +38,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, IMemoryBudget b
                     if (opened) { context.Invalid("Table columns must precede rows."); }
                     var count = (int)Count(xml, "number-columns-repeated", 63);
                     if (count > 63 - columns.Count) { Limit("Word tables support at most 63 columns."); }
-                    var column = new WordTableColumn(styles.Find(DocumentTableFamily.Column, reader.GetAttribute("style-name", Table)), reader.GetAttribute("default-cell-style-name", Table));
+                    var column = new WordTableColumn(styles.Find(DocumentTableFamily.Column, reader.GetAttribute("style-name", Table), stylesDocument), reader.GetAttribute("default-cell-style-name", Table));
                     xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "style-name"), (Table, "default-cell-style-name"));
                     for (var index = 0; index < count; index++) { columns.Add(column); }
                     await EmptyTokenAsync(xml).ConfigureAwait(false);
@@ -90,7 +90,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, IMemoryBudget b
 
         async Task RowAsync(XmlPart source, XmlWriter target, bool header, bool repeated, bool suppress)
         {
-            var rowFormat = styles.Find(DocumentTableFamily.Row, source.Reader.GetAttribute("style-name", Table));
+            var rowFormat = styles.Find(DocumentTableFamily.Row, source.Reader.GetAttribute("style-name", Table), stylesDocument);
             var rowCellStyle = source.Reader.GetAttribute("default-cell-style-name", Table);
             source.CheckAttributes((Table, "style-name"), (Table, "default-cell-style-name"), (Table, "number-rows-repeated"));
             if (repeated && merges.Any(m => m is not null && m.EndRow >= rowNumber)) { context.Invalid("A row containing vertical merge continuations cannot be repeated."); }
@@ -185,7 +185,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, IMemoryBudget b
             {
                 // ODF 19.619 selects one cell style; row/column defaults are not
                 // property layers underneath an explicitly styled cell.
-                var patch = styles.Find(DocumentTableFamily.Cell, own ?? rowCellStyle ?? columns[position].CellStyle);
+                var patch = styles.Find(DocumentTableFamily.Cell, own ?? rowCellStyle ?? columns[position].CellStyle, stylesDocument);
                 if (patch.Fill is null or "auto" && rowFormat.Fill is not null) { patch = patch with { Fill = rowFormat.Fill }; }
                 return patch;
             }

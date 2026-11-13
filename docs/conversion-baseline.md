@@ -107,6 +107,14 @@ picture cell, rounded extents and differing layout remain visible without normal
 
 ## Daily and live checks
 
+Header/footer qualification resolves part references, local relationships, scoped styles and
+stored numbering separately from rendered repetitions. Check every duplicated equivalent part;
+do not choose an arbitrary first/last copy or count duplication alone as content loss. Explicit
+one-twip layout carriers have a named semantic rule; ordinary source empty paragraphs remain
+significant and their removal fails intent. Raw normalization remains unchanged. Separate probes
+cover continuous-column inheritance, automatic pagination and disabled source variants. Renderer
+counter/visibility findings and timed-out attempts remain recorded alongside successful retries.
+
 Page/section intent checks explicit geometry, native boundary positions, column widths and gaps,
 page-counter formats/restarts and column-break controls separately from paragraph text. Schema-valid
 mutations must fail intent. Pinned source/native renders qualify page count and visible flow;

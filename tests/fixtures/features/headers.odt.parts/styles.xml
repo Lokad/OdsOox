@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:styles><style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="0in" fo:margin-bottom="0in"/><style:text-properties fo:font-family="Liberation Serif" fo:font-size="12pt"/></style:default-style></office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="6in" fo:page-height="8in" fo:margin="0.5in"/>
+      <style:header-style><style:header-footer-properties fo:min-height="0.65in" fo:margin-bottom="0.1in" style:dynamic-spacing="false"/></style:header-style>
+      <style:footer-style><style:header-footer-properties fo:min-height="0.3in" fo:margin-top="0.1in" style:dynamic-spacing="false"/></style:footer-style>
+    </style:page-layout>
+    <style:style style:name="Shared" style:family="paragraph"><style:text-properties fo:color="#000099" fo:font-weight="bold"/></style:style>
+    <style:style style:name="HeaderNumbered" style:family="paragraph" style:list-style-name="HeaderList"/>
+    <text:list-style style:name="HeaderList"><text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix=")"/></text:list-style>
+    <style:style style:name="T" style:family="table"><style:table-properties style:width="3in" table:align="left"/></style:style>
+    <style:style style:name="C" style:family="table-column"><style:table-column-properties style:column-width="3in"/></style:style>
+    <style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:padding="0in" fo:border="none"/></style:style>
+    <style:style style:name="G" style:family="graphic"/>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="A" style:page-layout-name="Page">
+      <style:header><text:p text:style-name="Shared"><text:bookmark text:name="Header"/>Header bold <text:a xlink:href="https://example.invalid/header" xlink:type="simple">web</text:a>.</text:p><text:list><text:list-item><text:p>Header first item.</text:p></text:list-item><text:list-item><text:p text:style-name="HeaderNumbered">Header second item.</text:p></text:list-item></text:list><text:p>Picture <draw:frame draw:name="Header tile" draw:style-name="G" text:anchor-type="as-char" svg:width="0.2in" svg:height="0.12in"><draw:image xlink:href="Pictures/tile.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/></draw:frame></text:p></style:header>
+      <style:header-left><text:p>Left header.</text:p></style:header-left>
+      <style:header-first><text:p>First header.</text:p></style:header-first>
+      <style:footer><table:table table:name="Footer table" table:style-name="T"><table:table-column table:style-name="C"/><table:table-row><table:table-cell table:style-name="Cell"><text:p>Footer <text:a xlink:href="#Body" xlink:type="simple">body</text:a> / <text:a xlink:href="#Header" xlink:type="simple">header</text:a>.</text:p></table:table-cell></table:table-row></table:table></style:footer>
+      <style:footer-left><text:p>Left footer.</text:p></style:footer-left>
+      <style:footer-first><text:p>First footer.</text:p></style:footer-first>
+    </style:master-page>
+    <style:master-page style:name="B" style:page-layout-name="Page"/>
+  </office:master-styles>
+</office:document-styles>

@@ -41,6 +41,30 @@
     }
   },
   "documents": {
+    "headers": {
+      "evenAndOddHeaders": true,
+      "paragraphs": ["Page one.", "Column text.", "After columns.", "Page two.", "Page three without header or footer.", "Page four, first again.", "Page five, ordinary header."],
+      "headerFooterParts": [
+        {"key":"blank-header","footer":false,"paragraphs":[""]},
+        {"key":"blank-footer","footer":true,"paragraphs":[""]},
+        {"key":"header","footer":false,"paragraphs":["Header bold web.","Header first item.","Header second item.","Picture "],"labels":[null,"1)","2)",null],"links":[{"text":"web","target":"https://example.invalid/header"}],
+          "images":[{"paragraph":3,"offset":8,"inline":true,"name":"Header tile","width":182880,"height":109728,"media":"image/png","sha256":"6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880"}]},
+        {"key":"left-header","footer":false,"paragraphs":["Left header."]},
+        {"key":"first-header","footer":false,"paragraphs":["First header."]},
+        {"key":"footer","footer":true,"paragraphs":["Footer body / header."],"links":[{"text":"body","anchor":"Body"},{"text":"header","anchor":"Header"}],"tables":[{"name":"Footer table","width":4320,"columns":[4320]}]},
+        {"key":"left-footer","footer":true,"paragraphs":["Left footer."]},
+        {"key":"first-footer","footer":true,"paragraphs":["First footer."]}
+      ],
+      "headerFooterSections": [
+        {"endParagraph":0,"firstPage":true,"header":["header","left-header","first-header"],"footer":["footer","left-footer","first-footer"]},
+        {"endParagraph":1,"firstPage":false,"header":["header","left-header","first-header"],"footer":["footer","left-footer","first-footer"]},
+        {"endParagraph":2,"firstPage":false,"header":["header","left-header","first-header"],"footer":["footer","left-footer","first-footer"]},
+        {"endParagraph":3,"firstPage":false,"header":["header","left-header","first-header"],"footer":["footer","left-footer","first-footer"]},
+        {"endParagraph":4,"firstPage":false,"header":["blank-header","blank-header","blank-header"],"footer":["blank-footer","blank-footer","blank-footer"]},
+        {"endParagraph":5,"firstPage":true,"header":["header","left-header","first-header"],"footer":["footer","left-footer","first-footer"]},
+        {"endParagraph":6,"firstPage":false,"header":["header","left-header","first-header"],"footer":["footer","left-footer","first-footer"]}
+      ]
+    },
     "pages": {
       "paragraphs": ["Page one.", "Outer one.", "Inner one.", "Outer two.", "After columns.", "Wide page.", "Cell stays on this page.", "", "Back to small.", "Jump to columns and inner.", "Weighted first.", "Weighted next.", "End."],
       "sections": [

@@ -11,9 +11,11 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class DocumentNumbering
 {
     public static IReadOnlyList<string?> Labels(string path)
+        => Labels(path, "word/document.xml");
+    public static IReadOnlyList<string?> Labels(string path, string documentPart)
     {
         using var zip = ZipFile.OpenRead(path);
-        var document = Read("word/document.xml");
+        var document = Read(documentPart);
         var styles = new NativeParagraphProperties(Read("word/styles.xml"));
         foreach (var paragraph in document.Descendants(NativeParagraphProperties.W + "p"))
         {

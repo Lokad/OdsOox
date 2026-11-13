@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -20,6 +20,40 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     });
+
+    public async Task WriteStoriesAsync(OdtReader reader)
+    {
+        if (!pages.Stories.Any) { return; }
+        foreach (var footer in new[] { false, true })
+        {
+            await WritePartAsync(footer ? "word/footer0.xml" : "word/header0.xml", async writer =>
+            {
+                await Start(writer, footer ? "ftr" : "hdr").ConfigureAwait(false); await Start(writer, "p").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        await reader.VisitStoriesAsync(async (xml, story) =>
+        {
+            links.SelectPart(story.Part);
+            await WritePartAsync("word/" + story.Part, async writer =>
+            {
+                await Start(writer, story.Footer ? "ftr" : "hdr").ConfigureAwait(false);
+                await reader.WriteStoryAsync(xml, writer, story).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            if (links.Relationships.Any() || links.Images.Any())
+            {
+                await WritePartAsync("word/_rels/" + story.Part + ".rels", async writer =>
+                {
+                    await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+                    foreach (var link in links.Relationships) { await RelationshipAsync(writer, link.Value, "hyperlink", link.Key, true).ConfigureAwait(false); }
+                    foreach (var image in links.Images) { await RelationshipAsync(writer, image.Relationship, "image", image.Part).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+        links.SelectPart("document");
+    }
 
     public async Task FinishPartsAsync()
     {
@@ -65,11 +99,26 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
         }
+        if (pages.Stories.Even)
+        {
+            await WritePartAsync("word/settings.xml", async writer =>
+            {
+                await Start(writer, "settings").ConfigureAwait(false); await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
         await WritePartAsync("word/_rels/document.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
+            if (pages.Stories.Even) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
+            if (pages.Stories.Any)
+            {
+                await RelationshipAsync(writer, "header0", "header", "header0.xml").ConfigureAwait(false);
+                await RelationshipAsync(writer, "footer0", "footer", "footer0.xml").ConfigureAwait(false);
+                foreach (var story in pages.Stories.Parts) { await RelationshipAsync(writer, story.Relationship, story.Footer ? "footer" : "header", story.Part).ConfigureAwait(false); }
+            }
             foreach (var link in links.Relationships)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -106,7 +155,20 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, image.Media).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (pages.Stories.Any)
+            {
+                await StoryType("header0.xml", "header").ConfigureAwait(false); await StoryType("footer0.xml", "footer").ConfigureAwait(false);
+                foreach (var story in pages.Stories.Parts) { await StoryType(story.Part, story.Footer ? "footer" : "header").ConfigureAwait(false); }
+            }
+            if (pages.Stories.Even) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            async Task StoryType(string part, string type)
+            {
+                await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + part).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-officedocument.wordprocessingml." + type + "+xml").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
         }).ConfigureAwait(false);
     }
 

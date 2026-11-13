@@ -25,5 +25,6 @@
     <None Include="images.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="headings.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="pages.odt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="headers.odt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

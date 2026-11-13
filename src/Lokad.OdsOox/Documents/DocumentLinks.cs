@@ -26,9 +26,29 @@ internal sealed class DocumentLinks : IDisposable
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
     private readonly Dictionary<string, string> relationships = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, Dictionary<string, string>> storyRelationships = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<DocumentImage>> storyImages = new(StringComparer.Ordinal);
+    private string part = "document";
+    public void SelectPart(string name) => part = name;
+    public IEnumerable<DocumentImage> Images => storyImages.TryGetValue(part, out var found) ? found : [];
+    public void UseImage(DocumentImage image)
+    {
+        if (part == "document") { return; }
+        if (!storyImages.TryGetValue(part, out var found)) { Admit(4096); found = []; storyImages.Add(part, found); }
+        if (!found.Contains(image)) { Admit(1024); found.Add(image); }
+    }
+    private Dictionary<string, string> CurrentRelationships
+    {
+        get
+        {
+            if (part == "document") { return relationships; }
+            if (!storyRelationships.TryGetValue(part, out var found)) { Admit(4096); found = new(StringComparer.Ordinal); storyRelationships.Add(part, found); }
+            return found;
+        }
+    }
     private long bytes;
     private DocumentBookmark? top;
-    public IEnumerable<KeyValuePair<string, string>> Relationships => relationships;
+    public IEnumerable<KeyValuePair<string, string>> Relationships => CurrentRelationships;
 
     public DocumentLinks(IMemoryBudget budget, ConversionContext context)
     {
@@ -40,11 +60,13 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml)
+    public Task ReadBookmarksAsync(XmlPart xml) => ReadBookmarksAsync(xml, false);
+    public async Task ReadBookmarksAsync(XmlPart xml, bool story)
     {
         if (xml.Reader.IsEmptyElement) { return; }
+        var first = ordered.Count;
         using var memory = context.Reserve(budget, 64 * 1024);
-        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section)> { (xml.Reader.Depth, Grammar.Body, null) };
+        var frames = new List<(int Depth, Grammar Kind, DocumentBookmark? Section)> { (xml.Reader.Depth, story ? Grammar.Block : Grammar.Body, null) };
         var depth = xml.Reader.Depth;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -103,6 +125,8 @@ internal sealed class DocumentLinks : IDisposable
                 }
             }
         }
+        for (var i = first; i < ordered.Count; i++)
+        { if (!ordered[i].Closed) { context.Invalid("A bookmark range crosses its body/header/footer story boundary or has no end."); } }
     }
 
     public void Prepare()
@@ -146,6 +170,7 @@ internal sealed class DocumentLinks : IDisposable
 
     public WordHyperlink? ReadHyperlink(XmlPart xml)
     {
+        var relationships = CurrentRelationships;
         var href = xml.Reader.GetAttribute("href", Xlink);
         if (href is null) { context.Invalid("A hyperlink requires a target IRI."); }
         var tooltip = xml.Reader.GetAttribute("title", OdfPackage.Office);
@@ -193,6 +218,7 @@ internal sealed class DocumentLinks : IDisposable
 
     public string? DrawingRelationship(WordHyperlink? link)
     {
+        var relationships = CurrentRelationships;
         if (link?.Relationship is { } existing) { return existing; }
         if (link?.Anchor is not { } anchor) { return null; }
         var target = "#" + anchor;

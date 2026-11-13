@@ -76,15 +76,19 @@ internal sealed class DocumentTableStyles : IDisposable
     }
 
     public WordTablePatch Find(DocumentTableFamily family, string? name)
+        => Find(family, name, false);
+    public WordTablePatch Find(DocumentTableFamily family, string? name, bool stylesDocument)
     {
         var fallback = defaults.TryGetValue(family, out var standard) ? Resolve(standard) : new WordTablePatch();
-        return fallback.Overlay(Explicit(family, name));
+        return fallback.Overlay(Explicit(family, name, stylesDocument));
     }
 
     public WordTablePatch Explicit(DocumentTableFamily family, string? name)
+        => Explicit(family, name, false);
+    public WordTablePatch Explicit(DocumentTableFamily family, string? name, bool stylesDocument)
     {
         if (name is null) { return new(); }
-        if (!definitions.TryGetValue(new(family, TextStyleScope.ContentAutomatic, name), out var value)
+        if (!definitions.TryGetValue(new(family, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value)
             && !definitions.TryGetValue(new(family, TextStyleScope.Named, name), out value))
         {
             context.Invalid("A referenced document table style is missing or has the wrong family.");

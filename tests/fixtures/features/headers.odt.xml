@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="A" style:family="paragraph" style:master-page-name="A"/>
+    <style:style style:name="B" style:family="paragraph" style:master-page-name="B"/>
+    <style:style style:name="Shared" style:family="paragraph"><style:text-properties fo:color="#990000"/></style:style>
+    <style:style style:name="Columns" style:family="section"><style:section-properties><style:columns fo:column-count="2" fo:column-gap="0.2in"/></style:section-properties></style:style>
+    <style:style style:name="G" style:family="graphic"><style:graphic-properties style:mirror="horizontal"/></style:style>
+    <style:style style:name="T" style:family="table"><style:table-properties style:width="2in"/></style:style>
+    <style:style style:name="C" style:family="table-column"><style:table-column-properties style:column-width="2in"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="A"><text:bookmark text:name="Body"/>Page one.</text:p>
+    <text:section text:name="Columns" text:style-name="Columns"><text:p>Column text.</text:p></text:section>
+    <text:p text:style-name="Shared">After columns.</text:p>
+    <text:p text:style-name="A">Page two.</text:p>
+    <text:p text:style-name="B">Page three without header or footer.</text:p>
+    <text:p text:style-name="A">Page four, first again.</text:p>
+    <text:p text:style-name="A">Page five, ordinary header.</text:p>
+  </office:text></office:body>
+</office:document-content>

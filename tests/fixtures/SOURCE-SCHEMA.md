@@ -33,3 +33,8 @@ The authored page/section feature's `pages.odt.xml` and styles.xml sidecar both 
 ODF 1.3 schema. That audit is separate from native target validation and the source/native
 rendering comparison; part hashes and findings are retained in the ignored page qualification
 receipt under `artifacts/conversion/m4-pages/qualified/source-schema.json`.
+
+The authored header/footer content and styles, including deliberately colliding automatic-style
+names in their separate declaring parts, also pass the ODF 1.3 schema. The final source audit is
+recorded under `artifacts/conversion/m4-headers/final/source-schema.json`. Scope, layout, reference
+rendering and exact-byte comparisons remain separate checks.

@@ -1,5 +1,17 @@
 # Supplementary feature fixtures
 
+`headers.odt.xml`, its styles.xml sidecar and original project-authored PNG exercise ordinary,
+left-page and first-page header/footer parts, repeated/changed masters, clearing, columns, scoped
+automatic styles, inherited rich text, an inferred list, an inline picture and cross-part links.
+Source content/styles pass the ODF 1.3 schema. Semantic checks resolve section part relationships
+and image/link targets. They recognize explicitly generated empty one-twip layout paragraphs;
+an ordinary empty source paragraph remains significant. Raw package normalization stays unchanged.
+Seven schema-valid changes to text, part selection, counters, local link targets, image bytes,
+table width and even/odd activation fail intent. Both final renderings have five pages and preserve
+header/footer selection and clearing, with explicit numbering/link/layout differences. Source
+renderer disabled-variant behavior, failed attempts and successful retries remain recorded under
+`artifacts/conversion/m4-headers/`.
+
 `pages.odt.xml` and its styles.xml sidecar are authored, ODF 1.3 schema-valid parts.
 Independent intent checks nine native layout sections, thirteen paragraphs including one required
 after-table carrier, page sizes/margins/orientation, a Roman page-counter restart, nested column

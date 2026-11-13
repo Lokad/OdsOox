@@ -59,10 +59,12 @@ internal sealed class DocumentGraphicStyles : IDisposable
     }
 
     public GraphicFormat Find(string? name)
+        => Find(name, false);
+    public GraphicFormat Find(string? name, bool stylesDocument)
     {
         var fallback = standard is null ? new GraphicFormat() : Resolve(standard);
         if (name is null) { return fallback; }
-        if (!styles.TryGetValue((TextStyleScope.ContentAutomatic, name), out var definition) && !styles.TryGetValue((TextStyleScope.Named, name), out definition))
+        if (!styles.TryGetValue((stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var definition) && !styles.TryGetValue((TextStyleScope.Named, name), out definition))
         { context.Invalid("A referenced graphic style is missing or has the wrong family."); }
         return fallback.Overlay(Resolve(definition));
     }

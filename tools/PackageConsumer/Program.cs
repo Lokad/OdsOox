@@ -348,6 +348,45 @@ using (var zip = new ZipArchive(pageOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: page masters, nested columns, table boundary, counter restart and region links verified; {pageOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var headerInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "headers.odt"));
+using var headerOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(headerInput, headerOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!headerInput.CanRead || !headerOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Header/footer conversion ownership/cleanup failed."); }
+using (var zip = new ZipArchive(headerOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    XDocument ReadPart(string name) { using var part = (zip.GetEntry(name) ?? throw new InvalidDataException()).Open(); return XDocument.Load(part); }
+    var document = ReadPart("word/document.xml"); var sections = document.Descendants(w + "sectPr").ToArray();
+    var header = ReadPart("word/header1.xml"); var footer = ReadPart("word/footer4.xml");
+    var relationships = ReadPart("word/_rels/header1.xml.rels").Root?.Elements().ToArray() ?? [];
+    var id = (string?)header.Descendants(a + "blip").Single().Attribute(r + "embed");
+    var imageTarget = (string?)relationships.Single(e => (string?)e.Attribute("Id") == id).Attribute("Target");
+    using var image = (zip.GetEntry("word/" + imageTarget) ?? throw new InvalidDataException()).Open();
+    var hash = Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(image));
+    var table = footer.Descendants(w + "tbl").Single(t => (string?)t.Element(w + "tblPr")?.Element(w + "tblCaption")?.Attribute(w + "val") == "Footer table");
+    if (sections.Length != 7 || document.Descendants(w + "p").Count() != 7
+        || zip.Entries.Count(e => e.FullName.StartsWith("word/header", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)) != 4
+        || zip.Entries.Count(e => e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)) != 4
+        || !sections[0].Elements(w + "headerReference").Select(e => (string?)e.Attribute(r + "id")).SequenceEqual(new[] { "s1", "s2", "s3" })
+        || sections.Skip(1).Take(2).Any(s => s.Elements(w + "headerReference").Any() || s.Element(w + "titlePg") is not null)
+        || sections[4].Elements(w + "headerReference").Any(h => (string?)h.Attribute(r + "id") != "header0")
+        || (string?)sections[5].Element(w + "titlePg")?.Attribute(w + "val") != "1"
+        || (string?)sections[6].Element(w + "titlePg")?.Attribute(w + "val") != "0"
+        || !header.Descendants(w + "color").Any(c => (string?)c.Attribute(w + "val") == "000099")
+        || header.Descendants(w + "numPr").Count() != 2 || header.Descendants(a + "xfrm").Any(t => t.Attribute("flipH") is not null)
+        || !ReadPart("word/numbering.xml").Descendants(w + "lvlText").Any(t => (string?)t.Attribute(w + "val") == "%1)")
+        || (string?)table.Element(w + "tblPr")?.Element(w + "tblW")?.Attribute(w + "w") != "4320"
+        || (string?)table.Element(w + "tblGrid")?.Elements(w + "gridCol").Single().Attribute(w + "w") != "4320"
+        || !footer.Descendants(w + "hyperlink").Select(h => (string?)h.Attribute(w + "anchor")).SequenceEqual(new[] { "Body", "Header" })
+        || !relationships.Any(e => (string?)e.Attribute("Target") == "https://example.invalid/header")
+        || ReadPart("word/_rels/document.xml.rels").Root?.Elements().Any(e => (string?)e.Attribute("Target") == "https://example.invalid/header") == true
+        || hash != "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880")
+    { throw new InvalidDataException("Installed header/footer variants, scoped styles, native lists/tables/images or local relationships differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: header/footer variants, master changes, clearing, scoped styles, list/table/image content and local relationships verified; {headerOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

@@ -20,16 +20,28 @@ internal sealed record PagePatch
     public string? NumberFormat { get; init; }
     public string? Vertical { get; init; }
     public DocumentColumns? Columns { get; init; }
+    public HeaderFooterPatch? Header { get; init; }
+    public HeaderFooterPatch? Footer { get; init; }
     public PagePatch Overlay(PagePatch child) => new()
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
         Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom, Landscape = child.Landscape ?? Landscape,
-        NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns
+        NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns,
+        Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
+        Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer
     };
 }
 
-internal sealed record PageGeometry(int Width, int Height, int Left, int Right, int Top, int Bottom, bool Landscape, string? NumberFormat, string? Vertical, DocumentColumns Columns);
-internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart);
+internal sealed record PageGeometry(int Width, int Height, int Left, int Right, int Top, int Bottom, bool Landscape, string? NumberFormat, string? Vertical, DocumentColumns Columns)
+{
+    public HeaderFooterLayout? HeaderLayout { get; init; }
+    public HeaderFooterLayout? FooterLayout { get; init; }
+    public HeaderFooterBindings? HeaderFooter { get; init; }
+}
+internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart)
+{
+    public bool FirstPage { get; init; }
+}
 internal sealed record DocumentMaster(string Name, string Layout, string? Next, string Part);
 
 internal sealed class DocumentPageStyles : IDisposable
@@ -43,11 +55,13 @@ internal sealed class DocumentPageStyles : IDisposable
     private PagePatch? standard;
     private SectionStyle? standardSection;
     private long retained;
-    public bool HasPageSettings => standard is not null;
+    public bool HasPageSettings => standard is not null || Stories.Any;
+    public DocumentStories Stories { get; }
 
     public DocumentPageStyles(IMemoryBudget budget, ConversionContext context)
     {
         this.context = context;
+        Stories = new(budget, context);
         memory = context.Reserve(budget, 0);
         scratch = context.Reserve(budget, 0);
     }
@@ -86,19 +100,21 @@ internal sealed class DocumentPageStyles : IDisposable
         ResetScratch();
     }
 
-    public PageGeometry DefaultPage => ResolvePage(new());
+    public PageGeometry DefaultPage => ResolvePage(new()) with { HeaderFooter = Stories.Any ? HeaderFooterBindings.Empty : null };
     public PageGeometry Master(string name)
     {
         if (!masters.TryGetValue(name, out var master)) { context.Invalid("A referenced master page is missing."); }
         if (!layouts.TryGetValue((TextStyleScope.StylesAutomatic, master.Layout), out var patch)) { context.Part = master.Part; context.Invalid("A master page layout reference is missing or outside its styles.xml scope."); }
-        return ResolvePage(patch);
+        return ResolvePage(patch) with { HeaderFooter = Stories.Any ? Stories.Bind(name) : null };
     }
 
     public DocumentColumns Section(string? name)
+        => Section(name, false);
+    public DocumentColumns Section(string? name, bool stylesDocument)
     {
         var fallback = standardSection is null ? DocumentColumns.Single : ResolveSection(standardSection) ?? DocumentColumns.Single;
         if (name is null) { return fallback; }
-        if (!sections.TryGetValue((TextStyleScope.ContentAutomatic, name), out var value) && !sections.TryGetValue((TextStyleScope.Named, name), out value))
+        if (!sections.TryGetValue((stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value) && !sections.TryGetValue((TextStyleScope.Named, name), out value))
         { context.Invalid("A referenced section style is missing or belongs to another family."); }
         return ResolveSection(value) ?? fallback;
     }
@@ -115,7 +131,7 @@ internal sealed class DocumentPageStyles : IDisposable
             {
                 var following = Master(next);
                 if (!((page with { Columns = following.Columns }) == following && page.Columns.Same(following.Columns)))
-                { context.Part = master.Part; context.Unsupported("Automatic master-page changes with different geometry require pagination and are omitted; explicit master assignments remain mapped."); }
+                { context.Part = master.Part; context.Unsupported("Automatic master-page changes with different page/header/footer properties require pagination and are omitted; explicit master assignments remain mapped."); }
             }
         }
         if (standardSection is not null) { _ = ResolveSection(standardSection); }
@@ -126,7 +142,8 @@ internal sealed class DocumentPageStyles : IDisposable
     {
         var effective = (standard ?? new()).Overlay(patch);
         var page = new PageGeometry(effective.Width ?? 12240, effective.Height ?? 15840, effective.Left ?? 1440, effective.Right ?? 1440,
-            effective.Top ?? 1440, effective.Bottom ?? 1440, effective.Landscape ?? false, effective.NumberFormat ?? "decimal", effective.Vertical, effective.Columns ?? DocumentColumns.Single);
+            effective.Top ?? 1440, effective.Bottom ?? 1440, effective.Landscape ?? false, effective.NumberFormat ?? "decimal", effective.Vertical, effective.Columns ?? DocumentColumns.Single)
+        { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve() };
         if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page dimensions exceed Word's positive 22-inch range."); }
         if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)
@@ -160,7 +177,7 @@ internal sealed class DocumentPageStyles : IDisposable
         retained = checked(retained + bytes);
         context.Grow(memory, checked((retained + 65535) / 65536 * 65536));
     }
-    public void Dispose() { scratch.Dispose(); memory.Dispose(); }
+    public void Dispose() { Stories.Dispose(); scratch.Dispose(); memory.Dispose(); }
     private sealed class SectionStyle(TextStyleScope scope, string name, string? parent, DocumentColumns? columns, string part)
     {
         public TextStyleScope Scope { get; } = scope;

@@ -10,13 +10,35 @@ internal static class WordSectionWriter
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
+        var bindings = page.HeaderFooter;
+        // Column-only sections retain the preceding page's header/footer selection.
+        // Redefining first-page bindings here can replace an already active page header.
+        if (bindings is not null && section.Start != "continuous")
+        {
+            foreach (var (footer, type, story) in new[]
+            {
+                (false, "default", bindings.Header), (false, "even", bindings.HeaderEven), (false, "first", bindings.HeaderFirst),
+                (true, "default", bindings.Footer), (true, "even", bindings.FooterEven), (true, "first", bindings.FooterFirst)
+            })
+            {
+                await DocxWriter.Start(writer, footer ? "footerReference" : "headerReference").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "type", type).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync("r", "id", DocxWriter.Relationships, story?.Display == true ? story.Relationship : footer ? "footer0" : "header0").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+        }
         await DocxWriter.Value(writer, "type", section.Start).ConfigureAwait(false);
         await DocxWriter.Start(writer, "pgSz").ConfigureAwait(false);
         await Attribute("w", page.Width).ConfigureAwait(false); await Attribute("h", page.Height).ConfigureAwait(false);
         if (page.Landscape) { await DocxWriter.Attribute(writer, "orient", "landscape").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await DocxWriter.Start(writer, "pgMar").ConfigureAwait(false);
-        foreach (var (name, value) in new[] { ("top", page.Top), ("right", page.Right), ("bottom", page.Bottom), ("left", page.Left), ("header", 0), ("footer", 0), ("gutter", 0) })
+        var hasHeader = bindings is not null && new[] { bindings.Header, bindings.HeaderEven, bindings.HeaderFirst }.Any(s => s?.Display == true);
+        var hasFooter = bindings is not null && new[] { bindings.Footer, bindings.FooterEven, bindings.FooterFirst }.Any(s => s?.Display == true);
+        var top = page.Top + (hasHeader ? page.HeaderLayout?.Height ?? 0 : 0);
+        var bottom = page.Bottom + (hasFooter ? page.FooterLayout?.Height ?? 0 : 0);
+        if ((long)top + bottom >= page.Height) { context.Invalid("Headers, footers and page margins leave no positive body height."); }
+        foreach (var (name, value) in new[] { ("top", top), ("right", page.Right), ("bottom", bottom), ("left", page.Left), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", 0) })
         { await Attribute(name, value).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (page.NumberFormat is not null || section.NumberStart is not null)
@@ -60,6 +82,7 @@ internal static class WordSectionWriter
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
+        if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", section.FirstPage && bindings.First ? "1" : "0").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, int value) => DocxWriter.Attribute(writer, name, value.ToString(CultureInfo.InvariantCulture));
         void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Text columns cannot fit the page body at native twip precision.");

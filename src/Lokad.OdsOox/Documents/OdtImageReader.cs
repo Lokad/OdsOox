@@ -25,7 +25,7 @@ internal sealed class ImageFrame(IMemoryReservation memory) : IDisposable
     public void Dispose() => memory.Dispose();
 }
 
-internal sealed class OdtImageReader(DocumentImages images, DocumentGraphicStyles styles, OdtStyleReader properties, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtImageReader(DocumentImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
@@ -36,7 +36,7 @@ internal sealed class OdtImageReader(DocumentImages images, DocumentGraphicStyle
         {
             var reader = xml.Reader;
             var name = reader.GetAttribute("name", Draw);
-            var format = styles.Find(reader.GetAttribute("style-name", Draw));
+            var format = styles.Find(reader.GetAttribute("style-name", Draw), stylesDocument);
             var anchor = reader.GetAttribute("anchor-type", OdfPackage.Text) ?? format.Anchor ?? "paragraph";
             var page = reader.GetAttribute("anchor-page-number", OdfPackage.Text);
             var firstPage = false;

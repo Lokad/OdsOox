@@ -39,6 +39,8 @@ public sealed record ImagePlacement
 public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, IReadOnlyList<PicturePart> Parts, IReadOnlyList<string> Errors)
 {
     public static DocumentPictures Read(string path)
+        => Read(path, "word/document.xml");
+    public static DocumentPictures Read(string path, string documentPart)
     {
         using var zip = ZipFile.OpenRead(path);
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
@@ -47,7 +49,8 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
         XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-        var relationships = ReadPart("word/_rels/document.xml.rels").Descendants(rel + "Relationship").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
+        var relationshipPart = Path.GetDirectoryName(documentPart)?.Replace('\\', '/') + "/_rels/" + Path.GetFileName(documentPart) + ".rels";
+        var relationships = (zip.GetEntry(relationshipPart) is null ? new XDocument() : ReadPart(relationshipPart)).Descendants(rel + "Relationship").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
         var types = ReadPart("[Content_Types].xml").Descendants(ct + "Override").ToDictionary(e => (string?)e.Attribute("PartName") ?? "", e => (string?)e.Attribute("ContentType") ?? "");
         var defaults = ReadPart("[Content_Types].xml").Descendants(ct + "Default").ToDictionary(e => (string?)e.Attribute("Extension") ?? "", e => (string?)e.Attribute("ContentType") ?? "");
         var errors = new List<string>();
@@ -65,7 +68,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         var ids = new HashSet<string>();
         var paragraph = -1;
         var offset = 0;
-        foreach (var element in ReadPart("word/document.xml").Descendants())
+        foreach (var element in ReadPart(documentPart).Descendants())
         {
             if (element.Name == w + "p") { paragraph++; offset = 0; }
             else if (element.Name == w + "t") { offset += element.Value.Length; }
@@ -115,7 +118,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         return new(placements, parts.Values.ToArray(), errors);
 
         static bool Enabled(XAttribute? attribute) => attribute?.Value is "1" or "true" or "on";
-        static string Resolve(XElement relationship) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/word/document.xml"), (string?)relationship.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
+        string Resolve(XElement relationship) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/" + documentPart), (string?)relationship.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
         XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
     }
 }

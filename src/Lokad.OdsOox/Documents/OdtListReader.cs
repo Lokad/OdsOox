@@ -2,7 +2,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, ConversionContext context)
+internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, bool stylesDocument, ConversionContext context)
 {
     private const string Text = OdfPackage.Text;
     private const string Xml = "http://www.w3.org/XML/1998/namespace";
@@ -11,14 +11,18 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
 
     // Scan only the same block grammar that the conversion visits. An unstyled root list
     // can inherit a list style from a later paragraph, so discover those hints before output.
-    public async Task ReadHintsAsync(XmlPart xml)
+    public Task ReadHintsAsync(XmlPart xml) => ReadHintsAsync(xml, false);
+    public async Task ReadHintsAsync(XmlPart xml, bool subtree)
     {
+        if (subtree && xml.Reader.IsEmptyElement) { return; }
+        var depth = subtree ? xml.Reader.Depth : -1;
         numbering.AdmitScratch(64 * 1024);
         var active = new List<(int Depth, XmlSourcePosition Position, bool Unstyled, int ItemDepth, int Cell)>();
         var cells = new List<int>();
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
             if (reader.NodeType == XmlNodeType.EndElement && active.Count != 0 && active[^1].Depth == reader.Depth)
             {
                 active.RemoveAt(active.Count - 1);
@@ -55,7 +59,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             {
                 if (active.Count != 0 && active[^1].ItemDepth >= 0 && reader.Depth == active[^1].ItemDepth + 1)
                 {
-                    var style = styles.Find(true, reader.GetAttribute("style-name", Text));
+                    var style = styles.Find(true, reader.GetAttribute("style-name", Text), stylesDocument);
                     var reference = (style is null ? styles.Default : styles.ParagraphFormat(style)).ListStyle;
                     if (reference is { Name.Length: > 0 })
                     {
@@ -174,7 +178,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             var level = frames.Count;
             var name = reader.GetAttribute("style-name", Text);
             if (name is { Length: 0 }) { context.Invalid("The list style name is empty."); }
-            var style = name is not null ? numbering.Find(new(false, name)) : parent?.State.Style
+            var style = name is not null ? numbering.Find(new(stylesDocument, name)) : parent?.State.Style
                 ?? (activeLists.Count == 0 ? null : activeLists[^1].Style) ?? numbering.Find(numbering.Hint(xml.ListPosition));
             var levels = numbering.ResolveLevels(style, parent?.Levels, level);
             var pattern = numbering.Pattern(style?.DisplayName ?? "Default", levels);

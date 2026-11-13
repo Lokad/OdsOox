@@ -5,8 +5,8 @@ namespace Lokad.OdsOox;
 
 internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
-    private readonly OdtListReader lists = new(styles, numbering, tables, graphics, pages, context);
-    private readonly DocumentHeadings headings = new(numbering, budget, context);
+    private OdtListReader lists = new(styles, numbering, tables, graphics, pages, false, context);
+    private DocumentHeadings headings = new(numbering, budget, context);
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
     private readonly List<ImageFrame> pendingImages = [];
@@ -16,6 +16,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private bool bodyBlockSeen;
     private int cellDepth;
     private int sectionDepth;
+    private bool stylesDocument;
     public async Task ReadStylesAsync()
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
@@ -34,6 +35,11 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
             await using var xml = new XmlPart(stream, budget, context);
             await lists.ReadHintsAsync(xml).ConfigureAwait(false);
+        }
+        if (styles.HasListReferences && pages.Stories.Any)
+        {
+            var hints = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
+            await VisitStoriesAsync(async (xml, _) => await hints.ReadHintsAsync(xml, true).ConfigureAwait(false)).ConfigureAwait(false);
         }
     }
 
@@ -66,7 +72,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true)).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "body"))
                 {
@@ -116,6 +122,46 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, context).ConfigureAwait(false); }
     }
 
+    public async Task VisitStoriesAsync(Func<XmlPart, DocumentStory, Task> visit)
+    {
+        if (!pages.Stories.Any) { return; }
+        await using var stream = await package.OpenPartAsync("styles.xml").ConfigureAwait(false);
+        await using var xml = new XmlPart(stream, budget, context);
+        while (true)
+        {
+            context.Part = "styles.xml";
+            if (!await xml.ReadAsync().ConfigureAwait(false)) { break; }
+            if (xml.Reader.NodeType != XmlNodeType.Element) { continue; }
+            if (pages.Stories.At(xml.Position) is { } story) { await visit(xml, story).ConfigureAwait(false); }
+            else if (xml.Reader.Depth == 1 && !xml.Is(OdfPackage.Office, "master-styles") || xml.Reader.Depth == 3)
+            { await xml.SkipElementAsync().ConfigureAwait(false); }
+        }
+    }
+
+    public async Task WriteStoryAsync(XmlPart xml, XmlWriter writer, DocumentStory story)
+    {
+        var previousLists = lists; var previousHeadings = headings;
+        var previousBlock = lastBlockIsParagraph; var previousBody = bodyBlockSeen;
+        stylesDocument = true; lists = new(styles, numbering, tables, graphics, pages, true, context);
+        headings = new(numbering, budget, context); cellDepth = 1; lastBlockIsParagraph = false; bodyBlockSeen = false;
+        try
+        {
+            context.Part = "styles.xml";
+            var gap = await WordHeaderFooterWriter.StartBoxAsync(writer, pages.Master(story.Master), story.Footer, context).ConfigureAwait(false);
+            await WriteTextAsync(xml, writer).ConfigureAwait(false);
+            if (!lastBlockIsParagraph) { await WriteCarrierAsync(writer, null).ConfigureAwait(false); }
+            await WordHeaderFooterWriter.EndBoxAsync(writer, story.Footer, gap).ConfigureAwait(false);
+            // Word readers require a paragraph following a header/footer table. Admit an
+            // explicit one-twip carrier instead of an implicit ordinary-height paragraph.
+            await WriteCarrierAsync(writer, null).ConfigureAwait(false);
+        }
+        finally
+        {
+            headings.Dispose(); headings = previousHeadings; lists = previousLists; stylesDocument = false; cellDepth = 0;
+            lastBlockIsParagraph = previousBlock; bodyBlockSeen = previousBody;
+        }
+    }
+
     private async Task WriteTextAsync(XmlPart xml, XmlWriter writer)
     {
         if (xml.Reader.IsEmptyElement) { return; }
@@ -150,9 +196,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
         var end = cellDepth == 0 ? layouts.EndAt(xml.Position, true) : null;
-        if (cellDepth != 0)
+        if (cellDepth != 0 || stylesDocument)
         {
-            var nested = tables.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", OdfPackage.Table)).Text;
+            var nested = tables.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", OdfPackage.Table), stylesDocument).Text;
             if (nested.MasterPage is not null || nested.Paragraph.BreakBefore is "page" or "column" || nested.Paragraph.BreakAfter is "page" or "column")
             { context.Unsupported("Page/master controls on a nested table have no native cell mapping and are omitted."); }
         }
@@ -161,7 +207,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
-        await new OdtTableReader(tables, budget, context).WriteAsync(xml, writer, WriteCellAsync, EmptyParagraphAsync, suppressIdentities).ConfigureAwait(false);
+        await new OdtTableReader(tables, stylesDocument, budget, context).WriteAsync(xml, writer, WriteCellAsync, EmptyParagraphAsync, suppressIdentities).ConfigureAwait(false);
         lastBlockIsParagraph = false;
         if (end is not null) { await WriteCarrierAsync(writer, end).ConfigureAwait(false); }
     }
@@ -199,12 +245,12 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list)
     {
-        var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text));
+        var definition = styles.Find(true, xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
         var format = styles.ParagraphFormat(definition, inherited);
-        var end = cellDepth == 0 ? layouts.EndAt(xml.Position, false) : null;
-        var columnBreak = cellDepth == 0 && layouts.ColumnBreakAt(xml.Position);
-        if (cellDepth != 0 && (format.Paragraph.BreakBefore is "page" or "column" || format.Paragraph.BreakAfter is "page" or "column"))
-        { context.Unsupported("Page/column breaks inside table cells have no qualified mapping and are omitted; text is retained."); }
+        var end = cellDepth == 0 && !stylesDocument ? layouts.EndAt(xml.Position, false) : null;
+        var columnBreak = cellDepth == 0 && !stylesDocument && layouts.ColumnBreakAt(xml.Position);
+        if ((cellDepth != 0 || stylesDocument) && (format.Paragraph.BreakBefore is "page" or "column" || format.Paragraph.BreakAfter is "page" or "column"))
+        { context.Unsupported("Page/column breaks inside table cells or headers/footers have no qualified mapping and are omitted; text is retained."); }
         if (xml.Is(OdfPackage.Text, "h"))
         {
             var heading = headings.Read(xml, format.ListStyle, list, new OdtListStyleReader(StyleReader(), numbering, context));
@@ -257,7 +303,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
-                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text));
+                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
                     xml.CheckAttributes((OdfPackage.Text, "style-name"));
                     paragraph.Enter(reader.Depth, style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id);
                     if (reader.IsEmptyElement) { paragraph.Exit(reader.Depth); }
@@ -274,7 +320,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 {
                     if (anchorDepth is not null) { context.Invalid("Nested source hyperlinks are not valid paragraph markup."); }
                     var hyperlink = links.ReadHyperlink(xml);
-                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text));
+                    var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
                     if (reader.GetAttribute("visited-style-name", OdfPackage.Text) is { } visited && visited != reader.GetAttribute("style-name", OdfPackage.Text))
                     { context.Unsupported("A separate visited-link style has no native run mapping; the ordinary link style is retained."); }
                     xml.CheckAttributes((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "actuate"), (DocumentLinks.Xlink, "show"),
@@ -344,7 +390,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     }
 
     private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
-    private OdtImageReader ImageReader() => new(images, graphics, StyleReader(), budget, context);
+    private OdtImageReader ImageReader() => new(images, graphics, StyleReader(), stylesDocument, budget, context);
     private async Task WritePendingImagesAsync(WordParagraph paragraph)
     {
         foreach (var image in pendingImages) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
@@ -374,8 +420,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         context.Grow(sectionMemory, checked(65536 + (sectionDepth + 1L) * 2048));
         var bookmark = links.Section(xml, suppressIdentities);
-        var columns = pages.Section(xml.Reader.GetAttribute("style-name", OdfPackage.Text));
-        if (cellDepth != 0 && columns.Count != 1) { context.Unsupported("Column sections inside cells have no native mapping; their text and names are retained without the columns."); }
+        var columns = pages.Section(xml.Reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
+        if ((cellDepth != 0 || stylesDocument) && columns.Count != 1) { context.Unsupported("Column sections inside cells or headers/footers have no native mapping; their text and names are retained without the columns."); }
         var display = xml.Reader.GetAttribute("display", OdfPackage.Text);
         if (display is not (null or "true" or "none" or "condition")) { context.Invalid("The section display value is invalid."); }
         if (display is not (null or "true")) { context.Unsupported("Conditional/hidden section display has no mapping; section text is retained visibly."); }

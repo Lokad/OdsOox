@@ -184,7 +184,7 @@ public sealed class TextDocumentPageTests
     [InlineData("missingMaster", ConversionFailure.InvalidInput)]
     [InlineData("missingLayout", ConversionFailure.InvalidInput)]
     [InlineData("nextGeometry", ConversionFailure.UnsupportedContent)]
-    [InlineData("header", ConversionFailure.UnsupportedContent)]
+    [InlineData("headerBackground", ConversionFailure.UnsupportedContent)]
     [InlineData("mirrored", ConversionFailure.UnsupportedContent)]
     public async Task MasterReferencesAndUnmappedPageBehaviorFailExplicitly(string change, ConversionFailure failure)
     {
@@ -193,7 +193,7 @@ public sealed class TextDocumentPageTests
         if (change == "missingMaster") { automatic = automatic.Replace("master-page-name=\"A\"", "master-page-name=\"Missing\"", StringComparison.Ordinal); }
         else if (change == "missingLayout") { styles = styles.Replace("page-layout-name=\"Small\"", "page-layout-name=\"Missing\"", StringComparison.Ordinal); }
         else if (change == "nextGeometry") { styles = styles.Replace("style:name=\"A\" style:page-layout-name", "style:name=\"A\" style:next-style-name=\"B\" style:page-layout-name", StringComparison.Ordinal); }
-        else if (change == "header") { styles = styles.Replace("style:page-layout-name=\"Small\"/>", "style:page-layout-name=\"Small\"><style:header><text:p>header content</text:p></style:header></style:master-page>", StringComparison.Ordinal); }
+        else if (change == "headerBackground") { styles = styles.Replace("</style:page-layout>", "<style:header-style><style:header-footer-properties fo:background-color=\"#FF0000\"/></style:header-style></style:page-layout>", StringComparison.Ordinal); }
         else { styles = styles.Replace("style:page-layout style:name=\"Small\"", "style:page-layout style:name=\"Small\" style:page-usage=\"mirrored\"", StringComparison.Ordinal); }
         using var input = Package("<text:p text:style-name=\"A\">body</text:p>", automatic, styles);
         await TextDocumentTableEdgeTests.Reject(input, failure);
