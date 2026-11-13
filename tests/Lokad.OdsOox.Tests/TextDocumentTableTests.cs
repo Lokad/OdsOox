@@ -40,7 +40,7 @@ public sealed class TextDocumentTableTests
                 Assert.Equal("60", (string?)heads[0].Element(W + "tcPr")?.Element(W + "tcMar")?.Element(W + "left")?.Attribute(W + "w"));
                 var merged = rows[1].Elements(W + "tc").First();
                 Assert.Equal("28", Val(merged.Descendants(W + "rPr").Last(), "sz"));
-                Assert.Equal("0", Val(merged.Descendants(W + "rPr").Last(), "i"));
+                Assert.Equal("1", Val(merged.Descendants(W + "rPr").Last(), "i"));
                 Assert.Equal("FFF2CC", (string?)merged.Element(W + "tcPr")?.Element(W + "shd")?.Attribute(W + "fill"));
                 var styles = Read(zip, "word/styles.xml");
                 var ids = tables.Select(t => Val(t.Element(W + "tblPr"), "tblStyle")).ToArray();

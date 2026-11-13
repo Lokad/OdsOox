@@ -4,7 +4,7 @@ using static Lokad.OdsOox.DocxWriter;
 
 namespace Lokad.OdsOox;
 
-internal sealed record WordTableColumn(WordTablePatch Format, string? CellStyle);
+internal sealed record WordTableColumn(WordTablePatch Format, WordTablePatch CellStyle);
 
 internal static class WordTableWriter
 {

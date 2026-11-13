@@ -257,6 +257,13 @@ preserve meaning without normalizing packages. Native XML is stored editing stat
 prove future recalculation, refresh, collation or editor filtering behavior. Source schema,
 SDK/OPC, component XSD, raw reference comparison and interactive evidence remain separate.
 
+Table-cell formatting qualification separates ODF default style selection from per-property
+lookup through explicit/named-parent, row, column and family declarations. Empty styles must
+not invent resets. Check each inherited font/cell property and explicit reset against authored
+intent, including live native document/style bindings. Styles and split runs can represent
+the same text formatting; valid-schema changes to that meaning must fail independently.
+Source/target schemas, reference output and rendered layout remain separate evidence.
+
 TOC qualification distinguishes generation instructions and selected heading levels from saved
 title/entry text, formatting, links and stale page caches. Check the live OPC document/styles and
 field endpoints, including fields spanning paragraphs; an orphan unchanged part cannot certify

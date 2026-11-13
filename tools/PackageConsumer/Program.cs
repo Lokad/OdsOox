@@ -710,6 +710,27 @@ using (var zip = new ZipArchive(filterOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: native AutoFilter criteria, field offsets, controls, database range names and original saved visibility verified; {filterOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var cascadeInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "table-cascade.odt"));
+using var cascadeOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(cascadeInput, cascadeOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!cascadeInput.CanRead || !cascadeOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed table-property conversion ownership failed."); }
+using (var zip = new ZipArchive(cascadeOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    using var part = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open(); var doc = XDocument.Load(part); var cells = doc.Descendants(w + "tc").ToArray();
+    if (cells.Length != 3 || !cells.Select(c => string.Concat(c.Descendants(w + "t").Select(t => t.Value))).SequenceEqual(new[] { "Absent β _x0041_", "Row", "Reset" })) { throw new InvalidDataException("Installed table-property fixture text differs."); }
+    for (var index = 0; index < cells.Length; index++)
+    {
+        var font = cells[index].Descendants(w + "r").First(r => r.Element(w + "t") is not null).Element(w + "rPr"); var properties = cells[index].Element(w + "tcPr");
+        if ((string?)font?.Element(w + "b")?.Attribute(w + "val") != (index == 2 ? "0" : "1") || (string?)font?.Element(w + "i")?.Attribute(w + "val") != "1"
+            || (string?)font?.Element(w + "sz")?.Attribute(w + "val") != "26" || (string?)font?.Element(w + "color")?.Attribute(w + "val") != (index == 2 ? "000000" : "1234AB")
+            || (string?)properties?.Element(w + "tcBorders")?.Element(w + "left")?.Attribute(w + "color") != "123456"
+            || (string?)properties?.Element(w + "shd")?.Attribute(w + "fill") != (index == 2 ? "auto" : "CCFFFF"))
+        { throw new InvalidDataException("Installed table-cell inherited properties or explicit resets differ."); }
+    }
+}
+Console.WriteLine($"ODT -> DOCX: per-property cell/row/column inheritance, empty declarations, explicit resets and source text verified; {cascadeOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 using var indexInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "indexes.odt"));
 using var indexOutput = new MemoryStream();
 await TextDocumentConverter.ConvertAsync(indexInput, indexOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);

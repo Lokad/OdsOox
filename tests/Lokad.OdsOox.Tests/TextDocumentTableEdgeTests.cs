@@ -80,7 +80,7 @@ public sealed class TextDocumentTableEdgeTests
     }
 
     [Fact]
-    public async Task CellStyleSelectionPrecedesInheritanceAndExplicitParagraphFormatting()
+    public async Task CellPropertiesCascadeBeforeExplicitParagraphFormatting()
     {
         using var source = Package(Table("<table:table-row table:default-cell-style-name=\"Row\"><table:table-cell table:style-name=\"Own\"><text:p text:style-name=\"P\">one</text:p></table:table-cell></table:table-row>"
             + "<table:table-row table:default-cell-style-name=\"Row\">" + Cell + "</table:table-row><table:table-row>" + Cell + "</table:table-row>").Replace(Column, "<table:table-column table:default-cell-style-name=\"Col\"/>", StringComparison.Ordinal), """
@@ -99,13 +99,13 @@ public sealed class TextDocumentTableEdgeTests
         var cells = Read(zip, "word/document.xml").Descendants(W + "tc").ToArray();
         var properties = cells[0].Descendants(W + "rPr").Last();
         Assert.Equal("28", Value(properties, "sz"));
-        Assert.Equal("111111", Value(properties, "color"));
+        Assert.Equal("222222", Value(properties, "color"));
         Assert.Equal("0", Value(properties, "b"));
-        Assert.Equal("0", Value(properties, "i"));
+        Assert.Equal("1", Value(properties, "i"));
         var row = cells[1].Descendants(W + "rPr").Last();
         Assert.Equal("20", Value(row, "sz"));
         Assert.Equal("222222", Value(row, "color"));
-        Assert.Equal("0", Value(row, "i"));
+        Assert.Equal("1", Value(row, "i"));
         var column = cells[2].Descendants(W + "rPr").Last();
         Assert.Equal("18", Value(column, "sz"));
         Assert.Equal("111111", Value(column, "color"));

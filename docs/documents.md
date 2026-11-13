@@ -56,9 +56,10 @@ await TextDocumentConverter.ConvertAsync(input, output,
   Paragraphs, lists and nested tables use the same conversion path inside cells. Native cells
   receive a required final empty paragraph only when empty or ending in a nested table.
 - Table/row/column/cell style families support named/default/automatic scopes and named
-  inheritance. Cell style selection is explicit cell, otherwise row default, otherwise column
-  default, with family defaults supplying absent properties. Row/column defaults do not overlay
-  an explicitly selected cell style. Cell text formatting precedes explicit paragraph/span
+  inheritance. Per-property lookup follows the explicit cell's declared parent chain, row
+  default, column default, then family default, as specified in ODF 1.3 section 16.2. Missing
+  properties fall back; explicit normal/none values reset them. This lookup is separate from
+  default style selection in section 19.619. Cell text formatting precedes explicit paragraph/span
   formatting. Physical column/table widths, weighted columns against an absolute table width,
   left/center/right alignment, left indent, row height/minimum height, row splitting, initial
   repeating header rows, cell fills, padding, basic borders and vertical alignment are mapped.

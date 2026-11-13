@@ -659,3 +659,34 @@ XLSX. Conditional date/time/elapsed-time changes now require diagnosed loss; sup
 effects and original values remain. Equal pictures inherit the fixed base and retain its
 ordinary scalar checks. The failing probe and stopped pre-fix delivery remain preserved;
 neither schema validity nor a rule's future evaluation waives that scalar-domain mismatch.
+
+### Document table-cell property fallback
+
+`table-cascade.odt.xml` and its MIT-licensed style sidecar distinguish empty declarations
+from explicit resets. A named column parent supplies blue/bold 13-point Arial, a cyan fill
+and a left border; the row supplies italic. An empty explicit cell keeps those properties,
+and a second cell uses the row default. The third explicitly clears bold/color/background
+while inheriting the row's italic and column's size/border. Unicode and a literal escape
+pattern remain original text.
+
+Independent checks follow the live document/style relationships and inspect every text run
+and the authored cell properties. Eleven valid-schema mutations change fonts, decorations, resets, borders,
+fill, text or a live part while leaving the old canonical part present; all must fail.
+Equivalent paragraph-style color, split runs, boolean spellings and an explicit unit grid
+span preserve intent. Source content/styles and native document/styles pass their published
+schemas; malformed source-family and native-size controls fail. Native SDK/OPC and intent
+checks pass on both Windows runtimes, producing identical 2,047-byte output. Full delivery
+and source/binary identities are recorded separately.
+
+The pinned LibreOffice 26.8.2.2 DOCX export reached its 300-second limit without output.
+Its owned process tree was terminated and identified; repeat export was not started.
+Reference raw/payload/normalized and intent comparisons are unavailable. Rendering remains
+separate evidence, with no visual pass claimed here. Raw probes, current native parts,
+schema controls and failed reference execution are retained under
+`artifacts/conversion/table-cascade/`. No normalization exception waives property loss.
+
+Source and native each render one page. Source default-style selection and text/cell appearance
+differ from the native declared property cascade; margins and table geometry also differ.
+The native XML specifies no underline or strike-through, and retains the authored fills and
+left borders. Those package properties and the pinned renderer's appearance are checked
+separately. Exact pixels remain unequal.

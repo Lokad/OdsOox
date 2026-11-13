@@ -236,6 +236,7 @@ public static class ContentExpectations
             if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("fields", out _)) { errors.AddRange(FieldExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("indexes", out _)) { errors.AddRange(IndexExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("tableCellFormatting", out _)) { errors.AddRange(TableCellExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("variableFields", out _)) { errors.AddRange(VariableExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");

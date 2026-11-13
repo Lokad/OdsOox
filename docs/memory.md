@@ -173,3 +173,10 @@ Explicit cells and row/column defaults use native priorities without constructin
 grid. Attribute parsing admits temporary/copy overlap before retaining operands. Definitions
 and formats survive awaited style-part I/O; sheet bindings and plans survive their awaited rule
 output. Held style/worksheet writes, cancellation and refusal checks include both owners.
+
+Document table-cell property combinations share the existing table-style owner. Cache keys
+borrow immutable declared parent patches already retained by that owner; they do not copy XML
+attribute names into a per-cell history. Row/column declarations borrow those same patches
+instead of retaining attribute strings after parsing. Actual combinations admit result copies and index
+growth/overlap before allocation. Repeated/implicit cells and subsequent rows reuse those
+combinations. The owner remains live through all awaited document/style/story writes.

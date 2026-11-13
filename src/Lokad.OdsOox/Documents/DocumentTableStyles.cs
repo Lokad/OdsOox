@@ -42,12 +42,14 @@ internal sealed record WordTableInstanceStyle(string Id, string Name);
 
 internal sealed class DocumentTableStyles : IDisposable
 {
+    private static readonly WordTablePatch Empty = new();
     private readonly ConversionContext context;
     private readonly TextStyles textStyles;
     private readonly IMemoryReservation memory;
     private readonly Dictionary<DocumentTableStyleKey, Definition> definitions = [];
     private readonly Dictionary<DocumentTableFamily, Definition> defaults = [];
     private readonly List<WordTableInstanceStyle> instances = [];
+    private readonly Dictionary<(WordTablePatch Cell, WordTablePatch Row, WordTablePatch Column), WordTablePatch> cellFormats = [];
     private long retained;
     public IReadOnlyList<WordTableInstanceStyle> Instances => instances;
 
@@ -79,15 +81,30 @@ internal sealed class DocumentTableStyles : IDisposable
         => Find(family, name, false);
     public WordTablePatch Find(DocumentTableFamily family, string? name, bool stylesDocument)
     {
-        var fallback = defaults.TryGetValue(family, out var standard) ? Resolve(standard) : new WordTablePatch();
-        return fallback.Overlay(Explicit(family, name, stylesDocument));
+        var fallback = Default(family);
+        return name is null ? fallback : fallback.Overlay(Explicit(family, name, stylesDocument));
     }
+
+    // ODF 16.2 determines each property after the explicit style and its named parents,
+    // continuing through row and column declarations before the family default.
+    public WordTablePatch CellFormat(WordTablePatch cell, WordTablePatch row, WordTablePatch column)
+    {
+        var key = (Cell: cell, Row: row, Column: column);
+        if (cellFormats.TryGetValue(key, out var found)) { return found; }
+        // Definition patches already own their strings. This owner admits actual combinations,
+        // immutable result copies and dictionary growth/overlap, never processed cell history.
+        Admit(4096);
+        var result = Default(DocumentTableFamily.Cell).Overlay(key.Column).Overlay(key.Row).Overlay(key.Cell);
+        cellFormats.Add(key, result); return result;
+    }
+
+    private WordTablePatch Default(DocumentTableFamily family) => defaults.TryGetValue(family, out var standard) ? Resolve(standard) : Empty;
 
     public WordTablePatch Explicit(DocumentTableFamily family, string? name)
         => Explicit(family, name, false);
     public WordTablePatch Explicit(DocumentTableFamily family, string? name, bool stylesDocument)
     {
-        if (name is null) { return new(); }
+        if (name is null) { return Empty; }
         if (!definitions.TryGetValue(new(family, stylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out var value)
             && !definitions.TryGetValue(new(family, TextStyleScope.Named, name), out value))
         {

@@ -2977,5 +2977,45 @@
       }
     }
   },
-  "documents": {}
+  "documents": {
+    "table-cascade": {
+      "paragraphs": [
+        "Absent β _x0041_",
+        "Row",
+        "Reset"
+      ],
+      "tableCellFormatting": [
+        {
+          "text": "Absent β _x0041_",
+          "bold": true,
+          "italic": true,
+          "color": "1234AB",
+          "font": "Arial",
+          "sizePoints": 13,
+          "fill": "CCFFFF",
+          "leftBorder": "123456"
+        },
+        {
+          "text": "Row",
+          "bold": true,
+          "italic": true,
+          "color": "1234AB",
+          "font": "Arial",
+          "sizePoints": 13,
+          "fill": "CCFFFF",
+          "leftBorder": "123456"
+        },
+        {
+          "text": "Reset",
+          "bold": false,
+          "italic": true,
+          "color": "000000",
+          "font": "Arial",
+          "sizePoints": 13,
+          "fill": "auto",
+          "leftBorder": "123456"
+        }
+      ]
+    }
+  }
 }

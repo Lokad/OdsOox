@@ -9,20 +9,33 @@ internal sealed class NativeRunProperties(XDocument styles)
     private readonly string? standard = (string?)styles.Descendants(W + "style").FirstOrDefault(s => (string?)s.Attribute(W + "type") == "paragraph" && (string?)s.Attribute(W + "default") is "1" or "true" or "on")?.Attribute(W + "styleId");
     private XElement? Defaults => styles.Root?.Element(W + "docDefaults")?.Element(W + "rPrDefault")?.Element(W + "rPr");
 
-    public bool Bold(XElement run)
+    public bool Bold(XElement run) => Toggle(run, "b");
+    public bool Italic(XElement run) => Toggle(run, "i");
+    public bool Strike(XElement run) => Toggle(run, "strike");
+    public string Underline(XElement run)
     {
-        if (run.Element(W + "rPr")?.Element(W + "b") is { } direct) { return Enabled(direct); }
-        var result = Defaults?.Element(W + "b") is { } initial && Enabled(initial);
+        if (run.Element(W + "rPr")?.Element(W + "u") is { } direct) { return (string?)direct.Attribute(W + "val") ?? "single"; }
+        foreach (var root in Roots(run).Reverse())
+        { foreach (var style in Chain(root)) { if (style.Element(W + "rPr")?.Element(W + "u") is { } value) { return (string?)value.Attribute(W + "val") ?? "single"; } } }
+        return Defaults?.Element(W + "u") is { } initial ? (string?)initial.Attribute(W + "val") ?? "single" : "none";
+    }
+    private bool Toggle(XElement run, string name)
+    {
+        if (run.Element(W + "rPr")?.Element(W + name) is { } direct) { return Enabled(direct); }
+        var result = Defaults?.Element(W + name) is { } initial && Enabled(initial);
         foreach (var root in Roots(run))
-        { foreach (var style in Chain(root).Reverse()) { if (style.Element(W + "rPr")?.Element(W + "b") is { } toggle && Enabled(toggle)) { result = !result; } } }
+        { foreach (var style in Chain(root).Reverse()) { if (style.Element(W + "rPr")?.Element(W + name) is { } toggle && Enabled(toggle)) { result = !result; } } }
         return result;
     }
-    public string? Color(XElement run)
+    public string? Color(XElement run) => Scalar(run, "color", "val");
+    public string? Size(XElement run) => Scalar(run, "sz", "val");
+    public string? Font(XElement run) => Scalar(run, "rFonts", "ascii");
+    private string? Scalar(XElement run, string name, string attribute)
     {
-        if (run.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val") is { } direct) { return direct.Value; }
+        if (run.Element(W + "rPr")?.Element(W + name)?.Attribute(W + attribute) is { } direct) { return direct.Value; }
         foreach (var root in Roots(run).Reverse())
-        { foreach (var style in Chain(root)) { if (style.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val") is { } value) { return value.Value; } } }
-        return (string?)Defaults?.Element(W + "color")?.Attribute(W + "val");
+        { foreach (var style in Chain(root)) { if (style.Element(W + "rPr")?.Element(W + name)?.Attribute(W + attribute) is { } value) { return value.Value; } } }
+        return (string?)Defaults?.Element(W + name)?.Attribute(W + attribute);
     }
     private IEnumerable<string?> Roots(XElement run)
     {

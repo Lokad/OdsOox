@@ -38,7 +38,8 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     if (opened) { context.Invalid("Table columns must precede rows."); }
                     var count = (int)Count(xml, "number-columns-repeated", 63);
                     if (count > 63 - columns.Count) { Limit("Word tables support at most 63 columns."); }
-                    var column = new WordTableColumn(styles.Find(DocumentTableFamily.Column, reader.GetAttribute("style-name", Table), stylesDocument), reader.GetAttribute("default-cell-style-name", Table));
+                    var column = new WordTableColumn(styles.Find(DocumentTableFamily.Column, reader.GetAttribute("style-name", Table), stylesDocument),
+                        styles.Explicit(DocumentTableFamily.Cell, reader.GetAttribute("default-cell-style-name", Table), stylesDocument));
                     xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "style-name"), (Table, "default-cell-style-name"));
                     for (var index = 0; index < count; index++) { columns.Add(column); }
                     await EmptyTokenAsync(xml).ConfigureAwait(false);
@@ -91,7 +92,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         async Task RowAsync(XmlPart source, XmlWriter target, bool header, bool repeated, bool suppress)
         {
             var rowFormat = styles.Find(DocumentTableFamily.Row, source.Reader.GetAttribute("style-name", Table), stylesDocument);
-            var rowCellStyle = source.Reader.GetAttribute("default-cell-style-name", Table);
+            var rowCellStyle = styles.Explicit(DocumentTableFamily.Cell, source.Reader.GetAttribute("default-cell-style-name", Table), stylesDocument);
             source.CheckAttributes((Table, "style-name"), (Table, "default-cell-style-name"), (Table, "number-rows-repeated"));
             if (repeated && merges.Any(m => m is not null && m.EndRow >= rowNumber)) { context.Invalid("A row containing vertical merge continuations cannot be repeated."); }
             await WordTableWriter.RowAsync(target, rowFormat, header).ConfigureAwait(false);
@@ -183,9 +184,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
 
             WordTablePatch CellFormat(int position, string? own)
             {
-                // ODF 19.619 selects one cell style; row/column defaults are not
-                // property layers underneath an explicitly styled cell.
-                var patch = styles.Find(DocumentTableFamily.Cell, own ?? rowCellStyle ?? columns[position].CellStyle, stylesDocument);
+                var patch = styles.CellFormat(styles.Explicit(DocumentTableFamily.Cell, own, stylesDocument), rowCellStyle, columns[position].CellStyle);
                 if (patch.Fill is null or "auto" && rowFormat.Fill is not null) { patch = patch with { Fill = rowFormat.Fill }; }
                 return patch;
             }

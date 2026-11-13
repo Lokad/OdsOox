@@ -62,6 +62,8 @@ if ($LASTEXITCODE -ne 0) { throw 'ODT consumer fixture packaging failed.' }
 if ($LASTEXITCODE -ne 0) { throw 'ODT list consumer fixture packaging failed.' }
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/tables.odt.xml') (Join-Path $consumerRoot 'tables.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT table consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/table-cascade.odt.xml') (Join-Path $consumerRoot 'table-cascade.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT table-property consumer fixture packaging failed.' }
 Copy-Item -LiteralPath (Join-Path $repoRoot 'tests/fixtures/input/list-table.odt') -Destination $consumerRoot
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/document-links.odt.xml') (Join-Path $consumerRoot 'document-links.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT link consumer fixture packaging failed.' }
@@ -129,6 +131,8 @@ $receipt = @{
     odtParagraphsWhitespaceAndBold = $true
     odtListsAndCounters = $true
     odtTablesAndMerges = $true
+    odtCellRowColumnPropertyFallbackAndResets = $true
+    odtTableCascadeFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'table-cascade.odt') -Algorithm SHA256).Hash
     odtHyperlinksAndBookmarks = $true
     odtImagePayloadsAndPlacements = $true
     odtHeadingsOutlineAndCounters = $true
