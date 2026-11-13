@@ -710,6 +710,26 @@ using (var zip = new ZipArchive(filterOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: native AutoFilter criteria, field offsets, controls, database range names and original saved visibility verified; {filterOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var indexInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "indexes.odt"));
+using var indexOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(indexInput, indexOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!indexInput.CanRead || !indexOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed index conversion ownership failed."); }
+using (var zip = new ZipArchive(indexOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    using var stream = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException("Missing index document.")).Open(); var document = XDocument.Load(stream);
+    var instructions = document.Descendants(w + "instrText").Select(e => e.Value.Trim()).ToArray();
+    var beginnings = document.Descendants(w + "fldChar").Where(e => (string?)e.Attribute(w + "fldCharType") == "begin").ToArray();
+    var paragraphs = document.Descendants(w + "p").Select(p => string.Concat(p.Descendants().Where(e => e.Name == w + "t" || e.Name == w + "tab").Select(e => e.Name == w + "tab" ? "\t" : e.Value))).ToArray();
+    if (!instructions.SequenceEqual(new[] { "TOC \\o \"1-2\" \\u \\h", "TOC \\o \"1-1\" \\u \\h" })
+        || beginnings.Length != 2 || beginnings.Any(e => (string?)e.Attribute(w + "dirty") != "0" || (string?)e.Attribute(w + "fldLock") is "1" or "true")
+        || document.Descendants(w + "fldChar").Count(e => (string?)e.Attribute(w + "fldCharType") == "end") != 2
+        || !paragraphs.SequenceEqual(new[] { "Before indexes.", "Saved contents 🧮", "Cached introduction\t17", "Cached details\tIV", "Actual introduction 🧮", "Actual details", "Beyond the first index", "Between indexes.", "Stale recap\t39", "After indexes." })
+        || (string?)document.Descendants(w + "hyperlink").Single().Attribute(w + "anchor") != "Intro")
+    { throw new InvalidDataException("Installed TOC generation instructions, stale saved contents, links or cache-update policy differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: native heading-based TOCs, named ranges, stale multi-paragraph caches and destinations verified; {indexOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

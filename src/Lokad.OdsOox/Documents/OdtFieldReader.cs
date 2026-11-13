@@ -4,6 +4,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record WordField(string Instruction, bool Locked)
 {
+    public bool Dirty { get; init; } = true;
     public WordRunFormat Run { get; init; } = WordStyleFormat.Empty.Run;
 }
 

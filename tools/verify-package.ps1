@@ -83,6 +83,8 @@ if ($LASTEXITCODE -ne 0) { throw 'ODT temporal consumer fixture packaging failed
 if ($LASTEXITCODE -ne 0) { throw 'ODT metadata consumer fixture packaging failed.' }
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/variables.odt.xml') (Join-Path $consumerRoot 'variables.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT variable consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/indexes.odt.xml') (Join-Path $consumerRoot 'indexes.odt')
+if ($LASTEXITCODE -ne 0) { throw 'ODT index consumer fixture packaging failed.' }
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
@@ -135,6 +137,8 @@ $receipt = @{
     odtTemporalFieldsAndScopedPictures = $true
     odtMetadataPropertiesAndFieldBindings = $true
     odtVariablesAssignmentsAndSequenceBindings = $true
+    odtHeadingTocFieldsAndSavedContent = $true
+    odtIndexFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'indexes.odt') -Algorithm SHA256).Hash
     odtVariableFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'variables.odt') -Algorithm SHA256).Hash
     odtMetadataFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'metadata.odt') -Algorithm SHA256).Hash
     odtTemporalFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'temporal.odt') -Algorithm SHA256).Hash

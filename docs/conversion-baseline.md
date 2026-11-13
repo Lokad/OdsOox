@@ -2,6 +2,7 @@
 
 ## Primary reference
 
+
 Use a pinned LibreOffice build as the primary development-only reference for both ODS→XLSX and
 ODT→DOCX. Record exact version/build identity, executable or distribution hash, OS, filter,
 locale, timezone, fonts and relevant settings with each corpus. Generate fixtures offline
@@ -255,3 +256,10 @@ numeric/boolean spelling, case-insensitive criteria and literal-selection disjun
 preserve meaning without normalizing packages. Native XML is stored editing state; it does not
 prove future recalculation, refresh, collation or editor filtering behavior. Source schema,
 SDK/OPC, component XSD, raw reference comparison and interactive evidence remain separate.
+
+TOC qualification distinguishes generation instructions and selected heading levels from saved
+title/entry text, formatting, links and stale page caches. Check the live OPC document/styles and
+field endpoints, including fields spanning paragraphs; an orphan unchanged part cannot certify
+the active document. Schema-valid selector, endpoint, cache, style and target mutations must fail
+independent intent. Reference import/export, editor regeneration and rendered layout remain
+separate evidence, with no normalization exception for changed cached content.

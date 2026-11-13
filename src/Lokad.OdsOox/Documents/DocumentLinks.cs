@@ -56,6 +56,7 @@ internal sealed class DocumentLinks : IDisposable
     private long nextFieldName;
     private int nextFieldBookmark;
     public IEnumerable<KeyValuePair<string, string>> Relationships => CurrentRelationships;
+    public bool HasIndexes { get; private set; }
 
     public DocumentLinks(IMemoryBudget budget, ConversionContext context)
     {
@@ -90,6 +91,7 @@ internal sealed class DocumentLinks : IDisposable
             {
                 var parent = frames[^1].Kind;
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
+                if (kind == Grammar.Index) { HasIndexes = true; }
                 if (kind == Grammar.Note && (story || frames[^1].Story != rootStory)) { kind = Grammar.Omitted; }
                 if (kind == Grammar.Note) { observeNote(xml); }
                 if (xml.Is(OdfPackage.Text, "note") && reader.GetAttribute("id", OdfPackage.Text) is { } noteId)
@@ -104,11 +106,11 @@ internal sealed class DocumentLinks : IDisposable
                 }
                 var sourceStory = kind == Grammar.Note ? ++nextStory : frames[^1].Story;
                 DocumentBookmark? section = null;
-                if (xml.Is(OdfPackage.Text, "section"))
+                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "section" or "table-of-content" or "index-title")
                 {
                     var name = Name(xml);
                     Admit(1024 + name.Length * 12L);
-                    section = new(name, ordered.Count, true) { Eligible = kind == Grammar.Block, Closed = reader.IsEmptyElement };
+                    section = new(name, ordered.Count, true) { Eligible = kind is Grammar.Block or Grammar.Index, Closed = reader.IsEmptyElement };
                     if (!sections.TryAdd(name, section)) { context.Invalid("A named text section identity is duplicated."); }
                     ordered.Add(section);
                 }
@@ -329,7 +331,9 @@ internal sealed class DocumentLinks : IDisposable
         Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name == "note" => Grammar.Note,
         Grammar.Note when ns == OdfPackage.Text && name == "note-body" => Grammar.Block,
         Grammar.Body when ns == OdfPackage.Office && name == "text" => Grammar.Block,
-        Grammar.Block or Grammar.Cell when ns == OdfPackage.Text && name == "section" => Grammar.Block,
+        Grammar.Block or Grammar.Cell when ns == OdfPackage.Text && name == "table-of-content" => Grammar.Index,
+        Grammar.Index when ns == OdfPackage.Text && name == "index-body" => Grammar.Block,
+        Grammar.Block or Grammar.Cell when ns == OdfPackage.Text && name is "section" or "index-title" => Grammar.Block,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name is "p" or "h" => Grammar.Paragraph,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Text && name == "list" => Grammar.List,
         Grammar.Block or Grammar.Cell or Grammar.Item when ns == OdfPackage.Table && name == "table" => Grammar.Table,
@@ -348,7 +352,7 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    private enum Grammar { Body, Block, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Omitted }
+    private enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Omitted }
     private sealed class NoteTarget(string noteClass, bool eligible)
     {
         public string Class { get; } = noteClass;

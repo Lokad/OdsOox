@@ -565,3 +565,44 @@ Native XLSX import/reexport and a control using the reference-generated XLSX bot
 their 300-second execution limits without output; owned trees were terminated and identified
 in retained receipts. Import compatibility is unavailable evidence. These failures do not
 establish a native-file-specific defect or waive the successful source exports' criterion loss.
+
+### Document tables of contents
+
+`indexes.odt.xml` is an MIT-licensed authored source with two named heading-based TOCs.
+Its saved titles, labels and page caches deliberately differ from the actual headings.
+It covers different upper levels, Unicode, title/entry formatting, tabs, a bookmark link
+and a heading beyond the first index's range. Conversion must preserve the saved content
+and native generation instructions independently, without generating or paginating entries.
+
+The ODF 1.3 RELAX NG/type check passes; a malformed boolean is rejected. Native document
+and style parts pass SDK/OPC and the published WordprocessingML schemas. The schema loader
+supplies the separately published XML namespace schema through an import wrapper; it does
+not rewrite production XML or published types. An invalid field-marker control is rejected.
+Native output is 2,276 bytes and matches across Windows/Linux and .NET 10/.NET 11 in the
+development evidence. Final delivery/source identities are recorded separately.
+
+Independent intent follows the active document/style relationships. It checks field selectors,
+start/end positions, names, cache policy, complete saved text, rich runs, actual heading levels
+and link destinations. An alternate live part, split instructions/text runs, style-bound outline
+level and equivalent flag/switch spellings pass. Schema-valid mutations of those meanings fail;
+changed cache text is checked even when its generator field is removed.
+
+Entry/source/title templates, marks, additional source styles, chapter scope, explicit relative
+tabs, heading XML-ID/legacy outline fragments and other index families are not universally
+mapped. The document profile describes strict/lossy boundaries; a cache-only fallback must
+never be reported as native generation support. No editor-regeneration or visual pass is claimed.
+An earlier minimal source reference attempt timed out with no output. The current fixture's
+pinned LibreOffice 26.8.2.2 reference and repeat both completed. Saved text, rich runs, heading
+levels, destinations and generation selection pass: its native built-in heading styles allow
+equivalent TOC selectors without the applied-outline switch. It loses both named index
+identities and the stored title-region identity. Nine SDK findings concern logical numbering
+alignment. Raw XSD checks pass two of five reference parts; all five core parts pass after
+removing only `mc:Ignorable` on validation copies. Original packages and raw failures remain
+retained. Native/reference raw, payload and normalized equality fail. Reference repeat payloads
+agree while raw ZIP bytes differ. No metadata normalization exception is added.
+
+Importing the native DOCX and exporting ODT reconstructs the two outline bounds, 2/1. The
+export is ODF 1.4; it is parser evidence, not a Microsoft Word regeneration check. Source PDF
+export reached its 180-second limit without output, and the renderer terminated its owned
+process tree. Target rendering was not started. Visual comparison is unavailable; execution
+arguments, input hashes, logs and the failed outcome remain under the same evidence directory.

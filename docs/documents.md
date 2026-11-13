@@ -155,11 +155,12 @@ metadata remain follow-up work. Notes and the fields described below use
 the same production content path. Broader document coverage, the spreadsheet profile and
 qualification milestones remain open.
 
-Heading IDs/conditional styles, outline fields/table-of-contents generation and unrepresented
+Heading IDs/conditional styles, broader outline/index fields and unrepresented
 editing metadata remain unsupported. Heading restarts in an ordinary list header, or an item
 restart combined with a heading that suppresses its label, require loss permission; lossy mode
 retains heading/list text and omits that restart. No pagination engine is introduced by outline
 levels or keep flags.
+
 
 Unsupported picture behavior includes other image formats, inline base64, external targets,
 image-associated text, frame text/objects, crop/rotation/effects, conditional mirrors, unrepresented
@@ -740,3 +741,38 @@ complete caches pass independent checks and remain in the package. This renderer
 note separator/spacing differences prevent a visual-parity claim. The converter keeps the
 standard's escaping rather than changing the field meaning to suit that renderer. Evidence
 and isolated controls remain under `artifacts/conversion/m4-variables/`.
+
+## Tables of contents
+
+Document-wide, heading-based `text:table-of-content` sources map to native complex TOC fields.
+The source's upper outline level maps onto Word's nine-level heading domain; actual headings
+beyond that domain remain a format-limit failure. Named index/title regions use the existing
+bookmark mapping. Saved title paragraphs remain outside the generated field. Direct saved entry
+paragraphs retain their exact conversion-time text, whitespace, tabs, formatting, links and nested
+fields, including stale labels/page caches. Conversion never generates entries or paginates.
+Fields are unlocked and initially not dirty; an editor can update them later. Instructions use
+the outline-range, applied-outline and hyperlink switches. Editor regeneration and rendered
+layout require separate qualification from instruction/cache preservation.
+
+Plans retain generation settings and the first/last saved paragraph positions, without a second
+document model. Multiple indexes retain separate ranges. An empty saved body needs one explicit
+one-twip native paragraph containing an empty field. This is an auxiliary format carrier, not
+an authored empty paragraph or a visual-equivalence claim.
+
+Source marks, additional source styles, chapter scope, disabled heading selection, explicit
+relative-tab regeneration settings, entry templates and unrecognized source attributes have no
+qualified generation mapping. Strict mode fails. AllowLossy diagnoses the missing behavior,
+retains supported saved content and omits the complete generation instruction. A title creation
+template is diagnosed separately: the stored title and mapped heading selection remain intact.
+Index protection uses the existing section-protection loss policy. Non-paragraph saved cache
+structures, a title after saved entries, nested indexes and indexes in cells, notes or header/footer
+stories require loss permission for generation; their supported blocks still use the ordinary
+content path. Other index families and unimplemented heading-fragment destinations remain open.
+
+The authored `indexes.odt.xml` fixture checks two independent ranges, differing level bounds,
+stale caches, Unicode, a styled title, rich entry text and a resolved bookmark link. Independent
+intent follows the live document/style relationship graph and checks generation, cache endpoints,
+stored content, run formatting and source heading levels separately. Equivalent selectors bound
+to native built-in heading styles are checked against the actual selected/excluded heading sets.
+Package/schema, reference
+and visual results are reported independently with the feature fixtures.

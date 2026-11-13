@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Title" style:family="paragraph"><style:text-properties fo:font-size="16pt" fo:font-weight="bold"/></style:style>
+    <style:style style:name="Accent" style:family="text"><style:text-properties fo:font-weight="bold" fo:color="#224488"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p>Before indexes.</text:p>
+    <text:table-of-content text:name="Contents">
+      <text:table-of-content-source text:outline-level="2" text:use-outline-level="true" text:use-index-marks="false" text:use-index-source-styles="false" text:index-scope="document"/>
+      <text:index-body>
+        <text:index-title text:name="ContentsTitle"><text:p text:style-name="Title">Saved contents 🧮</text:p></text:index-title>
+        <text:p><text:a xlink:href="#Intro" xlink:type="simple">Cached introduction</text:a><text:tab/>17</text:p>
+        <text:p><text:span text:style-name="Accent">Cached details</text:span><text:tab/>IV</text:p>
+      </text:index-body>
+    </text:table-of-content>
+    <text:h text:outline-level="1"><text:bookmark-start text:name="Intro"/>Actual introduction 🧮<text:bookmark-end text:name="Intro"/></text:h>
+    <text:h text:outline-level="2">Actual details</text:h>
+    <text:h text:outline-level="3">Beyond the first index</text:h>
+    <text:p>Between indexes.</text:p>
+    <text:table-of-content text:name="Recap">
+      <text:table-of-content-source text:outline-level="1" text:use-outline-level="true" text:use-index-marks="false" text:use-index-source-styles="false" text:index-scope="document"/>
+      <text:index-body><text:p>Stale recap<text:tab/>39</text:p></text:index-body>
+    </text:table-of-content>
+    <text:p>After indexes.</text:p>
+  </office:text></office:body>
+</office:document-content>

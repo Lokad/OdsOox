@@ -99,9 +99,10 @@ internal sealed class XmlPart : IAsyncDisposable
         }
     }
 
-    public void CheckAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
+    public bool CheckAttributes(params ReadOnlySpan<(string Namespace, string Name)> allowed)
     {
-        if (!Reader.MoveToFirstAttribute()) { return; }
+        if (!Reader.MoveToFirstAttribute()) { return true; }
+        var mapped = true;
         do
         {
             if (Reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
@@ -112,11 +113,13 @@ internal sealed class XmlPart : IAsyncDisposable
             }
             if (!accepted)
             {
+                mapped = false;
                 var name = Reader.LocalName;
                 context.Unsupported("Unsupported XML attribute: " + name[..Math.Min(64, name.Length)] + ".");
             }
         } while (Reader.MoveToNextAttribute());
         Reader.MoveToElement();
+        return mapped;
     }
 
     public bool Is(string ns, string name) => Reader.NodeType == XmlNodeType.Element && Reader.NamespaceURI == ns && Reader.LocalName == name;

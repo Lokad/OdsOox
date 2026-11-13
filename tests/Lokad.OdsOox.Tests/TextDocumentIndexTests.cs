@@ -1,0 +1,184 @@
+using System.IO.Compression;
+using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+using DiagnosticSink = Lokad.OdsOox.Tests.SpreadsheetConversionTests.DiagnosticSink;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class TextDocumentIndexTests
+{
+    internal static string Toc(string source, string body) => "<text:table-of-content text:name=\"Contents\"><text:table-of-content-source " + source
+        + "/><text:index-body>" + body + "</text:index-body></text:table-of-content>";
+
+    [Fact]
+    public async Task HeadingTocPreservesNativeGenerationAndCompleteStaleMultiParagraphCache()
+    {
+        using var input = Package(Toc("text:outline-level=\"3\"", "<text:index-title text:name=\"Title\"><text:p>Saved title</text:p></text:index-title>"
+            + "<text:p>  <text:a xlink:href=\"#Target\">First</text:a><text:tab/>17  </text:p><text:p>Second</text:p>")
+            + "<text:h text:outline-level=\"1\"><text:bookmark-start text:name=\"Target\"/>Actual heading<text:bookmark-end text:name=\"Target\"/></text:h><text:p>After</text:p>", "", "");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var fields = DocumentFields.Read(path); Assert.Empty(fields.Errors); var field = Assert.Single(fields.Values);
+            Assert.Equal("TOC \\o \"1-3\" \\u \\h", field.Instruction); Assert.False(field.Locked); Assert.False(field.Dirty);
+            Assert.Equal("First\t17\nSecond", field.Result); Assert.Equal(1, field.Paragraph); Assert.Equal(2, field.EndParagraph); Assert.Equal(0, field.Offset); Assert.Equal(6, field.EndOffset);
+            using var zip = ZipFile.OpenRead(path); var doc = Read(zip, "word/document.xml");
+            Assert.Equal(new[] { "Saved title", "First\t17", "Second", "Actual heading", "After" }, doc.Descendants(W + "p").Select(Text));
+            Assert.Single(doc.Descendants(W + "hyperlink")); Assert.Equal(3, doc.Descendants(W + "bookmarkStart").Count());
+        });
+    }
+
+    [Theory]
+    [InlineData("", "1-9")]
+    [InlineData("text:outline-level=\" +003 \"", "1-3")]
+    [InlineData("text:outline-level=\"10\"", "1-9")]
+    [InlineData("text:outline-level=\"99999999999999999999999999999\"", "1-9")]
+    public async Task OutlineBoundsUseTheNativeNineLevelHeadingDomain(string source, string range)
+    {
+        using var input = Package(Toc(source, "<text:p>saved</text:p>"), "", "");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path => Assert.Equal("TOC \\o \"" + range + "\" \\u \\h", Assert.Single(DocumentFields.Read(path).Values).Instruction));
+    }
+
+    [Fact]
+    public async Task AnEmptySavedBodyHasAnExplicitEmptyNativeField()
+    {
+        using var input = Package(Toc("", ""), "", "");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var dump = DocumentFields.Read(path); Assert.Empty(dump.Errors); Assert.Equal("", Assert.Single(dump.Values).Result);
+        });
+    }
+
+    [Theory]
+    [InlineData("text:use-outline-level=\"false\"")]
+    [InlineData("text:use-index-marks=\"true\"")]
+    [InlineData("text:use-index-source-styles=\"true\"")]
+    [InlineData("text:index-scope=\"chapter\"")]
+    [InlineData("text:relative-tab-stop-position=\"true\"")]
+    [InlineData("text:relative-tab-stop-position=\"false\"")]
+    public async Task UnmappedGenerationRetainsSavedContentOnlyWithLossPermission(string source)
+    {
+        using var input = Package(Toc(source, "<text:index-title text:name=\"Title\"><text:p>title</text:p></text:index-title><text:p>stale</text:p>"), "", "");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var budget = new TrackingBudget(16 * 1024 * 1024); using var output = new MemoryStream(); var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current); Assert.NotEmpty(sink.Diagnostics);
+        await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
+        {
+            Assert.Empty(DocumentFields.Read(path).Values); using var zip = ZipFile.OpenRead(path);
+            Assert.Equal(new[] { "title", "stale" }, Read(zip, "word/document.xml").Descendants(W + "p").Select(Text));
+        });
+    }
+
+    [Theory]
+    [InlineData("text:outline-level=\"0\"")]
+    [InlineData("text:outline-level=\"-1\"")]
+    [InlineData("text:use-outline-level=\"yes\"")]
+    [InlineData("text:index-scope=\"page\"")]
+    public async Task MalformedGenerationFailsAsInvalidInput(string source)
+    {
+        using var input = Package(Toc(source, "<text:p>saved</text:p>"), "", "");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Theory]
+    [InlineData("<text:table-of-content text:name=\"X\"/>")]
+    [InlineData("<text:table-of-content text:name=\"X\"><text:index-body/></text:table-of-content>")]
+    [InlineData("<text:table-of-content text:name=\"X\"><text:table-of-content-source/></text:table-of-content>")]
+    [InlineData("<text:table-of-content text:name=\"X\"><text:table-of-content-source/><text:index-body/><text:index-body/></text:table-of-content>")]
+    public async Task MissingDuplicatedOrMisorderedIndexPartsAreMalformed(string body)
+    {
+        using var input = Package(body, "", ""); await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task SeparateIndexesRetainTheirOwnRangesAndInstructions()
+    {
+        using var input = Package(Toc("text:outline-level=\"2\"", "<text:p>one</text:p><text:p>two</text:p>")
+            + Toc("text:outline-level=\"5\"", "<text:p>three</text:p>").Replace("Contents", "Another", StringComparison.Ordinal), "", "");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var fields = DocumentFields.Read(path); Assert.Empty(fields.Errors); Assert.Equal(2, fields.Values.Count);
+            Assert.Equal(new[] { "one\ntwo", "three" }, fields.Values.Select(f => f.Result));
+            Assert.Equal(new[] { 0, 2 }, fields.Values.Select(f => f.Paragraph)); Assert.Equal(new[] { 1, 2 }, fields.Values.Select(f => f.EndParagraph));
+        });
+    }
+
+    [Fact]
+    public async Task TableCachesKeepTheirCellsAndRequireLossForGeneration()
+    {
+        using var input = Package(Toc("", "<table:table table:name=\"Grid\"><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>"), "", "");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var budget = new TrackingBudget(16 * 1024 * 1024); using var output = new MemoryStream(); var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current); Assert.NotEmpty(sink.Diagnostics);
+        await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
+        {
+            Assert.Empty(DocumentFields.Read(path).Values); using var zip = ZipFile.OpenRead(path);
+            Assert.Equal("cell", Text(Read(zip, "word/document.xml").Root ?? throw new InvalidDataException()));
+        });
+    }
+
+    [Fact]
+    public async Task NestedPageReferencesRemainInsideTheSavedIndexCache()
+    {
+        using var input = Package(Toc("", "<text:p>See <text:bookmark-ref text:ref-name=\"Target\">17</text:bookmark-ref></text:p><text:p>next</text:p>")
+            + "<text:p><text:bookmark text:name=\"Target\"/>target</text:p>", "", "");
+        await TextDocumentHeadingTests.Inspect(await ConvertBytes(input), path =>
+        {
+            var fields = DocumentFields.Read(path); Assert.Empty(fields.Errors); Assert.Equal(2, fields.Values.Count);
+            var toc = fields.Values.Single(f => f.Instruction.StartsWith("TOC", StringComparison.Ordinal));
+            Assert.Equal("See 17\nnext", toc.Result); Assert.Equal(0, toc.Paragraph); Assert.Equal(1, toc.EndParagraph);
+            var page = fields.Values.Single(f => f.Instruction.StartsWith("PAGEREF", StringComparison.Ordinal));
+            Assert.Equal("17", page.Result); Assert.Equal(4, page.Offset); Assert.Equal(6, page.EndOffset);
+        });
+    }
+
+    [Theory]
+    [InlineData("title-template")]
+    [InlineData("entry-template")]
+    [InlineData("unknown-source-attribute")]
+    public async Task AuthoredRegenerationControlsRequireExplicitLossAndKeepSavedText(string kind)
+    {
+        var toc = Toc("", "<text:index-title text:name=\"Title\"><text:p>stored title</text:p></text:index-title><text:p>stored entry</text:p>");
+        if (kind == "title-template") { toc = toc.Replace("<text:table-of-content-source />", "<text:table-of-content-source><text:index-title-template>different generated title</text:index-title-template></text:table-of-content-source>", StringComparison.Ordinal); }
+        else if (kind == "entry-template") { toc = toc.Replace("<text:table-of-content-source />", "<text:table-of-content-source><text:table-of-content-entry-template text:outline-level=\"1\" text:style-name=\"Entry\"><text:index-entry-text/></text:table-of-content-entry-template></text:table-of-content-source>", StringComparison.Ordinal); }
+        else { toc = toc.Replace("<text:table-of-content-source />", "<text:table-of-content-source xmlns:extra=\"urn:extra\" extra:criteria=\"unknown\"/>", StringComparison.Ordinal); }
+        using var input = Package(toc, "", ""); await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream(); var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current); Assert.NotEmpty(sink.Diagnostics);
+        await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
+        {
+            var fields = DocumentFields.Read(path); Assert.Empty(fields.Errors);
+            Assert.Equal(kind == "title-template" ? 1 : 0, fields.Values.Count);
+            using var zip = ZipFile.OpenRead(path); Assert.Equal(new[] { "stored title", "stored entry" }, Read(zip, "word/document.xml").Descendants(W + "p").Select(Text));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task IndexesInsideCellsOrNotesRetainCachesWithoutClaimingNativeGeneration(bool note)
+    {
+        var toc = Toc("", "<text:p>stored</text:p>");
+        var body = note ? "<text:p>call<text:note text:id=\"n\" text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body>" + toc + "</text:note-body></text:note></text:p>"
+            : "<table:table table:name=\"Grid\"><table:table-column/><table:table-row><table:table-cell>" + toc + "</table:table-cell></table:table-row></table:table>";
+        using var input = Package(body, "", ""); await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream(); var sink = new DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current); Assert.NotEmpty(sink.Diagnostics);
+        await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
+        {
+            Assert.Empty(DocumentFields.Read(path).Values); using var zip = ZipFile.OpenRead(path);
+            Assert.Contains("stored", Text(Read(zip, note ? "word/footnotes.xml" : "word/document.xml").Root ?? throw new InvalidDataException()));
+        });
+    }
+
+    [Fact]
+    public async Task AnEmptyIndexStillPrecedesLaterStandalonePageFramesAsABodyBlock()
+    {
+        const string frame = "<draw:frame text:anchor-type=\"page\" text:anchor-page-number=\"1\" svg:width=\"20pt\" svg:height=\"12pt\"><draw:image xlink:href=\"Pictures/image.png\"/></draw:frame>";
+        using var input = TextDocumentImageTests.ImagePackage(Toc("", "") + frame, "", "", TextDocumentImageTests.Png, "image/png");
+        await TextDocumentTableEdgeTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+}

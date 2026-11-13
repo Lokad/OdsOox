@@ -155,3 +155,9 @@ and merge/copy overlap, then releases that temporary graph after the retained pl
 Omitted criteria do not remain charged through worksheet I/O. Retained string capacity includes
 wildcard and ST_Xstring escape scratch/copies. Plans survive awaited worksheet and workbook-name
 writes, including outstanding I/O after cancellation; processed rows do not accumulate history.
+
+Document TOCs retain only actual index identities, compact native instructions and two saved
+paragraph endpoints under a conversion-local owner. The preliminary pass runs only when the
+content/style scan found an index. Its iterative frames admit capacity before growth. Saved
+titles/entries stream through the ordinary paragraph writer, with no retained paragraph history.
+Plans and source/output buffers remain owned across awaited I/O and cancellation cleanup.

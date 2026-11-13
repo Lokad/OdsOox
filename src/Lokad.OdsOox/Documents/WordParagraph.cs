@@ -235,6 +235,14 @@ internal sealed class WordParagraph : IDisposable
 
     public Task FieldCharactersAsync(string value) => LiteralAsync(value.AsMemory());
 
+    public async Task BeginIndexAsync(WordField field)
+    {
+        var previous = content;
+        await BeginFieldAsync(field).ConfigureAwait(false);
+        // Generated range markers are not an ODF inline whitespace boundary.
+        content = previous;
+    }
+
     public async Task EndFieldAsync(WordField? field)
     {
         await FlushAsync().ConfigureAwait(false);
@@ -250,7 +258,7 @@ internal sealed class WordParagraph : IDisposable
         if (type == "begin")
         {
             if (field.Locked) { await DocxWriter.Attribute(writer, "fldLock", "1").ConfigureAwait(false); }
-            await DocxWriter.Attribute(writer, "dirty", field.Locked ? "0" : "1").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "dirty", field.Locked || !field.Dirty ? "0" : "1").ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

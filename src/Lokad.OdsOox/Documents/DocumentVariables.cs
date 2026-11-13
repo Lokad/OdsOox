@@ -180,9 +180,12 @@ internal sealed class DocumentVariables(DocumentLinks links, IMemoryBudget budge
     }
     private void Admit(long characters) { bytes = checked(bytes + 8192 + characters * 8); context.Grow(retained, Math.Max(65536, bytes)); }
     public void Dispose() => retained.Dispose();
-    private enum Kind { Block, Paragraph, Inline, List, Item, Table, Row, Cell, Note, Omitted }
+    private enum Kind { Block, Index, Paragraph, Inline, List, Item, Table, Row, Cell, Note, Omitted }
     private static Kind Child(Kind parent, string ns, string name) => parent switch
     {
+        Kind.Block or Kind.Cell when ns == OdfPackage.Text && name == "table-of-content" => Kind.Index,
+        Kind.Index when ns == OdfPackage.Text && name == "index-body" => Kind.Block,
+        Kind.Block or Kind.Cell when ns == OdfPackage.Text && name == "index-title" => Kind.Block,
         Kind.Block or Kind.Cell or Kind.Item when ns == OdfPackage.Text && name is "p" or "h" => Kind.Paragraph,
         Kind.Block or Kind.Cell or Kind.Item when ns == OdfPackage.Text && name == "list" => Kind.List,
         Kind.List when ns == OdfPackage.Text && name is "list-header" or "list-item" => Kind.Item,

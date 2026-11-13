@@ -32,7 +32,8 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                 active[^1] = active[^1] with { ItemDepth = -1 };
             }
             else if (reader.NodeType == XmlNodeType.EndElement && cells.Count != 0 && cells[^1] == reader.Depth) { cells.RemoveAt(cells.Count - 1); }
-            else if (xml.Is(OdfPackage.Office, "body") || xml.Is(OdfPackage.Office, "text") || xml.Is(Text, "section")) { }
+            else if (xml.Is(OdfPackage.Office, "body") || xml.Is(OdfPackage.Office, "text") || xml.Is(Text, "section")
+                || xml.Is(Text, "table-of-content") || xml.Is(Text, "index-body") || xml.Is(Text, "index-title")) { }
             else if (xml.Is(OdfPackage.Table, "table-cell"))
             {
                 if (!reader.IsEmptyElement)

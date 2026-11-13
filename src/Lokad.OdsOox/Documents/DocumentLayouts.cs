@@ -49,8 +49,9 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 Block(format.Text, true, parent.Columns);
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
-            else if (parent.Kind == Kind.Block && xml.Is(OdfPackage.Text, "section"))
+            else if (parent.Kind == Kind.Block && r.NamespaceURI == OdfPackage.Text && r.LocalName is "section" or "table-of-content" or "index-title")
             { Push(Kind.Block, pages.Section(r.GetAttribute("style-name", OdfPackage.Text))); }
+            else if (parent.Kind == Kind.Block && xml.Is(OdfPackage.Text, "index-body")) { Push(Kind.Block, parent.Columns); }
             else if (parent.Kind is Kind.Block or Kind.Item && xml.Is(OdfPackage.Text, "list")) { Push(Kind.List, parent.Columns); }
             else if (parent.Kind == Kind.List && r.NamespaceURI == OdfPackage.Text && r.LocalName is "list-item" or "list-header") { Push(Kind.Item, parent.Columns); }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }

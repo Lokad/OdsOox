@@ -38,5 +38,6 @@
     <None Include="temporal.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="metadata.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="variables.odt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="indexes.odt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

@@ -10,49 +10,62 @@ public sealed record FieldFormat(string? Language, string? Color)
 }
 public sealed record FieldValue(string Part, int Paragraph, int Offset, string Instruction, string Result, bool Locked, bool Dirty)
 {
+    public int EndParagraph { get; init; } = Paragraph;
+    public int EndOffset { get; init; } = Offset;
     public IReadOnlyList<FieldFormat> InstructionFormats { get; init; } = [];
     public IReadOnlyList<FieldFormat> ResultFormats { get; init; } = [];
 }
 public sealed record DocumentFields(IReadOnlyList<FieldValue> Values, IReadOnlyList<string> Errors)
 {
     public static DocumentFields Read(string path)
+        => Read(path, "word/document.xml");
+    public static DocumentFields Read(string path, string documentPart)
     {
         using var zip = ZipFile.OpenRead(path);
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var values = new List<FieldValue>(); var errors = new List<string>();
-        var styleEntry = zip.GetEntry("word/styles.xml"); XDocument styles;
+        var stylePart = DocumentPackage.RelatedPart(zip, documentPart, "styles", errors, false);
+        var styleEntry = stylePart is null ? null : zip.GetEntry(stylePart); XDocument styles;
         if (styleEntry is null) { styles = new(); }
         else { using var stream = styleEntry.Open(); styles = XDocument.Load(stream); }
         var definitions = styles.Descendants(w + "style").GroupBy(s => (string?)s.Attribute(w + "styleId") ?? "").ToDictionary(g => g.Key, g => g.ToArray());
-        foreach (var part in zip.Entries.Where(e => e.FullName is "word/document.xml" or "word/footnotes.xml" or "word/endnotes.xml"
+        foreach (var part in zip.Entries.Where(e => e.FullName == documentPart || e.FullName is "word/footnotes.xml" or "word/endnotes.xml"
             || e.FullName.StartsWith("word/header", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)
             || e.FullName.StartsWith("word/footer", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).OrderBy(e => e.FullName, StringComparer.Ordinal))
         {
             using var stream = part.Open(); var xml = XDocument.Load(stream);
+            var stack = new Stack<Frame>(); XElement? story = null;
             foreach (var (paragraph, index) in xml.Descendants(w + "p").Where(p => !Carrier(p) && !p.Ancestors().Any(n => n.Name == w + "footnote" || n.Name == w + "endnote"
                 ? (string?)n.Attribute(w + "type") is "separator" or "continuationSeparator" or "continuationNotice" : false)).Select((p, i) => (p, i)))
             {
-                var stack = new Stack<Frame>();
+                var currentStory = paragraph.Ancestors().FirstOrDefault(n => n.Name == w + "footnote" || n.Name == w + "endnote") ?? xml.Root;
+                if (story != currentStory)
+                {
+                    if (stack.Count != 0) { errors.Add("A field crosses its body/note/header/footer story boundary or has no ending."); stack.Clear(); }
+                    story = currentStory;
+                }
+                foreach (var frame in stack.Where(f => f.Separated)) { frame.Result.Append('\n'); }
                 foreach (var (node, offset, _) in DocumentText.Walk(paragraph))
                 {
                     if (node.Name == w + "fldSimple")
                     {
                         var text = Text(node); var formats = node.Descendants(w + "t").Select(Format).ToArray();
                         values.Add(new(part.FullName, index, offset, ((string?)node.Attribute(w + "instr") ?? "").Trim(), text, Flag(node, "fldLock"), Flag(node, "dirty"))
-                        { InstructionFormats = formats.Take(1).ToArray(), ResultFormats = formats });
+                        { EndOffset = offset + DocumentText.Read(node).Length, InstructionFormats = formats.Take(1).ToArray(), ResultFormats = formats });
                     }
                     else if (node.Name == w + "fldChar")
                     {
                         var type = (string?)node.Attribute(w + "fldCharType");
-                        if (type == "begin") { stack.Push(new(offset, Flag(node, "fldLock"), Flag(node, "dirty"))); }
+                        if (type == "begin") { stack.Push(new(index, offset, Flag(node, "fldLock"), Flag(node, "dirty"), paragraph.Ancestors(w + "tc").FirstOrDefault())); }
                         else if (type == "separate")
                         { if (stack.Count == 0 || stack.Peek().Separated) { errors.Add("An unmatched/duplicate field separator was found."); } else { stack.Peek().Separated = true; } }
                         else if (type == "end")
                         {
                             if (stack.Count == 0) { errors.Add("A field end has no beginning."); continue; }
                             var frame = stack.Pop(); if (!frame.Separated) { errors.Add("A field has no cached-result separator."); }
-                            values.Add(new(part.FullName, index, frame.Offset, frame.Code.ToString().Trim(), frame.Result.ToString(), frame.Locked, frame.Dirty)
-                            { InstructionFormats = frame.InstructionFormats, ResultFormats = frame.ResultFormats });
+                            if (frame.Cell != paragraph.Ancestors(w + "tc").FirstOrDefault()) { errors.Add("A field endpoint crosses a table-cell boundary."); }
+                            values.Add(new(part.FullName, frame.Paragraph, frame.Offset, frame.Code.ToString().Trim(), frame.Result.ToString(), frame.Locked, frame.Dirty)
+                            { EndParagraph = index, EndOffset = offset, InstructionFormats = frame.InstructionFormats, ResultFormats = frame.ResultFormats });
                         }
                         else { errors.Add("A field marker has an invalid type."); }
                     }
@@ -67,8 +80,8 @@ public sealed record DocumentFields(IReadOnlyList<FieldValue> Values, IReadOnlyL
                         foreach (var frame in stack.Where(f => f.Separated)) { frame.Result.Append(text); frame.ResultFormats.Add(Format(node)); }
                     }
                 }
-                if (stack.Count != 0) { errors.Add("A field crosses its paragraph boundary or has no ending."); }
             }
+            if (stack.Count != 0) { errors.Add("A field has no ending in its story."); }
         }
         return new(values, errors);
         FieldFormat Format(XElement node)
@@ -103,8 +116,10 @@ public sealed record DocumentFields(IReadOnlyList<FieldValue> Values, IReadOnlyL
         }
     }
 
-    private sealed class Frame(int offset, bool locked, bool dirty)
+    private sealed class Frame(int paragraph, int offset, bool locked, bool dirty, XElement? cell)
     {
+        public int Paragraph { get; } = paragraph;
+        public XElement? Cell { get; } = cell;
         public int Offset { get; } = offset;
         public bool Locked { get; } = locked;
         public bool Dirty { get; } = dirty;

@@ -41,6 +41,69 @@
     }
   },
   "documents": {
+    "indexes": {
+      "paragraphs": [
+        "Before indexes.",
+        "Saved contents 🧮",
+        "Cached introduction\t17",
+        "Cached details\tIV",
+        "Actual introduction 🧮",
+        "Actual details",
+        "Beyond the first index",
+        "Between indexes.",
+        "Stale recap\t39",
+        "After indexes."
+      ],
+      "boldSubstring": "Cached details",
+      "indexes": [
+        {
+          "name": "Contents",
+          "paragraph": 2,
+          "endParagraph": 3,
+          "endOffset": 17,
+          "level": 2,
+          "result": "Cached introduction\t17\nCached details\tIV"
+        },
+        {
+          "name": "Recap",
+          "paragraph": 8,
+          "endParagraph": 8,
+          "endOffset": 14,
+          "level": 1,
+          "result": "Stale recap\t39"
+        }
+      ],
+      "indexRuns": [
+        {
+          "paragraph": 3,
+          "offset": 0,
+          "text": "Cached details",
+          "bold": true,
+          "color": "224488"
+        }
+      ],
+      "indexHeadings": [
+        {
+          "paragraph": 4,
+          "level": 1
+        },
+        {
+          "paragraph": 5,
+          "level": 2
+        },
+        {
+          "paragraph": 6,
+          "level": 3
+        }
+      ],
+      "indexLinks": [
+        {
+          "paragraph": 2,
+          "label": "Cached introduction",
+          "targetParagraph": 4
+        }
+      ]
+    },
     "headers": {
       "evenAndOddHeaders": true,
       "paragraphs": ["Page one.", "Column text.", "After columns.", "Page two.", "Page three without header or footer.", "Page four, first again.", "Page five, ordinary header."],
