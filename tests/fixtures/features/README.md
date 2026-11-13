@@ -101,10 +101,12 @@ schema. It checks a five-row, three-column table with an initial header, a 2×2 
 rows/cells containing inferred lists, rich text, cell formatting and adjacent/nested tables.
 Independent expectations cover 23 paragraphs, eight labels, all three grids and merge
 continuations. Native-schema-valid changes to a span, merge state, grid width or text must fail.
-Cell-style selection follows ODF §19.619: explicit cell style wins over row default, then
-column default; the unselected defaults do not contribute properties. Separate tests check
-this selection, family inheritance, malformed coverage, format bounds, repeated identities,
-deep nesting, bounded row streaming and every admission/cancellation point.
+Cell properties follow ODF §16.2: explicit cell declarations override row defaults, then
+column defaults, then family defaults. Empty declarations inherit each missing property;
+explicit normal/none values reset it. This corrects the earlier interpretation of default
+style selection in §19.619. Separate tests check property fallback, family inheritance,
+malformed coverage, format bounds, repeated identities, deep nesting, bounded row streaming
+and every admission/cancellation point.
 
 Pinned reference output and inspected source/native renderings are retained under ignored
 `artifacts/conversion/m4-tables/`. The reference does not retain the complete repeated list
@@ -678,12 +680,15 @@ schemas; malformed source-family and native-size controls fail. Native SDK/OPC a
 checks pass on both Windows runtimes, producing identical 2,047-byte output. Full delivery
 and source/binary identities are recorded separately.
 
-The pinned LibreOffice 26.8.2.2 DOCX export reached its 300-second limit without output.
-Its owned process tree was terminated and identified; repeat export was not started.
-Reference raw/payload/normalized and intent comparisons are unavailable. Rendering remains
-separate evidence, with no visual pass claimed here. Raw probes, current native parts,
-schema controls and failed reference execution are retained under
-`artifacts/conversion/table-cascade/`. No normalization exception waives property loss.
+The pinned LibreOffice 26.8.2.2 export process reached its 300-second limit and its owned
+process tree was terminated. A later directory audit found an inspectable 4,965-byte DOCX
+written before termination; the earlier no-output statement was incorrect. The file has an
+SDK table-alignment finding and fails independent text/name, inherited font and cell-property
+checks. Native/reference raw, payload and normalized comparisons all fail. The timed-out
+execution remains a failed run; no completed repeat is established. Rendering remains separate
+evidence, with no visual pass claimed here. Raw probes, current native parts, schema controls,
+reference file and execution audit are retained under `artifacts/conversion/table-cascade/`.
+No normalization exception waives content or property loss.
 
 Source and native each render one page. Source default-style selection and text/cell appearance
 differ from the native declared property cascade; margins and table geometry also differ.
