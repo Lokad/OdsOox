@@ -143,6 +143,24 @@ payload and normalized comparisons fail; repeat payloads agree while raw ZIPs di
 The eighteen SDK logical-alignment findings and eight passing reference core-XSD parts remain
 separate results. No normalization exception is introduced.
 
+The field increment preserves native page/count and bookmark/note-reference instructions plus
+literal cached displays. Independent checks distinguish the field's operation, target, locking,
+position and result from plain paragraph text. A moved empty field fails intent even when all
+characters and the instruction/cache remain unchanged. Simple/complex representations resolve
+to the same declared meaning; raw instruction spelling and initial dirty flags stay visible in
+package comparisons and field dumps. Numeric Arabic switch casing is semantically equivalent;
+Roman/Latin switch case still determines displayed case. No normalization rule is added.
+The pinned renderer ignores a fixed page field's LOCK cache, and its export drops the lock and
+changes the value. A separate explicit ODF 1.3 letter probe shows renderer overflow behavior
+differing from repeated-letter semantics. These findings cannot be excused as display metadata.
+Reference export duplicates a note's named citation range and uses REF for its value. Semantic
+reading checks every duplicate range for the same citation/body, accepting the citation-only REF
+representation without selecting an arbitrary copy. A changed duplicate fails intent; original
+instructions/ranges and all package differences remain visible.
+The actual field reference export contains one unclosed and one empty note range; their bindings
+fail intent even though SDK and base XSD checks pass. The recomputed final-page header cache
+is reported separately from the changed fixed value and failed note binding.
+
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
 A separate opt-in/live job regenerates and compares using the exact pinned reference. Missing
 tools mean unavailable evidence, never a pass. The fixture generator must not use OdsOox to

@@ -73,3 +73,9 @@ owner. Ordinary bodies stream in later content.xml passes. Expanded repeated not
 admitted snapshot at a time, including original list/note positions; growth accounts for overlap.
 Note-local relationships share the existing retained navigation owner. All XML and output I/O
 finishes before those owners are refunded, including cancellation during a held note-part write.
+
+Page/cross-reference field caches stream through the existing bounded paragraph buffer; complete
+display strings are not retained. Note-source/required-target indexes share the navigation owner,
+and deterministic target sorting admits temporary storage before allocation. Native instructions
+contain only mapped operators/switches and bounded prepared bookmark names. Source XML, field
+result buffers and indexes remain owned across awaited writes and are refunded after completion.

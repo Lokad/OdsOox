@@ -271,3 +271,28 @@ Repeated reference payloads agree while ZIP bytes differ. The reference has eigh
 validation-only removal of `mc:Ignorable`. Native Word parts pass both independent validators.
 Receipts, renderings, original/corrected runs and hashed font inventory are retained under
 `artifacts/conversion/m4-notes/`. These checks do not claim universal note or layout support.
+
+`fields.odt.xml` and its styles sidecar are original MIT ODF 1.3 inputs for fifteen page/count,
+bookmark and note-reference fields across body, header, footer and footnote stories. Cached
+display text is authored intent. Native fields retain locking, formatting and prepared targets;
+independent reading resolves simple/complex representations, exact cached characters, attachment
+positions and note-call-site bindings. Six schema-valid mutations fail intent, including an
+empty field moved without changing its instruction, cache or surrounding paragraph text.
+Generated one-twip carriers and native note separators are distinct from authored empty paragraphs.
+
+Both inspected source/native renderings have two pages, numbered 3/4. Live totals, forward text/
+page/direction references and note references agree; separator length and small geometry differ.
+The pinned renderer ignores the fixed LOCK cache in both inputs and displays 3. Its DOCX export
+also drops the field lock and overwrites that cache. The native XML preserves both. An explicit
+false letter-synchronization probe at page 28 has cached bb and the standard repeated-letter
+instruction, but the pinned source/native renderings display ab. These are substantive value/
+behavior findings; rendered agreement is not a fixed-value or alphabetic fidelity pass.
+Raw outputs, source audits, field dumps, repeated-reference comparisons, schemas, renderings and
+font inventory are retained under `artifacts/conversion/m4-fields/`. No metadata waiver is added.
+Both native and reference outputs pass SDK validation and all eight Word-part base XSD checks.
+The reference's duplicated note name includes an unclosed range and an empty range; its note
+binding therefore fails independent intent. A REF over a valid citation-only range can express
+the same value as NOTEREF, but every matching duplicate must be checked. Reference header PAGE
+cache 4 also differs from authored cache 3 after rendering its final page. These cache and
+binding differences remain visible with sixteen differing package parts and failed raw/payload/
+normalized comparisons. Repeated reference payloads agree while raw ZIP bytes differ.

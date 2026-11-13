@@ -43,3 +43,8 @@ The authored note content and styles also pass the ODF 1.3 schema; the qualified
 `artifacts/conversion/m4-notes/final/source-schema.json`. The initial source missed required
 hyperlink attributes and failed validation. Corrected source conformance does not waive the
 reference's changed note starts, lost endnote table or the remaining rendered-page differences.
+
+The page/cross-reference field fixture's content and styles pass ODF 1.3. Cached field character
+data, including LOCK, is part of the authored intent, not disposable display metadata. Rendering
+and export changes to fixed values or alphabetic overflow remain separate fidelity findings;
+the source audit is retained under `artifacts/conversion/m4-fields/final/source-schema.json`.

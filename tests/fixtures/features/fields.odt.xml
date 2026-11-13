@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="First" style:family="paragraph" style:master-page-name="A"><style:paragraph-properties style:page-number="3"/></style:style>
+    <style:style style:name="Next" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="First">Page <text:page-number>3</text:page-number> of <text:page-count style:num-format="1">2</text:page-count>; roman <text:span text:style-name="Bold"><text:page-number style:num-format="I">III</text:page-number></text:span>; locked <text:page-number text:fixed="true">LOCK</text:page-number>.</text:p>
+    <text:p>Forward <text:bookmark-ref text:ref-name="Target 🧮" text:reference-format="text">Target text 🧮</text:bookmark-ref>; page <text:bookmark-ref text:ref-name="Target 🧮">4</text:bookmark-ref>; note <text:note-ref text:ref-name="n" text:note-class="footnote" text:reference-format="text">1</text:note-ref>; direction <text:bookmark-ref text:ref-name="Target 🧮" text:reference-format="direction">below</text:bookmark-ref>.</text:p>
+    <text:p>Call<text:note text:id="n" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Note">Note page <text:page-number>3</text:page-number>; target <text:bookmark-ref text:ref-name="Target 🧮" text:reference-format="text">Target text 🧮</text:bookmark-ref>.</text:p></text:note-body></text:note>.</text:p>
+    <text:p text:style-name="Next"><text:bookmark-start text:name="Target 🧮"/>Target text 🧮<text:bookmark-end text:name="Target 🧮"/></text:p>
+    <text:p>Again <text:bookmark-ref text:ref-name="Target 🧮">4</text:bookmark-ref>; note page <text:note-ref text:ref-name="n" text:note-class="footnote">3</text:note-ref>.</text:p>
+  </office:text></office:body>
+</office:document-content>

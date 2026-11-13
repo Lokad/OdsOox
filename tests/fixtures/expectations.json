@@ -236,6 +236,134 @@
         "2."
       ],
       "noteImageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880"
+    },
+    "fields": {
+      "paragraphs": [
+        "Page 3 of 2; roman III; locked LOCK.",
+        "Forward Target text 🧮; page 4; note 1; direction below.",
+        "Call.",
+        "Target text 🧮",
+        "Again 4; note page 3."
+      ],
+      "fields": [
+        {
+          "story": "body",
+          "paragraph": 0,
+          "offset": 5,
+          "operation": "PAGE",
+          "result": "3"
+        },
+        {
+          "story": "body",
+          "paragraph": 0,
+          "offset": 10,
+          "operation": "NUMPAGES",
+          "result": "2",
+          "format": "Arabic"
+        },
+        {
+          "story": "body",
+          "paragraph": 0,
+          "offset": 19,
+          "operation": "PAGE",
+          "result": "III",
+          "format": "ROMAN"
+        },
+        {
+          "story": "body",
+          "paragraph": 0,
+          "offset": 31,
+          "operation": "PAGE",
+          "result": "LOCK",
+          "locked": true
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 8,
+          "operation": "REF",
+          "result": "Target text 🧮",
+          "targetText": "Target text 🧮"
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 29,
+          "operation": "PAGEREF",
+          "result": "4",
+          "targetText": "Target text 🧮"
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 37,
+          "operation": "NOTEREF",
+          "result": "1",
+          "noteText": "Note page 3; target Target text 🧮."
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 50,
+          "operation": "REF",
+          "result": "below",
+          "targetText": "Target text 🧮",
+          "direction": true
+        },
+        {
+          "story": "body",
+          "paragraph": 4,
+          "offset": 6,
+          "operation": "PAGEREF",
+          "result": "4",
+          "targetText": "Target text 🧮"
+        },
+        {
+          "story": "body",
+          "paragraph": 4,
+          "offset": 19,
+          "operation": "PAGEREF",
+          "result": "3",
+          "noteText": "Note page 3; target Target text 🧮."
+        },
+        {
+          "story": "footnotes",
+          "paragraph": 0,
+          "offset": 10,
+          "operation": "PAGE",
+          "result": "3"
+        },
+        {
+          "story": "footnotes",
+          "paragraph": 0,
+          "offset": 20,
+          "operation": "REF",
+          "result": "Target text 🧮",
+          "targetText": "Target text 🧮"
+        },
+        {
+          "story": "header",
+          "paragraph": 0,
+          "offset": 5,
+          "operation": "PAGE",
+          "result": "3"
+        },
+        {
+          "story": "header",
+          "paragraph": 0,
+          "offset": 9,
+          "operation": "NUMPAGES",
+          "result": "2"
+        },
+        {
+          "story": "footer",
+          "paragraph": 0,
+          "offset": 12,
+          "operation": "PAGEREF",
+          "result": "4",
+          "targetText": "Target text 🧮"
+        }
+      ]
     }
   }
 }

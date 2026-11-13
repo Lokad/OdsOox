@@ -422,6 +422,36 @@ using (var zip = new ZipArchive(noteOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: native footnotes/endnotes, custom marks, continued numbering, rich/list/table/image bodies and local relationships verified; {noteOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var fieldInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "fields.odt"));
+using var fieldOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(fieldInput, fieldOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!fieldInput.CanRead || !fieldOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed field conversion ownership failed."); }
+using (var zip = new ZipArchive(fieldOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing field part.")).Open(); return XDocument.Load(stream); }
+    var main = ReadPart("word/document.xml"); var codes = main.Descendants(w + "instrText").Select(c => c.Value.Trim()).ToArray();
+    var relationships = ReadPart("word/_rels/document.xml.rels").Root?.Elements().ToDictionary(e => (string?)e.Attribute("Id") ?? "") ?? throw new InvalidDataException("Missing field relationships.");
+    XDocument Story(string kind)
+    {
+        var id = (string?)main.Descendants(w + (kind + "Reference")).First(e => (string?)e.Attribute(w + "type") == "default").Attribute(r + "id") ?? throw new InvalidDataException();
+        var target = (string?)relationships[id].Attribute("Target") ?? throw new InvalidDataException();
+        return ReadPart(Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/word/document.xml"), target).AbsolutePath.TrimStart('/')));
+    }
+    var noteCode = codes.Single(c => c.StartsWith("NOTEREF ", StringComparison.Ordinal)); var anchor = noteCode.Split(' ')[1];
+    var start = main.Descendants(w + "bookmarkStart").Single(b => (string?)b.Attribute(w + "name") == anchor); var bookmarkId = (string?)start.Attribute(w + "id");
+    var nodes = main.Descendants().SkipWhile(e => e != start).Skip(1).TakeWhile(e => e.Name != w + "bookmarkEnd" || (string?)e.Attribute(w + "id") != bookmarkId);
+    var allCodes = zip.Entries.Where(e => e.FullName.StartsWith("word/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Sum(e => ReadPart(e.FullName).Descendants(w + "instrText").Count());
+    if (codes.Length != 10 || allCodes != 15 || !codes.Contains("PAGE \\* ROMAN \\* MERGEFORMAT")
+        || codes.Count(c => c.StartsWith("PAGEREF ", StringComparison.Ordinal)) != 3 || !codes.Any(c => c.Contains(" \\p ", StringComparison.Ordinal))
+        || !main.Descendants(w + "t").Any(t => t.Value == "LOCK") || main.Descendants(w + "fldChar").Count(e => (string?)e.Attribute(w + "fldLock") == "1") != 1
+        || !nodes.Any(e => e.Name == w + "footnoteReference") || Story("header").Descendants(w + "instrText").Count() != 2
+        || Story("footer").Descendants(w + "instrText").Count() != 1 || ReadPart("word/footnotes.xml").Descendants(w + "instrText").Count() != 2)
+    { throw new InvalidDataException("Installed field instructions, cached/locked values, note targets or header/footer/note fields differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: live/locked page and total-page fields, forward bookmark/note references and header/footer/note field content verified; {fieldOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

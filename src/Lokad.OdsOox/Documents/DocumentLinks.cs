@@ -26,6 +26,8 @@ internal sealed class DocumentLinks : IDisposable
     private readonly Dictionary<string, DocumentBookmark> bookmarks = new(StringComparer.Ordinal);
     private readonly Dictionary<string, DocumentBookmark> sections = new(StringComparer.Ordinal);
     private readonly List<DocumentBookmark> ordered = [];
+    private readonly Dictionary<string, NoteTarget> noteTargets = new(StringComparer.Ordinal);
+    private readonly HashSet<string> noteUses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> relationships = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, string>> storyRelationships = new(StringComparer.Ordinal);
     private readonly Dictionary<string, HashSet<DocumentImage>> storyImages = new(StringComparer.Ordinal);
@@ -87,6 +89,16 @@ internal sealed class DocumentLinks : IDisposable
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
                 if (kind == Grammar.Note && (story || frames[^1].Story != rootStory)) { kind = Grammar.Omitted; }
                 if (kind == Grammar.Note) { observeNote(xml); }
+                if (xml.Is(OdfPackage.Text, "note") && reader.GetAttribute("id", OdfPackage.Text) is { } noteId)
+                {
+                    Admit(2048 + noteId.Length * 8L);
+                    if (!noteTargets.TryAdd(noteId, new(reader.GetAttribute("note-class", OdfPackage.Text) ?? "", kind == Grammar.Note)))
+                    { context.Invalid("A source note identity is duplicated."); }
+                }
+                if (parent is Grammar.Paragraph or Grammar.Inline && xml.Is(OdfPackage.Text, "note-ref") && reader.GetAttribute("ref-name", OdfPackage.Text) is { } noteName)
+                {
+                    if (!noteUses.Contains(noteName)) { Admit(2048 + noteName.Length * 8L); noteUses.Add(noteName); }
+                }
                 var sourceStory = kind == Grammar.Note ? ++nextStory : frames[^1].Story;
                 DocumentBookmark? section = null;
                 if (xml.Is(OdfPackage.Text, "section"))
@@ -139,6 +151,14 @@ internal sealed class DocumentLinks : IDisposable
 
     public void Prepare()
     {
+        context.Grow(scratch, checked(64 * 1024 + ordered.Count * 256L + noteUses.Count * 512L));
+        foreach (var name in noteUses.Order(StringComparer.Ordinal))
+        {
+            if (!noteTargets.TryGetValue(name, out var target) || !target.Eligible) { continue; }
+            Admit(2048);
+            target.Bookmark = new("", ordered.Count, true) { Eligible = true, Closed = true };
+            ordered.Add(target.Bookmark);
+        }
         context.Grow(scratch, checked(64 * 1024 + ordered.Count * 256L));
         var used = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         foreach (var bookmark in ordered)
@@ -174,6 +194,31 @@ internal sealed class DocumentLinks : IDisposable
     {
         if (!sections.TryGetValue(Name(xml), out var section)) { context.Invalid("A named section was not indexed from the source."); }
         return suppress || !section.Eligible ? null : section;
+    }
+
+    public DocumentBookmark? NoteBookmark(XmlPart xml, bool suppress)
+    {
+        var name = xml.Reader.GetAttribute("id", OdfPackage.Text);
+        if (name is null || !noteTargets.TryGetValue(name, out var target) || target.Bookmark is not { } bookmark) { return null; }
+        if (!suppress) { return bookmark; }
+        if (!target.Repeated)
+        { context.Unsupported("A referenced repeated note identity resolves to its first expanded copy; all note bodies are retained."); target.Repeated = true; }
+        return null;
+    }
+
+    public string? FieldTarget(string? name, string? noteClass)
+    {
+        if (name is not null)
+        {
+            if (noteClass is null && bookmarks.TryGetValue(name, out var bookmark) && bookmark.Eligible) { return bookmark.NativeName; }
+            if (noteClass is not null && noteTargets.TryGetValue(name, out var note))
+            {
+                if (note.Class != noteClass) { context.Invalid("A note reference class differs from its source note."); }
+                if (note.Bookmark is { } target) { return target.NativeName; }
+            }
+        }
+        context.Unsupported("This cross-reference has no preserved target; its cached display is retained.");
+        return null;
     }
 
     public WordHyperlink? ReadHyperlink(XmlPart xml)
@@ -287,4 +332,11 @@ internal sealed class DocumentLinks : IDisposable
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
     private enum Grammar { Body, Block, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Omitted }
+    private sealed class NoteTarget(string noteClass, bool eligible)
+    {
+        public string Class { get; } = noteClass;
+        public bool Eligible { get; } = eligible;
+        public DocumentBookmark? Bookmark { get; set; }
+        public bool Repeated { get; set; }
+    }
 }

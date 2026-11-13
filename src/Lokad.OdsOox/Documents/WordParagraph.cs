@@ -210,6 +210,49 @@ internal sealed class WordParagraph : IDisposable
         content = true;
     }
 
+    public async Task BeginFieldAsync(WordField? field)
+    {
+        await FlushSpaceAsync().ConfigureAwait(false);
+        await FlushAsync().ConfigureAwait(false);
+        await SwitchLinkAsync(link).ConfigureAwait(false);
+        if (field is not null)
+        {
+            await FieldMarkerAsync("begin", field).ConfigureAwait(false);
+            await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+            await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
+            await DocxWriter.Start(writer, "instrText").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
+            await writer.WriteStringAsync(" " + field.Instruction + " ").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await FieldMarkerAsync("separate", field).ConfigureAwait(false);
+        }
+        // ODF's interoperability whitespace rule treats an opaque field as an inline
+        // content boundary, including an empty cached result. Its own text is literal.
+        content = true;
+    }
+
+    public Task FieldCharactersAsync(string value) => LiteralAsync(value.AsMemory());
+
+    public async Task EndFieldAsync(WordField? field)
+    {
+        await FlushAsync().ConfigureAwait(false);
+        if (field is not null) { await FieldMarkerAsync("end", field).ConfigureAwait(false); }
+    }
+
+    private async Task FieldMarkerAsync(string type, WordField field)
+    {
+        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
+        await DocxWriter.Start(writer, "fldChar").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "fldCharType", type).ConfigureAwait(false);
+        if (type == "begin")
+        {
+            if (field.Locked) { await DocxWriter.Attribute(writer, "fldLock", "1").ConfigureAwait(false); }
+            await DocxWriter.Attribute(writer, "dirty", field.Locked ? "0" : "1").ConfigureAwait(false);
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
     private async Task FlushSpaceAsync()
     {
         if (pendingSpace is not { } pending) { return; }

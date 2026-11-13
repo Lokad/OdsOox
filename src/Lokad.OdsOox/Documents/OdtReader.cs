@@ -360,11 +360,15 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     { context.Unsupported("Notes inside headers/footers or other notes have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                     else
                     {
+                        var target = links.NoteBookmark(xml, suppressIdentities);
                         var note = await Notes.ReadAsync(xml, suppressIdentities).ConfigureAwait(false);
                         var citation = styles.FindNamed(false, Notes.Settings(note.Endnote).Citation);
+                        if (target is not null) { await paragraph.BookmarkAsync(target, false).ConfigureAwait(false); }
                         await paragraph.NoteAsync(note, citation is null ? new() : styles.Format(citation).Run, citation?.Id, false).ConfigureAwait(false);
+                        if (target is not null) { await paragraph.BookmarkAsync(target, true).ConfigureAwait(false); }
                     }
                 }
+                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, context).WriteAsync(xml, paragraph).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";

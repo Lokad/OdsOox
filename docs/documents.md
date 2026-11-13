@@ -150,10 +150,10 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Notes, fields, tracked changes, equations, embedded objects,
-scripts and authored metadata have no mapping in this first increment. Package parts other than
-content.xml/styles.xml and recognized image assets are diagnosed. This is the first M4 production path; those features remain
-required follow-up work, alongside the spreadsheet profile and qualification milestones.
+Temporal/variable fields, tracked changes, equations, embedded objects, scripts and authored
+metadata remain follow-up work. Notes and the page/cross-reference fields described below use
+the same production content path. Broader document coverage, the spreadsheet profile and
+qualification milestones remain open.
 
 Heading IDs/conditional styles, outline fields/table-of-contents generation and unrepresented
 editing metadata remain unsupported. Heading restarts in an ordinary list header, or an item
@@ -178,9 +178,9 @@ and keeps list paragraph text: counters become independent, alphabetic overflow 
 letters, unrepresented numbering sequences suppress the label, ambiguous affixes are omitted
 and legacy distance uses a native separator space. Continuing an active ancestor list is
 diagnosed and uses a new counter in lossy mode. List XML identities map counter references;
-field behavior is not implemented.
+list-label reference fields remain unsupported.
 
-Unsupported table behavior includes fields/formulas and typed scalar behavior beyond retained
+Unsupported table behavior includes table-specific fields/formulas and typed scalar behavior beyond retained
 paragraph text, covered-cell content/styling, noncontiguous repeating headers, relative column
 weights without an absolute table width, and unrepresented style/layout properties. Strict mode
 fails; AllowLossy diagnoses the omitted behavior. It never silently discards covered-cell text.
@@ -260,7 +260,7 @@ These containers add native structure and do not recreate ODF's editing model. N
 margins, backgrounds, borders, padding and unrepresented layout properties require loss permission;
 lossy mode reports omitted formatting and retains supported content. Page/column controls in
 header/footer content and column regions inside these parts require loss permission. Notes,
-fields and spreadsheet-style left/center/right header regions remain unsupported content.
+temporal/variable fields and spreadsheet-style left/center/right header regions remain unsupported content.
 Automatic next-master changes that select different header/footer definitions also require loss
 permission; explicit master assignments remain mapped. Fixed extents must leave positive content
 height after the body gap, and active header/footer minima must leave positive page body height.
@@ -496,8 +496,8 @@ relationships; bookmarks can link between the body and notes.
 Section-specific collection/configuration, chapter restarts, note master pages, prefixes/suffixes,
 synchronized letter numbering and continuation notices remain unsupported. Lossy mode diagnoses
 these settings and retains note text using the documented fallback. Notes inside another note or
-a header/footer remain unsupported content. Cross-reference fields (`text:note-ref`) and broader
-field semantics remain unimplemented. Existing unsupported style properties still require loss
+a header/footer remain unsupported content. Note cross-references use the native field mapping
+below; broader field semantics remain unimplemented. Existing unsupported style properties still require loss
 permission; configured citation styles do not add general superscript/font-scaling support.
 
 Only note identities, marks and settings remain indexed. A later streaming content.xml pass
@@ -518,3 +518,58 @@ Initial native rendering exposed a renderer ignoring document-only numbering sta
 section settings correct that result. Both runs remain under `artifacts/conversion/m4-notes/`.
 Mapping follows ODF §§6.3, 16.31 and 19.874.5 and native
 [footnote properties](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.footnoteproperties).
+
+## Page and cross-reference fields
+
+`text:page-number` and `text:page-count` become native PAGE/NUMPAGES complex fields. Explicit
+decimal, lower/upper Roman and repeated Latin-letter formats use native general-format switches.
+Absent page formats follow the native section numbering. `text:fixed=true` locks the field and
+keeps its cached value; live fields are marked for recalculation. MERGEFORMAT retains result
+formatting during a later update. No converter clock, locale, field evaluator or pagination
+engine participates in conversion.
+
+Bookmark references support text, page and direction through REF/PAGEREF fields. Source names
+resolve through the existing bookmark index and safe native names, including forward references.
+Note references support the same formats: NOTEREF retrieves a citation, PAGEREF its call-site
+page, and REF with a direction switch its relative position. Needed note targets receive native
+bookmarks around their call sites. Unreferenced note IDs introduce no native bookmarks. A
+referenced repeated note requires loss permission: its reference resolves to the first expanded
+copy while all native note bodies survive. Wrong note classes and malformed field markup fail.
+
+Fields work inside ordinary paragraphs, spans, hyperlinks, lists, cells, headers/footers and
+note bodies. Cached character data is literal, including significant spaces and Unicode; it
+streams through the admitted paragraph buffer. Surrounding paragraph whitespace follows the
+ODF interoperability rule for opaque inline fields. Empty caches still retain real fields.
+Only target identities remain indexed. Source fields permitting character data cannot contain
+nested spans, fields or other element content. Source attributes with unrepresented semantics
+still require loss permission.
+
+Adjacent/adjusted page selection requires page-existence checks and remains unsupported;
+lossy mode retains its literal cached display without a misleading live field. The same policy
+applies to unavailable destinations, chapter/list-label reference formats and unsupported number
+formats. Synchronized letter sequences remain unsupported under the declared ODF 1.2/1.3
+profile. Temporal, metadata, variable, sequence and other field families remain open work.
+
+The authored fixture qualifies fifteen fields across body, header, footer and footnote stories,
+page starts 3/4, total pages, Roman formatting, a locked cached value, forward targets and note
+binding. Six schema-valid mutations fail intent. One moves an empty field while preserving its
+instruction, cached value and paragraph text. Only explicit one-twip empty layout carriers and
+native note separators are excluded from field paragraph positions; ordinary authored empties
+remain significant. Independent reading accepts simple and complex field representations.
+An exporter REF over a citation-only bookmark can represent the same note value as NOTEREF;
+every duplicate named destination must resolve to the expected citation/body. Additional text
+or a changed duplicate fails intent. Raw instructions and duplicated ranges remain package
+differences. Initial dirty flags are recorded separately from operation/result fidelity.
+In the actual reference export, one duplicated note range has no end marker and the other
+encloses no citation; those bindings still fail intent despite passing SDK/base-schema checks.
+
+Both source/native renderings have two pages. Live page totals and cross-references agree;
+separator lengths and small geometry differ. The pinned renderer displays 3 instead of the
+fixed field's authored LOCK value for both inputs, despite the native lock and preserved cache.
+Its DOCX export drops that lock and changes the cache. An explicit false letter-synchronization
+probe at page 28 renders ab instead of the ODF 1.3/OOXML repeated-letter bb. Original inputs,
+native caches/instructions and these mismatches remain visible; rendered agreement does not
+establish fixed-value or alphabetic fidelity. Evidence is under `artifacts/conversion/m4-fields/`.
+Mapping follows ODF §§6.1.2, 7.3.4, 7.5.18.2, 7.7.6–7, 19.505 and 19.809 and native
+[complex fields](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.fieldchar)
+and [format switches](https://support.microsoft.com/en-us/word/format-field-results).

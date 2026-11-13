@@ -27,5 +27,6 @@
     <None Include="pages.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="headers.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="notes.odt" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="fields.odt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>
