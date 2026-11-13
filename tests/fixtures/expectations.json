@@ -745,6 +745,277 @@
           }
         ]
       }
+    },
+    "variables": {
+      "paragraphs": [
+        "Client: Red; get Red.",
+        "Change: get Blue.",
+        "User: Global  世界 🧮.",
+        "Hidden: ; tail.",
+        "Forward: 1 / 1 / below.",
+        "Figure 1 caption.",
+        "Next 2; repeat 2.",
+        "Reset VII; next VIII.",
+        "Literal Quote \" and \\ 世界 🧮; get Quote \" and \\ 世界 🧮.",
+        "Cell Global  世界 🧮.",
+        "Cell Global  世界 🧮.",
+        "Note."
+      ],
+      "variables": {
+        "User": "Global  世界 🧮"
+      },
+      "variableFields": [
+        {
+          "story": "body",
+          "index": 0,
+          "paragraph": 0,
+          "offset": 8,
+          "operation": "SET",
+          "result": "",
+          "assignment": "red",
+          "value": "Red",
+          "hidden": false
+        },
+        {
+          "story": "body",
+          "index": 1,
+          "paragraph": 0,
+          "offset": 8,
+          "operation": "REF",
+          "result": "Red",
+          "assignment": "red"
+        },
+        {
+          "story": "body",
+          "index": 2,
+          "paragraph": 0,
+          "offset": 17,
+          "operation": "REF",
+          "result": "Red",
+          "assignment": "red"
+        },
+        {
+          "story": "body",
+          "index": 3,
+          "paragraph": 1,
+          "offset": 8,
+          "operation": "SET",
+          "result": "Blue",
+          "assignment": "blue",
+          "value": "Blue",
+          "hidden": true
+        },
+        {
+          "story": "body",
+          "index": 4,
+          "paragraph": 1,
+          "offset": 12,
+          "operation": "REF",
+          "result": "Blue",
+          "assignment": "blue"
+        },
+        {
+          "story": "body",
+          "index": 5,
+          "paragraph": 2,
+          "offset": 6,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User",
+          "hidden": false
+        },
+        {
+          "story": "body",
+          "index": 6,
+          "paragraph": 3,
+          "offset": 8,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User",
+          "hidden": true
+        },
+        {
+          "story": "body",
+          "index": 7,
+          "paragraph": 4,
+          "offset": 9,
+          "operation": "REF",
+          "result": "1",
+          "target": "first",
+          "direction": false
+        },
+        {
+          "story": "body",
+          "index": 8,
+          "paragraph": 4,
+          "offset": 13,
+          "operation": "PAGEREF",
+          "result": "1",
+          "target": "first",
+          "direction": false
+        },
+        {
+          "story": "body",
+          "index": 9,
+          "paragraph": 4,
+          "offset": 17,
+          "operation": "REF",
+          "result": "below",
+          "target": "first",
+          "direction": true
+        },
+        {
+          "story": "body",
+          "index": 10,
+          "paragraph": 5,
+          "offset": 7,
+          "operation": "SEQ",
+          "result": "1",
+          "counter": "Figure",
+          "action": "increment",
+          "format": "Arabic",
+          "sequence": "first"
+        },
+        {
+          "story": "body",
+          "index": 11,
+          "paragraph": 6,
+          "offset": 5,
+          "operation": "SEQ",
+          "result": "2",
+          "counter": "Figure",
+          "action": "increment",
+          "format": "Arabic"
+        },
+        {
+          "story": "body",
+          "index": 12,
+          "paragraph": 6,
+          "offset": 15,
+          "operation": "SEQ",
+          "result": "2",
+          "counter": "Figure",
+          "action": "repeat",
+          "format": "Arabic"
+        },
+        {
+          "story": "body",
+          "index": 13,
+          "paragraph": 7,
+          "offset": 6,
+          "operation": "SEQ",
+          "result": "VII",
+          "counter": "Figure",
+          "action": "reset",
+          "format": "ROMAN",
+          "reset": 7
+        },
+        {
+          "story": "body",
+          "index": 14,
+          "paragraph": 7,
+          "offset": 16,
+          "operation": "SEQ",
+          "result": "VIII",
+          "counter": "Figure",
+          "action": "increment",
+          "format": "ROMAN"
+        },
+        {
+          "story": "body",
+          "index": 15,
+          "paragraph": 8,
+          "offset": 8,
+          "operation": "SET",
+          "result": "",
+          "assignment": "quoted",
+          "value": "Quote \" and \\ 世界 🧮",
+          "hidden": false
+        },
+        {
+          "story": "body",
+          "index": 16,
+          "paragraph": 8,
+          "offset": 8,
+          "operation": "REF",
+          "result": "Quote \" and \\ 世界 🧮",
+          "assignment": "quoted"
+        },
+        {
+          "story": "body",
+          "index": 17,
+          "paragraph": 8,
+          "offset": 33,
+          "operation": "REF",
+          "result": "Quote \" and \\ 世界 🧮",
+          "assignment": "quoted"
+        },
+        {
+          "story": "body",
+          "index": 18,
+          "paragraph": 9,
+          "offset": 5,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User",
+          "hidden": false
+        },
+        {
+          "story": "body",
+          "index": 19,
+          "paragraph": 10,
+          "offset": 5,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User",
+          "hidden": false
+        },
+        {
+          "story": "footnotes",
+          "index": 0,
+          "paragraph": 0,
+          "offset": 5,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User"
+        },
+        {
+          "story": "footnotes",
+          "index": 1,
+          "paragraph": 0,
+          "offset": 27,
+          "operation": "REF",
+          "result": "1",
+          "target": "first"
+        },
+        {
+          "story": "header",
+          "index": 0,
+          "paragraph": 0,
+          "offset": 7,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User"
+        },
+        {
+          "story": "header",
+          "index": 1,
+          "paragraph": 0,
+          "offset": 29,
+          "operation": "REF",
+          "result": "1",
+          "target": "first"
+        },
+        {
+          "story": "footer",
+          "index": 0,
+          "paragraph": 0,
+          "offset": 7,
+          "operation": "DOCVARIABLE",
+          "result": "Global  世界 🧮",
+          "variable": "User"
+        }
+      ]
     }
   }
 }

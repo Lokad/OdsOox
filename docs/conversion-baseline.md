@@ -186,3 +186,22 @@ read-only DOCPROPERTY representation can express the same field meaning; raw pac
 different. The pinned source/reference path's missing custom date display and mis-scoped picture
 remain substantive findings. Producer/timestamp changes and renderer-selected keyword delimiters
 are recorded separately, without adding normalization exceptions or waiving cached text.
+
+Variable qualification compares the native state graph independently of displayed text. Every
+SET has its authored value and distinct assignment identity; each REF reads the intended preceding
+assignment. Static DOCVARIABLE lookups resolve settings values through the package relationship, and SEQ fields retain counter
+identity, increment/repeat/reset action and number format. Sequence references enclose the actual
+target field at its intended position. Caches, hidden runs, locks and story attachment are separate
+checks. SET caches are retained in field dumps but do not contribute visible characters, following
+the field's normative empty display. A visible setter's source display is checked on its REF;
+an auxiliary SET cache can differ without changing that display or the assignment value.
+This semantic rule does not remove any package bytes. Generated aliases are representation choices; changed
+bindings, state values, caches or visibility fail intent. Raw and normalized package comparisons
+continue to retain every byte with an empty exception allowlist.
+Instruction reading accepts switch order, explicit default increment, optional MERGEFORMAT and
+reference hyperlink switches while still checking number formats, state actions and destinations.
+
+Pinned variable rendering resolves native header targets that source import misses, but
+truncates standard-escaped SET literals. Separate plain Unicode, quote and backslash controls
+isolate that renderer behavior; preserved native values/caches are not treated as visual proof.
+Note geometry and exact raster differences remain explicit, with no new normalization rule.

@@ -28,12 +28,12 @@ public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, 
         var errors = new List<string>();
         var paragraph = -1;
         var offset = 0;
+        var visible = new Dictionary<XElement, string>();
         foreach (var element in document.Descendants())
         {
             var position = new DocumentPosition(Math.Max(0, paragraph), offset);
-            if (element.Name == w + "p") { paragraph++; offset = 0; }
-            else if (element.Name == w + "t") { offset += element.Value.Length; }
-            else if (element.Name == w + "br" && (string?)element.Attribute(w + "type") is null or "textWrapping" || element.Name == w + "tab" && element.Parent?.Name == w + "r") { offset++; }
+            if (element.Name == w + "p") { paragraph++; offset = 0; visible.Clear(); foreach (var item in DocumentText.Walk(element)) { visible[item.Node] = item.Text; } }
+            else if (element.Name == w + "t" || element.Name == w + "br" || element.Name == w + "tab") { offset += visible.TryGetValue(element, out var text) ? text.Length : 0; }
             else if (element.Name == w + "drawing" && element.Elements().Any(e => e.Name.LocalName == "inline")) { offset++; }
             else if (element.Name == w + "bookmarkStart")
             {
@@ -61,7 +61,7 @@ public sealed record DocumentNavigation(IReadOnlyList<BookmarkRange> Bookmarks, 
                         || (string?)relationship.Attribute("Type") != r.NamespaceName + "/hyperlink") { errors.Add("Unresolved hyperlink relationship."); }
                     else { target = (string?)relationship.Attribute("Target"); }
                 }
-                var text = string.Concat(element.Descendants().Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "br" && (string?)e.Attribute(w + "type") is null or "textWrapping" ? "\n" : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "drawing" && e.Elements().Any(child => child.Name.LocalName == "inline") ? "\uFFFC" : ""));
+                var text = string.Concat(element.Descendants().Select(e => e.Name == w + "drawing" && e.Elements().Any(child => child.Name.LocalName == "inline") ? "\uFFFC" : visible.TryGetValue(e, out var value) ? value : ""));
                 links.Add(new(position, text.Length, target, (string?)element.Attribute(w + "anchor"), (string?)element.Attribute(w + "tooltip"), (string?)element.Attribute(w + "tgtFrame")));
             }
         }

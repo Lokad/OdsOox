@@ -502,6 +502,32 @@ using (var zip = new ZipArchive(metadataOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: native core/application/custom properties, distinct authors, typed values and bound metadata fields across stories verified; {metadataOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var variableInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "variables.odt"));
+using var variableOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(variableInput, variableOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!variableInput.CanRead || !variableOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed variable conversion ownership failed."); }
+using (var zip = new ZipArchive(variableOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing variable part.")).Open(); return XDocument.Load(stream); }
+    var main = ReadPart("word/document.xml"); var codes = main.Descendants(w + "instrText").Select(c => c.Value.Trim()).ToArray();
+    var parts = zip.Entries.Where(e => e.FullName.StartsWith("word/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => ReadPart(e.FullName)).ToArray();
+    var all = parts.SelectMany(p => p.Descendants(w + "instrText")).Select(c => c.Value.Trim()).ToArray();
+    var setters = codes.Where(c => c.StartsWith("SET ", StringComparison.Ordinal)).Select(c => c.Split(' ')[1]).ToArray();
+    var value = ReadPart("word/settings.xml").Descendants(w + "docVar").Single();
+    var bookmark = main.Descendants(w + "bookmarkStart").Single(); var target = (string?)bookmark.Attribute(w + "name");
+    if (codes.Length != 20 || all.Length != 25 || setters.Length != 3 || setters.Distinct(StringComparer.OrdinalIgnoreCase).Count() != 3
+        || codes[0] != "SET " + setters[0] + " \"Red\"" || codes[1] != "REF " + setters[0] + " \\* MERGEFORMAT" || codes[2] != codes[1]
+        || codes[4] != "REF " + setters[1] + " \\* MERGEFORMAT" || all.Count(c => c.StartsWith("DOCVARIABLE ", StringComparison.Ordinal)) != 7
+        || all.Count(c => c.StartsWith("SEQ ", StringComparison.Ordinal)) != 5 || !codes.Contains("SEQ Figure \\c \\* Arabic \\* MERGEFORMAT")
+        || !codes.Contains("SEQ Figure \\r 7 \\* ROMAN \\* MERGEFORMAT") || !codes.Contains("PAGEREF " + target + " \\* MERGEFORMAT")
+        || (string?)value.Attribute(w + "name") != "User" || (string?)value.Attribute(w + "val") != "Global  世界 🧮"
+        || !main.Descendants(w + "r").Any(r => r.Element(w + "t")?.Value == "Blue" && (string?)r.Element(w + "rPr")?.Element(w + "vanish")?.Attribute(w + "val") == "1")
+        || ReadPart("word/footnotes.xml").Descendants(w + "instrText").Count() != 2 || ReadPart("word/header1.xml").Descendants(w + "instrText").Count() != 2)
+    { throw new InvalidDataException("Installed assignment identities, static settings, sequence operations, hidden caches or story bindings differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: distinct SET/REF assignments, DOCVARIABLE settings, native sequences and forward references across stories verified; {variableOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

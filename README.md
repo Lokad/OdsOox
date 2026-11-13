@@ -19,7 +19,8 @@ geometry and master assignments, section columns, page/column breaks, and native
 with ordinary, left-page and first-page variants, plus native footnotes/endnotes with custom
 citation marks and rich note bodies, live/locked page fields and native bookmark/note
 cross-references, live/locked date/time fields with scoped pictures and locales, and native
-core/custom document properties with bound metadata fields. Read its
+core/custom document properties with bound metadata fields, literal string variables, static
+user variables and basic sequences with native references. Read its
 [document support profile](docs/documents.md): broader document layout and semantics remain open;
 unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks

@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:ooow="http://openoffice.org/2004/writer" office:version="1.3">
+  <office:automatic-styles><style:style style:name="First" style:family="paragraph" style:master-page-name="A"/></office:automatic-styles>
+  <office:body><office:text>
+    <text:variable-decls><text:variable-decl text:name="Client" office:value-type="string"/></text:variable-decls><text:sequence-decls><text:sequence-decl text:name="Figure" text:display-outline-level="0"/></text:sequence-decls><text:user-field-decls><text:user-field-decl text:name="User" office:value-type="string" office:string-value="Global  世界 🧮"/></text:user-field-decls>
+    <text:p text:style-name="First">Client: <text:variable-set text:name="Client" office:value-type="string" office:string-value="Red" text:display="value">Red</text:variable-set>; get <text:variable-get text:name="Client">Red</text:variable-get>.</text:p>
+    <text:p>Change: <text:variable-set text:name="Client" office:value-type="string" office:string-value="Blue" text:display="none">Blue</text:variable-set>get <text:variable-get text:name="Client">Blue</text:variable-get>.</text:p>
+    <text:p>User: <text:user-field-get text:name="User">Global  世界 🧮</text:user-field-get>.</text:p>
+    <text:p>Hidden: <text:user-field-get text:name="User" text:display="none">Global  世界 🧮</text:user-field-get>; tail.</text:p>
+    <text:p>Forward: <text:sequence-ref text:ref-name="first" text:reference-format="value">1</text:sequence-ref> / <text:sequence-ref text:ref-name="first" text:reference-format="page">1</text:sequence-ref> / <text:sequence-ref text:ref-name="first" text:reference-format="direction">below</text:sequence-ref>.</text:p>
+    <text:p>Figure <text:sequence text:name="Figure" text:formula="ooow:Figure+1" style:num-format="1" text:ref-name="first">1</text:sequence> caption.</text:p>
+    <text:p>Next <text:sequence text:name="Figure" text:formula="ooow:Figure+1" style:num-format="1">2</text:sequence>; repeat <text:sequence text:name="Figure" text:formula="ooow:Figure" style:num-format="1">2</text:sequence>.</text:p>
+    <text:p>Reset <text:sequence text:name="Figure" text:formula="ooow:7" style:num-format="I">VII</text:sequence>; next <text:sequence text:name="Figure" text:formula="ooow:Figure+1" style:num-format="I">VIII</text:sequence>.</text:p>
+    <text:p>Literal <text:variable-set text:name="Client" office:value-type="string" text:formula="ooow:&quot;Quote &quot;&quot; and \ 世界 🧮&quot;" text:display="value">Quote &quot; and \ 世界 🧮</text:variable-set>; get <text:variable-get text:name="Client">Quote &quot; and \ 世界 🧮</text:variable-get>.</text:p>
+    <table:table table:name="Values"><table:table-column table:number-columns-repeated="2"/><table:table-row><table:table-cell table:number-columns-repeated="2"><text:p>Cell <text:user-field-get text:name="User">Global  世界 🧮</text:user-field-get>.</text:p></table:table-cell></table:table-row></table:table>
+    <text:p>Note<text:note text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p>Note <text:user-field-get text:name="User">Global  世界 🧮</text:user-field-get>; figure <text:sequence-ref text:ref-name="first" text:reference-format="value">1</text:sequence-ref>.</text:p></text:note-body></text:note>.</text:p>
+  </office:text></office:body>
+</office:document-content>

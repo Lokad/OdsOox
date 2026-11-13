@@ -4,7 +4,10 @@ using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
 
-public sealed record FieldFormat(string? Language, string? Color);
+public sealed record FieldFormat(string? Language, string? Color)
+{
+    public bool Hidden { get; init; }
+}
 public sealed record FieldValue(string Part, int Paragraph, int Offset, string Instruction, string Result, bool Locked, bool Dirty)
 {
     public IReadOnlyList<FieldFormat> InstructionFormats { get; init; } = [];
@@ -29,8 +32,8 @@ public sealed record DocumentFields(IReadOnlyList<FieldValue> Values, IReadOnlyL
             foreach (var (paragraph, index) in xml.Descendants(w + "p").Where(p => !Carrier(p) && !p.Ancestors().Any(n => n.Name == w + "footnote" || n.Name == w + "endnote"
                 ? (string?)n.Attribute(w + "type") is "separator" or "continuationSeparator" or "continuationNotice" : false)).Select((p, i) => (p, i)))
             {
-                var offset = 0; var stack = new Stack<Frame>();
-                foreach (var node in paragraph.Descendants())
+                var stack = new Stack<Frame>();
+                foreach (var (node, offset, _) in DocumentText.Walk(paragraph))
                 {
                     if (node.Name == w + "fldSimple")
                     {
@@ -62,7 +65,6 @@ public sealed record DocumentFields(IReadOnlyList<FieldValue> Values, IReadOnlyL
                     {
                         var text = node.Name == w + "t" ? node.Value : node.Name == w + "tab" ? "\t" : "\n";
                         foreach (var frame in stack.Where(f => f.Separated)) { frame.Result.Append(text); frame.ResultFormats.Add(Format(node)); }
-                        offset += text.Length;
                     }
                 }
                 if (stack.Count != 0) { errors.Add("A field crosses its paragraph boundary or has no ending."); }
@@ -73,20 +75,22 @@ public sealed record DocumentFields(IReadOnlyList<FieldValue> Values, IReadOnlyL
         {
             var run = node.Ancestors(w + "r").FirstOrDefault()?.Element(w + "rPr");
             var paragraph = node.Ancestors(w + "p").FirstOrDefault()?.Element(w + "pPr");
-            return new(Property("lang"), Property("color"));
+            var hidden = Property("vanish");
+            return new(Property("lang"), Property("color")) { Hidden = hidden is "1" or "true" or "on" };
             string? Property(string name)
             {
-                var direct = (string?)run?.Element(w + name)?.Attribute(w + "val"); if (direct is not null) { return direct; }
+                var direct = Value(run?.Element(w + name)); if (direct is not null) { return direct; }
                 foreach (var id in new[] { (string?)run?.Element(w + "rStyle")?.Attribute(w + "val"), (string?)paragraph?.Element(w + "pStyle")?.Attribute(w + "val") })
                 {
                     var current = id; var visited = new HashSet<string>();
                     while (current is not null && visited.Add(current) && definitions.TryGetValue(current, out var matches) && matches.Length == 1)
                     {
-                        var definition = matches[0]; var value = (string?)definition.Element(w + "rPr")?.Element(w + name)?.Attribute(w + "val");
+                        var definition = matches[0]; var value = Value(definition.Element(w + "rPr")?.Element(w + name));
                         if (value is not null) { return value; } current = (string?)definition.Element(w + "basedOn")?.Attribute(w + "val");
                     }
                 }
-                return (string?)styles.Root?.Element(w + "docDefaults")?.Element(w + "rPrDefault")?.Element(w + "rPr")?.Element(w + name)?.Attribute(w + "val");
+                return Value(styles.Root?.Element(w + "docDefaults")?.Element(w + "rPrDefault")?.Element(w + "rPr")?.Element(w + name));
+                string? Value(XElement? element) => element is null ? null : (string?)element.Attribute(w + "val") ?? (name == "vanish" ? "1" : null);
             }
         }
         static bool Flag(XElement node, string name) => (string?)node.Attribute(node.Name.Namespace + name) is "true" or "1" or "on";

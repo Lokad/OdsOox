@@ -667,7 +667,7 @@ field attributes fail. Unmapped metadata elements/attributes and statistics outs
 integer bounds require loss permission. Editing-duration metadata maps only when nonnegative,
 expressible in whole minutes and within the native integer range; its formatted field remains
 unsupported and retains diagnosed cached text. Templates, auto-reload links, RDF metadata,
-additional statistics, variables and sequences remain future work. Spreadsheet metadata still
+additional statistics and broader field expressions remain future work. Spreadsheet metadata still
 requires loss permission until its own preservation path exists.
 
 The authored fixture checks 23 fields plus core/application/custom property values and types.
@@ -688,3 +688,55 @@ parity. Receipts, property/field dumps, schemas and renderings are under
 
 Mapping follows ODF 1.3 §§4.3, 7.5 and 19.328, ECMA-376 Parts 1/2 property vocabularies and the
 [Word custom DOCPROPERTY extension](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/fc55f49e-2ca4-4366-8e35-bd8b228155a8).
+
+## Variables and sequences
+
+Declared simple string variables retain literal assignments and getters in main-body paragraphs,
+spans, hyperlinks, lists and table cells. Each assignment uses a distinct native SET target;
+visible setters add a REF display, and getters bind to their last preceding assignment. Later
+source assignments therefore do not redirect earlier getters. Source caches remain independent
+of the actual assignment value. Hidden setters retain their cached characters without showing
+them. A SET field intrinsically has no displayed result.
+
+String user variables with static values use native settings `docVars` and DOCVARIABLE fields.
+Their getters work across the body, headers/footers and notes. Exact source names are retained
+where native lookup is unambiguous; deterministic aliases separate case collisions and prepare
+safe sequence identifiers. Field arguments escape literal quotes and backslashes. These user
+variables are distinct from user-defined document properties.
+
+Basic sequences use SEQ fields with default/increment, repeat or nonnegative integer reset
+operations and Arabic, Roman or Latin formats. Named sequence occurrences have bookmarks around
+the actual field. Forward value, page and direction references use REF/PAGEREF, including in
+headers/footers and notes. Cached characters, visibility, attachment and target identity are
+checked independently. Empty number formats retain hidden caches. Repeated cells replay state
+updates; repeated reference identities retain the existing diagnosed first-copy policy.
+Replayed rows/cells preserve inherited bindings for supported formula prefixes, so their
+assignments and counters follow the same ordinary conversion path.
+
+The expression profile recognizes literal string constants and basic sequence expressions in
+the known ODF/OpenOffice formula namespaces. It does not evaluate general formulas or prompt for
+interactive input. Numeric/date/time variables, computed user variables, chapter-dependent
+sequences or declared chapter separators, caption/text/chapter reference projections and broader numbering formats require
+diagnosed cached-text fallback. A state update in a note/header/footer, an omitted source
+structure or an interactive input invalidates the affected definition's live mapping throughout
+the conversion. Simple variable getters outside the main body also require fallback because
+their page/story-dependent value cannot be established by this stream path. Undefined getters
+before the first assignment require fallback; missing/duplicate declarations, conflicting types
+and nested cache markup fail as malformed input.
+
+The converter resolves the source assignment graph once. Editing an existing SET value updates
+its bound REF fields in a consuming editor; inserting a new SET does not rebuild the original
+ODF assignment graph. SEQ and DOCVARIABLE recalculation also belongs to the editor. Conversion
+does not evaluate fields, read a clock or start an external application.
+
+Mapping follows ODF 1.3 §§7.4.1–7.4.18 and ECMA-376 Part 1 §§17.16.5.15, 17.16.5.56–57.
+Field argument escaping follows ECMA-376 Part 1 §17.16.1.
+
+The authored source and native target each render to one page with the pinned reference.
+Native header references resolve where the source renderer reports a missing sequence target.
+The pinned native renderer truncates SET values containing escaped quotes or backslashes;
+plain Unicode controls render correctly. The original native instructions, actual values and
+complete caches pass independent checks and remain in the package. This renderer finding and
+note separator/spacing differences prevent a visual-parity claim. The converter keeps the
+standard's escaping rather than changing the field meaning to suit that renderer. Evidence
+and isolated controls remain under `artifacts/conversion/m4-variables/`.

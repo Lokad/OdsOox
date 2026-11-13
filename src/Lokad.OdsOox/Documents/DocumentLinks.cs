@@ -52,6 +52,9 @@ internal sealed class DocumentLinks : IDisposable
     private long bytes;
     private DocumentBookmark? top;
     private int nextStory;
+    private readonly HashSet<string> fieldNames = new(StringComparer.OrdinalIgnoreCase);
+    private long nextFieldName;
+    private int nextFieldBookmark;
     public IEnumerable<KeyValuePair<string, string>> Relationships => CurrentRelationships;
 
     public DocumentLinks(IMemoryBudget budget, ConversionContext context)
@@ -173,6 +176,9 @@ internal sealed class DocumentLinks : IDisposable
             if (bookmark.NativeName.Length == 0) { bookmark.NativeName = Generated(); }
         }
         if (top is not null) { top = top with { Id = ordered.Count, NativeName = Generated() }; }
+        Admit(ordered.Count * 256L + used.Count * 128L);
+        foreach (var name in used) { fieldNames.Add(name); }
+        nextFieldBookmark = ordered.Count + (top is null ? 0 : 1);
         scratch.TryResize(0);
 
         string Generated()
@@ -182,6 +188,17 @@ internal sealed class DocumentLinks : IDisposable
             return name;
         }
     }
+
+    public void ReserveFieldName(string name)
+    { if (!fieldNames.Contains(name)) { Admit(512 + name.Length * 4L); fieldNames.Add(name); } }
+    public string NextFieldName()
+    {
+        string name;
+        do { context.CancellationToken.ThrowIfCancellationRequested(); name = "OdsField" + checked(++nextFieldName).ToString(CultureInfo.InvariantCulture); } while (fieldNames.Contains(name));
+        return name;
+    }
+    public DocumentBookmark FieldBookmark()
+    { Admit(1024); return new("", checked(nextFieldBookmark++), true) { NativeName = NextFieldName(), Eligible = true, Closed = true }; }
 
     public DocumentBookmark? Bookmark(XmlPart xml, bool suppress)
     {

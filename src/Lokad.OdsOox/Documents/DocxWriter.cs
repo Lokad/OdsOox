@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, DocumentImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -101,7 +101,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
         }
-        if (pages.Stories.Even || notes.Any)
+        if (pages.Stories.Even || notes.Any || variables.HasUserValues)
         {
             await WritePartAsync("word/settings.xml", async writer =>
             {
@@ -120,6 +120,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
+                await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
@@ -128,7 +129,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
-            if (pages.Stories.Even || notes.Any) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
+            if (pages.Stories.Even || notes.Any || variables.HasUserValues) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
             if (notes.Endnotes) { await RelationshipAsync(writer, "endnotes", "endnotes", "endnotes.xml").ConfigureAwait(false); }
             if (pages.Stories.Any)
@@ -193,7 +194,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await StoryType("header0.xml", "header").ConfigureAwait(false); await StoryType("footer0.xml", "footer").ConfigureAwait(false);
                 foreach (var story in pages.Stories.Parts) { await StoryType(story.Part, story.Footer ? "footer" : "header").ConfigureAwait(false); }
             }
-            if (pages.Stories.Even || notes.Any) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
+            if (pages.Stories.Even || notes.Any || variables.HasUserValues) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -316,6 +317,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.Bold is { } bold) { await Value(writer, "b", bold ? "1" : "0").ConfigureAwait(false); }
         if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
+        if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
         if (baseline != 0) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
         if (format.HalfPoints is { } size) { await Value(writer, "sz", Invariant(size)).ConfigureAwait(false); }

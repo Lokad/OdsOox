@@ -226,6 +226,7 @@ public static class ContentExpectations
             if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("fields", out _)) { errors.AddRange(FieldExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("variableFields", out _)) { errors.AddRange(VariableExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
             Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
             if (intent.TryGetProperty("sections", out var sectionIntent))
@@ -336,8 +337,7 @@ public static class ContentExpectations
                 var actual = document.Descendants(w + "p").SelectMany((p, i) => p.Descendants(w + "br").Where(b => (string?)b.Attribute(w + "type") == "column").Select(_ => i));
                 Require(actual.SequenceEqual(columnBreaks.EnumerateArray().Select(b => b.GetInt32())), "Column break paragraphs differ.");
             }
-            string ParagraphText(XElement paragraph) => string.Concat(paragraph.Descendants()
-                .Select(e => e.Name == w + "t" ? e.Value : e.Name == w + "tab" && e.Parent?.Name == w + "r" ? "\t" : e.Name == w + "br" && (string?)e.Attribute(w + "type") is null or "textWrapping" ? "\n" : ""));
+            string ParagraphText(XElement paragraph) => DocumentText.Read(paragraph);
         }
 
         XDocument ReadXml(string name)

@@ -94,3 +94,14 @@ write the native delimiter without repeated concatenation. Repeated fields reuse
 names/instructions, so processed occurrences do not accumulate reservations. Metadata value
 storage scales with actual retained metadata; ordinary body caches continue to stream. Property
 values and output buffers remain owned through awaited property-part writes and cancellation.
+
+Variable declarations, static user values and named sequence destinations share one retained
+conversion-local owner. Temporary decoding and native-name preparation admit builder/copy and
+index overlap before allocation. Simple assignments replace one current name per declaration;
+generated occurrence names use a monotonic identity counter without retaining every processed
+assignment. This counter is identity state, not a processing allowance. Cached gets and explicit-
+value setter displays stream; only a setter whose literal value is its character content needs
+an admitted temporary string. All retained values and field/output buffers stay owned through
+awaited settings/story I/O, including cancellation, and are refunded after completion.
+Repeated row/cell snapshots admit formula-prefix scratch before copying inherited namespace
+bindings used in attribute values; scratch remains owned until the namespace write finishes.

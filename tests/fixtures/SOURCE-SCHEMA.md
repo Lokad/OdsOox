@@ -60,3 +60,8 @@ required hyperlink `xlink:type` and failed; the original audit is retained under
 `artifacts/conversion/m4-metadata/probe/source-audit-initial.json`. The corrected audit is under
 `artifacts/conversion/m4-metadata/final/source-schema.json`. Property binding, native schemas,
 cached values and renderer behavior are independent of that source conformance result.
+
+The variable/sequence feature's content and styles pass ODF 1.3; the audit is retained under
+`artifacts/conversion/m4-variables/final/source-schema.json`. This validates declarations,
+literal assignments, sequence expressions and cross-story getters/reference markup separately
+from the native state graph, cached displays and renderer behavior.

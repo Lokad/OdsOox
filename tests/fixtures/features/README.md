@@ -335,3 +335,18 @@ the value and declaring scope. Keyword delimiters, link appearance, note spacing
 differ; pixels fail. Native XML properties/caches and actual rendered values remain separate
 checks. The qualification receipt, independent property schemas, field dumps, repeated-reference
 comparisons and font inventory are under `artifacts/conversion/m4-metadata/`.
+
+`variables.odt.xml` and its styles sidecar are original MIT ODF 1.3 inputs covering 25 native
+stateful fields: three simple string assignments and their getters, static user values across
+body/table/note/header/footer stories, hidden caches, quoted formula literals, sequence increment,
+repeat and Roman reset operations, plus forward value/page/direction references. The source
+parts pass ODF 1.3. Independent authored intent resolves values, assignment/counter identities,
+native settings through their package relationship, reference ranges, positions and visibility; fourteen schema-valid mutations
+must fail. Generated native names are not hard-coded into intent. Exact package comparisons,
+source conformance, native schemas, semantic checks and renderings remain separate evidence.
+
+The pinned source renderer misses the header sequence target; native rendering resolves it.
+The native renderer truncates quote/backslash SET literals even though the instructions follow
+ECMA's escaping and preserve complete values/caches. A separate plain Unicode control renders
+correctly. One page on both sides, differing note geometry and unequal raster bytes do not
+establish visual parity. Evidence and controls are under `artifacts/conversion/m4-variables/`.

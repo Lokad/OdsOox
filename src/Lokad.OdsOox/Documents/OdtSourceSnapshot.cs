@@ -8,6 +8,7 @@ namespace Lokad.OdsOox;
 internal sealed class OdtSourceSnapshot : IDisposable
 {
     private readonly ConversionContext context;
+    private readonly IMemoryBudget budget;
     private readonly IMemoryReservation memory;
     private readonly List<XmlSourcePosition> lists = [];
     private readonly List<XmlSourcePosition> notes = [];
@@ -19,6 +20,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
     public OdtSourceSnapshot(IMemoryBudget budget, ConversionContext context)
     {
         this.context = context;
+        this.budget = budget;
         memory = context.Reserve(budget, 192 * 1024);
         bytes = new(this);
     }
@@ -39,6 +41,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
             if (reader.NodeType == XmlNodeType.Element)
             {
                 if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "section") { HasIdentities = true; }
+                if (source.Is(OdfPackage.Text, "sequence") && reader.GetAttribute("ref-name", OdfPackage.Text) is not null) { HasIdentities = true; }
                 if (source.Is(OdfPackage.Text, "list"))
                 {
                     if (lists.Count == lists.Capacity)
@@ -69,6 +72,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
                     } while (reader.MoveToNextAttribute());
                     reader.MoveToElement();
                 }
+                await WriteFormulaNamespaceAsync(reader, writer).ConfigureAwait(false);
                 if (reader.IsEmptyElement)
                 {
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -91,6 +95,20 @@ internal sealed class OdtSourceSnapshot : IDisposable
             if (!await source.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated source element is incomplete."); }
         }
         await writer.FlushAsync().ConfigureAwait(false);
+    }
+
+    private async Task WriteFormulaNamespaceAsync(XmlReader reader, XmlWriter writer)
+    {
+        // Formula prefixes occur in attribute values, so XmlWriter cannot infer
+        // their bindings when the declaring ancestor lies outside this snapshot.
+        var formula = reader.GetAttribute("formula", OdfPackage.Text);
+        if (formula is null) { return; }
+        var colon = formula.IndexOf(':'); if (colon <= 0) { return; }
+        using var scratch = context.Reserve(budget, checked(65536 + formula.Length * 8L));
+        var prefix = formula[..colon]; var ns = reader.LookupNamespace(prefix);
+        if (ns is "http://openoffice.org/2004/writer" or "urn:oasis:names:tc:opendocument:xmlns:of:1.2"
+            && reader.GetAttribute(prefix, "http://www.w3.org/2000/xmlns/") is null)
+        { await writer.WriteAttributeStringAsync("xmlns", prefix, "http://www.w3.org/2000/xmlns/", ns).ConfigureAwait(false); }
     }
 
     private void Admit(int capacity, int listCapacity)
