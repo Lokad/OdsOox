@@ -1,5 +1,12 @@
 # Development-only child-process runner shared by reference conversion and rendering.
 function Invoke-ReferenceProcess {
+    param([string] $Executable, [string[]] $Arguments, [string] $LogPath, [int] $TimeoutSeconds)
+    return (Measure-ReferenceProcess $Executable $Arguments $LogPath $TimeoutSeconds).Text
+}
+
+# Elapsed time includes process startup, stdout/stderr capture and shutdown, but excludes log
+# persistence and all caller-side hashing/validation. The console launcher is not a RAM oracle.
+function Measure-ReferenceProcess {
     param(
         [string] $Executable,
         [string[]] $Arguments,
@@ -17,7 +24,9 @@ function Invoke-ReferenceProcess {
     $process = [Diagnostics.Process]::new()
     $process.StartInfo = $start
     $started = $false
+    $clock = [Diagnostics.Stopwatch]::new()
     try {
+        $clock.Start()
         if (-not $process.Start()) { throw 'Failed to start reference tool.' }
         $started = $true
         $stdout = $process.StandardOutput.ReadToEndAsync()
@@ -29,9 +38,10 @@ function Invoke-ReferenceProcess {
             throw "Reference tool timed out after $TimeoutSeconds seconds."
         }
         $text = $stdout.GetAwaiter().GetResult() + $stderr.GetAwaiter().GetResult()
+        $clock.Stop()
         Set-Content -LiteralPath $LogPath -Value $text -Encoding utf8
         if ($process.ExitCode -ne 0) { throw "Reference tool exit code $($process.ExitCode): $text" }
-        return $text.Trim()
+        return @{ Text = $text.Trim(); ElapsedMilliseconds = $clock.Elapsed.TotalMilliseconds }
     } finally {
         if ($started -and -not $process.HasExited) { $process.Kill($true); $process.WaitForExit() }
         $process.Dispose()

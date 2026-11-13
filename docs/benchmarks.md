@@ -76,6 +76,45 @@ rich/fill bindings, late formulas/caches, table widths or late paragraph bold mu
 Both frameworks run these controls through `verify-benchmarks.ps1`; LibreOffice is not needed
 for those checks or normal CI. No lost text, unit, formula, style or cache is a metadata exception.
 
+## Cold and resident reference observations
+
+After native and reference qualification, collect separately labeled observations:
+
+~~~powershell
+pwsh -File tools/measure-conversions.ps1 -Soffice <pinned-soffice.com> -Distribution <pinned-msi> -InputDirectory artifacts/benchmarks/qualification/inputs -NativeVerificationDirectory artifacts/benchmarks/qualification -ReferenceQualification artifacts/benchmarks/reference-qualification/receipt.json -OutputDirectory artifacts/benchmarks/observations
+~~~
+
+The Windows-only reference pin supplies its own Python/UNO bridge; no Python package install
+is needed. The runner verifies reference identity/fonts and current native binaries, rechecks
+the retained reference outputs with the current checker, and excludes every case with a content
+or SDK finding in any repeat. Excluded findings remain in `plan.json`. This is a declared
+content scope, with all package and visual differences still separate.
+
+Cold measurements run a fresh CLI process per file. The interval includes process startup/JIT,
+conversion, CLI reporting and shutdown/stdout drain; profile preparation, hashing, validation
+and log persistence are outside it. Native CLI reporting includes a small JSON file. Engine
+order rotates across rounds, and OS caches may be warm. This is process-cold, not disk-cold.
+
+Resident measurements keep one native process per runtime or one office server alive. Each
+scenario/policy has one qualified warmup before samples. Native intervals cover the complete
+public API conversion and awaited stream/scope cleanup. Reference intervals cover synchronous
+UNO [load, export and close](https://api.libreoffice.org/docs/idl/ref/interfacecom_1_1sun_1_1star_1_1frame_1_1XStorable.html)
+through a unique local named pipe; startup, validation and timeout setup are outside timing.
+Reference macros and document-link updates are disabled. Each conversion has a timeout, with
+an overall parent timeout and cleanup restricted to the newly created process tree. Profiles,
+logs, warmups and measured outputs remain available. All measured outputs must pass intent/SDK
+or exact native preflight bytes before a completed receipt is written.
+
+Native reports separate process-wide managed allocation during conversion, peak simultaneous
+admission estimate and managed heap before/after forced full GCs in a separate retention pass.
+The timed series performs no explicit GC. Heap totals
+include the harness/framework; their delta is not isolated converter RAM or a retained-memory
+coverage percentage. The office allocator/retained heap is not measured by those counters.
+Office import, layout and recalculation and UNO IPC remain intrinsic reference work; native
+conversion preserves formula caches without evaluation. The observed file-to-file scopes are
+comparable at the declared output level, not identical internal operations. Shared-machine
+observations and three repeats do not establish stable speed/runtime/admission superiority.
+
 ## BenchmarkDotNet runs
 
 Start with one qualified case and a short job:
@@ -131,4 +170,5 @@ require a quiet machine, repeated runs, equivalent inputs/options/output sinks a
 environment/job metadata. No timing threshold or performance superiority claim follows from a
 launch smoke test or a single probe. Reference-converter comparisons must additionally distinguish
 fresh-process startup from resident/warm conversion and qualify their output meaning and losses.
-The reference timing comparison and stable dedicated-machine baseline remain separate M5 work.
+The cold/resident runner supplies exploratory reference observations; controlled repeated
+measurements and the stable dedicated-machine baseline remain separate M5 work.
