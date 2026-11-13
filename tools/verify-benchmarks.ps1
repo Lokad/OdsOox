@@ -17,5 +17,7 @@ foreach ($framework in @('net11.0', 'net10.0')) {
     $tool = Join-Path $repoRoot "tools/Benchmarks/bin/Release/$framework/Benchmarks.dll"
     & $DotNet $tool verify $inputs (Join-Path $OutputDirectory $framework)
     if ($LASTEXITCODE -ne 0) { throw "Benchmark correctness failed on $framework." }
+    & $DotNet $tool comparison-controls $inputs (Join-Path $OutputDirectory "$framework/verified.json") (Join-Path $OutputDirectory "$framework/comparison-controls")
+    if ($LASTEXITCODE -ne 0) { throw "Benchmark comparison controls failed on $framework." }
 }
 Write-Output "Benchmark inputs, schema/content checks, admission equivalence and negative controls verified: $OutputDirectory"

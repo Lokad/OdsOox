@@ -35,7 +35,9 @@ diagnostics. Reference office software is development tooling only.
 
 ## Build and local package
 
-Install the SDK pinned in global.json (currently prerelease .NET 11 RC3) and a .NET 10 runtime.
+Install the SDK pinned in global.json (currently prerelease .NET 11 RC3) and the .NET 10 SDK.
+The latter supplies the .NET 10 runtime and targeting packs used by the isolated local-feed
+package consumer. A runtime-only installation is insufficient for that development check.
 The library targets both net11.0 and net10.0.
 
 ~~~powershell

@@ -37,6 +37,45 @@ remain separate from a later fresh qualification.
 CI runs these correctness checks on both target frameworks on Windows and Ubuntu. Timing is
 not a CI pass/fail gate. A configured workflow is not evidence of an executed Linux run.
 
+## Reference output qualification
+
+Qualify meaning before comparing speed with the pinned development reference:
+
+~~~powershell
+pwsh -File tools/qualify-benchmark-reference.ps1 -Soffice <pinned-soffice.com> -Distribution <pinned-msi> -InputDirectory artifacts/benchmarks/qualification/inputs -NativeVerification artifacts/benchmarks/qualification/net11.0/verified.json -OutputDirectory artifacts/benchmarks/reference-qualification
+~~~
+
+The current reference pin is Windows-specific. The runner checks executable/distribution and
+version/build identities, captures fonts and environment settings, uses a fresh profile for
+each conversion, retains raw outputs/logs and performs at least two repeats. It reuses the
+existing reference process runner and empty normalization allowlist. This command measures no
+performance. A completed receipt can contain failed content/schema findings; it is not an
+all-cases fidelity pass. Each output explicitly states whether it meets the declared content
+scope and target SDK/OPC checks. Package equality and reference repeat stability remain separate.
+
+The comparison reader follows live workbook, worksheet, shared-string and style relationships.
+Shared versus inline strings, numeric lexical spellings, rich-run segmentation and inherited
+document bold can express the same intent without changing any package bytes. Native-specific
+source records remain checked when present; a conflicting currency record cannot be hidden by
+a correct display format, and the CAD display unit must remain attached to the value.
+Every generated cell/formula/cache and document paragraph/cell is inspected; table widths and
+cell attachment and the workbook date system are also checked.
+
+The mixed-script paragraph authors `fo:font-weight`, which applies to Latin script under
+[ODF 1.3 sections 20.193 and 20.294](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html).
+Its Asian font weight is unspecified. The common check preserves all CJK characters and checks
+the authored Latin bold independent of run boundaries; it does not certify equal script-specific
+font defaults or rendered appearance. The native profile additionally checks its chosen run
+representation. Document style inheritance uses the
+[WordprocessingML bold toggle rule](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.bold).
+
+Offline controls accept shared-string packages, split document runs and inherited bold while
+retaining raw package differences. Schema-valid changes to late shared strings, live string
+targets with the old part left intact, escaped literals, currency units/formats, date systems,
+rich/fill bindings, late formulas/caches, table widths or late paragraph bold must fail.
+Both frameworks run these controls through `verify-benchmarks.ps1`; LibreOffice is not needed
+for those checks or normal CI. No lost text, unit, formula, style or cache is a metadata exception.
+
 ## BenchmarkDotNet runs
 
 Start with one qualified case and a short job:

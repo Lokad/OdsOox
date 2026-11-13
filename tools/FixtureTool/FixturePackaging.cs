@@ -1,5 +1,6 @@
 using System.IO.Compression;
 using System.Text;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
@@ -38,7 +39,12 @@ public static class FixturePackaging
         Write("mimetype", Encoding.ASCII.GetBytes(media), CompressionLevel.NoCompression);
         Write("content.xml", File.ReadAllBytes(sourcePath), CompressionLevel.Optimal);
         foreach (var path in assets) { Write(Path.GetRelativePath(parts, path).Replace('\\', '/'), File.ReadAllBytes(path), Path.GetExtension(path) == ".xml" ? CompressionLevel.Optimal : CompressionLevel.NoCompression); }
-        Write("META-INF/manifest.xml", Encoding.UTF8.GetBytes(manifest.ToString()), CompressionLevel.Optimal);
+        // Match the frozen authored payloads on every host. XElement.ToString otherwise
+        // chooses the operating system's newline, changing manifest bytes on Linux.
+        var manifestText = new StringBuilder();
+        using (var writer = XmlWriter.Create(manifestText, new XmlWriterSettings
+        { Indent = true, OmitXmlDeclaration = true, NewLineChars = "\r\n" })) { manifest.Save(writer); }
+        Write("META-INF/manifest.xml", Encoding.UTF8.GetBytes(manifestText.ToString()), CompressionLevel.Optimal);
 
         void Write(string name, byte[] bytes, CompressionLevel compression)
         {

@@ -33,6 +33,7 @@ internal static class Qualification
                 var target = Target(outputDirectory, item, mode);
                 var result = await ConversionRunner.ConvertAsync(directory, item, mode, target);
                 WorkloadVerification.Check(target, item);
+                WorkloadVerification.CheckComparable(target, item);
                 var hash = Workloads.Hash(target);
                 if (firstHash is null)
                 {
