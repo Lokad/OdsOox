@@ -1,0 +1,131 @@
+using System.Globalization;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed class LiteralValidationList(string name, string[] entries)
+{
+    public string Name { get; } = name;
+    public IReadOnlyList<string> Entries { get; } = entries;
+    public bool Used { get; set; }
+    public int Sheet { get; set; }
+    public int FirstRow { get; set; }
+}
+
+internal readonly record struct ValidationSourceSheet(int Index, int FirstList, int LastList);
+
+internal sealed partial class SpreadsheetValidations
+{
+    private const int SourceRows = 1_048_576;
+    public const string SourceSheetPrefix = "_OdsOoxValidation";
+    private readonly List<LiteralValidationList> lists = [];
+    private readonly List<ValidationSourceSheet> sourceSheets = [];
+    private long retainedListEntries;
+    public IReadOnlyList<LiteralValidationList> Lists => lists;
+
+    private ValidationCondition? CompileList(ReadOnlySpan<char> source)
+    {
+        var remaining = source; var count = 0; long characters = 0;
+        while (true)
+        {
+            if (!ReadEntry(ref remaining, out _, out var length)) { return Unsupported(); }
+            count++; characters = checked(characters + length);
+            Bound(length, 32_767, "A validation-list entry exceeds the native cell-text bound.");
+            Bound(count, SourceRows, "One validation list exceeds a native worksheet column.");
+            if (remaining.SequenceEqual(")")) { break; }
+            if (!Take(ref remaining, ";")) { return Unsupported(); }
+        }
+        // All entries stay live as source definitions until final helper-part/name writing.
+        // Admit the exact array, strings and copy overlap before decoding any entry.
+        retainedListEntries = checked(retainedListEntries + count); Retain(characters);
+        var entries = new string[count]; remaining = source;
+        for (var i = 0; i < count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            _ = ReadEntry(ref remaining, out var raw, out _);
+            entries[i] = raw.ToString().Replace("\"\"", "\"", StringComparison.Ordinal);
+            if (i + 1 < count) { _ = Take(ref remaining, ";"); }
+        }
+        // Dotted native names are outside OpenFormula.IsName's accepted source profile.
+        // Neither declared nor previously undefined supported source names can be captured.
+        var name = "_OdsOox.Validation" + (lists.Count + 1).ToString(CultureInfo.InvariantCulture);
+        var list = new LiteralValidationList(name, entries); lists.Add(list);
+        return new("list", "between", null, null, list);
+
+        ValidationCondition? Unsupported()
+        {
+            context.Unsupported("Only semicolon-separated quoted literal validation-list entries are mapped; this rule is omitted."); return null;
+        }
+    }
+
+    private bool ReadEntry(ref ReadOnlySpan<char> source, out ReadOnlySpan<char> raw, out int length)
+    {
+        raw = []; length = 0;
+        if (source.Length == 0 || source[0] != '"') { return false; }
+        var i = 1;
+        while (i < source.Length)
+        {
+            if ((i & 4095) <= 1) { context.CancellationToken.ThrowIfCancellationRequested(); }
+            if (source[i] != '"') { length++; i++; continue; }
+            if (i + 1 < source.Length && source[i + 1] == '"') { length++; i += 2; continue; }
+            raw = source[1..i]; source = source[(i + 1)..].TrimStart(); return true;
+        }
+        return false;
+    }
+
+    public IReadOnlyList<ValidationSourceSheet> PrepareSources(SheetNames workbook)
+    {
+        var sheet = 0; var nextRow = 1; var candidate = 1;
+        for (var i = 0; i < lists.Count; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested(); var list = lists[i];
+            if (!list.Used) { continue; }
+            if (sheet == 0 || list.Entries.Count > SourceRows - nextRow + 1)
+            {
+                if (sourceSheets.Count != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = i - 1 }; }
+                string name;
+                do
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    name = SourceSheetPrefix + (candidate == 1 ? "" : candidate.ToString(CultureInfo.InvariantCulture)); candidate++;
+                } while (workbook.IsAuxiliaryNameTaken(name));
+                sheet = workbook.Add(name); nextRow = 1;
+                // Source plans/list growth overlap are covered by the definition's per-list charge.
+                sourceSheets.Add(new(sheet, i, lists.Count - 1));
+            }
+            list.Sheet = sheet; list.FirstRow = nextRow; nextRow += list.Entries.Count;
+        }
+        context.Sheet = null; return sourceSheets;
+    }
+
+    public async Task WriteSourceAsync(XmlWriter writer, ValidationSourceSheet source)
+    {
+        const string main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        await writer.WriteStartElementAsync(null, "worksheet", main).ConfigureAwait(false);
+        await writer.WriteStartElementAsync(null, "sheetData", main).ConfigureAwait(false);
+        for (var i = source.FirstList; i <= source.LastList; i++)
+        {
+            var list = lists[i]; if (!list.Used) { continue; }
+            for (var j = 0; j < list.Entries.Count; j++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var row = (list.FirstRow + j).ToString(CultureInfo.InvariantCulture);
+                await writer.WriteStartElementAsync(null, "row", main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "r", null, row).ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "c", main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "r", null, "A" + row).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "t", null, "inlineStr").ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "is", main).ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "t", main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync("xml", "space", null, "preserve").ConfigureAwait(false);
+                await XlsxWriter.WriteTextAsync(writer, list.Entries[j]).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+}

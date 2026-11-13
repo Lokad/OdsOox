@@ -9,7 +9,8 @@ basic number/cell styles and rich strings, physical row/column sizes,
 rectangular merges, hidden rows/columns, print titles/areas, paper geometry and scaling,
 workbook/worksheet views and frozen panes, printed header/footer regions and page variants,
 original PNG/JPEG media with native picture anchors and mirrors, cell notes with authors and rich text,
-hyperlinks, and a documented subset of formulas and scoped names
+literal validation rules/lists, database filters, conditional cell styles, hyperlinks, and a
+documented subset of formulas and scoped names
 through a governed stream API. Read the explicit
 [spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it.
 The text-document path preserves paragraphs, Unicode text, explicit whitespace and basic
@@ -22,7 +23,8 @@ with ordinary, left-page and first-page variants, plus native footnotes/endnotes
 citation marks and rich note bodies, live/locked page fields and native bookmark/note
 cross-references, live/locked date/time fields with scoped pictures and locales, and native
 core/custom document properties with bound metadata fields, literal string variables, static
-user variables and basic sequences with native references. Read its
+user variables and basic sequences with native references, plus heading-based tables of contents.
+Read its
 [document support profile](docs/documents.md): broader document layout and semantics remain open;
 unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks
@@ -50,7 +52,7 @@ pwsh -File tools/verify-package.ps1
 
 Packages and symbols are written to artifacts/nuget/. The consumer check restores the exact
 local package into a fresh directory/cache outside the checkout and runs on both frameworks.
-It also converts schema-valid typed, multiline, date, numeric, formula, hyperlink, print, view, header/footer, picture and comment ODS inputs
+It also converts schema-valid typed, multiline, date, numeric, formula, hyperlink, print, view, header/footer, picture, comment and validation ODS inputs
 and paragraph/list/table/navigation ODT inputs through the installed package. Packages remain
 local development artifacts; the declared profile is limited and reference byte parity is pending.
 

@@ -20,15 +20,19 @@ public static class ValidationExpectations
         var bookPart = Target("", roots[0]); var book = Read(bookPart); var links = Links(bookPart);
         var sheets = book.Descendants(s + "sheet").ToArray();
         var specifications = intent.GetProperty("validations").EnumerateArray().ToArray();
-        Require(sheets.Length == specifications.Length, "Validation worksheet count differs.");
+        var completeData = intent.TryGetProperty("validationData", out var data) && data.GetBoolean();
+        var listSources = completeData ? new ValidationListSources(zip, bookPart, book, links, intent, errors) : null;
+        if (!completeData) { Require(sheets.Length == specifications.Length, "Validation worksheet count differs."); }
         foreach (var spec in specifications)
         {
-            var selected = sheets.Where(e => (string?)e.Attribute("name") == spec.GetProperty("sheet").GetString()).ToArray();
+            var selected = sheets.Where(e => ContentExpectations.DecodeXstring((string?)e.Attribute("name") ?? "") == spec.GetProperty("sheet").GetString()).ToArray();
             Require(selected.Length == 1, "Validation sheet identity differs."); if (selected.Length != 1) { continue; }
             var related = links.Where(e => (string?)e.Attribute("Id") == (string?)selected[0].Attribute(r + "id")
                 && (string?)e.Attribute("Type") == r.NamespaceName + "/worksheet" && (string?)e.Attribute("TargetMode") != "External").ToArray();
             Require(related.Length == 1, "Validation worksheet relationship differs."); if (related.Length != 1) { continue; }
             var sheet = Read(Target(bookPart, related[0]));
+            var sheetIndex = Array.IndexOf(sheets, selected[0]);
+            listSources?.CheckOriginalSheet(sheet, spec, sheetIndex);
             var actual = new List<(Rectangle Area, XElement Rule)>();
             foreach (var node in sheet.Descendants(s + "dataValidation"))
             {
@@ -52,7 +56,7 @@ public static class ValidationExpectations
                 {
                     var overlap = wanted.Area.Intersection(found.Area);
                     if (overlap == 0) { continue; }
-                    covered += overlap; CheckRule(found.Rule, wanted.Rule);
+                    covered += overlap; CheckRule(found.Rule, wanted.Rule, sheetIndex);
                 }
                 Require(covered == wanted.Area.Size, "Validation coverage differs.");
             }
@@ -63,17 +67,24 @@ public static class ValidationExpectations
                 for (var j = 0; j < i; j++) { Require(area.Intersection(actual[j].Area) == 0, "Validation bindings overlap."); }
             }
         }
+        listSources?.Complete();
         return errors;
 
-        void CheckRule(XElement node, JsonElement wanted)
+        void CheckRule(XElement node, JsonElement wanted, int sheetIndex)
         {
             var type = (string?)node.Attribute("type") ?? "none";
-            Require(type == wanted.GetProperty("type").GetString(), "Validation type differs.");
-            if (type != "none")
+            var expectedType = wanted.GetProperty("type").GetString();
+            Require(type == expectedType, "Validation type differs.");
+            if (expectedType is not ("none" or "list"))
             {
                 Require(((string?)node.Attribute("operator") ?? "between") == wanted.GetProperty("operator").GetString(), "Validation operator differs.");
             }
-            Operand("formula1", "first"); Operand("formula2", "second");
+            if (expectedType == "list")
+            {
+                if (listSources is null) { throw new InvalidDataException("Literal-list intent requires the complete validationData profile."); }
+                listSources.CheckList(node, wanted, sheetIndex);
+            }
+            else { Operand("formula1", "first"); Operand("formula2", "second"); }
             Flag("allowBlank", "allowEmpty"); Flag("showInputMessage", "showInput"); Flag("showErrorMessage", "showError");
             Require(((string?)node.Attribute("errorStyle") ?? "stop") == wanted.GetProperty("errorStyle").GetString(), "Validation error action differs.");
             foreach (var name in new[] { "promptTitle", "prompt", "errorTitle", "error" })
@@ -103,7 +114,7 @@ public static class ValidationExpectations
         static string Target(string source, XElement link) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/" + source), (string?)link.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
     }
 
-    private readonly record struct Rectangle(int Left, int Top, int Right, int Bottom)
+    internal readonly record struct Rectangle(int Left, int Top, int Right, int Bottom)
     {
         public long Size => (Right - Left + 1L) * (Bottom - Top + 1L);
         public long Intersection(Rectangle other) => Math.Max(0, Math.Min(Right, other.Right) - Math.Max(Left, other.Left) + 1L)

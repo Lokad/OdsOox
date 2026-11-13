@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 internal readonly record struct HyperlinkSpec(string? Target, string? Location, string? Tooltip, string? Display);
 internal readonly record struct HyperlinkRange(int FirstColumn, int LastColumn, int FirstRow, int LastRow, int Link);
 
-internal sealed class SheetHyperlinks(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class SheetHyperlinks(SheetNames sheets, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private readonly List<HyperlinkSpec> links = [];
     private readonly Dictionary<HyperlinkSpec, int> linkIds = [];
@@ -28,6 +28,11 @@ internal sealed class SheetHyperlinks(IMemoryBudget budget, ConversionContext co
             if (cell.Hyperlink is not { } link) { continue; }
             if (!linkIds.TryGetValue(link, out var id))
             {
+                if (link.Location is { } location)
+                {
+                    var bang = location.LastIndexOf('!');
+                    if (bang > 0) { sheets.Reference(location[..bang].Trim('\'').Replace("''", "'", StringComparison.Ordinal)); }
+                }
                 // Admit this sheet's retained strings before the row owner expires.
                 characters = checked(characters + (link.Location?.Length ?? 0) + (link.Tooltip?.Length ?? 0) + (link.Display?.Length ?? 0));
                 if (link.Target is { } target && !targetIds.ContainsKey(target)) { characters = checked(characters + target.Length); }

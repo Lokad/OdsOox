@@ -52,7 +52,7 @@ public static class SpreadsheetConverter
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);
-        using var formulas = new SpreadsheetFormulas(scope, context);
+        using var formulas = new SpreadsheetFormulas(sheets, scope, context);
         using var validations = new SpreadsheetValidations(scope, context);
         using var filters = new SpreadsheetFilters(scope, context);
         await filters.ReadAsync(package).ConfigureAwait(false);
@@ -63,10 +63,10 @@ public static class SpreadsheetConverter
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
-            var writer = new XlsxWriter(archive, styles, formulas, views, images, scope, context);
+            var writer = new XlsxWriter(archive, sheets, styles, formulas, views, images, scope, context);
             await new OdsReader(package, writer, sheets, styles, formulas, validations, filters, images, scope, context).ConvertAsync().ConfigureAwait(false);
             filters.Complete(formulas);
-            await writer.FinishPartsAsync(sheets).ConfigureAwait(false);
+            await writer.FinishPartsAsync(validations).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();
         }

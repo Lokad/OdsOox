@@ -245,7 +245,21 @@ worksheet target must fail intent. Equivalent rectangle splitting, numeric lexic
 boolean spellings can preserve declared meaning without normalizing package bytes. Duplicate
 or overlapping bindings fail. Native XML and schemas establish stored editing controls;
 PDF pages cannot establish dropdown behavior, input rejection, paste/delete policy or an
-editor's Unicode-length mode. Missing or timed-out reference output is unavailable evidence.
+editor's Unicode-length mode. Missing reference files are unavailable evidence. If a process
+times out but writes a file, audit the file separately and retain the failed execution outcome.
+
+Literal validation-list qualification checks both source choices and original workbook data.
+Native auxiliary sheets are accepted only after resolving live list names/ranges and proving
+their entry values; they do not exempt original cells, names, blank/empty distinctions or
+unresolved references. A schema-valid package can still truncate a choice or capture a missing
+worksheet identity. Keep those findings distinct from SDK/component/whole-part validation and
+from interactive editor behavior. Equivalent native names, placements, shared/inline strings
+and compact binding splits are intent-reader representations, not package normalization rules.
+An unused second list operand and case changes to a standalone name are also representation
+differences. The pinned list export uses an `x12ac:list` compatibility choice for punctuation;
+the current reader does not resolve that extension, so its missing-direct-formula finding is
+not proof of content loss. Separately inspect actual truncated choices, changed dropdown
+flags, recomputed caches and erased reference expressions. Keep all raw output available.
 
 Filter qualification checks the live range and zero-based field offsets, complete logical
 criteria, exact numeric operands, literal wildcard escaping and control visibility. It checks

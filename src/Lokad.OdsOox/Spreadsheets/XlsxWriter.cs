@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, PackageImages images, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, PackageImages images, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -16,7 +16,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
     {
         views.Match(name, index);
         views.ValidateZeros(print?.Layout.Zeros ?? true);
-        using var hyperlinks = new SheetHyperlinks(budget, context);
+        using var hyperlinks = new SheetHyperlinks(workbook, budget, context);
         using var pictures = new SheetPictures(images, budget, context);
         using var comments = new SheetComments(budget, context);
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
@@ -331,11 +331,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         }
     }
 
-    public async Task FinishPartsAsync(SheetNames workbook)
+    public async Task FinishPartsAsync(SpreadsheetValidations validations)
     {
-        var sheets = workbook.Names;
         context.Sheet = null;
         context.Cell = null;
+        var authoredSheets = workbook.Names.Count;
+        var validationSources = validations.PrepareSources(workbook);
+        var sheets = workbook.Names;
+        foreach (var source in validationSources)
+        {
+            await WritePartAsync("xl/worksheets/sheet" + Invariant(source.Index) + ".xml",
+                writer => validations.WriteSourceAsync(writer, source)).ConfigureAwait(false);
+        }
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "workbook", Main).ConfigureAwait(false);
@@ -350,6 +357,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteStartElementAsync(null, "sheet", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "name", null, EscapeName(sheets[index])).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "sheetId", null, Invariant(index + 1)).ConfigureAwait(false);
+                if (index >= authoredSheets) { await writer.WriteAttributeStringAsync(null, "state", null, "veryHidden").ConfigureAwait(false); }
                 await writer.WriteAttributeStringAsync("r", "id", Relationships, "rId" + Invariant(index + 1)).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
@@ -367,6 +375,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteAttributeStringAsync(null, "name", null, EscapeName(definition.Name)).ConfigureAwait(false);
                 if (definition.Sheet is { } sheet) { await writer.WriteAttributeStringAsync(null, "localSheetId", null, Invariant(sheet)).ConfigureAwait(false); }
                 await WriteTextAsync(writer, definition.Expression).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            foreach (var list in validations.Lists)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!list.Used) { continue; }
+                if (!definitionsStarted) { await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false); definitionsStarted = true; }
+                await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "name", null, list.Name).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
+                var sheet = "'" + sheets[list.Sheet - 1].Replace("'", "''", StringComparison.Ordinal) + "'!$A$";
+                await WriteTextAsync(writer, sheet + Invariant(list.FirstRow) + ":$A$" + Invariant(list.FirstRow + list.Entries.Count - 1)).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             for (var index = 0; index < sheets.Count; index++)

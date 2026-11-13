@@ -102,12 +102,26 @@ internal sealed class SheetNames : IDisposable
 {
     private readonly List<string> names = [];
     private readonly HashSet<string> unique = new(StringComparer.OrdinalIgnoreCase);
+    private readonly HashSet<string> referenced = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, PrintTitles> titles = [];
     private readonly Dictionary<int, string> areas = [];
     private long areaBytes;
+    private long referenceBytes;
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
+    public bool IsAuxiliaryNameTaken(string name) => unique.Contains(name) || referenced.Contains(name);
+
+    public void Reference(string name)
+    {
+        // Helper-like identities must stay unavailable even when the original worksheet is
+        // missing. Retain distinct referenced identities, never processed formula/link history.
+        if (name.Length > 31 || !name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
+            || unique.Contains(name) || referenced.Contains(name)) { return; }
+        referenceBytes = checked(referenceBytes + 512);
+        context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes + referenceBytes));
+        referenced.Add(name);
+    }
 
     public SheetNames(IMemoryBudget budget, ConversionContext context)
     {
@@ -127,7 +141,7 @@ internal sealed class SheetNames : IDisposable
         {
             var capacity = names.Capacity == 0 ? 4 : checked(names.Capacity * 2);
             // Covers retained names, both identity indexes and old/new capacity overlap.
-            context.Grow(reservation, checked(8192 + capacity * 512L + areaBytes));
+            context.Grow(reservation, checked(8192 + capacity * 512L + areaBytes + referenceBytes));
             names.Capacity = capacity;
             unique.EnsureCapacity(capacity);
             titles.EnsureCapacity(capacity);
@@ -161,7 +175,7 @@ internal sealed class SheetNames : IDisposable
     public void SetPrintArea(int sheet, string value)
     {
         areaBytes = checked(areaBytes + value.Length * 8L);
-        context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes));
+        context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes + referenceBytes));
         areas.Add(sheet, value);
     }
     public string? PrintArea(int sheet) => areas.GetValueOrDefault(sheet);

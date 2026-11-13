@@ -45,7 +45,11 @@ public static class ContentExpectations
             if (intent.TryGetProperty("printStories", out _)) { errors.AddRange(PrintStoryExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("pictures", out _)) { errors.AddRange(SpreadsheetPictures.Check(packagePath, intent)); }
             if (intent.TryGetProperty("comments", out _)) { errors.AddRange(SpreadsheetComments.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("validations", out _)) { errors.AddRange(ValidationExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("validations", out _))
+            {
+                errors.AddRange(ValidationExpectations.Check(packagePath, intent));
+                if (intent.TryGetProperty("validationData", out var validationData) && validationData.GetBoolean()) { return; }
+            }
             if (intent.TryGetProperty("filtering", out _)) { errors.AddRange(FilterExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("conditionalFormatting", out _)) { errors.AddRange(ConditionalExpectations.Check(packagePath, intent)); }
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

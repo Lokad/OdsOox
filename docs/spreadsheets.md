@@ -117,6 +117,8 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
 | Embedded PNG/JPEG pictures | Original media bytes, absolute/one-cell/two-cell anchors, mirrors, names/title/description, ordering and repeated placements | Authored two-sheet/eight-placement source with resolved graph, geometry and mutation checks |
 | Cell annotations | Native Excel notes with authors, Unicode/rich text, repeated placements, fixed physical boxes, visibility and cell bindings | Authored two-sheet/ten-note fixture; independent live graph and schema-valid mutations |
+| Literal cell validation | Whole/decimal/text-length comparisons and literal string lists; messages, actions, blank/dropdown flags and repeated bindings | Numeric/list fixtures, original data, live sources and valid-schema/lifetime controls; sorted and expression/date/time rules require diagnosed loss |
+| Database ranges and saved filters | Native criteria, database aliases, controls and authored row visibility | Three-area source, exact predicate intent and valid-schema/live-target controls |
 | Annotation timestamps, initials, text ranges, lists, hyperlinks and effects | Diagnose and fail; explicit lossy mode retains supported note/paragraph text | Loss controls distinguish unsupported metadata, behavior and additional notes on one cell |
 | Metadata, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
 
@@ -514,17 +516,40 @@ operands. The OpenFormula namespace is resolved by URI; an omitted prefix has OD
 meaning. A base-cell address is inert for these literal operands. Existing values and formula
 caches remain unchanged, including values that violate the stored validation rule.
 
+`cell-content-is-in-list` also maps semicolon-separated quoted string literals. Doubled quotes
+inside a literal retain one quote. Entries retain their exact characters, order, duplicates
+and empty strings, including commas, semicolons, Unicode, control whitespace and formula-like
+text. An unprefixed condition can contain a colon inside a literal without creating a namespace
+qualifier. `table:display-list="none"` suppresses the dropdown; `unsorted` and the omitted
+default retain authored order.
+
+Literal choices use hidden native names and `veryHidden` auxiliary worksheets appended after
+the original sheets. Each source cell is an inline string, not a formula. This avoids ambiguous
+comma joining and the native inline-list text limit. Original sheet identities, cells, names,
+unresolved references and cached values remain independent of these auxiliary cells. Generated
+native names lie outside the accepted source-name profile; helper sheet names avoid both
+authored sheets and helper-like worksheet identities referenced by formulas, names or links.
+Supported functions do not include dynamic name construction such as `INDIRECT`.
+
+Each entry is limited to 32,767 decoded UTF-16 code units. One list can contain at most 1,048,576
+entries, the size of a native worksheet column. Used lists occupy contiguous vertical ranges;
+additional source sheets are used when the next list does not fit. Unused definitions add no
+auxiliary sheets or native names. These are native format limits, not processed-cell quotas.
+
 Rules without a condition can retain an input prompt. Plain help/error paragraphs preserve
 ODF collapsed whitespace, explicit spaces, tabs, breaks, multiple paragraphs and escaped
 literal text. Native allow-blank and input/error visibility flags retain the ODF defaults
 (true, false, false); stop, warning and information actions remain distinct. Titles retain
 up to 32 UTF-16 code units, prompts 255 and errors 224, following the documented
 [Office compatibility limits](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/0114969a-4859-443e-ae3e-0c1fdebfcc64).
-Literal operand text is limited to 255 code units in this profile. Longer text fails with
-`FormatLimit` under either policy; it is never truncated.
+Literal numeric operand text is limited to 255 code units in this profile. Longer numeric
+operands or list entries/counts beyond their native bounds fail with `FormatLimit` under either
+policy; they are never truncated.
 
-List conditions/order/dropdowns, date/time conditions, formula or cell-reference operands,
-custom predicates and other condition grammars are unsupported. Strict conversion fails;
+Sorted list presentation requires a further collation mapping. Strict conversion fails;
+explicit loss permission retains every entry in authored order and diagnoses the unsorted
+presentation. Date/time conditions, expression/range list sources, formula or cell-reference
+operands, custom predicates and other condition grammars remain unsupported. Strict conversion fails;
 explicit loss permission omits the rule and diagnoses each bound cell record at its source
 location. Rich message styles, links, macros and other unmapped content also require diagnosed
 loss. No formula is evaluated, no list is sorted, and no existing invalid value is removed.
@@ -537,6 +562,15 @@ Undefined names, duplicate definitions/collections, invalid flags and definition
 fail as invalid input. `validation.ods.xml` ties this profile to two sheets, four definitions,
 seven native regions, plain messages and stored values. Independent checks resolve live
 worksheet relationships and compare covered areas separately from rule spelling and cell data.
+
+The separate `list-validation.ods.xml` fixture includes five literal lists plus numeric validation,
+three original sheets, repeated blank bindings, empty text, original names and deliberately
+unresolved name/worksheet references. Its complete intent reader follows live workbook, worksheet,
+name and shared-string bindings. Every original cell and name remains checked; auxiliary sheets
+and cells are accepted only as proven list sources. The qualified representations include
+renamed/moved helper parts, split bindings, horizontal and shared/rich-string storage, scoped
+names and unambiguous short inline lists. Native package state and these checks do not certify
+an editor's dropdown item limits, future recalculation, coercion, paste or deletion behavior.
 
 ## Database ranges and filters
 

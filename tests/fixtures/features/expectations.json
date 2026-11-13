@@ -2975,6 +2975,291 @@
           "value": "tail"
         }
       }
+    },
+    "list-validation": {
+      "validationData": true,
+      "calculateOnLoad": true,
+      "validations": [
+        {
+          "sheet": "Entry",
+          "cells": {
+            "A1": {
+              "type": "string",
+              "value": "Punctuation β _x0041_"
+            },
+            "B1": {
+              "type": "string",
+              "value": "No arrow"
+            },
+            "C1": {
+              "type": "string",
+              "value": "Long choice"
+            },
+            "D1": {
+              "type": "string",
+              "value": "Empty string"
+            },
+            "E1": {
+              "type": "string",
+              "value": "Existing number"
+            },
+            "F1": {
+              "type": "string",
+              "value": "Undefined name"
+            },
+            "A2": {
+              "type": "string",
+              "value": "comma, value"
+            },
+            "B2": {
+              "type": "string",
+              "value": "b"
+            },
+            "C2": {
+              "type": "string",
+              "value": "long-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+            },
+            "D2": {
+              "type": "string",
+              "value": ""
+            },
+            "E2": {
+              "type": "number",
+              "value": "99"
+            },
+            "F2": {
+              "type": "number",
+              "value": "99",
+              "formula": "_OdsOoxList3",
+              "undefinedName": "_OdsOoxList3"
+            },
+            "A3": {
+              "type": "blank",
+              "value": ""
+            },
+            "B3": {
+              "type": "blank",
+              "value": ""
+            },
+            "A4": {
+              "type": "blank",
+              "value": ""
+            },
+            "B4": {
+              "type": "blank",
+              "value": ""
+            },
+            "A5": {
+              "type": "blank",
+              "value": ""
+            },
+            "B5": {
+              "type": "blank",
+              "value": ""
+            },
+            "G1": {
+              "type": "string",
+              "value": "Undefined worksheet"
+            },
+            "G2": {
+              "type": "number",
+              "value": "99",
+              "formula": "'_OdsOoxValidation3'!$A$1",
+              "undefinedSheet": "_OdsOoxValidation3"
+            }
+          },
+          "rules": [
+            {
+              "range": "A2",
+              "type": "list",
+              "entries": [
+                "comma, value",
+                "semi;colon",
+                "say \"yes\"",
+                "repeat",
+                "repeat",
+                "",
+                "=1+1",
+                "世界 🧮 _x0041_",
+                " tail "
+              ],
+              "showList": true,
+              "allowEmpty": false,
+              "showInput": true,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "Choose _x0041_ β",
+              "prompt": "Pick an entry.\nKeep punctuation.",
+              "errorTitle": "Choice",
+              "error": "Pick an original value."
+            },
+            {
+              "range": "B2",
+              "type": "list",
+              "entries": [
+                "b",
+                "a"
+              ],
+              "showList": false,
+              "allowEmpty": true,
+              "showInput": false,
+              "showError": false,
+              "errorStyle": "information",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Quiet",
+              "error": "Original quiet message."
+            },
+            {
+              "range": "C2",
+              "type": "list",
+              "entries": [
+                "long-xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+                "tail"
+              ],
+              "showList": true,
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": false,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "",
+              "error": ""
+            },
+            {
+              "range": "D2",
+              "type": "list",
+              "entries": [
+                ""
+              ],
+              "showList": true,
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": false,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "",
+              "error": ""
+            },
+            {
+              "range": "E2",
+              "type": "whole",
+              "operator": "between",
+              "first": "1",
+              "second": "10",
+              "allowEmpty": true,
+              "showInput": false,
+              "showError": false,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "",
+              "error": ""
+            },
+            {
+              "range": "A3:B5",
+              "type": "list",
+              "entries": [
+                "comma, value",
+                "semi;colon",
+                "say \"yes\"",
+                "repeat",
+                "repeat",
+                "",
+                "=1+1",
+                "世界 🧮 _x0041_",
+                " tail "
+              ],
+              "showList": true,
+              "allowEmpty": false,
+              "showInput": true,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "Choose _x0041_ β",
+              "prompt": "Pick an entry.\nKeep punctuation.",
+              "errorTitle": "Choice",
+              "error": "Pick an original value."
+            }
+          ]
+        },
+        {
+          "sheet": "_OdsOoxValidation",
+          "cells": {
+            "A1": {
+              "type": "string",
+              "value": "Original helper-like sheet"
+            },
+            "A2": {
+              "type": "string",
+              "value": "https://example.invalid/a:b"
+            }
+          },
+          "rules": [
+            {
+              "range": "A2",
+              "type": "list",
+              "entries": [
+                "https://example.invalid/a:b",
+                "literal _x0041_"
+              ],
+              "showList": true,
+              "allowEmpty": true,
+              "showInput": false,
+              "showError": false,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "",
+              "error": ""
+            }
+          ]
+        },
+        {
+          "sheet": "_odsooxvalidation2",
+          "cells": {
+            "A1": {
+              "type": "string",
+              "value": "Original second sheet"
+            },
+            "A2": {
+              "type": "blank",
+              "value": ""
+            }
+          },
+          "rules": [
+            {
+              "range": "A2",
+              "type": "list",
+              "entries": [
+                "b",
+                "a"
+              ],
+              "showList": false,
+              "allowEmpty": true,
+              "showInput": false,
+              "showError": false,
+              "errorStyle": "information",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Quiet",
+              "error": "Original quiet message."
+            }
+          ]
+        }
+      ],
+      "sourceNames": [
+        {
+          "name": "_OdsOoxList1",
+          "expression": "7"
+        },
+        {
+          "name": "_odsooxList2",
+          "sheet": "Entry",
+          "expression": "8"
+        }
+      ]
     }
   },
   "documents": {

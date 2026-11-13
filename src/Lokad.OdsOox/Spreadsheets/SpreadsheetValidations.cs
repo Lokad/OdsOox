@@ -3,13 +3,13 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record ValidationCondition(string Type, string Operator, string? First, string? Second);
+internal sealed record ValidationCondition(string Type, string Operator, string? First, string? Second, LiteralValidationList? List);
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
-internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error);
+internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
 
 // Definitions precede tables in ODF. Only literal operands are compiled: no evaluation,
 // relative-reference rebasing, date-serial inference or dependency on worksheet contents.
-internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed partial class SpreadsheetValidations(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
     private const string Text = OdfPackage.Text;
@@ -52,6 +52,8 @@ internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionCon
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
+        if (condition?.List is not null && displayList == "sort-ascending")
+        { context.Unsupported("Sorted validation-list presentation is not mapped; original list order is retained."); }
         xml.CheckAttributes((Table, "name"), (Table, "condition"), (Table, "base-cell-address"),
             (Table, "allow-empty-cell"), (Table, "display-list"));
         ValidationMessage? help = null; ValidationMessage? error = null;
@@ -75,19 +77,21 @@ internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionCon
             }
         }
         Retain(name.Length + (long)(condition?.First?.Length ?? 0) + (condition?.Second?.Length ?? 0));
-        rules.Add(name, new(condition, allowEmpty, help, error));
+        rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none"));
     }
 
     private ValidationCondition? Compile(string? source, XmlReader reader)
     {
-        if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null); }
+        if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null, null); }
         var expression = source.AsSpan().Trim();
         var colon = expression.IndexOf(':');
-        if (colon >= 0)
+        var opening = expression.IndexOf('(');
+        if (colon >= 0 && (opening < 0 || colon < opening))
         {
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
+        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression); }
         var type = "textLength";
         if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
         else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
@@ -115,7 +119,7 @@ internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionCon
             first = expression.Trim();
             if (!Number(first)) { return Unsupported(); }
             Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
-            return new(type, op, first.ToString(), null);
+            return new(type, op, first.ToString(), null, null);
         }
         var comma = expression.IndexOf(',');
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
@@ -123,11 +127,11 @@ internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionCon
         if (!Number(first) || !Number(second)) { return Unsupported(); }
         Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
         Bound(second.Length, 255, "A validation operand exceeds the native formula bound.");
-        return new(type, op, first.ToString(), second.ToString());
+        return new(type, op, first.ToString(), second.ToString(), null);
 
         ValidationCondition? Unsupported()
         {
-            context.Unsupported("Only whole-number, decimal and text-length validation with literal decimal comparisons or bounds is mapped; this rule is omitted.");
+            context.Unsupported("Only literal string lists and whole-number, decimal or text-length validation with literal decimal comparisons or bounds are mapped; this rule is omitted.");
             return null;
         }
     }
@@ -247,7 +251,7 @@ internal sealed class SpreadsheetValidations(IMemoryBudget budget, ConversionCon
     {
         characters = checked(characters + count);
         // Definitions, dictionary capacity/copy overlap, strings and bounded output escapes.
-        var required = checked(65536 + characters * 8 + (rules.Count + 1L) * 1024);
+        var required = checked(65536 + characters * 8 + retainedListEntries * 64 + (rules.Count + lists.Count + 1L) * 1024);
         var bytes = checked((required + 65535) / 65536 * 65536);
         if (reservation is null) { reservation = context.Reserve(budget, bytes); }
         else { context.Grow(reservation, bytes); }

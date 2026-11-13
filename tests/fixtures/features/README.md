@@ -695,3 +695,57 @@ differ from the native declared property cascade; margins and table geometry als
 The native XML specifies no underline or strike-through, and retains the authored fills and
 left borders. Those package properties and the pinned renderer's appearance are checked
 separately. Exact pixels remain unequal.
+
+### Spreadsheet literal validation lists
+
+`list-validation.ods.xml` is an original MIT ODF 1.3 workbook with five literal lists and an
+ordinary whole-number rule. It preserves commas, semicolons, doubled quotes, duplicates, an
+empty entry, Unicode and literal escape text, a formula-looking choice, trailing whitespace
+and a choice beyond the inline-list limit. Native lists use independent hidden range sources;
+none/default/unsorted dropdown modes and the original messages/actions remain distinct.
+
+The three authored sheets include helper-like names, repeated blank bindings, stored empty
+text, numeric values that violate their rule, original global/local names and deliberately
+unresolved name/worksheet references with cached values. Source content passes ODF 1.3 Jing
+`-i`; strict native output passes SDK/OPC and complete source/list intent on both Windows
+runtimes, with identical 4,465-byte outputs. These are stored-state checks, not editor/UI or
+visual qualification.
+
+The fixture-specific reader follows live workbook, worksheet, defined-name and shared-string
+bindings. Every original cell/name and unresolved reference stays checked. Auxiliary sheets
+and cells are allowed only as verified list sources. Valid-schema mutations change entries,
+order/duplicates, flags, ranges, scopes, dependencies, source content or active parts while
+leaving canonical copies present. Equivalent renaming, horizontal/shared/rich/inline storage,
+local names, multiple helper sheets and split bindings retain intent without normalizing ZIPs.
+
+Two development probes exposed defects before delivery. A quote-pair scan skipped its
+periodic cancellation check; a deterministic admission-triggered case now verifies stopping
+before the format-bound error. Another prototype preserved cached cell XML while creating a
+helper sheet that captured a formerly missing worksheet reference. Formula, defined-name,
+hyperlink and 3D-reference controls preserve the missing target; helper naming uses the
+retained referenced identities. The original failures and corrected documents remain under
+`artifacts/tests/list-validation/` and `artifacts/conversion/list-validation/`.
+
+The pinned reference and its independent repeat both finish and pass SDK/OPC validation.
+Their uncompressed payloads and empty-allowlist normalized packages match; raw ZIP bytes
+differ. Native/reference raw, payload and normalized equality all fail. The reference
+truncates the long choice and omits its second entry, changes the suppressed-dropdown flag,
+recalculates the original unresolved-name cache, and replaces the unresolved worksheet
+expression with `#REF!`. Name case alone and an unused second list operand are equivalent
+representations. The punctuation rule uses an `x12ac:list` compatibility choice which the
+intent reader does not resolve; that reader finding alone does not establish lost choices.
+The extension, fallback and raw package remain inspectable. No normalization exception is added.
+
+Unmodified native workbook/styles and the defined-name/data-validation schema components
+pass published XSD checks. Complete worksheets retain only the existing `xml:space` versus
+simple `ST_Xstring` schema findings; attributes are not stripped to obtain a pass. A streamed
+native-count probe checks all 1,048,576 entries, a following list on another helper sheet,
+unused-definition omission, and refusal of an oversized list without truncation. This is
+format-bound evidence, not an editor item-limit or performance claim.
+
+The pinned source/native render completes at 96 DPI with four source pages and three native
+pages; exact pixels differ. Inspection shows differing default geometry, headers/footers,
+clipping and an additional nearly empty source page. The source displays recalculated errors
+while the native render displays the stored `99` caches. Original helper-like sheets print;
+the added hidden source sheet does not. These pages cannot establish dropdown behavior or
+interactive input rejection, and no visual or editor pass is claimed.

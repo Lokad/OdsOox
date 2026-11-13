@@ -775,6 +775,67 @@ using (var zip = new ZipArchive(conditionalOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: ordered native conditional rules, differential formatting, exact bounds, blank/default bindings and original data verified; {conditionalOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var listValidationInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "list-validation.ods"));
+using var listValidationOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(listValidationInput, listValidationOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!listValidationInput.CanRead || !listValidationOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed list-validation ownership failed."); }
+using (var zip = new ZipArchive(listValidationOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+    XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing native list part.")).Open(); return XDocument.Load(stream); }
+    var book = Read("xl/workbook.xml"); var relationships = Read("xl/_rels/workbook.xml.rels");
+    var sheets = book.Descendants(s + "sheet").ToArray(); var names = book.Descendants(s + "definedName").ToArray();
+    if (sheets.Length != 4 || !sheets.Take(3).Select(n => (string?)n.Attribute("name")).SequenceEqual(new[] { "Entry", "_OdsOoxValidation", "_odsooxvalidation2" })
+        || sheets.Any(n => string.Equals((string?)n.Attribute("name"), "_OdsOoxValidation3", StringComparison.OrdinalIgnoreCase))
+        || names.Any(n => string.Equals((string?)n.Attribute("name"), "_OdsOoxList3", StringComparison.OrdinalIgnoreCase))
+        || names.Single(n => (string?)n.Attribute("name") == "_OdsOoxList1").Value != "7"
+        || names.Single(n => (string?)n.Attribute("name") == "_odsooxList2" && (string?)n.Attribute("localSheetId") == "0").Value != "8")
+    { throw new InvalidDataException("Installed list sources changed original sheet/name identities or captured missing targets."); }
+    XDocument Sheet(XElement node)
+    {
+        var link = relationships.Root?.Elements().Single(n => (string?)n.Attribute("Id") == (string?)node.Attribute(r + "id")) ?? throw new InvalidDataException("Missing native worksheet binding.");
+        var target = new Uri(new Uri("https://package.invalid/xl/workbook.xml"), (string?)link.Attribute("Target") ?? "");
+        return Read(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
+    }
+    string Text(XElement cell) => System.Text.RegularExpressions.Regex.Replace(string.Concat(cell.Descendants(s + "t").Select(n => n.Value)), "_x([0-9A-Fa-f]{4})_",
+        m => ((char)int.Parse(m.Groups[1].Value, System.Globalization.NumberStyles.HexNumber, System.Globalization.CultureInfo.InvariantCulture)).ToString());
+    var entry = Sheet(sheets[0]); var cells = entry.Descendants(s + "c").ToDictionary(n => (string?)n.Attribute("r") ?? "");
+    var rules = entry.Descendants(s + "dataValidation").ToArray();
+    XElement Rule(string area) => rules.Single(n => (string?)n.Attribute("sqref") == area);
+    string[] Entries(XElement rule)
+    {
+        var definition = names.Single(n => (string?)n.Attribute("name") == rule.Element(s + "formula1")?.Value && n.Attribute("localSheetId") is null);
+        var bang = definition.Value.LastIndexOf('!'); var sheetName = definition.Value[..bang].Trim('\'').Replace("''", "'", StringComparison.Ordinal);
+        var source = sheets.Single(n => (string?)n.Attribute("name") == sheetName);
+        if ((string?)source.Attribute("state") != "veryHidden") { throw new InvalidDataException("A native list source is visible."); }
+        var range = definition.Value[(bang + 1)..].Split(':');
+        if (!range.All(n => n.StartsWith("$A$", StringComparison.Ordinal))) { throw new InvalidDataException("A native list source is not an absolute column slice."); }
+        var first = int.Parse(range[0].AsSpan(3), System.Globalization.CultureInfo.InvariantCulture); var last = int.Parse(range[^1].AsSpan(3), System.Globalization.CultureInfo.InvariantCulture);
+        var stored = Sheet(source).Descendants(s + "c").ToDictionary(n => (string?)n.Attribute("r") ?? ""); var values = new List<string>();
+        for (var row = first; row <= last; row++)
+        {
+            var cell = stored["A" + row.ToString(System.Globalization.CultureInfo.InvariantCulture)];
+            if ((string?)cell.Attribute("t") != "inlineStr" || cell.Element(s + "f") is not null) { throw new InvalidDataException("A literal choice became a formula or non-string value."); }
+            values.Add(Text(cell));
+        }
+        return values.ToArray();
+    }
+    var punctuation = new[] { "comma, value", "semi;colon", "say \"yes\"", "repeat", "repeat", "", "=1+1", "世界 🧮 _x0041_", " tail " };
+    if (!Entries(Rule("A2")).SequenceEqual(punctuation) || !Entries(Rule("A3:B5")).SequenceEqual(punctuation)
+        || !Entries(Rule("B2")).SequenceEqual(new[] { "b", "a" }) || !Entries(Rule("C2")).SequenceEqual(new[] { "long-" + new string('x', 300), "tail" })
+        || !Entries(Rule("D2")).SequenceEqual(new[] { "" }) || (string?)Rule("B2").Attribute("showDropDown") != "1"
+        || (string?)Rule("A2").Attribute("showDropDown") != "0" || (string?)Rule("E2").Attribute("type") != "whole"
+        || cells["E2"].Element(s + "v")?.Value != "99" || cells["F2"].Element(s + "f")?.Value != "_OdsOoxList3" || cells["F2"].Element(s + "v")?.Value != "99"
+        || cells["G2"].Element(s + "f")?.Value != "'_OdsOoxValidation3'!$A$1" || cells["G2"].Element(s + "v")?.Value != "99"
+        || (string?)cells["D2"].Attribute("t") != "inlineStr" || Text(cells["D2"]) != ""
+        || Text(cells["A1"]) != "Punctuation β _x0041_"
+        || !Entries(Sheet(sheets[1]).Descendants(s + "dataValidation").Single()).SequenceEqual(new[] { "https://example.invalid/a:b", "literal _x0041_" })
+        || !Entries(Sheet(sheets[2]).Descendants(s + "dataValidation").Single()).SequenceEqual(new[] { "b", "a" }))
+    { throw new InvalidDataException("Installed literal choices, dropdowns, compact ranges, original cells or unresolved references differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: exact literal lists, independent hidden sources, dropdown flags, original names/data/caches and unresolved references verified; {listValidationOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

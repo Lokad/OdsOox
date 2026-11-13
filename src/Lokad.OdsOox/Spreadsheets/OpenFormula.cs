@@ -7,7 +7,7 @@ internal readonly record struct CellFormula(string Expression, bool Recalculate)
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
-internal sealed class OpenFormula(ConversionContext context)
+internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private readonly List<Token> tokens = [];
@@ -172,6 +172,7 @@ internal sealed class OpenFormula(ConversionContext context)
                 Add(function + "("); position++; frames.Add(new(true, tokens.Count, 0, false)); operand = true; continue;
             }
             if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
+            if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
             operand = false;
         }
@@ -213,6 +214,8 @@ internal sealed class OpenFormula(ConversionContext context)
         if (first.Value.Sheet is null || !source.StartsWith('$')
             || split >= 0 && last.Value.Sheet is not null && source[split + 1] != '$') { absoluteReferences = false; }
         if (first.Value.Shape != last.Value.Shape || split < 0 && first.Value.Shape != 0) { Invalid(); }
+        if (first.Value.Sheet is { } firstSheet) { sheets.Reference(firstSheet); }
+        if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
         var sheet = first.Value.Sheet;
         if (last.Value.Sheet is { } end && end != sheet) { sheet = (sheet ?? context.Sheet) + ":" + end; }
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;

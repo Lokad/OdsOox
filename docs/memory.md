@@ -148,6 +148,15 @@ ordinary rows and adjacent repeated validations do not accumulate processed hist
 admits list/dictionary capacity and copy overlap. Definitions and bindings survive all awaited
 worksheet writes, including held I/O after cancellation, before reservations are refunded.
 
+Literal validation lists use that definition owner for decoded strings, entry arrays and actual
+helper range plans. Two-pass parsing admits retained storage and decoding/copy overlap before
+allocation. Repeated bindings borrow the same list; helper data and native names stay owned
+through awaited final worksheet/workbook writes. Helper-like worksheet identities referenced by
+formulas, names and hyperlinks have a distinct-name index under the sheet owner. This prevents
+an auxiliary sheet from binding an originally missing target. Capacity and string overlap are
+admitted; repeated references retain no processed-cell history. No extra source pass or live
+package-reader reopening is needed.
+
 Spreadsheet database ranges use a conversion-local planning owner for actual range identities,
 compiled criteria and sheet matching. One preliminary XML pass skips table bodies without
 retaining rows. An iterative predicate builder admits authored terms/set entries, logical frames

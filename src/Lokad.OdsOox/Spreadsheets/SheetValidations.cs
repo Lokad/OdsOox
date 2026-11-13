@@ -17,7 +17,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (name is null) { return; }
         var rule = definitions.Resolve(name);
         if (rule.Condition is null)
-        { context.Unsupported("The cell's content-validation rule is outside the literal-comparison profile and its binding is omitted."); return; }
+        { context.Unsupported("The cell's content-validation rule is outside the supported literal-validation profile and its binding is omitted."); return; }
+        if (rule.Condition.List is { } list) { list.Used = true; }
         var key = (column, column + columns - 1, rule);
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
         {
@@ -43,7 +44,8 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (rule.Condition is not { } condition) { continue; }
             await writer.WriteStartElementAsync(null, "dataValidation", Main).ConfigureAwait(false);
             await Attribute("type", condition.Type).ConfigureAwait(false);
-            if (condition.Type != "none") { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
+            if (condition.Type is not ("none" or "list")) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
+            if (condition.List is not null) { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
             await Attribute("allowBlank", rule.AllowEmpty ? "1" : "0").ConfigureAwait(false);
             await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
             await Attribute("showErrorMessage", rule.Error?.Display == true ? "1" : "0").ConfigureAwait(false);
@@ -59,7 +61,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
             { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
             await Attribute("sqref", address).ConfigureAwait(false);
-            if (condition.First is { } first)
+            if (condition.List is { } source)
+            { await writer.WriteElementStringAsync(null, "formula1", Main, source.Name).ConfigureAwait(false); }
+            else if (condition.First is { } first)
             { await writer.WriteElementStringAsync(null, "formula1", Main, first).ConfigureAwait(false); }
             if (condition.Second is { } second)
             { await writer.WriteElementStringAsync(null, "formula2", Main, second).ConfigureAwait(false); }
