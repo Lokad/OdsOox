@@ -5,6 +5,15 @@ namespace Lokad.OdsOox;
 
 internal readonly record struct PrintStart(uint? Number);
 internal sealed record PrintMeasure(double Inches, string Native);
+internal sealed record PrintStoryArea(double? Height, double? Gap, bool? Automatic)
+{
+    public PrintStoryArea Overlay(PrintStoryArea child) => new(child.Height ?? Height, child.Gap ?? Gap, child.Automatic ?? Automatic);
+}
+internal sealed record PrintStories(string? Header, string? Footer, string? EvenHeader, string? EvenFooter, string? FirstHeader, string? FirstFooter)
+{
+    public bool HasHeader => !string.IsNullOrEmpty(Header) || !string.IsNullOrEmpty(EvenHeader) || !string.IsNullOrEmpty(FirstHeader);
+    public bool HasFooter => !string.IsNullOrEmpty(Footer) || !string.IsNullOrEmpty(EvenFooter) || !string.IsNullOrEmpty(FirstFooter);
+}
 internal sealed record PrintLayout
 {
     public PrintMeasure? Width { get; init; }
@@ -25,6 +34,8 @@ internal sealed record PrintLayout
     public uint? FitWidth { get; init; }
     public uint? FitHeight { get; init; }
     public PrintStart? Start { get; init; }
+    public PrintStoryArea? Header { get; init; }
+    public PrintStoryArea? Footer { get; init; }
     public PrintLayout Overlay(PrintLayout child) => new()
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height,
@@ -34,20 +45,25 @@ internal sealed record PrintLayout
         Headings = child.Headings ?? Headings, Grid = child.Grid ?? Grid, Annotations = child.Annotations ?? Annotations, Zeros = child.Zeros ?? Zeros,
         Scale = child.Scale ?? (child.FitWidth is not null || child.FitHeight is not null ? null : Scale),
         FitWidth = child.FitWidth ?? (child.Scale is not null ? null : FitWidth),
-        FitHeight = child.FitHeight ?? (child.Scale is not null ? null : FitHeight), Start = child.Start ?? Start
+        FitHeight = child.FitHeight ?? (child.Scale is not null ? null : FitHeight), Start = child.Start ?? Start,
+        Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
+        Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer
     };
 }
 
-internal sealed record SheetPrintLayout(PrintLayout Layout, uint? Paper, string Orientation, PrintMeasure? CustomWidth, PrintMeasure? CustomHeight);
+internal sealed record SheetPrintLayout(PrintLayout Layout, uint? Paper, string Orientation, PrintMeasure? CustomWidth, PrintMeasure? CustomHeight)
+{
+    public PrintStories? Stories { get; init; }
+}
 
 // Owns print definitions and resolved master-page settings, not worksheet contents.
-internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionContext context, SpreadsheetStyles styles) : IDisposable
 {
     private const string Style = OdsStyleReader.Style;
     private const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly Dictionary<(bool Document, string Name), PrintLayout> layouts = [];
-    private readonly Dictionary<string, (bool Document, string? Layout)> masters = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, (bool Document, string? Layout, PrintStories Stories)> masters = new(StringComparer.Ordinal);
     private readonly Dictionary<string, SheetPrintLayout> resolved = new(StringComparer.Ordinal);
     private PrintLayout? defaults;
     private SheetPrintLayout? defaultResolved;
@@ -77,8 +93,15 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                     patch = ReadProperties(xml); Retain((patch.Width?.Native.Length ?? 0) + (patch.Height?.Native.Length ?? 0));
                     await EmptyAsync(xml).ConfigureAwait(false);
                 }
+                else if (xml.Is(Style, "header-style") || xml.Is(Style, "footer-style"))
+                {
+                    var footer = xml.Is(Style, "footer-style");
+                    if ((footer ? patch.Footer : patch.Header) is not null) { context.Invalid("A print header/footer layout is duplicated."); }
+                    var area = await ReadAreaAsync(xml, footer).ConfigureAwait(false);
+                    patch = footer ? patch with { Footer = area } : patch with { Header = area };
+                }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
-                { context.Unsupported("Spreadsheet header/footer geometry or other page-layout content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                { context.Unsupported("This spreadsheet page-layout content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a page layout."); }
             }
         }
@@ -94,16 +117,34 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
         if (next is not null && next != name) { context.Unsupported("A spreadsheet master-page sequence cannot be represented by one native worksheet page setup."); }
         xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "page-layout-name"), (Style, "next-style-name"));
         Retain(name.Length + (layout?.Length ?? 0));
-        if (!masters.TryAdd(name, (document, layout))) { context.Invalid("A spreadsheet master-page name is duplicated."); }
+        if (masters.ContainsKey(name)) { context.Invalid("A spreadsheet master-page name is duplicated."); }
         firstMaster ??= name;
-        if (xml.Reader.IsEmptyElement) { return; } var depth = xml.Reader.Depth;
-        while (await xml.ReadAsync().ConfigureAwait(false))
+        var stories = new PrintStories(null, null, null, null, null, null);
+        if (!xml.Reader.IsEmptyElement)
         {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Reader.NodeType == XmlNodeType.Element)
-            { context.Unsupported("Spreadsheet header/footer content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
-            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a master page."); }
+            var depth = xml.Reader.Depth; var seen = new HashSet<string>(StringComparer.Ordinal);
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == Style && xml.Reader.LocalName is "header" or "footer" or "header-left" or "footer-left" or "header-first" or "footer-first")
+                {
+                    var kind = xml.Reader.LocalName;
+                    if (!seen.Add(kind)) { context.Invalid("A print header/footer variant is duplicated."); }
+                    Retain(255); // Admit the retained string before the reader copies its bounded builder.
+                    var text = await new OdsPrintStoryReader(styles, budget, context).ReadAsync(xml, document).ConfigureAwait(false);
+                    stories = kind switch
+                    {
+                        "header" => stories with { Header = text }, "footer" => stories with { Footer = text },
+                        "header-left" => stories with { EvenHeader = text }, "footer-left" => stories with { EvenFooter = text },
+                        "header-first" => stories with { FirstHeader = text }, _ => stories with { FirstFooter = text }
+                    };
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This spreadsheet master-page content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a master page."); }
+            }
         }
+        masters.Add(name, (document, layout, stories));
     }
 
     public void Freeze()
@@ -117,7 +158,10 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 if (!layouts.TryGetValue((master.Document, reference), out var layout)) { context.Invalid("A master page references a missing page layout in its declaring part."); }
                 patch = patch.Overlay(layout);
             }
-            Retain(0); resolved.Add(name, Prepare(patch));
+            if (master.Stories.HasHeader && patch.Header?.Automatic != false
+                || master.Stories.HasFooter && patch.Footer?.Automatic != false)
+            { context.Unsupported("Automatic or minimum header/footer height has no dynamic native body-margin mapping; the declared minimum reservation is retained."); }
+            Retain(0); resolved.Add(name, Prepare(patch) with { Stories = master.Stories });
         }
         if (defaults is not null) { Retain(0); defaultResolved = Prepare(defaults); }
     }
@@ -143,6 +187,52 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
         }
         context.Unsupported("Custom or incomplete paper measurements are retained as standard OOXML attributes, which Excel ignores; no printer-specific settings are fabricated.");
         return new(layout, null, orientation, width, height);
+    }
+
+    private async Task<PrintStoryArea> ReadAreaAsync(XmlPart xml, bool footer)
+    {
+        xml.CheckAttributes(); var depth = xml.Reader.Depth; var seen = false;
+        double? height = null, gap = null; bool? automatic = null;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Style, "header-footer-properties"))
+                {
+                    if (seen) { context.Invalid("Print header/footer properties are duplicated."); } seen = true;
+                    using var scratch = context.Reserve(budget, AttributeBytes(xml.Reader));
+                    var r = xml.Reader; var fixedHeight = false; var minimumHeight = false;
+                    if (r.MoveToFirstAttribute())
+                    {
+                        do
+                        {
+                            var ns = r.NamespaceURI; var name = r.LocalName; var value = r.Value;
+                            if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
+                            if (ns == "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" && name == "height")
+                            { fixedHeight = true; automatic = false; height = Measure(value, false)?.Inches ?? 0; }
+                            else if (ns == Fo && name == "min-height") { minimumHeight = true; automatic = true; height = Measure(value, false)?.Inches ?? 0; }
+                            else if (ns == Fo && name == (footer ? "margin-top" : "margin-bottom")) { gap = Measure(value, false)?.Inches ?? 0; }
+                            else if (ns == Style && name == "dynamic-spacing")
+                            {
+                                var flag = value.AsSpan().Trim();
+                                if (flag.SequenceEqual("true") || flag.SequenceEqual("1")) { context.Unsupported("Dynamic print header/footer spacing has no native mapping; fixed spacing is retained."); }
+                                else if (!flag.SequenceEqual("false") && !flag.SequenceEqual("0")) { context.Invalid("A dynamic-spacing boolean is invalid."); }
+                            }
+                            else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom" or "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom"
+                                && (Measure(value, false)?.Inches ?? 0) == 0) { }
+                            else { context.Unsupported("This print header/footer geometry has no preservation mapping."); }
+                        } while (r.MoveToNextAttribute()); r.MoveToElement();
+                    }
+                    if (fixedHeight && minimumHeight) { context.Invalid("Fixed and minimum header/footer heights are mutually exclusive."); }
+                    await EmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This header/footer style content is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected print header/footer style text."); }
+            }
+        }
+        return new(height, gap, automatic);
     }
 
     private PrintLayout ReadProperties(XmlPart xml)

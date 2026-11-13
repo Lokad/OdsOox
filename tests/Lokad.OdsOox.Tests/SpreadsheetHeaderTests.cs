@@ -1,0 +1,196 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetHeaderTests
+{
+    internal const string Prefix = "&C&\"Arial,Regular\"&10&K000000";
+    internal const string Geometry = "<style:header-style><style:header-footer-properties svg:height=\"0.5in\" fo:margin-bottom=\"0.1in\" style:dynamic-spacing=\"false\"/></style:header-style><style:footer-style><style:header-footer-properties svg:height=\"0.25in\" fo:margin-top=\"0.05in\" style:dynamic-spacing=\"false\"/></style:footer-style>";
+    internal static MemoryStream Source(string stories, string geometry, string definitions)
+    {
+        var styles = "<office:styles>" + definitions + "</office:styles><office:automatic-styles><style:page-layout style:name=\"Page\"><style:page-layout-properties "
+            + SpreadsheetPrintTests.Letter + "/>" + geometry + "</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Master\" style:page-layout-name=\"Page\">"
+            + stories + "</style:master-page></office:master-styles>";
+        return SpreadsheetStyleTests.Package(styles, "", "<table:table table:name=\"Sheet\"><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>body</text:p></table:table-cell></table:table-row></table:table>");
+    }
+
+    [Fact]
+    public async Task RegionsFieldsWhitespaceAndLiteralControlLikeTextKeepTheirMeaning()
+    {
+        using var input = Source("<style:header><style:region-right><text:p>Page <text:page-number text:select-page=\"current\">8</text:page-number>/<text:page-count>9</text:page-count></text:p></style:region-right><style:region-center><text:p> A <text:span> B </text:span>C<text:s text:c=\"2\"/>&amp;P _x0041_ 🧮<text:line-break/>next</text:p><text:p>end</text:p></style:region-center><style:region-left><text:p><text:sheet-name>old</text:sheet-name> <text:file-name text:display=\"name-and-extension\">old.ods</text:file-name></text:p></style:region-left></style:header>", Geometry, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var header = SpreadsheetPrintTests.Sheet(zip).Element(SpreadsheetPrintTests.S + "headerFooter");
+        var text = header?.Element(SpreadsheetPrintTests.S + "oddHeader")?.Value ?? "";
+        Assert.Contains("Page &P/&N", text, StringComparison.Ordinal);
+        Assert.Contains("A B C  &&P _x005F_x0041_ 🧮\nnext\nend", text, StringComparison.Ordinal);
+        Assert.EndsWith("&A &F", text, StringComparison.Ordinal);
+        Assert.Equal("1", (string?)header?.Attribute("scaleWithDoc"));
+        var margins = SpreadsheetPrintTests.Sheet(zip).Element(SpreadsheetPrintTests.S + "pageMargins");
+        Assert.Equal(1.1, (double?)margins?.Attribute("top")); Assert.Equal(.5, (double?)margins?.Attribute("header"));
+        Assert.Equal(.5, (double?)margins?.Attribute("bottom")); Assert.Equal(0, (double?)margins?.Attribute("footer"));
+    }
+
+    [Fact]
+    public async Task RichSpansRestoreFontsAndToggleUnderlineAndStrikeWithoutLeaking()
+    {
+        using var input = Source("<style:header><text:p>2<text:span text:style-name=\"Rich\">B</text:span>3</text:p></style:header>", Geometry,
+            "<style:style style:name=\"Rich\" style:family=\"text\"><style:text-properties fo:font-family=\"Calibri\" fo:font-size=\"12pt\" fo:font-weight=\"bold\" fo:font-style=\"italic\" fo:color=\"#123456\" style:text-underline-style=\"solid\" style:text-underline-type=\"double\" style:text-line-through-style=\"solid\"/></style:style>");
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var actual = SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value;
+        Assert.Equal(Prefix + "2&\"Calibri,Bold Italic\"&12&K123456&E&SB&\"Arial,Regular\"&10&K000000&E&S3", actual);
+    }
+
+    [Fact]
+    public async Task VariantFlagsDuplicateMissingPartnerStoriesAndKeepExplicitBlankVariants()
+    {
+        using var input = Source("<style:header><text:p>odd</text:p></style:header><style:header-left style:display=\"false\"/><style:footer><text:p>footer</text:p></style:footer><style:footer-first><text:p>first</text:p></style:footer-first>", Geometry, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var h = SpreadsheetPrintTests.Sheet(zip).Element(SpreadsheetPrintTests.S + "headerFooter") ?? throw new InvalidDataException();
+        Assert.Equal("1", (string?)h.Attribute("differentOddEven")); Assert.Equal("1", (string?)h.Attribute("differentFirst"));
+        Assert.Equal("", h.Element(SpreadsheetPrintTests.S + "evenHeader")?.Value);
+        Assert.Equal(Prefix + "footer", h.Element(SpreadsheetPrintTests.S + "evenFooter")?.Value);
+        Assert.Equal(Prefix + "odd", h.Element(SpreadsheetPrintTests.S + "firstHeader")?.Value);
+        Assert.Equal(Prefix + "first", h.Element(SpreadsheetPrintTests.S + "firstFooter")?.Value);
+    }
+
+    [Theory]
+    [InlineData("full", "&Z&F")]
+    [InlineData("path", "&Z")]
+    [InlineData("name-and-extension", "&F")]
+    public async Task FileFieldsRemainLive(string display, string native)
+    {
+        using var input = Source("<style:header><text:p><text:file-name text:display=\"" + display + "\">old</text:file-name></text:p></style:header>", Geometry, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + native, SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Theory]
+    [InlineData("<text:page-number text:select-page=\"previous\">cached</text:page-number>")]
+    [InlineData("<text:page-number style:num-format=\"i\">cached</text:page-number>")]
+    [InlineData("<text:page-count text:fixed=\"true\">cached</text:page-count>")]
+    [InlineData("<text:file-name text:display=\"name\">cached</text:file-name>")]
+    [InlineData("<text:date>cached</text:date>")]
+    public async Task UnrepresentableFieldsRequireLossPermissionAndRetainTheirCache(string field)
+    {
+        using var input = Source("<style:header><text:p>" + field + "</text:p></style:header>", Geometry, "");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics); Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + "cached", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("<style:header-style><style:header-footer-properties fo:min-height=\"0.5in\"/></style:header-style>")]
+    [InlineData("<style:header-style><style:header-footer-properties svg:height=\"0.5in\" style:dynamic-spacing=\"true\"/></style:header-style>")]
+    public async Task UnmappedAutomaticGeometryRequiresLossPermission(string geometry)
+    { using var input = Source("<style:header><text:p>header</text:p></style:header>", geometry, ""); await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent); }
+
+    [Theory]
+    [InlineData("<style:header><text:p><text:s text:c=\"0\"/></text:p></style:header>")]
+    [InlineData("<style:header><style:region-left/><style:region-left/></style:header>")]
+    [InlineData("<style:header/><style:header/>")]
+    [InlineData("<style:header><text:p>x</text:p><style:region-right/></style:header>")]
+    [InlineData("<style:header style:display=\"maybe\"/>")]
+    public async Task MalformedStoriesFailAndRefund(string story)
+    { using var input = Source(story, Geometry, ""); await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput); }
+
+    [Fact]
+    public async Task ExactNativeCharacterBoundIncludesEscapingAndFormatCommands()
+    {
+        using var input = Source("<style:header><text:p>" + new string('n', 255 - Prefix.Length) + "</text:p></style:header>", Geometry, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(255, SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value.Length);
+        using var tooLong = Source("<style:header><text:p>" + new string('n', 256 - Prefix.Length) + "</text:p></style:header>", Geometry, "");
+        await SpreadsheetPrintTests.Reject(tooLong, ConversionFailure.UnsupportedInput);
+    }
+
+    [Fact]
+    public async Task ParagraphAndSpanStylesResolveInTheirDeclaringPartAndInheritNamedParents()
+    {
+        const string named = "<style:style style:name=\"Base\" style:family=\"paragraph\"><style:text-properties fo:font-weight=\"bold\"/></style:style>";
+        using var input = Source("<style:header><text:p text:style-name=\"Base\">styled</text:p></style:header>", Geometry, named);
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Contains("&\"Arial,Bold\"", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value, StringComparison.Ordinal);
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData("0")]
+    public async Task DisabledNonemptyContentRequiresExplicitLossPermission(string flag)
+    {
+        using var input = Source("<style:header style:display=\"" + flag + "\"><text:p>hidden</text:p><text:p/></style:header>", Geometry, "");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Theory]
+    [InlineData("<style:style style:name=\"Missing\" style:family=\"paragraph\" style:parent-style-name=\"absent\"/>")]
+    [InlineData("<style:style style:name=\"Missing\" style:family=\"paragraph\" style:parent-style-name=\"Missing\"/>")]
+    public async Task HeaderStyleMissingParentsAndCyclesFailAndRefund(string definitions)
+    {
+        using var input = Source("<style:header><text:p text:style-name=\"Missing\">text</text:p></style:header>", Geometry, definitions);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task StylesAutomaticParagraphsUseTheirOwnFontFacesDespiteContentScopeCollisions()
+    {
+        var definitions = "<office:font-face-decls><style:font-face style:name=\"Face\" svg:font-family=\"Arial\"/></office:font-face-decls>"
+            + "<office:styles><style:style style:name=\"Parent\" style:family=\"paragraph\"><style:text-properties fo:font-weight=\"bold\"/></style:style></office:styles>"
+            + "<office:automatic-styles><style:style style:name=\"P\" style:family=\"paragraph\" style:parent-style-name=\"Parent\"><style:text-properties style:font-name=\"Face\"/></style:style><style:page-layout style:name=\"Page\"><style:page-layout-properties "
+            + SpreadsheetPrintTests.Letter + "/>" + Geometry + "</style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Master\" style:page-layout-name=\"Page\"><style:header><text:p text:style-name=\"P\">scope</text:p></style:header></style:master-page></office:master-styles>";
+        using var input = SpreadsheetStyleTests.Package(definitions, "<office:font-face-decls><style:font-face style:name=\"Face\" svg:font-family=\"Calibri\"/></office:font-face-decls><office:automatic-styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties style:font-name=\"Face\" fo:font-style=\"italic\"/></style:style></office:automatic-styles>", "<table:table table:name=\"Sheet\"><table:table-column/><table:table-row/></table:table>");
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal("&C&\"Arial,Bold\"&10&K000000scope", SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Fact]
+    public async Task PartialHeaderLayoutInheritsFixedHeightFromTheDefaultPageLayout()
+    {
+        using var original = Source("<style:header><text:p>header</text:p></style:header>", "<style:header-style><style:header-footer-properties fo:margin-bottom=\"0.1in\"/></style:header-style>", "");
+        using (var zip = new ZipArchive(original, ZipArchiveMode.Update, true))
+        {
+            var doc = SpreadsheetConversionTests.ReadXml(zip, "styles.xml"); XNamespace o = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            XNamespace s = "urn:oasis:names:tc:opendocument:xmlns:style:1.0"; XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+            doc.Root?.Element(o + "styles")?.Add(new XElement(s + "default-page-layout", new XElement(s + "header-style", new XElement(s + "header-footer-properties", new XAttribute(svg + "height", "0.5in")))));
+            zip.GetEntry("styles.xml")?.Delete(); using var stream = zip.CreateEntry("styles.xml").Open(); doc.Save(stream);
+        }
+        original.Position = 0; using var output = await SpreadsheetFormulaTests.Convert(original); using var result = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(1.1, (double?)SpreadsheetPrintTests.Sheet(result).Element(SpreadsheetPrintTests.S + "pageMargins")?.Attribute("top"));
+    }
+
+    [Theory]
+    [InlineData("left")]
+    [InlineData("right")]
+    [InlineData("justify")]
+    public async Task ConflictingParagraphAlignmentRequiresLossPermission(string alignment)
+    {
+        using var input = Source("<style:header><text:p text:style-name=\"P\">header</text:p></style:header>", Geometry,
+            "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties fo:text-align=\"" + alignment + "\"/></style:style>");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    [Theory]
+    [InlineData("+2")]
+    [InlineData("-2")]
+    public async Task LiteralSignedNumbersAfterFieldsCannotBecomeNativeFieldAdjustments(string suffix)
+    {
+        using var input = Source("<style:header><text:p><text:page-count>1</text:page-count>" + suffix + "</text:p></style:header>", Geometry, "");
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Equal(Prefix + "&N&K000000" + suffix, SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "oddHeader").Single().Value);
+    }
+
+    [Theory]
+    [InlineData("256")]
+    [InlineData("999999999999999999999999999999999")]
+    public async Task ValidSpaceCountsBeyondTheNativeBoundFailAsFormatLimits(string count)
+    {
+        using var input = Source("<style:header><text:p><text:s text:c=\"" + count + "\"/></text:p></style:header>", Geometry, "");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedInput);
+    }
+}

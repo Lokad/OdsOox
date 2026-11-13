@@ -53,7 +53,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         var family = xml.Reader.GetAttribute("family", Style) switch
         {
             "table-cell" => (StyleFamily?)StyleFamily.Cell, "text" => StyleFamily.Text,
-            "table-row" => StyleFamily.Row, "table-column" => StyleFamily.Column, "table" => StyleFamily.Table, _ => null
+            "table-row" => StyleFamily.Row, "table-column" => StyleFamily.Column, "table" => StyleFamily.Table, "paragraph" => StyleFamily.Paragraph, _ => null
         };
         if (family is null)
         {
@@ -71,7 +71,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         if (isDefault) { xml.CheckAttributes((Style, "family"), (Style, "data-style-name")); }
         else if (family == StyleFamily.Table) { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "master-page-name")); }
         else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "data-style-name")); }
-        if (displayName is not null && family != StyleFamily.Table && (scope != StyleScope.Named || family != StyleFamily.Cell))
+        if (displayName is not null && family is not (StyleFamily.Table or StyleFamily.Paragraph) && (scope != StyleScope.Named || family != StyleFamily.Cell))
         {
             context.Unsupported("Display names for automatic or non-cell styles have no target style-gallery mapping.");
         }
@@ -90,6 +90,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     {
                         StyleFamily.Cell => property is "text-properties" or "table-cell-properties" or "paragraph-properties",
                         StyleFamily.Text => property == "text-properties",
+                        StyleFamily.Paragraph => property is "text-properties" or "paragraph-properties",
                         StyleFamily.Row => property == "table-row-properties",
                         StyleFamily.Column => property == "table-column-properties", StyleFamily.Table => property == "table-properties", _ => false
                     };

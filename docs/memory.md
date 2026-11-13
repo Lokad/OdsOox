@@ -87,6 +87,13 @@ a full temporary copy. Field caches continue to stream through the bounded parag
 All style and XML storage remains owned through awaited body/story I/O and cancellation cleanup;
 processed fields and cached characters do not consume a cumulative allowance.
 
+Spreadsheet print stories retain bounded native command strings under the print-definition
+owner. Per-story scratch owns the builder, temporary font commands and live nested span frames;
+growth admits frame/copy overlap before allocation. Raw source characters stream in admitted
+XML chunks. Sequential empty spans and whitespace do not retain processed history. The 255-character
+native bound is a file-format limit, not a cumulative processing quota. Print definitions remain
+owned through all awaited worksheet output and cancellation cleanup.
+
 Document metadata has one conversion-local retained owner for property names/values, native
 custom-property identities, keyword members and compiled field instructions. Per-property
 scratch admits builder/copy overlap before allocation; keywords retain individual members and

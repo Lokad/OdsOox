@@ -1,6 +1,6 @@
 namespace Lokad.OdsOox;
 
-internal enum StyleFamily { Cell, Text, Row, Column, Table }
+internal enum StyleFamily { Cell, Text, Row, Column, Table, Paragraph }
 internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
@@ -78,6 +78,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private readonly Dictionary<StyleFamily, StylePatch> defaults = [];
+    private readonly HashSet<StyleFamily> headerFamilies = [];
     private readonly Dictionary<(bool Document, string Name), string> fontNames = [];
     private readonly Dictionary<StyleKey, int> cellIds = [];
     private readonly Dictionary<(int Font, FontPatch Patch), int> textIds = [];
@@ -106,7 +107,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         reservation = context.Reserve(budget, 8192);
         fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
         Numbers = new(budget, context);
-        Printing = new(budget, context);
+        Printing = new(budget, context, this);
     }
 
     // This group covers source definitions, resolution paths, lookup/cache growth and interned
@@ -136,6 +137,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public void SetDefault(StyleFamily family, StylePatch patch)
     {
         EnsureMutable();
+        if (headerFamilies.Contains(family)) { context.Invalid("Default styles must precede master-page header/footer content."); }
         Retain(PatchCharacters(patch));
         if (!defaults.TryAdd(family, patch)) { context.Invalid("A default style is duplicated for its family."); }
     }
@@ -275,6 +277,22 @@ internal sealed class SpreadsheetStyles : IDisposable
         textIds.Add((currentFont, patch), id);
         return fonts.Values[id];
     }
+
+    public StylePatch HeaderStyle(StyleFamily family, string? name, bool document)
+    {
+        headerFamilies.Add(family);
+        if (name is null) { return Default(family); }
+        var key = new StyleKey(family, document ? StyleScope.StylesAutomatic : StyleScope.ContentAutomatic, name);
+        if (!definitions.TryGetValue(key, out var definition))
+        {
+            key = key with { Scope = StyleScope.Named };
+            if (!definitions.TryGetValue(key, out definition)) { context.Invalid("A header/footer style is missing from its declaring scope."); }
+        }
+        // Conforming ODF defines these style containers before master-page content.
+        Resolve(key, definition);
+        return definition.Resolved ?? throw new InvalidOperationException("Resolve header/footer styles before use.");
+    }
+    public FontSpec HeaderFont(FontSpec original, FontPatch patch) => Font(original, patch);
 
     private int InternFormat(StylePatch patch, int basis)
     {

@@ -107,7 +107,8 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Print scaling and options | Integer percentages 10–400; independent axis fitting; one-page fitting; grid/headings and comment-at-end settings | Scaling, option and malformed/unsupported boundary controls |
 | Print areas | Same-sheet absolute cell/range unions with quoted sheet identities; cells outside the areas remain data | Authored disjoint areas, local scope, print-title composition and data checks |
 | Calc workbook/worksheet views and frozen panes | Multiple views, active sheets/cells, scrolling, frozen axes, percentage zoom, preview mode and display flags | Four-sheet/two-view source with independent binding/geometry and mutation checks |
-| Printed header/footer content and movable split panes | Diagnose and fail | Explicit lossy fallback retains the active pane's cell/scrolling while removing movable splits |
+| Printed headers/footers | Literal/multiline/rich text, page/count/sheet/file fields, left/center/right and first/even variants, fixed area reservation | Authored multipage fixture, command interpretation and schema-valid mutation controls |
+| Movable split panes | Diagnose and fail | Explicit lossy fallback retains the active pane's cell/scrolling while removing movable splits |
 | Formulas | Token-based OpenFormula translation, scalar caches and recalculation intent | Frozen formula case and independent three-sheet feature grid |
 | Defined names | Workbook/sheet scope, constants and absolute named expressions/ranges | Scope/identity mutation controls; relative base-cell rebasing remains unsupported |
 | Whole-cell hyperlinks | External URI relationships, internal cell/range/name locations, titles and declared fonts | Independent two-sheet fixture, target mutations, repeated-range and lifetime controls |
@@ -209,10 +210,45 @@ while the development SDK validator rejects them. These are separate schema and 
 findings. The strict supported-paper profile produces SDK-clean setup.
 See [Microsoft's pageSetup implementation notes](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/7d79dcce-d8fb-43da-a189-f0e46658da62).
 
-Printed header/footer content and geometry, alternating/side-specific pages, master-page
+Alternating/side-specific page layouts, master-page
 sequences, print-only formula/zero display, independently disabled graphics printing and
 nonprintable tables remain diagnosed. Lossy conversion keeps usable cell data and warns about
 the affected policy. Worksheet views are separate from printing; comments/media content remain open.
+
+Printed headers and footers preserve direct paragraphs (center section) or explicit left/center/
+right regions, paragraph breaks, explicit whitespace, literal ampersands and Unicode. Paragraph
+and text styles resolve named inheritance and automatic names in their declaring part. Native
+commands retain font face, integer point size, bold/italic, RGB color, single/double underline
+and strike-through; fractional sizes require loss permission before rounding. Section alignment
+governs placement; justified paragraphs remain diagnosed.
+
+Page number/count, sheet name and file path/name fields remain live. Native values are computed
+by the opening/printing application; the converter does not paginate or use ambient filenames.
+Fixed, custom-numbered, adjusted or unsupported fields require loss permission and retain their
+literal caches. Date/time pictures and filename-without-extension have no qualified mapping.
+Unknown inline markup keeps literal text only with a warning. Unsupported block content,
+including images and tables, is omitted only with loss permission.
+
+Ordinary, left/even and first-page stories use native variants. Missing variants inherit the
+ordinary story; an explicitly empty variant stays blank. Native flags apply to both header and
+footer, so a missing partner is written with its effective ordinary content. Disabled nonempty
+story text requires loss permission because XLSX has no inactive per-variant storage.
+
+Fixed absolute header/footer heights and inward gaps reserve body margins; page top/bottom
+margins locate the header/footer at the paper edge. Native sections align with page margins and
+scale with the document. Minimum/automatic height, dynamic spacing, nonzero outer/side margins,
+padding, borders and backgrounds have no qualified layout mapping and remain diagnosed.
+XLSX stores the body reservation rather than an ODF fixed clipping box; overflowing content and
+future edits are not a pagination/clipping guarantee. Encoded stories, including format codes
+and escaped ampersands, must fit Excel's 255 UTF-16-character bound; excess fails without truncation.
+
+The two-sheet header/footer fixture has 151 stored cells and all six variants. Independent
+native-command interpretation checks resolved text/fields, sections, font runs and page margins.
+The pinned source exporter omits its named rich-span formatting and reserves fixed areas
+differently around the source gap. Native import/render also exposes reference handling of
+escape-looking literals, sizing and margin recomputation. Those raw findings remain separate
+from semantic intent and schema checks; no exact pixels or reference package equality is claimed.
+See the [feature evidence](../tests/fixtures/features/README.md). The metadata allowlist stays empty.
 
 ## Worksheet views
 

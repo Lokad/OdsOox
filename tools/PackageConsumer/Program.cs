@@ -581,6 +581,30 @@ using (var zip = new ZipArchive(viewOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: two workbook views, four worksheet bindings, native frozen panes, scroll/cursor state, zoom and display flags verified; {viewOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var printHeaderInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "print-headers.ods"));
+using var printHeaderOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(printHeaderInput, printHeaderOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!printHeaderInput.CanRead || !printHeaderOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed print story ownership failed."); }
+using (var zip = new ZipArchive(printHeaderOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument ReadPart(string name) { using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing print story part.")).Open(); return XDocument.Load(stream); }
+    var main = ReadPart("xl/worksheets/sheet1.xml"); var shared = ReadPart("xl/worksheets/sheet2.xml");
+    var stories = main.Root?.Element(s + "headerFooter"); var header = stories?.Element(s + "oddHeader")?.Value ?? "";
+    if ((string?)stories?.Attribute("differentFirst") != "1" || (string?)stories?.Attribute("differentOddEven") != "1"
+        || (string?)stories?.Attribute("scaleWithDoc") != "1" || (string?)stories?.Attribute("alignWithMargins") != "1"
+        || !header.Contains("Left && &\"Arial,Bold\"&12&K123456&Urich", StringComparison.Ordinal)
+        || !header.Contains("Sheet &A\nliteral _x005F_x0041_ 🧮", StringComparison.Ordinal) || !header.EndsWith("Page &P / &N", StringComparison.Ordinal)
+        || stories?.Element(s + "firstHeader")?.Value != "&C&\"Arial,Regular\"&10&K000000First header"
+        || stories?.Element(s + "evenFooter")?.Value != "&C&\"Arial,Regular\"&10&K000000Even footer"
+        || (double?)main.Root?.Element(s + "pageMargins")?.Attribute("top") != 1.1
+        || (double?)main.Root?.Element(s + "pageMargins")?.Attribute("footer") != .5
+        || shared.Descendants(s + "firstFooter").Single().Value != "&C&\"Arial,Regular\"&10&K000000Shared footer"
+        || main.Descendants(s + "c").Count() != 150 || shared.Descendants(s + "t").Single().Value != "second sheet")
+    { throw new InvalidDataException("Installed print story regions, fields, variants, rich text, geometry or retained cells differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: native printed header/footer regions, rich spans, live fields, first/even/shared variants and fixed geometry verified; {printHeaderOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

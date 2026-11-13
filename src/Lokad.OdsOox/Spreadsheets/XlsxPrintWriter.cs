@@ -25,8 +25,10 @@ internal static class XlsxPrintWriter
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "pageMargins", Main).ConfigureAwait(false);
         await Number("left", layout.Left ?? 0).ConfigureAwait(false); await Number("right", layout.Right ?? 0).ConfigureAwait(false);
-        await Number("top", layout.Top ?? 0).ConfigureAwait(false); await Number("bottom", layout.Bottom ?? 0).ConfigureAwait(false);
-        await Number("header", 0).ConfigureAwait(false); await Number("footer", 0).ConfigureAwait(false);
+        var header = print.Stories?.HasHeader == true; var footer = print.Stories?.HasFooter == true;
+        await Number("top", (layout.Top ?? 0) + (header ? (layout.Header?.Height ?? 0) + (layout.Header?.Gap ?? 0) : 0)).ConfigureAwait(false);
+        await Number("bottom", (layout.Bottom ?? 0) + (footer ? (layout.Footer?.Height ?? 0) + (layout.Footer?.Gap ?? 0) : 0)).ConfigureAwait(false);
+        await Number("header", header ? layout.Top ?? 0 : 0).ConfigureAwait(false); await Number("footer", footer ? layout.Bottom ?? 0 : 0).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "pageSetup", Main).ConfigureAwait(false);
         if (print.Paper is { } paper) { await Integer("paperSize", paper).ConfigureAwait(false); }
@@ -44,12 +46,31 @@ internal static class XlsxPrintWriter
         await Attribute("cellComments", layout.Annotations == true ? "atEnd" : "none").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteStartElementAsync(null, "headerFooter", Main).ConfigureAwait(false);
-        await writer.WriteStartElementAsync(null, "oddHeader", Main).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
-        await writer.WriteStartElementAsync(null, "oddFooter", Main).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+        var stories = print.Stories;
+        var even = stories?.EvenHeader is not null || stories?.EvenFooter is not null;
+        var firstPage = stories?.FirstHeader is not null || stories?.FirstFooter is not null;
+        if (stories is { HasHeader: true } or { HasFooter: true })
+        {
+            await Flag("scaleWithDoc", true).ConfigureAwait(false);
+            await Flag("alignWithMargins", true).ConfigureAwait(false);
+        }
+        if (even) { await Flag("differentOddEven", true).ConfigureAwait(false); }
+        if (firstPage) { await Flag("differentFirst", true).ConfigureAwait(false); }
+        await Story("oddHeader", stories?.Header ?? "").ConfigureAwait(false); await Story("oddFooter", stories?.Footer ?? "").ConfigureAwait(false);
+        if (even)
+        { await Story("evenHeader", stories?.EvenHeader ?? stories?.Header ?? "").ConfigureAwait(false); await Story("evenFooter", stories?.EvenFooter ?? stories?.Footer ?? "").ConfigureAwait(false); }
+        if (firstPage)
+        { await Story("firstHeader", stories?.FirstHeader ?? stories?.Header ?? "").ConfigureAwait(false); await Story("firstFooter", stories?.FirstFooter ?? stories?.Footer ?? "").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
         Task Flag(string name, bool value) => Attribute(name, value ? "1" : "0");
         Task Number(string name, double value) => Attribute(name, value.ToString("R", CultureInfo.InvariantCulture));
         Task Integer(string name, uint value) => Attribute(name, value.ToString(CultureInfo.InvariantCulture));
+        async Task Story(string name, string text)
+        {
+            await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
+            if (text.Length != 0) { await XlsxWriter.WriteTextAsync(writer, text).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
     }
 }

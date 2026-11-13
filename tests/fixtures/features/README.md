@@ -408,3 +408,28 @@ their independent intent failures remain even when frozen geometry and current z
 Neither PDF printing nor schema validity establishes interactive visual parity. Original
 reference/repeat outputs, native import controls and state dumps are retained under
 `artifacts/conversion/m3-views/`; no comparison allowlist exception is introduced.
+
+### Spreadsheet printed headers and footers
+
+`print-headers.ods.xml` and its original MIT-licensed `styles.xml` sidecar define two sheets,
+151 nonempty cells, all six ordinary/even/first header/footer variants and missing-partner
+fallback. Left/center/right content includes named rich spans, multiline text, Unicode, a literal
+escape pattern, page number/count and sheet-name fields. Fixed page areas include inward gaps.
+
+Independent target interpretation resolves live OPC worksheet relationships and decodes native
+commands into section/text/field/font runs and page margins. Seventeen schema-valid mutations
+change visible content, a live field into a different field or a lookalike literal, regions,
+formatting, variant activation, scaling/alignment, margins, a missing footer or a live worksheet
+target while leaving the old part present. All must fail. Font-type case and equivalent boolean
+spellings preserve intent without package normalization. Every cell remains checked separately.
+
+The pinned source exporter omits the named span formatting and subtracts the inward gap from
+its fixed text area reservation compared with the native mapping. Its header/footer text,
+variants and field identities remain inspectable separately. Native reexport recomputes header
+height and omits scaling flags. The native import renderer visibly prints the escaped underscore
+prefix in an escape-looking literal; the source PDF retains the authored literal. The reference
+XLSX itself uses the same escaped spelling as the native output. Neither the literal nor valid
+ST_Xstring escaping is removed to make pixels agree. Raw source/reference/native/import outputs,
+96-DPI source/target rasters, font/renderer identities and failed independent reference intent
+are retained under `artifacts/conversion/m3-headers/`. Visual parity and reference byte/payload/
+normalized equality remain unqualified; no normalization exception is introduced.

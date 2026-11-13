@@ -1,0 +1,225 @@
+using System.Globalization;
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+// Native print stories are bounded by Excel's 255-character format, including commands.
+// Source spans stream with depth-only scratch; empty spans never retain processed history.
+internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+{
+    private const string Style = OdsStyleReader.Style;
+    private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    private readonly StringBuilder output = new(256);
+    private readonly List<(int Depth, FontSpec Font)> frames = [];
+    private FontSpec font = SpreadsheetStyles.InitialFont;
+    private FontSpec? emitted;
+    private FontSpec? pending;
+    private bool content;
+    private bool paragraph;
+    private bool hasText;
+    private string alignment = "center";
+    private bool lastWasField;
+    private IMemoryReservation? scratch;
+
+    public async Task<string> ReadAsync(XmlPart xml, bool document)
+    {
+        using var owner = context.Reserve(budget, 65536); scratch = owner;
+        var display = xml.Reader.GetAttribute("display", Style) is not { } flag || Boolean(flag);
+        xml.CheckAttributes((Style, "display"));
+        var depth = xml.Reader.Depth; var direct = false; var regions = new HashSet<string>(StringComparer.Ordinal);
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Text, "p"))
+                {
+                    if (regions.Count != 0) { context.Invalid("Print story paragraphs and regions cannot be mixed."); }
+                    if (!direct) { BeginRegion("center"); direct = true; }
+                    await ReadParagraphAsync(xml, document).ConfigureAwait(false);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == Style && xml.Reader.LocalName is "region-left" or "region-center" or "region-right")
+                {
+                    if (direct || !regions.Add(xml.Reader.LocalName)) { context.Invalid("A print story region is duplicated or mixed with direct paragraphs."); }
+                    BeginRegion(xml.Reader.LocalName[7..]); xml.CheckAttributes(); var regionDepth = xml.Reader.Depth;
+                    if (!xml.Reader.IsEmptyElement)
+                    {
+                        while (await xml.ReadAsync().ConfigureAwait(false))
+                        {
+                            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == regionDepth) { break; }
+                            if (xml.Is(Text, "p")) { await ReadParagraphAsync(xml, document).ConfigureAwait(false); }
+                            else if (xml.Reader.NodeType == XmlNodeType.Element)
+                            { context.Unsupported("This print region content has no native mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a print paragraph."); }
+                        }
+                    }
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This print story content has no native mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a print paragraph."); }
+            }
+        }
+        if (!display && hasText) { context.Unsupported("Disabled print story text has no inactive native variant storage and is omitted."); }
+        return display ? output.ToString() : "";
+    }
+
+    private void BeginRegion(string name)
+    {
+        alignment = name;
+        Add(name switch { "left" => "&L", "right" => "&R", _ => "&C" });
+        paragraph = false; emitted = null; lastWasField = false;
+    }
+
+    private async Task ReadParagraphAsync(XmlPart xml, bool document)
+    {
+        var patch = styles.HeaderStyle(StyleFamily.Paragraph, xml.Reader.GetAttribute("style-name", Text), document);
+        xml.CheckAttributes((Text, "style-name"));
+        if (patch.Horizontal is { } horizontal && horizontal != alignment)
+        { context.Unsupported("This paragraph alignment differs from its fixed native header/footer section; section alignment is retained."); }
+        font = styles.HeaderFont(SpreadsheetStyles.InitialFont, patch.Font);
+        if (paragraph) { Literal("\n"); } paragraph = true; pending = null; content = false;
+        var depth = xml.Reader.Depth;
+        if (xml.Reader.IsEmptyElement) { return; }
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement)
+            {
+                if (xml.Reader.Depth == depth) { pending = null; return; }
+                if (frames.Count != 0 && frames[^1].Depth == xml.Reader.Depth)
+                { font = frames[^1].Font; frames.RemoveAt(frames.Count - 1); }
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            { int count; while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { Characters(xml.TextChunk(count)); } }
+            else if (xml.Is(Text, "span"))
+            {
+                var patchFont = styles.HeaderStyle(StyleFamily.Text, xml.Reader.GetAttribute("style-name", Text), document).Font;
+                xml.CheckAttributes((Text, "style-name"));
+                if (!xml.Reader.IsEmptyElement)
+                {
+                    if (frames.Count == frames.Capacity)
+                    {
+                        var capacity = frames.Capacity == 0 ? 4 : checked(frames.Capacity * 2);
+                        context.Grow(scratch ?? throw new InvalidOperationException(), checked(65536 + capacity * 1024L));
+                        frames.Capacity = capacity;
+                    }
+                    frames.Add((xml.Reader.Depth, font)); font = styles.HeaderFont(font, patchFont);
+                }
+            }
+            else if (xml.Is(Text, "s"))
+            {
+                var value = xml.Reader.GetAttribute("c", Text); xml.CheckAttributes((Text, "c"));
+                var count = 1;
+                if (value is not null)
+                {
+                    var number = value.AsSpan().Trim(); if (!number.IsEmpty && number[0] == '+') { number = number[1..]; }
+                    if (number.IsEmpty || number.IndexOfAnyExceptInRange('0', '9') >= 0 || number.IndexOfAnyExcept('0') < 0)
+                    { context.Invalid("A print story space count must be a positive integer."); }
+                    if (!uint.TryParse(number, NumberStyles.None, CultureInfo.InvariantCulture, out var spaces) || spaces > 255) { Limit(); }
+                    else { count = (int)spaces; }
+                }
+                Literal(new string(' ', count)); await EmptyAsync(xml).ConfigureAwait(false);
+            }
+            else if (xml.Is(Text, "tab") || xml.Is(Text, "line-break"))
+            { var text = xml.Is(Text, "tab") ? "\t" : "\n"; xml.CheckAttributes(); Literal(text); await EmptyAsync(xml).ConfigureAwait(false); }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                var code = Field(xml);
+                if (code is not null)
+                { Flush(); Format(font); Add(code); content = true; hasText = true; lastWasField = true; await xml.SkipElementAsync().ConfigureAwait(false); }
+                // Lossy fields keep their literal cache through this same streaming loop.
+            }
+        }
+    }
+
+    private string? Field(XmlPart xml)
+    {
+        var r = xml.Reader; string? code = null; var supported = true;
+        if (r.NamespaceURI == Text)
+        {
+            code = r.LocalName switch { "page-number" => "&P", "page-count" => "&N", "sheet-name" => "&A", "file-name" => "&F", _ => null };
+        }
+        if (code is null) { context.Unsupported("This print field or inline element retains only its literal cache."); return null; }
+        if (r.MoveToFirstAttribute())
+        {
+            do
+            {
+                if (r.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
+                if (r.NamespaceURI == Text && r.LocalName == "fixed") { if (Boolean(r.Value)) { supported = false; } }
+                else if (r.NamespaceURI == Style && r.LocalName == "num-format" && r.Value == "1") { }
+                else if (r.NamespaceURI == Style && r.LocalName == "num-letter-sync" && !Boolean(r.Value)) { }
+                else if (r.NamespaceURI == Text && r.LocalName == "select-page" && r.Value == "current") { }
+                else if (r.NamespaceURI == Text && r.LocalName == "display" && code == "&F")
+                { code = r.Value switch { "full" => "&Z&F", "path" => "&Z", "name-and-extension" => "&F", _ => null }; supported &= code is not null; }
+                else { supported = false; }
+            } while (r.MoveToNextAttribute()); r.MoveToElement();
+        }
+        if (r.LocalName == "file-name" && r.GetAttribute("display", Text) is null) { code = "&Z&F"; }
+        if (!supported) { context.Unsupported("This fixed, formatted or adjusted print field retains its literal cache."); return null; }
+        return code;
+    }
+
+    private void Characters(ReadOnlySpan<char> value)
+    {
+        var start = 0;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if (value[i] is not (' ' or '\t' or '\r' or '\n')) { continue; }
+            Literal(value[start..i]); if (content && pending is null) { pending = font; } start = i + 1;
+        }
+        Literal(value[start..]);
+    }
+
+    private void Literal(ReadOnlySpan<char> value)
+    {
+        if (value.IsEmpty) { return; } Flush(); Format(font);
+        // &P/&N may consume a following signed integer as a field adjustment.
+        if (lastWasField && value[0] is '+' or '-') { Add("&K" + (font.Color is { } color ? color[2..] : "000000")); }
+        lastWasField = false;
+        foreach (var c in value) { if (c == '&') { Add("&&"); } else { Check(1); output.Append(c); } }
+        content = true; hasText = true;
+    }
+    private void Flush()
+    {
+        if (pending is not { } previous) { return; }
+        pending = null; Format(previous); Add(" "); lastWasField = false;
+    }
+    private void Format(FontSpec value)
+    {
+        if (emitted == value) { return; }
+        if (value.Name.Contains('"')) { context.Unsupported("A quoted font name cannot be encoded in a print font command; Arial is used."); value = value with { Name = "Arial" }; }
+        if (Math.Truncate(value.Size) != value.Size)
+        { context.Unsupported("A fractional header/footer font size is rounded to native integer points."); value = value with { Size = Math.Round(value.Size, MidpointRounding.AwayFromZero) }; }
+        var previous = emitted;
+        if (previous is null || value.Name != previous.Name || value.Bold != previous.Bold || value.Italic != previous.Italic)
+        { Add("&\"" + value.Name + "," + (value.Bold ? value.Italic ? "Bold Italic" : "Bold" : value.Italic ? "Italic" : "Regular") + "\""); }
+        if (previous is null || value.Size != previous.Size) { Add("&" + value.Size.ToString("0", CultureInfo.InvariantCulture)); }
+        // A color command also terminates the variable-length size command before text digits.
+        if (previous is null || value.Size != previous.Size || value.Color != previous.Color) { Add("&K" + (value.Color is { } color ? color[2..] : "000000")); }
+        if (previous?.Underline != value.Underline)
+        {
+            if (previous?.Underline is "single") { Add("&U"); } else if (previous?.Underline is "double") { Add("&E"); }
+            if (value.Underline == "single") { Add("&U"); } else if (value.Underline == "double") { Add("&E"); }
+        }
+        if ((previous?.Strike ?? false) != value.Strike) { Add("&S"); }
+        emitted = value;
+    }
+    private void Add(string value) { Check(value.Length); output.Append(value); }
+    private void Check(int count) { if (count > 255 - output.Length) { Limit(); } }
+    private void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The encoded header/footer exceeds Excel's 255-character bound.");
+    private bool Boolean(string value)
+    {
+        var text = value.AsSpan().Trim(); if (text.SequenceEqual("true") || text.SequenceEqual("1")) { return true; }
+        if (text.SequenceEqual("false") || text.SequenceEqual("0")) { return false; }
+        context.Invalid("A print story boolean is invalid."); return false;
+    }
+    private async Task EmptyAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; } var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A print whitespace element must be empty."); }
+        }
+    }
+}

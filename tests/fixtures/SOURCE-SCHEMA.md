@@ -77,3 +77,10 @@ different namespace prefix for the Calc view-settings QName, and its indexed vie
 named per-sheet settings with declared scalar types. Source conformance does not establish
 equivalent application behavior or prove that the reference preserves every stored view.
 The independent source audit is under `artifacts/conversion/m3-views/final/source-schema.json`.
+
+The spreadsheet printed-header/footer feature's content and styles pass ODF 1.3. It includes
+two master-page assignments, six first/even/ordinary variants, left/center/right regions,
+named paragraph/text styles, page/sheet fields and fixed header/footer areas with inward gaps.
+Its 150 repeated body rows plus a second-sheet cell remain independently checked data.
+The audit is under `artifacts/conversion/m3-headers/final/source-schema.json`. Source conformance
+does not establish equivalent pagination or correct reference rendering of every native command.

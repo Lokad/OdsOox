@@ -383,7 +383,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteTextAsync(XmlWriter writer, string value)
+    internal static async Task WriteTextAsync(XmlWriter writer, string value)
     {
         var start = 0;
         for (var index = 0; index < value.Length; index++)
