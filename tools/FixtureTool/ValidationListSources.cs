@@ -69,7 +69,7 @@ internal sealed class ValidationListSources(ZipArchive zip, string bookPart, XDo
         {
             var definitions = Names(formula, sheetIndex);
             Require(definitions.Length == 1, "List source name/scope differs."); if (definitions.Length != 1) { return; }
-            usedNames.Add(definitions[0]); var reference = definitions[0].Value.Trim(); var bang = reference.LastIndexOf('!');
+            usedNames.Add(definitions[0]); var reference = ContentExpectations.DecodeXstring(definitions[0].Value).Trim(); var bang = reference.LastIndexOf('!');
             Require(bang > 0, "List source is not a qualified range."); if (bang <= 0) { return; }
             var name = reference[..bang].Trim('\'').Replace("''", "'", StringComparison.Ordinal);
             var sheet = Sheets().Where(s => string.Equals(Name(s), name, StringComparison.OrdinalIgnoreCase)).ToArray();

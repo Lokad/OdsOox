@@ -242,11 +242,11 @@ public sealed class SpreadsheetListValidationIntentTests
             {
                 var alias = "List._x0041_.Choice" + (++i).ToString(CultureInfo.InvariantCulture); names[old] = alias;
                 var definition = Book.Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == old); definition.SetAttributeValue("name", alias.Replace("_x0041_", "_x005F_x0041_", StringComparison.Ordinal));
-                definition.Value = "'" + helperName.Replace("'", "''", StringComparison.Ordinal) + "'" + definition.Value[definition.Value.LastIndexOf('!')..];
+                definition.Value = Encode("'" + helperName.Replace("'", "''", StringComparison.Ordinal) + "'" + definition.Value[definition.Value.LastIndexOf('!')..]);
             }
             HelperSheet.SetAttributeValue("name", helperName.Replace("_x0041_", "_x005F_x0041_", StringComparison.Ordinal));
             foreach (var rule in Originals.SelectMany(d => d.Descendants(S + "dataValidation")).Where(r => (string?)r.Attribute("type") == "list"))
-            { var formula = rule.Element(S + "formula1"); if (formula is not null) { formula.Value = names[formula.Value]; } }
+            { var formula = rule.Element(S + "formula1"); if (formula is not null) { formula.Value = Encode(names[formula.Value]); } }
         }
         public void Horizontal()
         {
