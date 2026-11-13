@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private OdtListReader lists = new(styles, numbering, tables, graphics, pages, false, context);
     private DocumentHeadings headings = new(numbering, budget, context);
@@ -369,7 +369,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                         if (target is not null) { await paragraph.BookmarkAsync(target, true).ConfigureAwait(false); }
                     }
                 }
-                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, stylesDocument, context).WriteAsync(xml, paragraph).ConfigureAwait(false); }
+                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, properties, stylesDocument, context).WriteAsync(xml, paragraph).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";

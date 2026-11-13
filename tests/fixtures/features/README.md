@@ -316,3 +316,22 @@ Evidence and hashed fonts are under `artifacts/conversion/m4-temporal/`; the ini
 misordered text properties and failed RNG validation. Corrected content/styles pass; the failed
 probe remains visible. Apostrophe literals are explicitly unsupported rather than assigned an
 unqualified escape. No metadata exception is introduced.
+
+`metadata.odt.xml` and its styles/meta sidecars are original MIT ODF 1.3 inputs for native
+document properties and 23 bound fields across body, headers/footers and a footnote. Intent is
+authored from source properties, not converter output. It distinguishes initial author and last
+modifier, exact names/Unicode/literal escape spelling, XML scalar types, timestamps, statistics,
+scoped date/time pictures, fixed/live caches and a linked bold field. Fourteen schema-valid
+mutations fail independent property/field/navigation intent, including a relationship to another
+valid core part and a double-to-single precision change. Read-only built-in DOCPROPERTY spelling
+can express the same field intent. Large integers and timestamp fractions are checked without
+rounding away changed values.
+
+The initial source omitted required `xlink:type`; its failed schema audit and renders remain
+under `artifacts/conversion/m4-metadata/probe*`. Corrected content/styles/meta pass ODF 1.3.
+Both final renders have one page. The pinned source/reference path loses the custom date field
+display and applies the header's picture to a modification-date field. Native output retains
+the value and declaring scope. Keyword delimiters, link appearance, note spacing and geometry
+differ; pixels fail. Native XML properties/caches and actual rendered values remain separate
+checks. The qualification receipt, independent property schemas, field dumps, repeated-reference
+comparisons and font inventory are under `artifacts/conversion/m4-metadata/`.

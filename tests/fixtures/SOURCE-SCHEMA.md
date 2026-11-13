@@ -54,3 +54,9 @@ The temporal field fixture's content and styles pass ODF 1.3; the audit is retai
 text properties after picture components and failed RNG validation. The corrected source puts
 those properties first. Original failed evidence remains separate. Source conformance does not
 waive renderer changes to locked dates, style scope or picture literals.
+
+The metadata feature's content, styles and meta.xml pass ODF 1.3. Its first source lacked the
+required hyperlink `xlink:type` and failed; the original audit is retained under
+`artifacts/conversion/m4-metadata/probe/source-audit-initial.json`. The corrected audit is under
+`artifacts/conversion/m4-metadata/final/source-schema.json`. Property binding, native schemas,
+cached values and renderer behavior are independent of that source conformance result.

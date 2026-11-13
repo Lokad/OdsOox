@@ -480,6 +480,271 @@
           "locked": true
         }
       ]
+    },
+    "metadata": {
+      "paragraphs": [
+        "Title: Governed  metadata 世界 🧮.",
+        "Authors: Alice Initial; Bob Last; Carol Print.",
+        "Subject: Source semantics; Authored description.",
+        "Keywords: alpha; beta; revision 7.",
+        "Created: 2001-02-03 04:05:06.",
+        "Saved: 2024-02-29 12:13:14.",
+        "Printed: 2019-03-04 05:06:07.",
+        "Client: Acme _x0041_ 世界.",
+        "Typed: 3.14159; true; 2008-09-10.",
+        "Linked Governed  metadata 世界 🧮.",
+        "Note."
+      ],
+      "fields": [
+        {
+          "story": "body",
+          "paragraph": 0,
+          "offset": 7,
+          "operation": "TITLE",
+          "result": "Governed  metadata 世界 🧮",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 9,
+          "operation": "AUTHOR",
+          "result": "Alice Initial",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 24,
+          "operation": "LASTSAVEDBY",
+          "result": "Bob Last",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 34,
+          "operation": "DOCPROPERTY",
+          "result": "Carol Print",
+          "locked": false,
+          "property": "ODF Printed By"
+        },
+        {
+          "story": "body",
+          "paragraph": 2,
+          "offset": 9,
+          "operation": "SUBJECT",
+          "result": "Source semantics",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 2,
+          "offset": 27,
+          "operation": "COMMENTS",
+          "result": "Authored description",
+          "locked": true
+        },
+        {
+          "story": "body",
+          "paragraph": 3,
+          "offset": 10,
+          "operation": "KEYWORDS",
+          "result": "alpha; beta",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 3,
+          "offset": 32,
+          "operation": "REVNUM",
+          "result": "7",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 4,
+          "offset": 9,
+          "operation": "CREATEDATE",
+          "result": "2001-02-03",
+          "locked": true,
+          "picture": "yyyy-MM-dd"
+        },
+        {
+          "story": "body",
+          "paragraph": 4,
+          "offset": 20,
+          "operation": "CREATEDATE",
+          "result": "04:05:06",
+          "locked": true,
+          "picture": "HH:mm:ss"
+        },
+        {
+          "story": "body",
+          "paragraph": 5,
+          "offset": 7,
+          "operation": "SAVEDATE",
+          "result": "2024-02-29",
+          "locked": false,
+          "picture": "yyyy-MM-dd"
+        },
+        {
+          "story": "body",
+          "paragraph": 5,
+          "offset": 18,
+          "operation": "SAVEDATE",
+          "result": "12:13:14",
+          "locked": false,
+          "picture": "HH:mm:ss"
+        },
+        {
+          "story": "body",
+          "paragraph": 6,
+          "offset": 9,
+          "operation": "PRINTDATE",
+          "result": "2019-03-04",
+          "locked": true,
+          "picture": "yyyy-MM-dd"
+        },
+        {
+          "story": "body",
+          "paragraph": 6,
+          "offset": 20,
+          "operation": "PRINTDATE",
+          "result": "05:06:07",
+          "locked": true,
+          "picture": "HH:mm:ss"
+        },
+        {
+          "story": "body",
+          "paragraph": 7,
+          "offset": 8,
+          "operation": "DOCPROPERTY",
+          "result": "Acme _x0041_ 世界",
+          "locked": false,
+          "property": "Client \" West \\ 🧮"
+        },
+        {
+          "story": "body",
+          "paragraph": 8,
+          "offset": 7,
+          "operation": "DOCPROPERTY",
+          "result": "3.14159",
+          "locked": false,
+          "property": "Amount"
+        },
+        {
+          "story": "body",
+          "paragraph": 8,
+          "offset": 16,
+          "operation": "DOCPROPERTY",
+          "result": "true",
+          "locked": false,
+          "property": "Approved"
+        },
+        {
+          "story": "body",
+          "paragraph": 8,
+          "offset": 22,
+          "operation": "DOCPROPERTY",
+          "result": "2008-09-10",
+          "locked": false,
+          "property": "Deadline",
+          "picture": "yyyy-MM-dd"
+        },
+        {
+          "story": "body",
+          "paragraph": 9,
+          "offset": 7,
+          "operation": "TITLE",
+          "result": "Governed  metadata 世界 🧮",
+          "locked": true
+        },
+        {
+          "story": "footnotes",
+          "paragraph": 0,
+          "offset": 5,
+          "operation": "TITLE",
+          "result": "Governed  metadata 世界 🧮",
+          "locked": false
+        },
+        {
+          "story": "footnotes",
+          "paragraph": 0,
+          "offset": 31,
+          "operation": "DOCPROPERTY",
+          "result": "true",
+          "locked": false,
+          "property": "Approved"
+        },
+        {
+          "story": "header",
+          "paragraph": 0,
+          "offset": 15,
+          "operation": "CREATEDATE",
+          "result": "February 2001",
+          "locked": true,
+          "picture": "MMMM yyyy"
+        },
+        {
+          "story": "footer",
+          "paragraph": 0,
+          "offset": 14,
+          "operation": "DOCPROPERTY",
+          "result": "3.14159",
+          "locked": false,
+          "property": "Amount"
+        }
+      ],
+      "bookmarks": [],
+      "links": [{"at": [9, 7], "length": 24, "target": "https://example.invalid/metadata"}],
+      "properties": {
+        "title": "Governed  metadata 世界 🧮",
+        "subject": "Source semantics",
+        "description": "Authored description",
+        "language": "en-US",
+        "initialCreator": "Alice Initial",
+        "lastModifier": "Bob Last",
+        "created": "2001-02-03T04:05:06Z",
+        "modified": "2024-02-29T12:13:14Z",
+        "lastPrinted": "2019-03-04T05:06:07Z",
+        "keywords": "alpha; beta",
+        "revision": "7",
+        "application": "Authored metadata fixture",
+        "totalMinutes": "90",
+        "pages": "1",
+        "words": "73",
+        "paragraphs": "13",
+        "characters": "400",
+        "nonWhitespaceCharacters": "327",
+        "custom": [
+          {
+            "name": "Client \" West \\ 🧮",
+            "type": "string",
+            "value": "Acme _x0041_ 世界"
+          },
+          {
+            "name": "Amount",
+            "type": "float",
+            "value": "3.14159"
+          },
+          {
+            "name": "Approved",
+            "type": "boolean",
+            "value": "true"
+          },
+          {
+            "name": "Deadline",
+            "type": "date",
+            "value": "2008-09-10T11:12:13Z"
+          },
+          {
+            "name": "ODF Printed By",
+            "type": "string",
+            "value": "Carol Print"
+          }
+        ]
+      }
     }
   }
 }

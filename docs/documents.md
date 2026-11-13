@@ -150,7 +150,7 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Variable fields, tracked changes, equations, embedded objects, scripts and authored
+Variable fields, tracked changes, equations, embedded objects, scripts and broader authored
 metadata remain follow-up work. Notes and the fields described below use
 the same production content path. Broader document coverage, the spreadsheet profile and
 qualification milestones remain open.
@@ -600,8 +600,8 @@ language-selected ordering, conditional styles and unrepresented style propertie
 permission. Apostrophes inside picture literals have no qualified escaping rule and also require
 loss permission. These cases retain diagnosed literal cached text without a misleading live
 field. Zero XML durations remain supported. Missing/duplicate styles, malformed values,
-invalid booleans and nested element content fail. General metadata/creation/modification fields,
-variables and sequences remain future work.
+invalid booleans and nested element content fail. Variables, sequences and metadata beyond the
+profile below remain future work.
 
 The authored fixture checks eleven fields across body, header, footer and footnote stories,
 colliding automatic style names, named fallback, fixed/live values, French language/color,
@@ -624,3 +624,67 @@ failed probes and controls remain under `artifacts/conversion/m4-temporal/`.
 Mapping follows [ODF 1.3](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)
 §§7.3.2–3 and 16.29.11–23 and ECMA-376 Part 1 §§17.16.1 and 17.16.4.1
 ([official standard](https://ecma-international.org/publications-and-standards/standards/ecma-376/)).
+
+## Document properties and metadata fields
+
+An optional ODT `meta.xml` is read through the governed package/XML path. Core DOCX properties
+retain title, subject, description, language, initial creator, last modifier, creation/modification/
+print timestamps, revision and keywords. Initial creator maps to `dc:creator`; the ODF last
+modifier maps to `cp:lastModifiedBy`. Source generator, whole editing minutes and supported
+document statistics use application properties. Character counts with and without whitespace
+remain distinct. Metadata is source information: conversion neither reads a clock nor fabricates
+a new author, producer identity or timestamp. Stale source statistics are retained, not recomputed.
+
+User-defined metadata keeps its name and native value type: strings, XML doubles, booleans and
+dateTime values use `vt:lpwstr`, `vt:r8`, `vt:bool` and `vt:filetime`. Text, Unicode, literal
+`_xHHHH_` spelling and significant whitespace survive. XML timestamps retain lexical precision,
+zones and supported XML year syntax without passing through .NET date coercion. This establishes
+package preservation, not unlimited date support in every editor or typed SDK accessor.
+Date-only custom values and XML durations lack corresponding native variant types; strict mode
+rejects them. Lossy mode reports the type loss, retains their literal property as a string and
+retains affected field caches without a misleading live field.
+
+Keywords use a semicolon-delimited native list. Empty keywords and individual keywords containing
+commas or semicolons require loss permission because their individual boundaries are ambiguous
+in that representation. Other repeated singleton metadata requires loss permission and retains
+the first value; duplicate user-defined names violate ODF's uniqueness rule and fail. Custom
+metadata keeps exact case, while fields whose names collide under native case-insensitive lookup
+or with a built-in property require diagnosed cached-text fallback. Blank custom field names
+also require fallback. Last printer uses a collision-free, visibly named custom property such as
+`ODF Printed By`; authored properties with that name remain intact.
+
+TITLE, SUBJECT, COMMENTS, KEYWORDS, AUTHOR, LASTSAVEDBY, REVNUM, CREATEDATE, SAVEDATE, PRINTDATE
+and custom DOCPROPERTY fields retain source caches and fixed/live state across body, spans,
+hyperlinks, headers/footers and notes. Date/time metadata fields reuse the scoped picture mapping.
+Custom property lookup is the documented Word extension to DOCPROPERTY. A supported dateTime
+custom property can use a temporal picture; broader custom numeric pictures remain unsupported.
+Creation/modification/print field values are cached snapshots independently of the retained
+document property. Conversion does not reconcile stale or deliberately inconsistent caches.
+Recalculation belongs to the consuming editor.
+
+Malformed metadata values, nested property elements, invalid booleans and conflicting typed
+field attributes fail. Unmapped metadata elements/attributes and statistics outside native
+integer bounds require loss permission. Editing-duration metadata maps only when nonnegative,
+expressible in whole minutes and within the native integer range; its formatted field remains
+unsupported and retains diagnosed cached text. Templates, auto-reload links, RDF metadata,
+additional statistics, variables and sequences remain future work. Spreadsheet metadata still
+requires loss permission until its own preservation path exists.
+
+The authored fixture checks 23 fields plus core/application/custom property values and types.
+Independent checks resolve property parts through package relationships, preserve the two author
+roles, and reject changed bindings, types, precision, values, counters and cached displays.
+Fourteen schema-valid mutations include a changed relationship to another valid core part,
+reduced custom floating-point precision and a changed hyperlink destination. Exact integer and
+sub-tick timestamp mutations cannot disappear through floating-point or date rounding.
+Equivalent read-only built-in DOCPROPERTY spelling is accepted separately from package equality.
+
+The corrected source content, styles and metadata pass ODF 1.3. The initial source missed a
+required hyperlink attribute; the failed probe remains separate. Pinned source/native renders
+each have one page. The source/reference path drops a custom date field's visible value and
+mis-scopes a modification-date picture; native output retains both. Keyword separators, linked
+text appearance and note spacing/geometry differ. Schema/content checks do not establish visual
+parity. Receipts, property/field dumps, schemas and renderings are under
+`artifacts/conversion/m4-metadata/`.
+
+Mapping follows ODF 1.3 §§4.3, 7.5 and 19.328, ECMA-376 Parts 1/2 property vocabularies and the
+[Word custom DOCPROPERTY extension](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oe376/fc55f49e-2ca4-4366-8e35-bd8b228155a8).

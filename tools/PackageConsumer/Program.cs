@@ -477,6 +477,31 @@ using (var zip = new ZipArchive(temporalOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: live/locked DATE/TIME fields, scoped date/time pictures, locale/color and header/footer/note composition verified; {temporalOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var metadataInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "metadata.odt"));
+using var metadataOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(metadataInput, metadataOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!metadataInput.CanRead || !metadataOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed metadata conversion ownership failed."); }
+using (var zip = new ZipArchive(metadataOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XNamespace dc = "http://purl.org/dc/elements/1.1/"; XNamespace cp = "http://schemas.openxmlformats.org/package/2006/metadata/core-properties";
+    XNamespace vt = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing metadata part.")).Open(); return XDocument.Load(stream); }
+    var core = ReadPart("docProps/core.xml"); var properties = ReadPart("docProps/custom.xml").Root?.Elements().ToDictionary(p => (string?)p.Attribute("name") ?? "") ?? throw new InvalidDataException();
+    var parts = zip.Entries.Where(e => e.FullName.StartsWith("word/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => ReadPart(e.FullName)).ToArray();
+    var instructions = parts.SelectMany(p => p.Descendants(w + "instrText")).Select(c => c.Value.Trim()).ToArray();
+    if (core.Root?.Element(dc + "title")?.Value != "Governed  metadata 世界 🧮" || core.Root?.Element(dc + "creator")?.Value != "Alice Initial"
+        || core.Root?.Element(cp + "lastModifiedBy")?.Value != "Bob Last" || core.Root?.Element(cp + "keywords")?.Value != "alpha; beta"
+        || properties.Count != 5 || properties["Client \" West \\ 🧮"].Element(vt + "lpwstr")?.Value != "Acme _x0041_ 世界"
+        || properties["Approved"].Element(vt + "bool")?.Value != "true" || properties["Amount"].Element(vt + "r8")?.Value != "3.14159"
+        || properties["Deadline"].Element(vt + "filetime")?.Value != "2008-09-10T11:12:13Z" || properties["ODF Printed By"].Value != "Carol Print"
+        || instructions.Length != 23 || instructions.Count(c => c.StartsWith("DOCPROPERTY ", StringComparison.Ordinal)) != 7
+        || instructions.Count(c => c.StartsWith("CREATEDATE ", StringComparison.Ordinal)) != 3 || instructions.Count(c => c.StartsWith("SAVEDATE ", StringComparison.Ordinal)) != 2
+        || parts.Sum(p => p.Descendants(w + "fldChar").Count(f => (string?)f.Attribute(w + "fldLock") == "1")) != 7)
+    { throw new InvalidDataException("Installed core/custom property values, types or metadata field bindings differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: native core/application/custom properties, distinct authors, typed values and bound metadata fields across stories verified; {metadataOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

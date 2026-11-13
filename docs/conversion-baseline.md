@@ -176,3 +176,13 @@ A separate opt-in/live job regenerates and compares using the exact pinned refer
 tools mean unavailable evidence, never a pass. The fixture generator must not use OdsOox to
 generate its own expected conversion. Track supported, unsupported, lossy and deferred cases
 explicitly so unsupported content cannot disappear behind a green count.
+
+Metadata qualification resolves native property parts through OPC relationships before checking
+source values, types and field bindings. Initial author and last modifier are distinct; the
+cache is checked independently of the property used on recalculation. A schema-valid change to
+an alternate core part, custom scalar type or precision, property name/value, picture or field
+cache must fail. Integer and timestamp comparisons cannot round away changed values. A built-in
+read-only DOCPROPERTY representation can express the same field meaning; raw packages remain
+different. The pinned source/reference path's missing custom date display and mis-scoped picture
+remain substantive findings. Producer/timestamp changes and renderer-selected keyword delimiters
+are recorded separately, without adding normalization exceptions or waiving cached text.

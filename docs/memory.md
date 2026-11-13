@@ -86,3 +86,11 @@ copy overlap before growth. Instructions are written from retained strings witho
 a full temporary copy. Field caches continue to stream through the bounded paragraph buffer.
 All style and XML storage remains owned through awaited body/story I/O and cancellation cleanup;
 processed fields and cached characters do not consume a cumulative allowance.
+
+Document metadata has one conversion-local retained owner for property names/values, native
+custom-property identities, keyword members and compiled field instructions. Per-property
+scratch admits builder/copy overlap before allocation; keywords retain individual members and
+write the native delimiter without repeated concatenation. Repeated fields reuse prepared
+names/instructions, so processed occurrences do not accumulate reservations. Metadata value
+storage scales with actual retained metadata; ordinary body caches continue to stream. Property
+values and output buffers remain owned through awaited property-part writes and cancellation.

@@ -7,10 +7,10 @@ internal sealed record WordField(string Instruction, bool Locked)
     public WordRunFormat Run { get; init; } = WordStyleFormat.Empty.Run;
 }
 
-internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles temporal, bool stylesDocument, ConversionContext context)
+internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles temporal, DocumentProperties properties, bool stylesDocument, ConversionContext context)
 {
     public static bool IsField(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text
-        && xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref" or "date" or "time";
+        && (xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref" or "date" or "time" || OdtMetadataFieldReader.IsField(xml.Reader.LocalName));
 
     public async Task WriteAsync(XmlPart xml, WordParagraph paragraph)
     {
@@ -43,6 +43,7 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
     private WordField? Read(XmlPart xml)
     {
         var reader = xml.Reader;
+        if (OdtMetadataFieldReader.IsField(reader.LocalName)) { return new OdtMetadataFieldReader(properties, temporal, stylesDocument, context).Read(xml); }
         if (reader.LocalName is "date" or "time")
         {
             var time = reader.LocalName == "time";

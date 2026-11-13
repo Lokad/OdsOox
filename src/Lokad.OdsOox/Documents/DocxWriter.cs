@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentImages images, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -57,6 +57,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public async Task FinishPartsAsync()
     {
+        foreach (var part in properties.Parts)
+        { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         await WritePartAsync("word/styles.xml", async writer =>
         {
             await Start(writer, "styles").ConfigureAwait(false);
@@ -147,6 +149,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "officeDocument", "word/document.xml").ConfigureAwait(false);
+            foreach (var part in properties.Parts)
+            {
+                await writer.WriteStartElementAsync(null, "Relationship", PackageRelationships).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Id", null, part.Name).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Type", null, part.Relationship).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Target", null, "docProps/" + part.Name + ".xml").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("[Content_Types].xml", async writer =>
@@ -156,6 +166,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteAttributeStringAsync(null, "Extension", null, "rels").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-package.relationships+xml").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            foreach (var part in properties.Parts)
+            {
+                await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/docProps/" + part.Name + ".xml").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, part.ContentType).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             foreach (var (part, type) in new[] { ("document", "document.main"), ("styles", "styles"), ("numbering", "numbering") })
             {
                 if (part == "numbering" && !numbering.HasParts) { continue; }

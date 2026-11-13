@@ -28,13 +28,18 @@ public static class FieldExpectations
             Require(field.Locked == locked, "Field locking differs.");
             var tokens = FieldInstructions.Tokens(field.Instruction, errors);
             var operation = item.GetProperty("operation").GetString();
-            if (operation is "DATE" or "TIME")
+            var propertyOperation = operation switch { "TITLE" => "TITLE", "SUBJECT" => "SUBJECT", "COMMENTS" => "COMMENTS", "KEYWORDS" => "KEYWORDS", "AUTHOR" => "AUTHOR", "LASTSAVEDBY" => "LASTSAVEDBY", "CREATEDATE" => "CREATETIME", "SAVEDATE" => "LASTSAVEDTIME", "PRINTDATE" => "LASTPRINTED", "REVNUM" => "REVISIONNUMBER", _ => null };
+            var equivalentProperty = propertyOperation is not null && tokens.Length > 1 && tokens[0].Equals("DOCPROPERTY", StringComparison.OrdinalIgnoreCase) && tokens[1].Equals(propertyOperation, StringComparison.OrdinalIgnoreCase);
+            if (item.TryGetProperty("property", out var propertyName))
+            { Require(tokens.Length > 1 && tokens[1] == propertyName.GetString(), "Custom field property binding differs."); }
+            if (operation is "DATE" or "TIME" or "DOCPROPERTY" || propertyOperation is not null)
             {
-                for (var i = 1; i < tokens.Length; i += 2)
+                var firstSwitch = tokens.Length != 0 && tokens[0].Equals("DOCPROPERTY", StringComparison.OrdinalIgnoreCase) ? 2 : 1;
+                for (var i = firstSwitch; i < tokens.Length; i += 2)
                 { Require(tokens[i] is "\\@" or "\\*" && i + 1 < tokens.Length, "Unexpected temporal field argument or calendar switch."); }
             }
             var citationReference = operation == "NOTEREF" && item.TryGetProperty("noteText", out _) && tokens.Length != 0 && tokens[0].Equals("REF", StringComparison.OrdinalIgnoreCase) && !tokens.Contains("\\f");
-            Require(tokens.Length != 0 && (tokens[0].Equals(operation, StringComparison.OrdinalIgnoreCase) || citationReference), "Field operation differs.");
+            Require(tokens.Length != 0 && (tokens[0].Equals(operation, StringComparison.OrdinalIgnoreCase) || citationReference || equivalentProperty), "Field operation differs.");
             var format = item.TryGetProperty("format", out var formatValue) ? formatValue.GetString() : null;
             var formats = tokens.Select((t, i) => t == "\\*" && i + 1 < tokens.Length ? tokens[i + 1] : null).Where(t => t is not null && !t.Equals("MERGEFORMAT", StringComparison.OrdinalIgnoreCase)).Select(t => string.Equals(t, "Arabic", StringComparison.OrdinalIgnoreCase) ? "Arabic" : t).ToArray();
             Require(formats.SequenceEqual(format is null ? [] : new[] { format }), "Field number-format switch differs.");
