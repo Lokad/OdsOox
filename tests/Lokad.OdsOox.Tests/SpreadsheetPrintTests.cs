@@ -1,0 +1,164 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetPrintTests
+{
+    internal static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    internal const string Letter = "fo:page-width=\"8.5in\" fo:page-height=\"11in\" fo:margin=\"0.5in\"";
+    internal static string Definitions(string properties) => "<office:styles><style:style style:name=\"Base\" style:family=\"table\" style:master-page-name=\"Master\"/></office:styles><office:automatic-styles><style:page-layout style:name=\"Page\"><style:page-layout-properties " + properties + "/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Master\" style:page-layout-name=\"Page\"/></office:master-styles>";
+    internal static MemoryStream Input(string properties, string attributes, string automatic) => SpreadsheetStyleTests.Package(Definitions(properties),
+        "<office:automatic-styles><style:style style:name=\"Sheet\" style:family=\"table\" style:parent-style-name=\"Base\">" + automatic + "</style:style></office:automatic-styles>",
+        "<table:table table:name=\"Plan O'Brien 🧮\" table:style-name=\"Sheet\" " + attributes + "><table:table-column/><table:table-row><table:table-cell office:value-type=\"string\"><text:p>value</text:p></table:table-cell></table:table-row></table:table>");
+
+    [Theory]
+    [InlineData("8.5in", "11in", "portrait", "1")]
+    [InlineData("11in", "8.5in", "landscape", "1")]
+    [InlineData("21cm", "29.7cm", "portrait", "9")]
+    [InlineData("14in", "8.5in", "landscape", "5")]
+    [InlineData("297mm", "420mm", "portrait", "8")]
+    public async Task RecognizedPaperSizesAndOrientationRetainPhysicalGeometry(string width, string height, string orientation, string paper)
+    {
+        using var input = Input("fo:page-width=\"" + width + "\" fo:page-height=\"" + height + "\" fo:margin=\"0.5in\" style:print-orientation=\"" + orientation + "\"", "", "");
+        await Check(input, zip => { var setup = Sheet(zip).Element(S + "pageSetup"); Assert.Equal(paper, (string?)setup?.Attribute("paperSize")); Assert.Equal(orientation, (string?)setup?.Attribute("orientation")); });
+    }
+
+    [Theory]
+    [InlineData("1in")]
+    [InlineData("72pt")]
+    [InlineData("6pc")]
+    [InlineData("2.54cm")]
+    [InlineData("25.4mm")]
+    public async Task SpecificMarginsOverrideShorthandIndependentlyOfAttributeOrder(string length)
+    {
+        using var input = Input(Letter + " fo:margin-left=\"" + length + "\"", "", "");
+        await Check(input, zip => { var margin = Sheet(zip).Element(S + "pageMargins"); Assert.Equal(1, (double?)margin?.Attribute("left")); Assert.Equal(.5, (double?)margin?.Attribute("right")); Assert.Equal(0, (double?)margin?.Attribute("header")); Assert.Equal(0, (double?)margin?.Attribute("footer")); });
+    }
+
+    [Theory]
+    [InlineData("style:scale-to=\"85%\"", "0", "85", null, null)]
+    [InlineData("style:scale-to-X=\"1\" style:scale-to-Y=\"2\"", "1", "100", "1", "2")]
+    [InlineData("style:scale-to-X=\"3\"", "1", "100", "3", "0")]
+    [InlineData("style:scale-to-Y=\"4\"", "1", "100", "0", "4")]
+    [InlineData("style:scale-to-pages=\"1\"", "1", "100", "1", "1")]
+    public async Task ScalingModesPreserveNativeModeAndIndependentAxisLimits(string properties, string fit, string scale, string? width, string? height)
+    {
+        using var input = Input(Letter + " " + properties, "", "");
+        await Check(input, zip =>
+        {
+            var sheet = Sheet(zip); var setup = sheet.Element(S + "pageSetup");
+            Assert.Equal(fit, (string?)sheet.Element(S + "sheetPr")?.Element(S + "pageSetUpPr")?.Attribute("fitToPage"));
+            Assert.Equal(scale, (string?)setup?.Attribute("scale")); Assert.Equal(width, (string?)setup?.Attribute("fitToWidth")); Assert.Equal(height, (string?)setup?.Attribute("fitToHeight"));
+        });
+    }
+
+    [Fact]
+    public async Task PrintOptionsAndTablePageNumberOverrideTheirInheritedPageLayout()
+    {
+        using var input = Input(Letter + " style:print-page-order=\"ltr\" style:table-centering=\"horizontal\" style:first-page-number=\"9\" style:print=\"headers grid annotations objects charts drawings zero-values\"", "table:print=\"true\"", "<style:table-properties style:page-number=\"auto\"/>");
+        await Check(input, zip =>
+        {
+            var sheet = Sheet(zip); var options = sheet.Element(S + "printOptions"); var setup = sheet.Element(S + "pageSetup");
+            foreach (var name in new[] { "headings", "gridLines", "gridLinesSet", "horizontalCentered" }) { Assert.Equal("1", (string?)options?.Attribute(name)); }
+            Assert.Equal("0", (string?)options?.Attribute("verticalCentered")); Assert.Equal("overThenDown", (string?)setup?.Attribute("pageOrder")); Assert.Equal("atEnd", (string?)setup?.Attribute("cellComments"));
+            Assert.Equal("0", (string?)setup?.Attribute("useFirstPageNumber")); Assert.Null(setup?.Attribute("firstPageNumber")); Assert.Equal("value", sheet.Descendants(S + "t").Single().Value);
+        });
+    }
+
+    [Fact]
+    public async Task ATableMayOverrideTheFirstPageWithZero()
+    {
+        using var input = Input(Letter + " style:first-page-number=\"9\"", "", "<style:table-properties style:page-number=\"0\"/>");
+        await Check(input, zip =>
+        {
+            var setup = Sheet(zip).Element(S + "pageSetup"); Assert.Equal("0", (string?)setup?.Attribute("firstPageNumber"));
+            Assert.Equal("1", (string?)setup?.Attribute("useFirstPageNumber"));
+        });
+    }
+
+    [Fact]
+    public async Task PrintAreaUnionsQuoteSheetIdentityAndRetainCellsOutsideTheArea()
+    {
+        using var input = Input(Letter, "table:print-ranges=\"$'Plan O''Brien 🧮'.$C$9:$'Plan O''Brien 🧮'.$B$2 'Plan O''Brien 🧮'.E1\"", "");
+        await Check(input, zip =>
+        {
+            var defined = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml").Descendants(S + "definedName").Single();
+            Assert.Equal("_xlnm.Print_Area", (string?)defined.Attribute("name")); Assert.Equal("0", (string?)defined.Attribute("localSheetId"));
+            Assert.Equal("'Plan O''Brien 🧮'!$B$2:$C$9,'Plan O''Brien 🧮'!$E$1", defined.Value); Assert.Equal("value", Sheet(zip).Descendants(S + "t").Single().Value);
+        });
+    }
+
+    [Theory]
+    [InlineData("fo:page-width=\"0in\"")]
+    [InlineData("fo:margin-left=\"-1in\"")]
+    [InlineData("style:print-orientation=\"sideways\"")]
+    [InlineData("style:scale-to=\"85%\" style:scale-to-X=\"1\"")]
+    [InlineData("style:scale-to-X=\"0\"")]
+    [InlineData("style:scale-to-X=\"++1\"")]
+    [InlineData("style:first-page-number=\"auto\"")]
+    [InlineData("style:first-page-number=\"0\"")]
+    public async Task MalformedPrintPropertiesFailAndRefund(string property)
+    { using var input = Input(property, "", ""); await Reject(input, ConversionFailure.InvalidInput); }
+
+    [Theory]
+    [InlineData("A0")]
+    [InlineData("A1:B")]
+    [InlineData("'unclosed.A1")]
+    [InlineData("A1:B2:C3")]
+    public async Task MalformedPrintRangesFailAndRefund(string range)
+    { using var input = Input(Letter, "table:print-ranges=\"" + range + "\"", ""); await Reject(input, ConversionFailure.InvalidInput); }
+
+    [Theory]
+    [InlineData("XFE1")]
+    [InlineData("A1048577")]
+    public async Task PrintRangeTargetBoundsRemainFormatFailures(string range)
+    { using var input = Input(Letter, "table:print-ranges=\"" + range + "\"", ""); await Reject(input, ConversionFailure.UnsupportedInput); }
+
+    [Theory]
+    [InlineData("style:scale-to-X=\"32768\"")]
+    [InlineData("style:first-page-number=\"999999999999999999999\"")]
+    public async Task PrintCountsBeyondTheNativeRangeFailAsFormatLimits(string properties)
+    { using var input = Input(Letter + " " + properties, "", ""); await Reject(input, ConversionFailure.UnsupportedInput); }
+
+    [Theory]
+    [InlineData("style:scale-to-pages=\"2\"")]
+    [InlineData("style:scale-to=\"85.5%\"")]
+    [InlineData("style:print=\"objects charts drawings\"")]
+    public async Task UnrepresentablePrintPoliciesRequireLossPermissionAndKeepCellData(string properties)
+    {
+        using var input = Input(Letter + " " + properties, "", ""); await Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None); Assert.NotEmpty(sink.Diagnostics); Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); Assert.Equal("value", Sheet(zip).Descendants(S + "t").Single().Value);
+    }
+
+    [Fact]
+    public async Task CustomPaperRetainsStandardMeasurementsOnlyWithExplicitLossPermission()
+    {
+        using var input = Input("fo:page-width=\"+9.in\" fo:page-height=\"6in\" style:print-orientation=\"landscape\"", "", "");
+        await Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, d => d.Message.Contains("Excel ignores", StringComparison.Ordinal)); Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var setup = Sheet(zip).Element(S + "pageSetup");
+        Assert.Null(setup?.Attribute("paperSize")); Assert.Equal("6in", (string?)setup?.Attribute("paperWidth")); Assert.Equal("9in", (string?)setup?.Attribute("paperHeight"));
+        Assert.Equal("value", Sheet(zip).Descendants(S + "t").Single().Value);
+        // The published transitional XSD permits these attributes; the SDK's
+        // legacy pageSetup model rejects them. Independent XSD evidence is separate.
+    }
+
+    internal static XElement Sheet(ZipArchive zip) => SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Root ?? throw new InvalidDataException();
+    internal static async Task Reject(MemoryStream input, ConversionFailure failure)
+    {
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var output = new MemoryStream();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(failure, error.Failure); Assert.Equal(0, budget.Current);
+    }
+    private static async Task Check(MemoryStream input, Action<ZipArchive> verify)
+    {
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); verify(zip);
+    }
+}

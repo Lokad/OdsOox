@@ -82,6 +82,199 @@
         "C4": { "type": "number", "value": "42" },
         "D4": { "type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29" }
       }
+    },
+    "print-layout": {
+      "sheet": "Print O'Brien 🧮",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Item"
+        },
+        "B1": {
+          "type": "string",
+          "value": "Amount"
+        },
+        "C1": {
+          "type": "string",
+          "value": "Note"
+        },
+        "E1": {
+          "type": "string",
+          "value": "Second area"
+        },
+        "F1": {
+          "type": "string",
+          "value": "outside _x0041_"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Alpha"
+        },
+        "B2": {
+          "type": "number",
+          "value": "42"
+        },
+        "C2": {
+          "type": "string",
+          "value": "世界 🧮"
+        },
+        "E2": {
+          "type": "string",
+          "value": "Extra"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Beta"
+        },
+        "B3": {
+          "type": "number",
+          "value": "3.5"
+        },
+        "C3": {
+          "type": "string",
+          "value": "kept"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Gamma"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0"
+        },
+        "C4": {
+          "type": "string",
+          "value": "zero"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Total"
+        },
+        "B5": {
+          "type": "number",
+          "value": "45.5"
+        },
+        "C5": {
+          "type": "string",
+          "value": "end"
+        },
+        "A6": {
+          "type": "string",
+          "value": "Last"
+        },
+        "B6": {
+          "type": "number",
+          "value": "1"
+        },
+        "C6": {
+          "type": "string",
+          "value": "tail"
+        }
+      },
+      "printing": [
+        {
+          "sheet": "Print O'Brien 🧮",
+          "width": 11,
+          "height": 8.5,
+          "margins": {
+            "left": 0.6,
+            "right": 0.8,
+            "top": 0.4,
+            "bottom": 0.5,
+            "header": 0,
+            "footer": 0
+          },
+          "scale": 85,
+          "fit": false,
+          "centerHorizontal": true,
+          "centerVertical": false,
+          "headings": true,
+          "grid": true,
+          "order": "overThenDown",
+          "firstPage": 3,
+          "areas": [
+            "A1:C6",
+            "E1:E2"
+          ],
+          "titles": [
+            "$1:$1"
+          ]
+        },
+        {
+          "sheet": "Inputs, Notes",
+          "width": 8.267716535433072,
+          "height": 11.692913385826772,
+          "margins": {
+            "left": 0.25,
+            "right": 0.4,
+            "top": 0.8,
+            "bottom": 1,
+            "header": 0,
+            "footer": 0
+          },
+          "scale": 100,
+          "fit": true,
+          "fitWidth": 1,
+          "fitHeight": 0,
+          "centerHorizontal": false,
+          "centerVertical": false,
+          "headings": false,
+          "grid": false,
+          "order": "downThenOver",
+          "firstPage": null,
+          "areas": [
+            "A1:D4"
+          ],
+          "titles": []
+        }
+      ]
+    },
+    "print-layout-narrow": {
+      "sheet": "Inputs, Notes",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Notes"
+        },
+        "B1": {
+          "type": "number",
+          "value": "123.5"
+        },
+        "C1": {
+          "type": "string",
+          "value": "世界 🧮"
+        },
+        "D1": {
+          "type": "string",
+          "value": "End"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Input"
+        },
+        "B2": {
+          "type": "number",
+          "value": "2"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Next"
+        },
+        "B3": {
+          "type": "number",
+          "value": "3"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Last"
+        },
+        "B4": {
+          "type": "number",
+          "value": "4"
+        }
+      }
     }
   },
   "documents": {}

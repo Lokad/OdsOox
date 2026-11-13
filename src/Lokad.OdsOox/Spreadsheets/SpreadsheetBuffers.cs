@@ -102,6 +102,8 @@ internal sealed class SheetNames : IDisposable
     private readonly List<string> names = [];
     private readonly HashSet<string> unique = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, PrintTitles> titles = [];
+    private readonly Dictionary<int, string> areas = [];
+    private long areaBytes;
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
@@ -124,10 +126,11 @@ internal sealed class SheetNames : IDisposable
         {
             var capacity = names.Capacity == 0 ? 4 : checked(names.Capacity * 2);
             // Covers retained names, both identity indexes and old/new capacity overlap.
-            context.Grow(reservation, checked(8192 + capacity * 512L));
+            context.Grow(reservation, checked(8192 + capacity * 512L + areaBytes));
             names.Capacity = capacity;
             unique.EnsureCapacity(capacity);
             titles.EnsureCapacity(capacity);
+            areas.EnsureCapacity(capacity);
         }
         if (!unique.Add(name))
         {
@@ -154,6 +157,13 @@ internal sealed class SheetNames : IDisposable
     }
 
     public bool TryGetPrintTitles(int sheet, out PrintTitles value) => titles.TryGetValue(sheet, out value);
+    public void SetPrintArea(int sheet, string value)
+    {
+        areaBytes = checked(areaBytes + value.Length * 8L);
+        context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes));
+        areas.Add(sheet, value);
+    }
+    public string? PrintArea(int sheet) => areas.GetValueOrDefault(sheet);
 
     public void Dispose() => reservation.Dispose();
 }

@@ -350,3 +350,36 @@ The native renderer truncates quote/backslash SET literals even though the instr
 ECMA's escaping and preserve complete values/caches. A separate plain Unicode control renders
 correctly. One page on both sides, differing note geometry and unequal raster bytes do not
 establish visual parity. Evidence and controls are under `artifacts/conversion/m4-variables/`.
+
+`print.ods.xml` and its styles sidecar are original MIT ODF 1.3 inputs for two worksheets,
+inherited table/master assignments, colliding automatic page-layout names, default/side margins,
+Letter landscape and A4 portrait paper, percentage/axis fitting, numbering, order, centering,
+grid/headings, two disjoint print areas and a print-title row. Independent values include every
+nonempty cell on both sheets and a literal escape-pattern cell outside the print area.
+Eighteen schema-valid mutations change print settings, area/title identities or a live worksheet
+relationship while leaving the canonical old worksheet present. Each must fail intent.
+Equivalent physical paper codes and boolean spellings pass without normalizing package bytes.
+String controls distinguish one-pass ST_Xstring decoding, literal eight-digit patterns and
+patterns formed across separate rich runs.
+
+The source parts pass ODF 1.3. Both supported runtimes emit identical native bytes; the strict
+fixture passes SDK checks and its print components pass the published XSD complex types.
+Whole-part XSD validation retains xml:space-on-text findings: the published schema models
+text as simple ST_Xstring, while the SDK and documented whitespace model permit xml:space.
+Original attributes and package bytes remain unchanged. A separate custom-paper probe retains
+standard dimension attributes with a lossy warning: the published XSD accepts them, the SDK
+rejects the two attributes, and Excel ignores them. These results stay separate.
+
+The pinned source/reference path loses the inherited first-sheet master assignment, inserts a
+default sheet-name header/page footer, ignores the default left margin on the second sheet and
+retains first-page 7 despite its table's automatic override. Direct-master and explicit-margin/
+disabled-header controls isolate those import choices. The direct-master control restores
+landscape paper, 85-percent scaling and first-page 3; disabling headers removes the reference
+export's empty header/footer body allowance. Mixed shorthand/side margins still differ. Native output keeps
+the authored effective geometry and options. Source and native each render three pages, with
+all intended print regions present and excluded cells absent from printing but retained as data.
+Header/footer, grid/headings, positioning and exact pixels differ; there is no visual parity.
+Raw, payload and normalized reference equality fail with the comparison allowlist unchanged.
+Evidence, source/native page rasters, controls and font hashes are under
+`artifacts/conversion/m3-print/`. Final source/native hashes match the completed review renders;
+a fresh reference attempt during concurrent delivery testing timed out and remains recorded.

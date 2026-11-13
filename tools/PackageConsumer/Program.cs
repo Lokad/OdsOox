@@ -528,6 +528,32 @@ using (var zip = new ZipArchive(variableOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: distinct SET/REF assignments, DOCVARIABLE settings, native sequences and forward references across stories verified; {variableOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var printInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "print.ods"));
+using var printOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(printInput, printOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!printInput.CanRead || !printOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed print conversion ownership failed."); }
+using (var zip = new ZipArchive(printOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument ReadPart(string name) { using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing print part.")).Open(); return XDocument.Load(stream); }
+    var wide = ReadPart("xl/worksheets/sheet1.xml"); var narrow = ReadPart("xl/worksheets/sheet2.xml");
+    var first = wide.Root?.Element(s + "pageSetup"); var second = narrow.Root?.Element(s + "pageSetup");
+    var names = ReadPart("xl/workbook.xml").Descendants(s + "definedName").ToArray();
+    var areas = names.Where(n => (string?)n.Attribute("name") == "_xlnm.Print_Area").ToArray();
+    if ((string?)first?.Attribute("paperSize") != "1" || (string?)first?.Attribute("orientation") != "landscape" || (string?)first?.Attribute("scale") != "85"
+        || (string?)first?.Attribute("firstPageNumber") != "3" || (string?)first?.Attribute("pageOrder") != "overThenDown"
+        || (string?)second?.Attribute("paperSize") != "9" || (string?)second?.Attribute("fitToWidth") != "1" || (string?)second?.Attribute("fitToHeight") != "0"
+        || (string?)second?.Attribute("useFirstPageNumber") != "0"
+        || (double?)wide.Root?.Element(s + "pageMargins")?.Attribute("left") != .6 || (double?)narrow.Root?.Element(s + "pageMargins")?.Attribute("left") != .25
+        || (string?)wide.Descendants(s + "pageSetUpPr").Single().Attribute("fitToPage") != "0" || (string?)narrow.Descendants(s + "pageSetUpPr").Single().Attribute("fitToPage") != "1"
+        || areas.Length != 2 || areas.Single(a => (string?)a.Attribute("localSheetId") == "0").Value != "'Print O''Brien 🧮'!$A$1:$C$6,'Print O''Brien 🧮'!$E$1:$E$2"
+        || areas.Single(a => (string?)a.Attribute("localSheetId") == "1").Value != "'Inputs, Notes'!$A$1:$D$4"
+        || names.Single(n => (string?)n.Attribute("name") == "_xlnm.Print_Titles").Value != "'Print O''Brien 🧮'!$1:$1"
+        || wide.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == "F1").Descendants(s + "t").Single().Value != "outside _x005F_x0041_")
+    { throw new InvalidDataException("Installed print geometry, scaling, inherited styles, scoped areas/titles or nonprinted cell data differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: native paper geometry, print options, scaling, inherited master pages and scoped print areas/titles verified; {printOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

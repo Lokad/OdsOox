@@ -105,3 +105,10 @@ an admitted temporary string. All retained values and field/output buffers stay 
 awaited settings/story I/O, including cancellation, and are refunded after completion.
 Repeated row/cell snapshots admit formula-prefix scratch before copying inherited namespace
 bindings used in attribute values; scratch remains owned until the namespace write finishes.
+
+Spreadsheet print definitions and prepared master-page layouts have one coarse retained owner.
+Property parsing admits attribute-derived scratch before splitting options or preparing dimensions.
+Print-area parsing admits token/builder/copy overlap and retains completed expressions in the
+sheet index before releasing scratch. These owners remain live through worksheet and workbook
+writes, including cancellation during held I/O. Sequential ordinary rows reuse the layout;
+processed rows and cells do not accumulate print reservations.

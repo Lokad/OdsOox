@@ -51,7 +51,7 @@ foreach ($fixture in @('typed', 'whitespace', 'date-style', 'formula')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/conformant/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Conformant consumer fixture packaging failed.' }
 }
-foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks')) {
+foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks', 'print')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Feature consumer fixture packaging failed.' }
 }
@@ -108,6 +108,8 @@ $receipt = @{
     odsDateAndNumberFormats = $true
     odsFormulasAndScopedNames = $true
     odsHyperlinks = $true
+    odsPrintLayoutsOptionsAndAreas = $true
+    odsPrintFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'print.ods') -Algorithm SHA256).Hash
     odtParagraphsWhitespaceAndBold = $true
     odtListsAndCounters = $true
     odtTablesAndMerges = $true
@@ -147,5 +149,5 @@ $receipt = @{
     utc = [DateTime]::UtcNow.ToString('O')
 }
 $receipt | ConvertTo-Json | Set-Content -LiteralPath (Join-Path $repoRoot 'artifacts/package-consumer.json') -Encoding utf8
-Write-Output "Qualified local package, seven ODS inputs and fourteen paragraph/list/table/navigation/image/heading/page/header-footer/note/field/temporal/metadata/variable ODT inputs: $packagePath"
+Write-Output "Qualified local package, eight ODS inputs and fourteen paragraph/list/table/navigation/image/heading/page/header-footer/note/field/temporal/metadata/variable ODT inputs: $packagePath"
 Write-Output "Consumer evidence retained at $consumerRoot"

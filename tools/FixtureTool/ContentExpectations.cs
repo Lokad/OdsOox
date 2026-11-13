@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.IO.Compression;
+using System.Text;
 using System.Text.Json;
 using System.Xml;
 using System.Xml.Linq;
@@ -39,6 +40,7 @@ public static class ContentExpectations
 
         void CheckSpreadsheet(JsonElement intent)
         {
+            if (intent.TryGetProperty("printing", out _)) { errors.AddRange(PrintExpectations.Check(packagePath, intent)); }
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -112,7 +114,7 @@ public static class ContentExpectations
                 {
                     case "string":
                         Require(cell is not null && kind is "s" or "inlineStr" or "str", $"{address}: string type differs (empty strings are data).");
-                        var actual = kind == "str" ? value : string.Concat(text?.Descendants(s + "t").Select(t => t.Value) ?? []);
+                        var actual = kind == "str" ? DecodeXstring(value) : string.Concat(text?.Descendants(s + "t").Select(t => DecodeXstring(t.Value)) ?? []);
                         Require(actual == expectedValue, $"{address}: text/whitespace differs.");
                         break;
                     case "number":
@@ -338,6 +340,22 @@ public static class ContentExpectations
                 Require(actual.SequenceEqual(columnBreaks.EnumerateArray().Select(b => b.GetInt32())), "Column break paragraphs differ.");
             }
             string ParagraphText(XElement paragraph) => DocumentText.Read(paragraph);
+        }
+
+        // ST_Xstring escapes apply to each string item once. Eight-digit XML-name
+        // escapes and patterns formed across rich-text run boundaries stay literal.
+        static string DecodeXstring(string value)
+        {
+            if (!value.Contains("_x", StringComparison.Ordinal)) { return value; }
+            var result = new StringBuilder(value.Length);
+            for (var i = 0; i < value.Length; i++)
+            {
+                if (i + 6 < value.Length && value[i] == '_' && value[i + 1] == 'x' && value[i + 6] == '_'
+                    && ushort.TryParse(value.AsSpan(i + 2, 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var code))
+                { result.Append((char)code); i += 6; }
+                else { result.Append(value[i]); }
+            }
+            return result.ToString();
         }
 
         XDocument ReadXml(string name)

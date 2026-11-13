@@ -10,12 +10,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
 
-    public async Task WriteWorksheetAsync(int index, Func<XmlWriter, SheetHyperlinks, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, SheetPrintLayout? print, Func<XmlWriter, SheetHyperlinks, Task> writeSheet)
     {
         using var hyperlinks = new SheetHyperlinks(budget, context);
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
+            if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print).ConfigureAwait(false); }
             await writeSheet(writer, hyperlinks).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
             {
@@ -36,6 +37,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (print is not null) { await XlsxPrintWriter.FinishAsync(writer, print).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         if (hyperlinks.Targets.Count == 0) { return; }
@@ -279,6 +281,16 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await WriteTextAsync(writer, string.Join(',', ranges)).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            for (var index = 0; index < sheets.Count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (workbook.PrintArea(index + 1) is not { } area) { continue; }
+                if (!definitionsStarted) { await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false); definitionsStarted = true; }
+                await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "name", null, "_xlnm.Print_Area").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "localSheetId", null, Invariant(index)).ConfigureAwait(false);
+                await WriteTextAsync(writer, area).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
             if (formulas.HasCells)
             {
@@ -409,7 +421,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         return string.Concat(letters[position..], row.ToString(CultureInfo.InvariantCulture));
     }
 
-    private static string ColumnName(int column)
+    internal static string ColumnName(int column)
     {
         Span<char> letters = stackalloc char[3];
         var position = FormatColumn(column, letters);

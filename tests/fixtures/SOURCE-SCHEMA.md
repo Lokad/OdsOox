@@ -65,3 +65,9 @@ The variable/sequence feature's content and styles pass ODF 1.3; the audit is re
 `artifacts/conversion/m4-variables/final/source-schema.json`. This validates declarations,
 literal assignments, sequence expressions and cross-story getters/reference markup separately
 from the native state graph, cached displays and renderer behavior.
+
+The spreadsheet print feature's content and styles pass ODF 1.3, including table-style
+inheritance, automatic page-layout name collisions, default/side margins, scaling, first-page
+overrides and quoted print-area lists. The independent audit is under
+`artifacts/conversion/m3-print/final/source-schema.json`. Source conformance, native setup/value
+intent, target schemas, reference import/export and rendered geometry remain separate checks.

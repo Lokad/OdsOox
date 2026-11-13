@@ -205,3 +205,24 @@ Pinned variable rendering resolves native header targets that source import miss
 truncates standard-escaped SET literals. Separate plain Unicode, quote and backslash controls
 isolate that renderer behavior; preserved native values/caches are not treated as visual proof.
 Note geometry and exact raster differences remain explicit, with no new normalization rule.
+
+Spreadsheet print qualification resolves worksheet relationships and sheet-local built-in names
+before checking physical paper size, margins, scaling mode/limits, order, numbering and options.
+Equivalent paper codes and boolean spellings can express the same intent; they remain different
+package bytes. Mutations of print areas, title rows, sheet scope, live worksheet targets and
+settings must fail independently of schema validation. Cells outside print areas remain data.
+The semantic string reader decodes four-digit ST_Xstring escapes once per text item, without
+treating eight-digit XML-name escapes or patterns spanning rich runs as string escapes.
+
+Custom paper attributes are permitted by the published transitional schema but ignored by Excel
+and rejected by the SDK's legacy pageSetup model. They require explicit loss permission; retain
+the measurements and report the separate validator/consumer limitations. Do not invent printer
+settings or erase valid attributes to make a validator pass. Reference import/export and rendered
+page differences remain evidence, not metadata exceptions.
+
+The published SpreadsheetML XSD also models text nodes as simple ST_Xstring and rejects
+xml:space, which the SDK and the documented whitespace model allow. Keep those raw whole-part
+findings. A separate component check can validate each print element against the unmodified
+published complex type through a temporary global declaration; it is a component pass, not a
+whole-package XSD pass. Do not remove significant whitespace attributes from production output.
+See [Microsoft's shared-string whitespace example](https://learn.microsoft.com/en-us/office/open-xml/spreadsheet/working-with-the-shared-string-table).

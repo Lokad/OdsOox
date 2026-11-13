@@ -84,8 +84,18 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var name = xml.Reader.GetAttribute("name", Table);
                 var index = sheets.Add(name);
                 context.Sheet = name;
-                xml.CheckAttributes((Table, "name"));
-                await writer.WriteWorksheetAsync(index, (output, hyperlinks) => ReadSheetAsync(xml, output, index, hyperlinks)).ConfigureAwait(false);
+                context.Cell = null;
+                var layout = styles.Layout(StyleFamily.Table, xml.Reader.GetAttribute("style-name", Table));
+                var print = styles.Printing.Resolve(layout.MasterPage, layout.PrintStart);
+                var enabled = xml.Reader.GetAttribute("print", Table);
+                if (enabled is not null)
+                {
+                    enabled = enabled.Trim(); if (enabled is not ("true" or "false" or "1" or "0")) { context.Invalid("A table print flag is invalid."); }
+                    if (enabled is "false" or "0") { context.Unsupported("Excluding a visible worksheet from workbook printing has no native mapping; the sheet remains printable."); }
+                }
+                SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
+                xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
+                await writer.WriteWorksheetAsync(index, print, (output, hyperlinks) => ReadSheetAsync(xml, output, index, hyperlinks)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }

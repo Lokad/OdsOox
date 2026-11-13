@@ -1,7 +1,8 @@
 # Spreadsheet conversion
 
 `SpreadsheetConverter.ConvertAsync` implements the first ODS → XLSX path on .NET 10 and
-.NET 11. ODT → DOCX is still pending. The build SDK remains the prerelease .NET 11 RC3 pin.
+.NET 11. The separate [document converter](documents.md) implements ODT → DOCX.
+The build SDK remains the prerelease .NET 11 RC3 pin.
 This is a development converter with the explicit support profile below, not universal Office
 compatibility or byte parity with LibreOffice.
 
@@ -102,7 +103,10 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Absolute row heights and column widths | Supported units and Normal font metrics mapped; sparse defaults stay compact | Unit conversion, defaults and full-sheet blank-range controls |
 | Automatic row height and multiline display | Source row-sizing flags and cached heights retained; hard breaks request native wrapping/fitting | Row/default/inheritance controls and actual whitespace rendering |
 | Basic number formats | Decimal/grouping/optional digits, scientific, Gregorian date/time, elapsed time, percentage, currency literals and text fields | Independent format-token checks and rendered feature grid |
-| Page styles and view/freeze settings | Diagnose and fail | Page geometry remains partial |
+| Spreadsheet page layouts and table/master assignments | Common physical paper sizes, orientation, absolute margins, ordering, centering and first-page numbering | Authored two-sheet print fixture, inheritance and declaring-part scope controls |
+| Print scaling and options | Integer percentages 10–400; independent axis fitting; one-page fitting; grid/headings and comment-at-end settings | Scaling, option and malformed/unsupported boundary controls |
+| Print areas | Same-sheet absolute cell/range unions with quoted sheet identities; cells outside the areas remain data | Authored disjoint areas, local scope, print-title composition and data checks |
+| View/freeze settings and printed header/footer content | Diagnose and fail | Separate from the supported worksheet print setup |
 | Formulas | Token-based OpenFormula translation, scalar caches and recalculation intent | Frozen formula case and independent three-sheet feature grid |
 | Defined names | Workbook/sheet scope, constants and absolute named expressions/ranges | Scope/identity mutation controls; relative base-cell rebasing remains unsupported |
 | Whole-cell hyperlinks | External URI relationships, internal cell/range/name locations, titles and declared fonts | Independent two-sheet fixture, target mutations, repeated-range and lifetime controls |
@@ -168,6 +172,46 @@ Other Normal fonts require a lossy warning before using that approximation. This
 mapping is deterministic; it is not a claim of rendered page equality or font substitution
 parity. Automatic column sizing, relative widths/heights and unsupported units remain diagnosed.
 The target is not a layout or font measurement engine.
+
+## Spreadsheet printing
+
+Table styles resolve named parents, master pages and page layouts. Automatic page-layout
+names resolve in the master page's declaring part; a same-named content layout cannot replace
+a styles.xml layout. Default page-layout properties supply omitted values. Named table/page
+editing hierarchies are flattened into each worksheet's effective print setup.
+
+Common physical paper sizes map to standard native paper codes. Absolute paper/margin units
+are in, cm, mm, pt and pc; side margins override the shorthand. Orientation, page order,
+horizontal/vertical centering, printed grid/headings, and annotations-at-end map independently.
+An absent source margin uses this profile's zero-inch fallback; no header/footer area or content
+is invented. An explicit first-page number is retained, including table page zero. Layout first
+pages and fitting counts must be positive. Table auto or layout continue
+uses automatic native numbering. Numbers and axis page limits above 32,767 fail as format bounds.
+
+Integer scaling percentages 10–400 and independent horizontal/vertical fitting are supported.
+An omitted fitting axis is unlimited. A total-page limit of one fits one page in each direction.
+Other total-page limits require loss permission and fall back to 100 percent. Fractional or
+out-of-range percentages require a warning before rounding/clamping to the native range.
+The converter does not calculate pagination or cell values.
+
+Print-area lists become sheet-local _xlnm.Print_Area definitions, with same-sheet cell/range
+unions, absolute target coordinates and quoted sheet names. Rectangles are ordered by their
+minimum/maximum corners. Existing contiguous print titles compose with areas. Empty source
+lists retain the native used-area behavior. Cross-sheet/external ranges require loss permission
+before omission. Native cell/row bounds and the 8,192-character formula bound still apply.
+Excluded cells remain in the workbook and in independent value checks.
+
+Custom/incomplete paper dimensions require loss permission. Their standard OOXML
+paperWidth/paperHeight values are retained, but Excel ignores them; no device-specific
+printer settings are fabricated. The published transitional XSD accepts these attributes,
+while the development SDK validator rejects them. These are separate schema and consumer
+findings. The strict supported-paper profile produces SDK-clean setup.
+See [Microsoft's pageSetup implementation notes](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/7d79dcce-d8fb-43da-a189-f0e46658da62).
+
+Printed header/footer content and geometry, alternating/side-specific pages, master-page
+sequences, print-only formula/zero display, independently disabled graphics printing and
+nonprintable tables remain diagnosed. Lossy conversion keeps usable cell data and warns about
+the affected policy. View/freeze settings, comments and media content remain separate features.
 
 ## Numeric values and formats
 
@@ -424,3 +468,17 @@ titles, source-label representation and relative/fragment URI representation. Fu
 remain a separate check; current evidence is under `artifacts/conversion/m3-hyperlinks/`.
 The existing Windows/Ubuntu CI
 configuration has not run on a remote repository; Linux execution is not yet locally qualified.
+
+The print increment qualifies a schema-valid two-sheet source with native common-paper setup,
+inherited table/master/default layouts, disjoint print areas and title composition. Independent
+checks resolve live worksheet relationships and local built-in-name scopes; eighteen valid
+mutations fail intent. Both sheets' data, including a cell excluded from printing, are checked
+separately. Cross-runtime bytes agree; SDK validation and print-component XSD types pass.
+Whole-part XSD validation reports xml:space on text nodes because its simple ST_Xstring model
+omits that attribute; those findings and the original whitespace attributes are retained.
+The pinned source/reference
+path loses an inherited master assignment and changes defaults/numbering; controlled direct
+assignments and disabled headers isolate those differences. Each side renders three pages,
+but grid/headings, header/footer content and geometry differ. Exact pixels and reference
+raw/payload/normalized equality fail. Evidence is under `artifacts/conversion/m3-print/`;
+no normalization exception or complete spreadsheet print-compatibility claim is introduced.

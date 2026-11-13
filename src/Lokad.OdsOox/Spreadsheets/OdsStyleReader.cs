@@ -36,6 +36,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             {
                 await new OdsNumberStyleReader(styles.Numbers, context).ReadAsync(xml, scope).ConfigureAwait(false);
             }
+            else if (container == "automatic-styles" && xml.Is(Style, "page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, false).ConfigureAwait(false); }
+            else if (container == "styles" && xml.Is(Style, "default-page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, true).ConfigureAwait(false); }
+            else if (container == "master-styles" && xml.Is(Style, "master-page")) { await styles.Printing.ReadMasterAsync(xml, stylesDocument).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("This style family, number format or page layout has no preservation mapping.");
@@ -50,7 +53,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         var family = xml.Reader.GetAttribute("family", Style) switch
         {
             "table-cell" => (StyleFamily?)StyleFamily.Cell, "text" => StyleFamily.Text,
-            "table-row" => StyleFamily.Row, "table-column" => StyleFamily.Column, _ => null
+            "table-row" => StyleFamily.Row, "table-column" => StyleFamily.Column, "table" => StyleFamily.Table, _ => null
         };
         if (family is null)
         {
@@ -63,14 +66,16 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
         var displayName = xml.Reader.GetAttribute("display-name", Style);
         var dataStyle = xml.Reader.GetAttribute("data-style-name", Style);
+        var master = family == StyleFamily.Table ? xml.Reader.GetAttribute("master-page-name", Style) : null;
         if (dataStyle is not null && family != StyleFamily.Cell) { context.Unsupported("Number styles on non-cell style families have no preservation mapping."); }
         if (isDefault) { xml.CheckAttributes((Style, "family"), (Style, "data-style-name")); }
+        else if (family == StyleFamily.Table) { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "master-page-name")); }
         else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "data-style-name")); }
-        if (displayName is not null && (scope != StyleScope.Named || family != StyleFamily.Cell))
+        if (displayName is not null && family != StyleFamily.Table && (scope != StyleScope.Named || family != StyleFamily.Cell))
         {
             context.Unsupported("Display names for automatic or non-cell styles have no target style-gallery mapping.");
         }
-        var patch = new StylePatch { DataStyle = dataStyle is null || family != StyleFamily.Cell ? null : new NumberStyleReference(document, dataStyle) };
+        var patch = new StylePatch { DataStyle = dataStyle is null || family != StyleFamily.Cell ? null : new NumberStyleReference(document, dataStyle), MasterPage = master };
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -86,7 +91,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         StyleFamily.Cell => property is "text-properties" or "table-cell-properties" or "paragraph-properties",
                         StyleFamily.Text => property == "text-properties",
                         StyleFamily.Row => property == "table-row-properties",
-                        StyleFamily.Column => property == "table-column-properties", _ => false
+                        StyleFamily.Column => property == "table-column-properties", StyleFamily.Table => property == "table-properties", _ => false
                     };
                     if (!supported)
                     {
@@ -169,6 +174,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 else if (ns == Style && property == "table-column-properties" && name == "column-width") { patch = patch with { Width = Length(value, 0, 1338.75) }; }
                 else if (ns == Style && (property == "table-row-properties" && name == "use-optimal-row-height"
                     || property == "table-column-properties" && name == "use-optimal-column-width")) { patch = patch with { Optimal = Boolean(value) }; }
+                else if (property == "table-properties" && ns == Style && name == "page-number") { patch = patch with { PrintStart = SpreadsheetPrintStyles.Start(value, true, context) }; }
+                else if (property == "table-properties" && ns == OdfPackage.Table && name == "display")
+                { if (!Boolean(value)) { context.Unsupported("Hidden worksheet styles have no mapping in this print-layout profile; the sheet remains visible."); } }
                 else { UnsupportedProperty(); }
             } while (xml.Reader.MoveToNextAttribute());
             xml.Reader.MoveToElement();

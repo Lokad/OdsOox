@@ -1,6 +1,6 @@
 namespace Lokad.OdsOox;
 
-internal enum StyleFamily { Cell, Text, Row, Column }
+internal enum StyleFamily { Cell, Text, Row, Column, Table }
 internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
@@ -54,6 +54,8 @@ internal sealed record StylePatch
     public double? Width { get; init; }
     public bool? Optimal { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
+    public string? MasterPage { get; init; }
+    public PrintStart? PrintStart { get; init; }
 
     public StylePatch Overlay(StylePatch child) => new()
     {
@@ -63,7 +65,7 @@ internal sealed record StylePatch
         Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
         Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
-        DataStyle = child.DataStyle ?? DataStyle
+        DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart
     };
 }
 
@@ -96,6 +98,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     public IReadOnlyList<CellFormat> Formats => formats.Values;
     public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
     public SpreadsheetNumberFormats Numbers { get; }
+    public SpreadsheetPrintStyles Printing { get; }
 
     public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context)
     {
@@ -103,6 +106,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         reservation = context.Reserve(budget, 8192);
         fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
         Numbers = new(budget, context);
+        Printing = new(budget, context);
     }
 
     // This group covers source definitions, resolution paths, lookup/cache growth and interned
@@ -141,6 +145,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (frozen) { return; }
         frozen = true;
         Numbers.Freeze();
+        Printing.Freeze();
         foreach (var (key, definition) in definitions)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -347,8 +352,8 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     private StylePatch Default(StyleFamily family) => defaults.GetValueOrDefault(family) ?? new();
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
-    private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0));
-    public void Dispose() { Numbers.Dispose(); reservation.Dispose(); }
+    private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+    public void Dispose() { Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch)
     {
