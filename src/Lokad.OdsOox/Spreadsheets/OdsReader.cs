@@ -131,6 +131,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
+        using var conditions = new SheetConditions(styles, geometry, budget, context);
         var depth = xml.Reader.Depth;
         var rowNumber = 1;
         var declaredColumns = 0;
@@ -175,10 +176,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1], bindings).ConfigureAwait(false);
+                conditions.AddRow(row, rowNumber, repeat, defaultStyle);
                 geometry.ValidateRow(row, rowNumber, repeat);
                 filter?.Validate(row, rowNumber, repeat);
                 hyperlinks.Add(row, rowNumber, repeat);
-                if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
+                if (writer.HasRowOutput(row, format, geometry))
                 {
                     for (var index = 0; index < repeat; index++)
                     {
@@ -214,9 +216,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 CheckColumnSizing(layout);
                 var defaultStyle = ReadDefaultStyle(xml);
                 var width = layoutName is null ? null : layout.Width;
+                conditions.AddColumn(declaredColumns + 1, repeat, defaultStyle);
                 if (hidden || width is not null || defaultStyle is not null)
                 {
-                    geometry.AddColumns(new(declaredColumns + 1, declaredColumns + repeat, hidden, width, defaultStyle));
+                    geometry.AddColumns(new(declaredColumns + 1, declaredColumns + repeat, hidden, width, defaultStyle), styles.OwnFormat(defaultStyle) != 0);
                 }
                 declaredColumns += repeat;
                 xml.CheckAttributes((Table, "number-columns-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
@@ -251,6 +254,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         await output.WriteEndElementAsync().ConfigureAwait(false);
         if (filter is not null) { await filter.WriteAsync(output).ConfigureAwait(false); }
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
+        await conditions.WriteAsync(output).ConfigureAwait(false);
     }
 
     private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, SheetComments comments, string sheet, SheetValidations bindings)
@@ -329,7 +333,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
         if (currency is not null) { row.Retain(currency.Length); }
         var styleName = xml.Reader.GetAttribute("style-name", Table);
-        int? style = styleName is null ? null : styles.CellStyle(styleName);
+        CellStyleReference? style = styleName is null ? null : styles.CellStyle(styleName);
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
             (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (CalcExtension, "value-type"));
@@ -541,7 +545,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         return false;
     }
 
-    private int? ReadDefaultStyle(XmlPart xml)
+    private CellStyleReference? ReadDefaultStyle(XmlPart xml)
     {
         var name = xml.Reader.GetAttribute("default-cell-style-name", Table);
         return name is null ? null : styles.CellStyle(name);

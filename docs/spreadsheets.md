@@ -99,6 +99,7 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Default column declarations and neutral row/column containers | Count/bounds validated; content order retained | Generated cases |
 | Cell/text styles, defaults and named inheritance | Effective formatting and named cell styles preserved; inheritance cycles/missing references fail | Independent inherited/reset/default/scope controls |
 | Fonts, solid fills, borders and alignment | Supported property subset preserved, including styled blanks | Independent font/fill/border/alignment checks and target schemas |
+| Conditional cell styles | Ordered literal numeric comparisons/between, differential formatting and cell/row/column bindings | Two-sheet source intent, valid-schema mutations, sparse ranges and lifetime controls; broader predicates/effects require diagnosed loss |
 | Nested rich spans | Text and relative font overrides preserved across row/column defaults | Frozen `whitespace`; nested/reset/repeated-column controls |
 | Absolute row heights and column widths | Supported units and Normal font metrics mapped; sparse defaults stay compact | Unit conversion, defaults and full-sheet blank-range controls |
 | Automatic row height and multiline display | Source row-sizing flags and cached heights retained; hard breaks request native wrapping/fitting | Row/default/inheritance controls and actual whitespace rendering |
@@ -160,10 +161,13 @@ Styles can be named in `styles.xml` or `content.xml`; automatic styles retain th
 scope. Parents resolve through the same family's named styles. Source inheritance is resolved
 into effective target formats; the source's multi-level editing hierarchy is flattened.
 Named cell styles retain their names/display names and gallery entries. Equal effective
-formats with the same named base are shared. A cell's explicit style takes precedence over
-its row default, then its column default, then the global default. A style of index zero is
-still emitted when needed to override a row/column default. Default formatting does not
-materialize blank cells. An explicitly styled blank remains a blank cell, not an empty string.
+formats with the same named base are shared. Each property's lookup follows the cell style
+and its named parents, row default, column default, then family default, as specified in
+[ODF 1.3 sections 16.2 and 16.4](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html).
+Absent properties continue through that chain; explicit normal/none values reset them.
+Source declarations remain distinct even when their standalone native formats are equal.
+Blank intersections materialize only when their combined formatting differs from the native
+row or column format. These remain blank cells without invented values or empty strings.
 
 The font subset includes one font family or declared font-face alias, absolute point size,
 bold, italic, single/double underline, strike-through and RGB color. Nested spans inherit
@@ -180,7 +184,7 @@ widths of 0.75, 1.5 or 2.25 points (0.01-point unit-conversion tolerance); zero 
 The supported shorthand supplies absolute width, line style and RGB color in any order;
 incomplete/defaulted shorthands remain diagnosed.
 Other widths require an explicit lossy warning before quantization to the XLSX line-width
-classes. Padding, conditional styles, protection and other unimplemented properties fail
+classes. Padding, protection and other unimplemented properties fail
 strictly. Rich numeric/boolean display text also fails strictly: XLSX numeric cells do not
 carry rich string runs. Lossy conversion keeps their typed cached value with a warning.
 
@@ -578,6 +582,56 @@ patterns, text selections, named areas, hidden controls, repeated blank/filled r
 cache and independent stale/manual/filter visibility. State, cell data, schemas, reference
 package comparisons and any interactive evidence remain separate qualification results.
 
+## Conditional cell styles
+
+Table-cell `style:map` definitions become ordered native conditional-formatting rules on
+their original bindings. The profile supports the six `cell-content()` comparisons and
+`cell-content-is-between`/`cell-content-is-not-between` with literal XML decimal operands.
+An optional formula prefix resolves by namespace URI; the absent prefix means OpenFormula.
+Operands keep their decimal spelling and precision. Between endpoints are ordered by exact
+decimal comparison, without a floating-point round trip. Conversion never evaluates a rule
+or changes source values, formulas, caches or stored row visibility.
+
+Targets must be defined common table-cell styles. Automatic targets, missing targets and
+wrong-family targets are invalid. Target formatting resolves declared named inheritance and
+its declaring part's number styles; family defaults do not become conditional resets.
+Native differential formats retain bold/italic/underline/
+strike resets, RGB text/background, qualified side borders and non-temporal number formats. Unspecified
+properties continue to use the cell's base formatting. Conditional font face/size, alignment
+and thick/double border changes require diagnosed loss; equal unsupported properties do not
+require a change. Checks use the actual combined cell/row/column base, including independently
+inherited underline type and line style. Lossy conversion keeps the supported formatting on
+the complete predicate.
+These restrictions follow [Microsoft's conditional-formatting notes](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oodf2/fdd31e27-2d5b-4c4d-9f1f-dbe72345897d).
+
+Conditional date, time and elapsed-time picture changes also require diagnosed loss. A
+differential picture cannot bypass the fixed-format scalar-domain checks or rewrite stored
+values to compensate for calendar epochs or temporal bounds. An equal temporal picture is
+inherited from the actual fixed base, where those checks still run. This boundary is a
+converter qualification limit, separate from the Excel restrictions above.
+
+Conditional map selection follows explicit cell styles, row defaults, then column defaults.
+An explicit style without maps still masks lower mappings. Native priority
+and stopping rules preserve that choice even if no predicate on the explicit style matches.
+Repeated cells/rows and blank bindings use compact rectangles; column defaults retain their
+full-column extent. Conditional-only blank bindings need no manufactured cell values or grid
+expansion. Fixed styling and named-style assignments remain separate from these rules.
+
+String/expression operands, relative/formula predicates, nested conditional targets and unknown
+map semantics are unqualified. Strict conversion fails; lossy conversion diagnoses the loss
+and omits the complete ordered mapping rather than presenting a surviving subset as equivalent.
+Other conditional-style families, data bars, color scales and icon sets remain unsupported.
+The source style's fixed properties and original data survive loss of generation behavior.
+Native rules preserve the original range bindings; applying another named style in an editor
+does not reconstruct the source's style-to-rule association automatically.
+
+The two-sheet `conditional.ods.xml` fixture distinguishes overlapping selection, exact decimal
+operands, inherited targets, scoped number formats, blank/repeated bindings and all three
+default layers. Independent intent checks follow live OPC relationships and partition both
+space and literal thresholds without expanding the grid. Schemas, original rule state,
+reference differences, bounded-print controls and interactive editor behavior are separate
+evidence. Native XML does not certify all consumer calculation, coercion or editing behavior.
+
 ## Memory admission
 
 The borrowed allowance is shared; conversion owns only its scopes/reservations. ZIP directory
@@ -590,7 +644,7 @@ buffer expansion and attribute copies. Its high-water charge remains until reade
 
 Rows keep compact repeated-cell records, bounded string builders, admitted nesting/run scratch
 and retained rich-run arrays; they release this storage after their last awaited write.
-Style definitions, inherited patches, font aliases, interned output tables and run-format
+Style definitions, declared parent chains, effective-format caches, font aliases, interned output tables and run-format
 lookups form one conversion-owned admitted group through finalization. Formula tokens/frames and
 output scratch have a lazy conversion-owned allowance; retained defined names and identity tables
 grow in coarse admitted blocks and survive their final workbook write. Nesting is parsed

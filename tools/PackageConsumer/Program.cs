@@ -730,6 +730,30 @@ using (var zip = new ZipArchive(indexOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: native heading-based TOCs, named ranges, stale multi-paragraph caches and destinations verified; {indexOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var conditionalInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "conditional.ods"));
+using var conditionalOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(conditionalInput, conditionalOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!conditionalInput.CanRead || !conditionalOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed conditional-style conversion ownership failed."); }
+using (var zip = new ZipArchive(conditionalOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing conditional part.")).Open(); return XDocument.Load(stream); }
+    var first = Read("xl/worksheets/sheet1.xml"); var second = Read("xl/worksheets/sheet2.xml"); var styles = Read("xl/styles.xml");
+    var rules = first.Descendants(s + "conditionalFormatting").First().Elements(s + "cfRule").ToArray();
+    var formats = styles.Descendants(s + "dxf").ToArray(); var cells = first.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
+    var format = formats[(int?)rules[0].Attribute("dxfId") ?? throw new InvalidDataException("Missing conditional format binding.")];
+    if (rules.Length != 4 || first.Descendants(s + "conditionalFormatting").Count() != 3 || second.Descendants(s + "conditionalFormatting").Count() != 6 || formats.Length != 4
+        || rules[0].Element(s + "formula")?.Value != "+10.000000000000000001" || (string?)rules[0].Attribute("operator") != "greaterThan"
+        || rules.Any(n => (string?)n.Attribute("stopIfTrue") != "1")
+        || (string?)format.Element(s + "numFmt")?.Attribute("formatCode") != "0.00" || (string?)format.Descendants(s + "strike").Single().Attribute("val") != "1"
+        || (string?)format.Descendants(s + "fgColor").Single().Attribute("rgb") != "FFCCFFCC"
+        || cells["D2"].Element(s + "f")?.Value != "3+4" || cells["D2"].Element(s + "v")?.Value != "7"
+        || !second.Descendants(s + "conditionalFormatting").Any(n => (string?)n.Attribute("sqref") == "A2" && n.Element(s + "cfRule")?.Element(s + "formula")?.Value == "TRUE")
+        || !second.Descendants(s + "conditionalFormatting").Any(n => (string?)n.Attribute("sqref") == "A1:A1048576"))
+    { throw new InvalidDataException("The installed package failed native conditional rules, exact operands, target formatting, defaults or original cell caches."); }
+}
+Console.WriteLine($"ODS -> XLSX: ordered native conditional rules, differential formatting, exact bounds, blank/default bindings and original data verified; {conditionalOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

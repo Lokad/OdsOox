@@ -606,3 +606,56 @@ export is ODF 1.4; it is parser evidence, not a Microsoft Word regeneration chec
 export reached its 180-second limit without output, and the renderer terminated its owned
 process tree. Target rendering was not started. Visual comparison is unavailable; execution
 arguments, input hashes, logs and the failed outcome remain under the same evidence directory.
+
+### Spreadsheet conditional cell styles
+
+`conditional.ods.xml` and its MIT-licensed style sidecar define two sheets with ordered,
+overlapping literal conditions, exact decimal thresholds, declared parent formatting and
+scoped number styles. Cell, row and column bindings include explicit styles without maps,
+repeated blanks, a formula cache, Unicode and a literal escape pattern. Conversion preserves
+the original data and rule state without evaluating the conditions.
+
+Independent intent resolves the live worksheet/style relationships and partitions rectangles
+and numeric thresholds without expanding the grid. It checks fixed formatting and every
+conditional outcome. Twenty-two valid-schema mutations alter rules, stopping, precision,
+bindings, formatting, original data or live targets and must fail. Equivalent splitting,
+priorities, table indexes and scalar spellings pass without package normalization.
+
+The source content/style parts pass the ODF 1.3 grammar/datatype check with Jing `-i`;
+removing a required map target fails. Native output passes SDK/OPC validation. All nine
+conditional-format containers and four differential formats pass the unmodified published
+component types; invalid operators and border styles fail. Whole styles.xml passes, while
+both whole worksheets retain the known `xml:space`/simple-string XSD finding. No production
+attribute or text is removed to substitute component validity for whole-part validity.
+
+The pinned LibreOffice 26.8.2.2 exports only five rules on the first sheet and none on the
+default-binding sheet. It rounds the authored threshold, changes a number format and loses
+an inherited border. Both reference outputs pass SDK/OPC but fail independent intent.
+Reference repeat payloads agree while raw ZIP bytes differ. Native/reference raw, payload
+and normalized comparisons all fail with the normalization allowlist unchanged.
+
+An initial native prototype incorrectly turned family defaults into conditional resets.
+Source rendering, pinned reference differential properties and ODF 1.3 sections 16.2/16.4
+exposed the defect. The corrected path retains the actual cell/row/column property cascade
+and applies only declared target properties, including explicit named-parent resets.
+Separate tests distinguish absent properties from equal-looking explicit resets and check
+base-dependent underline/unsupported-property behavior. Reference default-style quirks remain
+findings rather than replacing normative intent. Prototype, corrected output, schemas,
+reference audits and bounded-print visual controls remain under
+`artifacts/conversion/conditional/`. Native XML and render controls do not certify editor
+recalculation, coercion or future style editing.
+
+The corrected bounded-print control changes only two print-area attributes; removing those
+attributes reproduces the original source XML canonically. Source and target each render
+two pages. The explicit near-zero rule retains blue/bold text with its double underline,
+and the low rule retains the base weight. Default-bound rules, masked-region font colors,
+implicit sheet headers/footers and geometry still differ in the pinned renderer. Exact pixels
+remain unequal; the live package's base/rule intent and this failed visual comparison stay
+separate evidence.
+
+A later boundary probe exposed an early-calendar gap: changing numeric serial 12 to a
+conditional date picture bypassed the fixed-format guard and displayed a different date in
+XLSX. Conditional date/time/elapsed-time changes now require diagnosed loss; supported font
+effects and original values remain. Equal pictures inherit the fixed base and retain its
+ordinary scalar checks. The failing probe and stopped pre-fix delivery remain preserved;
+neither schema validity nor a rule's future evaluation waives that scalar-domain mismatch.

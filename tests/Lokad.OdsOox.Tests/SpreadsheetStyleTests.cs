@@ -107,9 +107,11 @@ public sealed class SpreadsheetStyleTests
             Assert.All(second, r => Assert.Equal("1", r.Element(Main + "rPr")?.Element(Main + "i")?.Attribute("val")?.Value));
             Assert.Equal(new[] { "single", "single", "single", "none" }, first.Select(r => r.Element(Main + "rPr")?.Element(Main + "u")?.Attribute("val")?.Value));
             var rowFont = Indexed(styles, "fonts", "font", Format(styles, cells[2]), "fontId");
-            Assert.Equal("0", rowFont.Element(Main + "b")?.Attribute("val")?.Value);
+            Assert.Equal("1", rowFont.Element(Main + "b")?.Attribute("val")?.Value);
             Assert.Equal("1", rowFont.Element(Main + "i")?.Attribute("val")?.Value);
-            Assert.Equal("0", cells[3].Attribute("s")?.Value);
+            var plainFont = Indexed(styles, "fonts", "font", Format(styles, cells[3]), "fontId");
+            Assert.Equal("1", plainFont.Element(Main + "i")?.Attribute("val")?.Value);
+            Assert.Equal("0", plainFont.Element(Main + "b")?.Attribute("val")?.Value);
         });
     }
 

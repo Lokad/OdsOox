@@ -263,3 +263,17 @@ field endpoints, including fields spanning paragraphs; an orphan unchanged part 
 the active document. Schema-valid selector, endpoint, cache, style and target mutations must fail
 independent intent. Reference import/export, editor regeneration and rendered layout remain
 separate evidence, with no normalization exception for changed cached content.
+
+Conditional-format qualification checks live worksheet/style relationships, original data and
+exact literal bounds independently of displayed colors. Fixture intent partitions the plane
+at range boundaries and the numeric domain at every threshold, using exact integer arithmetic
+in development tooling. It compares base formatting and every resulting branch, including
+overlapping rules, stopping, explicit-style masking and full-column defaults. Equivalent
+range splitting, priorities, format-table indexes and boolean/numeric spellings may preserve
+meaning; changed rules, bindings, values or formatting must fail valid-schema controls.
+This fixture-specific check is not a production evaluator or an interactive editor certificate.
+Fixed formatting follows the ODF property cascade before conditional patches apply. A target's
+declared named-parent chain contributes differential properties; family defaults are final
+fallbacks for the base, not resets implied by the target. Equal standalone native formats do
+not establish equivalent source declarations. Keep renderer/reference default-style defects
+separate from the source-intent expectation.

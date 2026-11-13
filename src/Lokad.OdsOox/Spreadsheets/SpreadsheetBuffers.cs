@@ -3,10 +3,11 @@ using System.Text;
 namespace Lokad.OdsOox;
 
 internal enum CellKind { Blank, String, Number, Boolean, Date, DateTime, Time, Percentage, Currency, Error }
-internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, int? Style, IReadOnlyList<TextRun> Runs, string? Currency, string? SourceValue, CellFormula? Formula, HyperlinkSpec? Hyperlink);
+internal readonly record struct CellData(int Column, int Repeat, CellKind Kind, string Value, CellStyleReference? Style, IReadOnlyList<TextRun> Runs, string? Currency, string? SourceValue, CellFormula? Formula, HyperlinkSpec? Hyperlink);
 internal readonly record struct TextRun(int Start, int Length, FontPatch Font);
-internal readonly record struct RowFormat(bool Hidden, double? Height, int? Style, bool? Optimal);
-internal readonly record struct ColumnFormat(int First, int Last, bool Hidden, double? Width, int? Style);
+internal readonly record struct RowFormat(bool Hidden, double? Height, CellStyleReference? Style, bool? Optimal);
+internal readonly record struct ColumnFormat(int First, int Last, bool Hidden, double? Width, CellStyleReference? Style);
+internal readonly record struct StyleColumn(int First, int Last, CellStyleReference Style);
 internal readonly record struct CellPlacement(int Column, int Repeat, int Columns, int Rows, bool Covered);
 internal readonly record struct IndexRange(int First, int Last);
 internal readonly record struct PrintTitles(IndexRange? Rows, IndexRange? Columns);

@@ -161,3 +161,15 @@ paragraph endpoints under a conversion-local owner. The preliminary pass runs on
 content/style scan found an index. Its iterative frames admit capacity before growth. Saved
 titles/entries stream through the ordinary paragraph writer, with no retained paragraph history.
 Plans and source/output buffers remain owned across awaited I/O and cancellation cleanup.
+
+Spreadsheet conditional styles retain source identities, ordered literal rules and shared
+differential formats under one conversion-local owner. Source bindings retain declared properties
+and conditional identity separately from native formats, so equal standalone XFs cannot erase
+different predicates or turn absent properties into explicit resets. Effective-format combinations
+share the ordinary style owner. Sheet owners retain actual binding rectangles, joining indexes
+and reusable row plans for predicates whose formatting depends on the fixed column bases.
+Consecutive rows reuse those ranges and plans; ordinary base-independent predicates need no plan.
+Explicit cells and row/column defaults use native priorities without constructing a worksheet
+grid. Attribute parsing admits temporary/copy overlap before retaining operands. Definitions
+and formats survive awaited style-part I/O; sheet bindings and plans survive their awaited rule
+output. Held style/worksheet writes, cancellation and refusal checks include both owners.

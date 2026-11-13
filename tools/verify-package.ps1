@@ -51,7 +51,7 @@ foreach ($fixture in @('typed', 'whitespace', 'date-style', 'formula')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/conformant/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Conformant consumer fixture packaging failed.' }
 }
-foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks', 'print', 'views', 'print-headers', 'pictures', 'comments', 'validation', 'filters')) {
+foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks', 'print', 'views', 'print-headers', 'pictures', 'comments', 'validation', 'filters', 'conditional')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Feature consumer fixture packaging failed.' }
 }
@@ -117,7 +117,9 @@ $receipt = @{
     odsCellNotesAuthorsRichTextAndVisibility = $true
     odsLiteralValidationRulesMessagesAndBindings = $true
     odsAutoFilterCriteriaControlsNamesAndSavedVisibility = $true
+    odsOrderedConditionalRulesTargetsAndDefaultBindings = $true
     odsFilterFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'filters.ods') -Algorithm SHA256).Hash
+    odsConditionalFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'conditional.ods') -Algorithm SHA256).Hash
     odsValidationFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'validation.ods') -Algorithm SHA256).Hash
     odsCommentFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'comments.ods') -Algorithm SHA256).Hash
     odsPictureFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'pictures.ods') -Algorithm SHA256).Hash

@@ -146,7 +146,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                     await writer.WriteAttributeStringAsync(null, "width", null, ColumnWidth(width)).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync(null, "customWidth", null, "1").ConfigureAwait(false);
                 }
-                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(style)).ConfigureAwait(false); }
+                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(styles.OwnFormat(style))).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -170,6 +170,19 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
+    public bool HasRowOutput(RowBuffer row, RowFormat format, SheetGeometry geometry)
+    {
+        if (format.Hidden || format.Height is not null || format.Optimal is not null) { return true; }
+        if (styles.RowFormat(format.Style) is not null) { return true; }
+        foreach (var cell in row.Cells)
+        {
+            if (cell.Kind != CellKind.Blank || cell.Formula is not null) { return true; }
+            foreach (var span in geometry.StyleSpans(cell.Column, cell.Column + cell.Repeat - 1))
+            { if (styles.CellFormat(cell.Style, format.Style, span.Style) != styles.OwnFormat(span.Style)) { return true; } }
+        }
+        return false;
+    }
+
     public async Task WriteRowAsync(XmlWriter writer, RowBuffer row, int number, RowFormat format, SheetGeometry geometry)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
@@ -184,13 +197,27 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         {
             await writer.WriteAttributeStringAsync(null, "customHeight", null, format.Optimal == true ? "0" : "1").ConfigureAwait(false);
         }
-        if (format.Style is { } rowStyle)
+        var rowStyle = styles.RowFormat(format.Style);
+        if (rowStyle is { } nativeRow)
         {
-            await writer.WriteAttributeStringAsync(null, "s", null, Invariant(rowStyle)).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "s", null, Invariant(nativeRow)).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "customFormat", null, "1").ConfigureAwait(false);
         }
+        var nextColumn = 1;
         foreach (var cell in row.Cells)
         {
+            await Gap(nextColumn, cell.Column - 1).ConfigureAwait(false);
+            nextColumn = cell.Column + cell.Repeat;
+            if (cell.Kind == CellKind.Blank && cell.Formula is null)
+            {
+                foreach (var span in geometry.StyleSpans(cell.Column, nextColumn - 1))
+                {
+                    var effective = styles.CellFormat(cell.Style, format.Style, span.Style);
+                    if (effective != (rowStyle ?? styles.OwnFormat(span.Style)))
+                    { await Blank(span.First, span.Last, effective).ConfigureAwait(false); }
+                }
+                continue;
+            }
             var multiline = cell.Kind == CellKind.String && cell.Value.Contains('\n');
             for (var repeat = 0; repeat < cell.Repeat; repeat++)
             {
@@ -199,10 +226,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 context.Cell = address;
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
-                var style = cell.Style ?? format.Style ?? geometry.ColumnStyle(cell.Column + repeat);
+                var style = styles.CellFormat(cell.Style, format.Style, geometry.ColumnStyle(cell.Column + repeat));
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value);
                 if (multiline) { style = styles.MultilineStyle(style); }
-                // Explicit General (index zero) must override row/column defaults too.
+                // The complete property cascade is serialized as a native cell format.
                 await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
                 if (cell.Kind == CellKind.Blank)
                 {
@@ -270,9 +297,31 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 }
             }
         }
+        await Gap(nextColumn, SheetGeometry.MaxColumns).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         context.Cell = null;
 
+        async Task Gap(int first, int last)
+        {
+            if (rowStyle is null || first > last) { return; }
+            foreach (var span in geometry.StyleSpans(first, last))
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var effective = styles.CellFormat(null, format.Style, span.Style);
+                if (effective != rowStyle.Value) { await Blank(span.First, span.Last, effective).ConfigureAwait(false); }
+            }
+        }
+        async Task Blank(int first, int last, int style)
+        {
+            for (var column = first; column <= last; column++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested(); var address = Address(column, number); context.Cell = address;
+                await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+        }
         async Task Text(string value)
         {
             await writer.WriteStartElementAsync(null, "t", Main).ConfigureAwait(false);

@@ -88,6 +88,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
                     var property = xml.Reader.LocalName;
+                    if (!isDefault && family == StyleFamily.Cell && xml.Is(Style, "map"))
+                    { await styles.Conditions.ReadMapAsync(xml, new(family.Value, scope, name)).ConfigureAwait(false); continue; }
                     var supported = xml.Reader.NamespaceURI == Style && family switch
                     {
                         StyleFamily.Cell => property is "text-properties" or "table-cell-properties" or "paragraph-properties",

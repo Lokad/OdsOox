@@ -88,6 +88,13 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (styles.Conditions.Formats.Count != 0)
+        {
+            await StartTable("dxfs", styles.Conditions.Formats.Count).ConfigureAwait(false);
+            foreach (var format in styles.Conditions.Formats)
+            { context.CancellationToken.ThrowIfCancellationRequested(); await Differential(format).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 
         async Task StartTable(string name, int count)
@@ -100,6 +107,63 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
         {
             await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
             if (side.Style != "none") { await Attribute(writer, "style", side.Style).ConfigureAwait(false); }
+            if (side.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+
+        async Task Differential(DifferentialFormat format)
+        {
+            await writer.WriteStartElementAsync(null, "dxf", Main).ConfigureAwait(false);
+            var font = format.Font;
+            if (font.Bold is not null || font.Italic is not null || font.Strike is not null || font.Color is not null || font.UnderlineType is not null)
+            {
+                await writer.WriteStartElementAsync(null, "font", Main).ConfigureAwait(false);
+                if (font.Bold is { } bold) { await FontValue("b", bold ? "1" : "0").ConfigureAwait(false); }
+                if (font.Italic is { } italic) { await FontValue("i", italic ? "1" : "0").ConfigureAwait(false); }
+                if (font.Strike is { } strike) { await FontValue("strike", strike ? "1" : "0").ConfigureAwait(false); }
+                if (font.UnderlineType is { } underline) { await FontValue("u", underline).ConfigureAwait(false); }
+                if (font.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (format.NumberFormat is { } number)
+            {
+                await writer.WriteStartElementAsync(null, "numFmt", Main).ConfigureAwait(false);
+                await Attribute(writer, "numFmtId", Invariant(number.Id)).ConfigureAwait(false);
+                await Attribute(writer, "formatCode", XlsxWriter.EscapeName(number.Id == 0 ? "General" : styles.Numbers.Codes[number.Id - 164])).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (format.Fill is { } fill)
+            {
+                await writer.WriteStartElementAsync(null, "fill", Main).ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "patternFill", Main).ConfigureAwait(false);
+                await Attribute(writer, "patternType", fill == "none" ? "none" : "solid").ConfigureAwait(false);
+                if (fill != "none")
+                { await Color(writer, "fgColor", fill).ConfigureAwait(false); await Color(writer, "bgColor", fill).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (format.Left is not null || format.Right is not null || format.Top is not null || format.Bottom is not null)
+            {
+                await writer.WriteStartElementAsync(null, "border", Main).ConfigureAwait(false);
+                await ConditionalSide("left", format.Left).ConfigureAwait(false);
+                await ConditionalSide("right", format.Right).ConfigureAwait(false);
+                await ConditionalSide("top", format.Top).ConfigureAwait(false);
+                await ConditionalSide("bottom", format.Bottom).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        async Task FontValue(string name, string value)
+        {
+            await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
+            await Attribute(writer, "val", value).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        async Task ConditionalSide(string name, BorderSide? side)
+        {
+            if (side is null) { return; }
+            await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
+            await Attribute(writer, "style", side.Style).ConfigureAwait(false);
             if (side.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }

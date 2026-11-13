@@ -11,6 +11,7 @@ internal sealed record BorderSide(string Style, string? Color);
 internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
 internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
 internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat);
+internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
 internal sealed record FontPatch
 {
@@ -83,7 +84,9 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly Dictionary<StyleFamily, StylePatch> defaults = [];
     private readonly HashSet<StyleFamily> headerFamilies = [];
     private readonly Dictionary<(bool Document, string Name), string> fontNames = [];
-    private readonly Dictionary<StyleKey, int> cellIds = [];
+    private readonly Dictionary<StyleKey, CellStyleReference> cellIds = [];
+    private readonly Dictionary<(CellStyleReference? Cell, CellStyleReference? Row, CellStyleReference? Column), int> cascades = [];
+    private readonly StyleTable<CellBinding> bindings;
     private readonly Dictionary<(int Font, FontPatch Patch), int> textIds = [];
     private readonly Dictionary<int, int> multilineIds = [];
     private readonly Dictionary<(int Style, CellKind Kind, string? Currency), int> valueIds = [];
@@ -103,14 +106,17 @@ internal sealed class SpreadsheetStyles : IDisposable
     public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
     public SpreadsheetNumberFormats Numbers { get; }
     public SpreadsheetPrintStyles Printing { get; }
+    public SpreadsheetConditions Conditions { get; }
 
     public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context)
     {
         this.context = context;
         reservation = context.Reserve(budget, 8192);
         fonts = new(this); fills = new(this); borders = new(this); formats = new(this);
+        bindings = new(this);
         Numbers = new(budget, context);
         Printing = new(budget, context, this);
+        Conditions = new(this, budget, context);
     }
 
     // This group covers source definitions, resolution paths, lookup/cache growth and interned
@@ -158,6 +164,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             if (definition.Resolved?.DataStyle is { } reference) { Numbers.ValidateReference(reference); }
         }
         var normal = Default(StyleFamily.Cell);
+        Conditions.ValidateTargets();
         fonts.Intern(Font(InitialFont, normal.Font));
         fills.Intern("none");
         fills.Intern("gray125");
@@ -182,31 +189,67 @@ internal sealed class SpreadsheetStyles : IDisposable
         foreach (var (key, definition) in definitions)
         {
             if (definition.NamedId is not { } id) { continue; }
-            namedStyles[id] = new(definition.DisplayName ?? key.Name, CellStyle(key, definition));
+            namedStyles[id] = new(definition.DisplayName ?? key.Name, OwnFormat(CellStyle(key, definition)));
         }
     }
 
     public StylePatch Layout(StyleFamily family, string? name) => name is null ? Default(family) : Find(family, name).Definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
 
-    public int CellStyle(string? name)
+    public CellStyleReference CellStyle(string name)
     {
-        if (name is null) { return 0; }
         var (key, definition) = Find(StyleFamily.Cell, name);
         return CellStyle(key, definition);
     }
 
-    private int CellStyle(StyleKey key, Definition definition)
+    private CellStyleReference CellStyle(StyleKey key, Definition definition)
     {
         if (cellIds.TryGetValue(key, out var id)) { return id; }
         var basis = definition.NamedId ?? (definition.Parent is { } parent
-            ? definitions[new(StyleFamily.Cell, StyleScope.Named, parent)].NamedId ?? 0 : 0);
-        id = InternFormat(definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use."), basis);
+            ? definitions[new(StyleFamily.Cell, StyleScope.Named, parent)].NamedId : null);
+        var patch = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+        var declared = definition.Declared ?? throw new InvalidOperationException("Resolve declared style properties before use.");
+        if (declared.Font.Alias is null && declared.Font.StylesDocument)
+        { declared = declared with { Font = declared.Font with { StylesDocument = false } }; }
+        id = new(bindings.Intern(new(declared, InternFormat(patch, basis ?? 0), basis, Conditions.HasMaps(key) ? key : null)));
         Retain(0);
         cellIds.Add(key, id);
         return id;
     }
 
     public int CellFont(int style) => formats.Values[style].Font;
+    public int OwnFormat(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Format : 0;
+    public int? RowFormat(CellStyleReference? style)
+    {
+        if (style is not { } value) { return null; }
+        var binding = bindings.Values[value.Id];
+        return binding.NamedBase is null && binding.Declared == Empty ? null : binding.Format;
+    }
+    public StyleKey? ConditionalStyle(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Conditional : null;
+
+    // Family defaults are the last fallback, after all three source style chains.
+    public int CellFormat(CellStyleReference? cell, CellStyleReference? row, CellStyleReference? column)
+    {
+        cell = Contributor(cell); row = Contributor(row); column = Contributor(column);
+        if (cell is null && row is null) { return OwnFormat(column); }
+        if (row is null && column is null) { return OwnFormat(cell); }
+        if (cell is null && column is null) { return OwnFormat(row); }
+        var key = (cell, row, column);
+        if (cascades.TryGetValue(key, out var existing)) { return existing; }
+        Retain(0);
+        var patch = Default(StyleFamily.Cell);
+        foreach (var reference in new[] { column, row, cell })
+        { if (reference is { } value) { patch = patch.Overlay(bindings.Values[value.Id].Declared); } }
+        var basis = NamedBase(cell) ?? NamedBase(row) ?? NamedBase(column) ?? 0;
+        var result = InternFormat(patch, basis); cascades.Add(key, result); return result;
+
+        int? NamedBase(CellStyleReference? reference) => reference is { } value ? bindings.Values[value.Id].NamedBase : null;
+        CellStyleReference? Contributor(CellStyleReference? reference)
+        {
+            if (reference is not { } value) { return null; }
+            var binding = bindings.Values[value.Id];
+            return binding.NamedBase is null && binding.Declared == Empty ? null : value;
+        }
+    }
 
     public int ValueStyle(int style, CellKind kind, string? currency, string value)
     {
@@ -363,18 +406,66 @@ internal sealed class SpreadsheetStyles : IDisposable
             next = ancestor;
         }
         var inherited = next.Resolved ?? Default(key.Family);
+        var declared = next.Declared ?? Empty;
         for (var index = path.Count - 1; index >= 0; index--)
         {
             inherited = inherited.Overlay(path[index].Patch);
             path[index].Resolved = inherited;
+            declared = declared.Overlay(path[index].Patch);
+            path[index].Declared = declared;
             path[index].Visiting = false;
         }
     }
 
-    private StylePatch Default(StyleFamily family) => defaults.GetValueOrDefault(family) ?? new();
+    private static StylePatch Empty { get; } = new();
+    private StylePatch Default(StyleFamily family) => defaults.GetValueOrDefault(family) ?? Empty;
+    public StylePatch ConditionalPatch(string name)
+    {
+        if (!definitions.TryGetValue(new(StyleFamily.Cell, StyleScope.Named, name), out var definition))
+        { context.Invalid("A conditional style target must be a defined common table-cell style."); }
+        return definition.Declared ?? throw new InvalidOperationException("Resolve styles before conditional mappings.");
+    }
+
+    public DifferentialFormat ConditionalFormat(int basis, StylePatch patch)
+    {
+        var original = formats.Values[basis]; var alignment = original.Alignment; var border = borders.Values[original.Border];
+        var sourceFont = fonts.Values[original.Font];
+        var targetFont = Font(sourceFont, patch.Font);
+        var font = patch.Font;
+        if (targetFont.Name != sourceFont.Name || targetFont.Size != sourceFont.Size)
+        { context.Unsupported("Conditional font face or size changes have no qualified Excel mapping and are omitted."); }
+        if (patch.Horizontal is { } horizontal && horizontal != alignment.Horizontal
+            || patch.Vertical is { } vertical && vertical != alignment.Vertical
+            || patch.Wrap is { } wrap && wrap != alignment.Wrap
+            || patch.Shrink is { } shrink && shrink != alignment.Shrink
+            || patch.Rotation is { } rotation && rotation != alignment.Rotation
+            || patch.Indent is { } indent && indent != alignment.Indent)
+        { context.Unsupported("Conditional alignment changes have no qualified Excel mapping and are omitted."); }
+        font = font with { Name = null, Alias = null, Size = null, StylesDocument = false };
+        if (font.UnderlineStyle is not null || font.UnderlineType is not null)
+        { font = font with { UnderlineStyle = targetFont.Underline == "none" ? "none" : "solid", UnderlineType = targetFont.Underline }; }
+        NumberFormatSpec? number = patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null;
+        if (number is { Kind: NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.ElapsedTime })
+        {
+            if (number != original.NumberFormat)
+            { context.Unsupported("Conditional date, time or elapsed-time number-format changes have no qualified scalar-domain mapping and are omitted."); }
+            // An unchanged temporal picture stays in the fixed format, where scalar-domain
+            // checks still run. A DXF must not bypass those checks or rewrite source values.
+            number = null;
+        }
+        return new(font, patch.Fill, Side(patch.Left, border.Left), Side(patch.Right, border.Right),
+            Side(patch.Top, border.Top), Side(patch.Bottom, border.Bottom), number);
+
+        BorderSide? Side(BorderSide? target, BorderSide? original)
+        {
+            if (target?.Style is not ("medium" or "thick" or "double" or "mediumDashed" or "mediumDashDot" or "mediumDashDotDot")) { return target; }
+            if (target != original) { context.Unsupported("A conditional thick or double border has no qualified Excel mapping and is omitted."); }
+            return null;
+        }
+    }
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
     private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
-    public void Dispose() { Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
+    public void Dispose() { Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch)
     {
@@ -383,8 +474,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         public int? NamedId { get; set; }
         public StylePatch Patch { get; } = patch;
         public StylePatch? Resolved { get; set; }
+        public StylePatch? Declared { get; set; }
         public bool Visiting { get; set; }
     }
+
+    private sealed record CellBinding(StylePatch Declared, int Format, int? NamedBase, StyleKey? Conditional);
 
     private sealed class StyleTable<T>(SpreadsheetStyles owner) where T : notnull
     {

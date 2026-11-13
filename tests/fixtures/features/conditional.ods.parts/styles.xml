@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+ xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.3">
+ <office:styles>
+  <number:number-style style:name="Amount"><number:number number:decimal-places="2"/></number:number-style>
+  <style:default-style style:family="table-cell">
+   <style:table-cell-properties fo:background-color="transparent" fo:border="none"/>
+   <style:text-properties fo:font-family="Arial" fo:font-size="11pt" fo:font-weight="normal" fo:font-style="normal" fo:color="#000000"/>
+  </style:default-style>
+  <style:style style:name="Fixed" style:family="table-cell">
+   <style:table-cell-properties fo:background-color="#ffffff"/>
+   <style:text-properties fo:font-weight="bold" fo:color="#1234ab"/>
+  </style:style>
+  <style:style style:name="SignalBase" style:family="table-cell">
+   <style:table-cell-properties fo:background-color="#ccffcc" fo:border="0.75pt solid #008800"/>
+   <style:text-properties fo:font-weight="bold" fo:font-style="italic" fo:color="#006600" style:text-line-through-style="solid"/>
+  </style:style>
+  <style:style style:name="High" style:family="table-cell" style:parent-style-name="SignalBase" style:data-style-name="Amount"/>
+  <style:style style:name="Low" style:family="table-cell"><style:text-properties fo:color="#cc0000"/></style:style>
+  <style:style style:name="Near" style:family="table-cell"><style:text-properties style:text-underline-style="solid" style:text-underline-type="double"/></style:style>
+ </office:styles>
+</office:document-styles>

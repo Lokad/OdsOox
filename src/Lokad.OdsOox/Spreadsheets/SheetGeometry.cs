@@ -10,10 +10,12 @@ internal sealed class SheetGeometry : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly List<MergeRange> merges = [];
     private readonly List<ColumnFormat> columns = [];
+    private readonly List<StyleColumn> styledColumns = [];
     private MergeCoverage? coverage;
     private long coverageBytes;
     public IReadOnlyList<MergeRange> Merges => merges;
     public IReadOnlyList<ColumnFormat> Columns => columns;
+    public IReadOnlyList<StyleColumn> StyledColumns => styledColumns;
 
     public SheetGeometry(IMemoryBudget budget, ConversionContext context)
     {
@@ -21,8 +23,22 @@ internal sealed class SheetGeometry : IDisposable
         reservation = context.Reserve(budget, 8192);
     }
 
-    public void AddColumns(ColumnFormat column)
+    public void AddColumns(ColumnFormat column, bool styled)
     {
+        if (styled && column.Style is { } style)
+        {
+            if (styledColumns.Count != 0 && styledColumns[^1].Last + 1 == column.First && styledColumns[^1].Style == style)
+            { styledColumns[^1] = styledColumns[^1] with { Last = column.Last }; }
+            else
+            {
+                if (styledColumns.Count == styledColumns.Capacity)
+                {
+                    var capacity = Math.Max(4, checked(styledColumns.Capacity * 2));
+                    Admit(merges.Capacity, Math.Max(columns.Capacity, capacity)); styledColumns.Capacity = capacity;
+                }
+                styledColumns.Add(new(column.First, column.Last, style));
+            }
+        }
         if (columns.Count != 0 && columns[^1].Last + 1 == column.First
             && columns[^1] with { First = column.First, Last = column.Last } == column)
         {
@@ -38,7 +54,7 @@ internal sealed class SheetGeometry : IDisposable
         columns.Add(column);
     }
 
-    public int ColumnStyle(int column)
+    public CellStyleReference? ColumnStyle(int column)
     {
         var left = 0;
         var right = columns.Count - 1;
@@ -48,9 +64,24 @@ internal sealed class SheetGeometry : IDisposable
             var range = columns[middle];
             if (column < range.First) { right = middle - 1; }
             else if (column > range.Last) { left = middle + 1; }
-            else { return range.Style ?? 0; }
+            else { return range.Style; }
         }
-        return 0;
+        return null;
+    }
+
+    public IEnumerable<(int First, int Last, CellStyleReference? Style)> StyleSpans(int first, int last)
+    {
+        var low = 0; var high = styledColumns.Count;
+        while (low < high)
+        { var middle = low + (high - low) / 2; if (styledColumns[middle].Last < first) { low = middle + 1; } else { high = middle; } }
+        var next = first;
+        for (var index = low; index < styledColumns.Count && styledColumns[index].First <= last; index++)
+        {
+            var column = styledColumns[index];
+            if (next < column.First) { yield return (next, column.First - 1, null); }
+            var end = Math.Min(last, column.Last); yield return (Math.Max(next, column.First), end, column.Style); next = end + 1;
+        }
+        if (next <= last) { yield return (next, last, null); }
     }
 
     public void ValidateRow(RowBuffer row, int number, int repeat)
@@ -129,7 +160,7 @@ internal sealed class SheetGeometry : IDisposable
     }
 
     private void Admit(int mergeCapacity, int columnCapacity) => context.Grow(reservation,
-        checked(8192 + coverageBytes + mergeCapacity * 64L + columnCapacity * 96L));
+        checked(8192 + coverageBytes + mergeCapacity * 64L + Math.Max(columnCapacity, styledColumns.Capacity) * 192L));
 
     private (int Minimum, int Maximum) Query(int first, int last) => coverage?.Query(first, last) ?? (0, 0);
 

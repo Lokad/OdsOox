@@ -47,6 +47,7 @@ public static class ContentExpectations
             if (intent.TryGetProperty("comments", out _)) { errors.AddRange(SpreadsheetComments.Check(packagePath, intent)); }
             if (intent.TryGetProperty("validations", out _)) { errors.AddRange(ValidationExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("filtering", out _)) { errors.AddRange(FilterExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("conditionalFormatting", out _)) { errors.AddRange(ConditionalExpectations.Check(packagePath, intent)); }
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
