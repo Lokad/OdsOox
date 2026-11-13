@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private OdtListReader lists = new(styles, numbering, tables, graphics, pages, false, context);
     private DocumentHeadings headings = new(numbering, budget, context);

@@ -20,6 +20,7 @@
     <None Include="print.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="views.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="print-headers.ods" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="pictures.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="paragraphs.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lists.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="tables.odt" CopyToOutputDirectory="PreserveNewest" />

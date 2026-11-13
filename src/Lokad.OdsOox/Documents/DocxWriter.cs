@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, DocumentImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";

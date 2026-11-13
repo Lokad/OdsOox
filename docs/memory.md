@@ -45,11 +45,19 @@ Cooperative cancellation handles stopping. File-format bounds and checked arithm
 correctness requirements. A refusal or canceled operation can leave partial output; callers
 discard that output. Scope cleanup must allow a later conversion to use the shared allowance.
 
-Document image payloads stream through fixed admitted scratch before document XML is opened.
+Embedded image payloads in both document families stream through shared, fixed admitted scratch
+before content XML is opened.
 Encoded-container metadata uses bounded state; pixels are never decoded or allocated. Retained
 asset identities and each live drawing/alternative-text frame have separate coarse reservations.
 A deferred frame remains charged until its awaited write and disposal finish, including during
 cancellation; source image length and repeated placement count are not cumulative allowances.
+
+Spreadsheet picture frames use temporary metadata/attribute scratch and a coarse sheet owner
+for actual placements, source metadata and used media identities. Repeated cells share media
+bytes and metadata but receive separate native drawing IDs and coordinates. Capacity admission
+covers list/hash growth and copy overlap. Ordinary rows retain no drawing history. Pictures and
+their references stay owned through awaited drawing and relationship writes; the package media
+index remains owned through content-type output. No encoded raster is decoded into pixels.
 
 Headings reuse the native list-pattern/instance owners, with nine document counter slots and a
 coarse cache of selected formats. Sequential headings reuse their pattern and numbering instance;

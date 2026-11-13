@@ -433,3 +433,28 @@ ST_Xstring escaping is removed to make pixels agree. Raw source/reference/native
 96-DPI source/target rasters, font/renderer identities and failed independent reference intent
 are retained under `artifacts/conversion/m3-headers/`. Visual parity and reference byte/payload/
 normalized equality remain unqualified; no normalization exception is introduced.
+
+### Spreadsheet embedded pictures
+
+`pictures.ods.xml` and its MIT-licensed sidecar reuse the original analytic PNG/JPEG assets
+from the document image fixture. Two sheets have eight placements and 33 nonempty cells:
+absolute placement, fixed cell placement, an explicit cell-resizing endpoint, four repeated
+picture cells and a mirrored JPEG. All three original media members are retained, including
+the unused PNG. Fixed row/column/page dimensions separate anchor intent from implicit defaults.
+
+Independent target checks follow actual workbook, worksheet, drawing and image relationships,
+including an alternate live drawing with the old canonical part left present. They check
+placement count/order, move/resize policy, coordinates/extents, names/title/description, mirrors
+and image identities. Original media MIME/hash multiplicity is checked separately. Seventeen
+schema-valid mutations change those properties, bindings or an unreferenced media part and
+must fail. Equivalent coordinate/boolean spellings preserve intent without package normalization.
+
+The pinned reference reproduces its known failure on the valid percent-escaped-space member
+IRI. A separate compatible source refers to an added plain member containing identical bytes;
+the original source and failure remain retained. Native import/reexport preserves usable
+picture anchors but rewrites names/alternative metadata, rounds coordinates and rewrites
+resources. Original JPEG bytes plus an editable mirror remain the native representation.
+Source/reference/native/import outputs, raw failed intent, source audits, font/renderer
+identities and source/target rasters are retained under `artifacts/conversion/m3-images/`.
+Reference raw/payload/normalized equality and exact pixels remain separate failed comparisons.
+No metadata or representation exception waives the findings.

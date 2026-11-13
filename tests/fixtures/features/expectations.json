@@ -1,6 +1,330 @@
 {
   "license": "MIT; original project-authored supplementary feature grid. Separate from the eight-input frozen reference study.",
   "spreadsheets": {
+    "pictures": {
+      "sheet": "Pictures",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "A1"
+        },
+        "B1": {
+          "type": "string",
+          "value": "B1"
+        },
+        "C1": {
+          "type": "string",
+          "value": "C1"
+        },
+        "D1": {
+          "type": "string",
+          "value": "D1"
+        },
+        "E1": {
+          "type": "string",
+          "value": "E1"
+        },
+        "F1": {
+          "type": "string",
+          "value": "F1"
+        },
+        "G1": {
+          "type": "string",
+          "value": "G1"
+        },
+        "A2": {
+          "type": "string",
+          "value": "A2"
+        },
+        "B2": {
+          "type": "string",
+          "value": "B2"
+        },
+        "C2": {
+          "type": "string",
+          "value": "C2"
+        },
+        "D2": {
+          "type": "string",
+          "value": "D2"
+        },
+        "E2": {
+          "type": "string",
+          "value": "E2"
+        },
+        "F2": {
+          "type": "string",
+          "value": "F2"
+        },
+        "G2": {
+          "type": "string",
+          "value": "G2"
+        },
+        "A3": {
+          "type": "string",
+          "value": "A3"
+        },
+        "B3": {
+          "type": "string",
+          "value": "B3"
+        },
+        "C3": {
+          "type": "string",
+          "value": "C3"
+        },
+        "D3": {
+          "type": "string",
+          "value": "D3"
+        },
+        "E3": {
+          "type": "string",
+          "value": "E3"
+        },
+        "F3": {
+          "type": "string",
+          "value": "F3"
+        },
+        "G3": {
+          "type": "string",
+          "value": "G3"
+        },
+        "A4": {
+          "type": "string",
+          "value": "A4"
+        },
+        "B4": {
+          "type": "string",
+          "value": "B4"
+        },
+        "C4": {
+          "type": "string",
+          "value": "C4"
+        },
+        "D4": {
+          "type": "string",
+          "value": "D4"
+        },
+        "E4": {
+          "type": "string",
+          "value": "E4"
+        },
+        "F4": {
+          "type": "string",
+          "value": "F4"
+        },
+        "G4": {
+          "type": "string",
+          "value": "G4"
+        },
+        "A5": {
+          "type": "string",
+          "value": "repeat"
+        },
+        "B5": {
+          "type": "string",
+          "value": "repeat"
+        },
+        "A6": {
+          "type": "string",
+          "value": "repeat"
+        },
+        "B6": {
+          "type": "string",
+          "value": "repeat"
+        }
+      },
+      "pictures": {
+        "media": [
+          {
+            "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+            "type": "image/jpeg"
+          },
+          {
+            "sha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+            "type": "image/png"
+          },
+          {
+            "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+            "type": "image/png"
+          }
+        ],
+        "sheets": [
+          {
+            "sheet": "Pictures",
+            "placements": [
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "oneCell",
+                "imageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "start": [
+                  0,
+                  4,
+                  18288,
+                  18288
+                ],
+                "extent": [
+                  548640,
+                  228600
+                ]
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "oneCell",
+                "imageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "start": [
+                  1,
+                  4,
+                  18288,
+                  18288
+                ],
+                "extent": [
+                  548640,
+                  228600
+                ]
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "oneCell",
+                "imageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "start": [
+                  0,
+                  5,
+                  18288,
+                  18288
+                ],
+                "extent": [
+                  548640,
+                  228600
+                ]
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "oneCell",
+                "imageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "start": [
+                  1,
+                  5,
+                  18288,
+                  18288
+                ],
+                "extent": [
+                  548640,
+                  228600
+                ]
+              },
+              {
+                "name": "Resize E2 G4",
+                "title": "Resize E2 G4 title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "twoCell",
+                "imageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "start": [
+                  4,
+                  1,
+                  137160,
+                  91440
+                ],
+                "end": [
+                  6,
+                  3,
+                  182880,
+                  109728
+                ]
+              },
+              {
+                "name": "Absolute",
+                "title": "Absolute title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "absolute",
+                "imageSha256": "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "position": [
+                  91440,
+                  137160
+                ],
+                "extent": [
+                  914400,
+                  548640
+                ]
+              },
+              {
+                "name": "Move with C1",
+                "title": "Move with C1 title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "oneCell",
+                "imageSha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "start": [
+                  2,
+                  0,
+                  91440,
+                  45720
+                ],
+                "extent": [
+                  914400,
+                  548640
+                ]
+              }
+            ]
+          },
+          {
+            "sheet": "Mirror O'Brien",
+            "placements": [
+              {
+                "name": "Mirrored",
+                "title": "Mirrored title",
+                "description": "Original pixels; literal _x0041_ 🧮",
+                "anchor": "oneCell",
+                "imageSha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+                "flipHorizontal": true,
+                "flipVertical": false,
+                "start": [
+                  0,
+                  0,
+                  91440,
+                  91440
+                ],
+                "extent": [
+                  914400,
+                  548640
+                ]
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "pictures-mirror": {
+      "sheet": "Mirror O'Brien",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "mirror"
+        }
+      }
+    },
     "print-headers": {
       "sheet": "Headers",
       "sheetCount": 2,

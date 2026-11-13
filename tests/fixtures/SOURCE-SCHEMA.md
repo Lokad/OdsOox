@@ -84,3 +84,11 @@ named paragraph/text styles, page/sheet fields and fixed header/footer areas wit
 Its 150 repeated body rows plus a second-sheet cell remain independently checked data.
 The audit is under `artifacts/conversion/m3-headers/final/source-schema.json`. Source conformance
 does not establish equivalent pagination or correct reference rendering of every native command.
+
+The spreadsheet picture fixture's content and styles pass ODF 1.3. It defines absolute,
+cell-moving and cell-resizing frames, repeated picture cells, a mirrored JPEG, explicit
+physical grid/page dimensions and alternative text. Three original PNG/JPEG members include
+an unused image and a percent-escaped-space IRI. The separate reference-compatible source
+substitutes an added plain member with identical PNG bytes; both sources remain distinct.
+The audit is under `artifacts/conversion/m3-images/final/source-schema.json`. Native image
+meaning, reference behavior, retained media bytes and rendered appearance are separate gates.

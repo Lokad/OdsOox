@@ -55,11 +55,13 @@ public static class SpreadsheetConverter
         using var formulas = new SpreadsheetFormulas(scope, context);
         using var views = new SpreadsheetViews(scope, context);
         await views.ReadAsync(package).ConfigureAwait(false);
+        using var images = new PackageImages(package, scope, context);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
-            var writer = new XlsxWriter(archive, styles, formulas, views, scope, context);
-            await new OdsReader(package, writer, sheets, styles, formulas, scope, context).ConvertAsync().ConfigureAwait(false);
+            await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
+            var writer = new XlsxWriter(archive, styles, formulas, views, images, scope, context);
+            await new OdsReader(package, writer, sheets, styles, formulas, images, scope, context).ConvertAsync().ConfigureAwait(false);
             await writer.FinishPartsAsync(sheets).ConfigureAwait(false);
             await archive.FinishAsync().ConfigureAwait(false);
             cancellationToken.ThrowIfCancellationRequested();

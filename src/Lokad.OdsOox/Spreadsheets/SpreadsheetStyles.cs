@@ -1,6 +1,6 @@
 namespace Lokad.OdsOox;
 
-internal enum StyleFamily { Cell, Text, Row, Column, Table, Paragraph }
+internal enum StyleFamily { Cell, Text, Row, Column, Table, Paragraph, Graphic }
 internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
@@ -56,6 +56,8 @@ internal sealed record StylePatch
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
+    public bool? PictureFlipHorizontal { get; init; }
+    public bool? PictureFlipVertical { get; init; }
 
     public StylePatch Overlay(StylePatch child) => new()
     {
@@ -65,7 +67,8 @@ internal sealed record StylePatch
         Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
         Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
-        DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart
+        DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
+        PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical
     };
 }
 

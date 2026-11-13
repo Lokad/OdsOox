@@ -1,0 +1,154 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Table" style:family="table" style:master-page-name="Master"/>
+    <style:style style:name="Column" style:family="table-column">
+      <style:table-column-properties style:column-width="1in"/>
+    </style:style>
+    <style:style style:name="Row" style:family="table-row">
+      <style:table-row-properties style:row-height="24pt"/>
+    </style:style>
+    <style:style style:name="Mirror" style:family="graphic">
+      <style:graphic-properties style:mirror="horizontal"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Pictures" table:style-name="Table">
+        <table:shapes>
+          <draw:frame draw:name="Absolute" svg:width="1in" svg:height="0.6in" svg:x="0.1in" svg:y="0.15in" draw:z-index="2">
+            <draw:image xlink:href="Pictures/tile%20with%20space.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+            <svg:title>Absolute title</svg:title>
+            <svg:desc>Original pixels; literal _x0041_ 🧮</svg:desc>
+          </draw:frame>
+        </table:shapes>
+        <table:table-column table:style-name="Column" table:number-columns-repeated="7"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>A1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>B1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>C1</text:p>
+            <draw:frame draw:name="Move with C1" svg:width="1in" svg:height="0.6in" svg:x="0.1in" svg:y="0.05in" draw:z-index="3">
+              <draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+              <svg:title>Move with C1 title</svg:title>
+              <svg:desc>Original pixels; literal _x0041_ 🧮</svg:desc>
+            </draw:frame>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>D1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>E1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>F1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>G1</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>A2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>B2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>C2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>D2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>E2</text:p>
+            <draw:frame draw:name="Resize E2 G4" svg:width="1in" svg:height="0.6in" svg:x="0.15in" svg:y="0.1in" table:end-cell-address="Pictures.G4" table:end-x="0.2in" table:end-y="0.12in" draw:z-index="1">
+              <draw:image xlink:href="Pictures/tile%20with%20space.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+              <svg:title>Resize E2 G4 title</svg:title>
+              <svg:desc>Original pixels; literal _x0041_ 🧮</svg:desc>
+            </draw:frame>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>F2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>G2</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>A3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>B3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>C3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>D3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>E3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>F3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>G3</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>A4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>B4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>C4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>D4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>E4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>F4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>G4</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row" table:number-rows-repeated="2">
+          <table:table-cell table:number-columns-repeated="2" office:value-type="string">
+            <text:p>repeat</text:p>
+            <draw:frame draw:name="Repeated" svg:width="0.6in" svg:height="0.25in" svg:x="0.02in" svg:y="0.02in">
+              <draw:image xlink:href="Pictures/tile%20with%20space.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+              <svg:title>Repeated title</svg:title>
+              <svg:desc>Original pixels; literal _x0041_ 🧮</svg:desc>
+            </draw:frame>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="Mirror O'Brien" table:style-name="Table">
+        <table:table-column table:style-name="Column" table:number-columns-repeated="3"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>mirror</text:p>
+            <draw:frame draw:name="Mirrored" svg:width="1in" svg:height="0.6in" draw:style-name="Mirror" svg:x="0.1in" svg:y="0.1in">
+              <draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+              <svg:title>Mirrored title</svg:title>
+              <svg:desc>Original pixels; literal _x0041_ 🧮</svg:desc>
+            </draw:frame>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

@@ -30,11 +30,11 @@ internal sealed class DocumentLinks : IDisposable
     private readonly HashSet<string> noteUses = new(StringComparer.Ordinal);
     private readonly Dictionary<string, string> relationships = new(StringComparer.Ordinal);
     private readonly Dictionary<string, Dictionary<string, string>> storyRelationships = new(StringComparer.Ordinal);
-    private readonly Dictionary<string, HashSet<DocumentImage>> storyImages = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, HashSet<PackageImage>> storyImages = new(StringComparer.Ordinal);
     private string part = "document";
     public void SelectPart(string name) => part = name;
-    public IEnumerable<DocumentImage> Images => storyImages.TryGetValue(part, out var found) ? found : [];
-    public void UseImage(DocumentImage image)
+    public IEnumerable<PackageImage> Images => storyImages.TryGetValue(part, out var found) ? found : [];
+    public void UseImage(PackageImage image)
     {
         if (part == "document") { return; }
         if (!storyImages.TryGetValue(part, out var found)) { Admit(4096); found = []; storyImages.Add(part, found); }

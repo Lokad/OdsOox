@@ -114,7 +114,8 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Whole-cell hyperlinks | External URI relationships, internal cell/range/name locations, titles and declared fonts | Independent two-sheet fixture, target mutations, repeated-range and lifetime controls |
 | Error caches | Seven native errors when explicitly marked by the Calc value-type extension | Error-versus-literal-string control; unknown errors fail |
 | Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
-| Metadata, settings, images, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
+| Embedded PNG/JPEG pictures | Original media bytes, absolute/one-cell/two-cell anchors, mirrors, names/title/description, ordering and repeated placements | Authored two-sheet/eight-placement source with resolved graph, geometry and mutation checks |
+| Metadata, comments, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
 
 Rows are limited to 1,048,576, columns to 16,384 and cell text to 32,767 UTF-16 code units.
 Repeat counts use checked bounds before advancing coordinates or entering loops. There are
@@ -213,7 +214,7 @@ See [Microsoft's pageSetup implementation notes](https://learn.microsoft.com/en-
 Alternating/side-specific page layouts, master-page
 sequences, print-only formula/zero display, independently disabled graphics printing and
 nonprintable tables remain diagnosed. Lossy conversion keeps usable cell data and warns about
-the affected policy. Worksheet views are separate from printing; comments/media content remain open.
+the affected policy. Worksheet views are separate from printing; comments and broader drawing content remain open.
 
 Printed headers and footers preserve direct paragraphs (center section) or explicit left/center/
 right regions, paragraph breaks, explicit whitespace, literal ampersands and Unicode. Paragraph
@@ -283,6 +284,47 @@ remain outside this spreadsheet profile. The runtime uses no office process or a
 
 Native schema and independent state checks establish the mapped view graph, not a screenshot
 of an interactive Excel/Calc session. PDF printing does not demonstrate frozen-pane behavior.
+
+## Embedded pictures
+
+Manifest-declared PNG and JPEG assets share the document converter's managed encoded-container
+validator and streaming copy. Original bytes, including unreferenced recognized image members,
+are retained once per source part. No raster is decoded or transcoded. Images are copied before
+content XML is opened so readers never compete for the borrowed package cursor.
+
+Sheet-level frames map to absolute DrawingML anchors. Frames directly inside cells map to
+one-cell anchors with fixed extents, or two-cell anchors when end-cell/end-offset attributes
+specify resizing. Native applications calculate the physical grid geometry. Explicit endpoint
+coordinates supersede the source width/height attributes, as specified by ODF. Repeated cell/row
+content receives distinct drawing IDs and translated anchors; absolute endpoint axes remain
+fixed. A repeated endpoint crossing its starting cell requires loss permission before omission.
+Drawings use source stacking order with stable document-order ties.
+
+Absolute lengths in in/cm/mm/pt/pc map to integer EMUs with explicit rounding and the published
+DrawingML coordinate bounds. Fixed extents must be present in strict mode; diagnosed lossy
+fallback uses validated intrinsic dimensions/aspect ratio. Relative lengths, matrix transforms,
+other graphic effects and unsupported frame content remain diagnosed. Named/default/automatic
+graphic inheritance supports horizontal/vertical mirrors without changing encoded image bytes.
+Image hyperlinks, vector formats, groups, cropping and richer drawing behavior remain open.
+
+Names, titles and descriptions are DrawingML string attributes; literal escape patterns stay
+literal and XML attribute CR/LF/tab values are entitized to preserve them. URI resolution
+validates percent escapes, canonical member identity and declared media types. External images
+are not fetched. Missing members, invalid PNG/JPEG containers or conflicting declarations fail
+explicitly. Image placements do not turn empty cells into values or discard other cell data.
+
+The original picture fixture has two sheets, eight placements, 33 nonempty cells and three
+original media parts. Independent checks resolve live worksheet/drawing/image relationships
+and inspect geometry, behavior, order, mirrors, alternative metadata and payload hashes.
+Seventeen schema-valid mutations must fail intent. Admission/cancellation, held media/drawing/
+relationship I/O, shared budgets and bounded ordinary-row metadata have focused controls.
+
+The pinned reference cannot load the valid escaped-space member IRI, as in the document image
+study. A separate source substitutes a plain member containing identical bytes; this is a source
+variant, not output normalization. Native import/reexport and source/target rendering retain
+separate findings for names/alternative metadata, grid/coordinate rounding and resource
+rewriting. Reference package equality and pixel parity are not claimed. See the
+[feature evidence](../tests/fixtures/features/README.md); the comparison allowlist stays empty.
 Reference export and import/roundtrip state are separate evidence; no UI visual parity is claimed.
 
 ## Numeric values and formats

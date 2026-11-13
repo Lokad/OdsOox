@@ -605,6 +605,31 @@ using (var zip = new ZipArchive(printHeaderOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: native printed header/footer regions, rich spans, live fields, first/even/shared variants and fixed geometry verified; {printHeaderOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var pictureInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "pictures.ods"));
+using var pictureOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(pictureInput, pictureOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!pictureInput.CanRead || !pictureOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed picture conversion ownership failed."); }
+using (var zip = new ZipArchive(pictureOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace x = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+    XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument ReadPart(string name) { using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing picture part.")).Open(); return XDocument.Load(stream); }
+    var first = ReadPart("xl/drawings/drawing1.xml"); var second = ReadPart("xl/drawings/drawing2.xml"); var anchors = first.Root?.Elements().ToArray() ?? [];
+    var media = zip.Entries.Where(e => e.FullName.StartsWith("xl/media/", StringComparison.Ordinal)).Select(e =>
+    { using var stream = e.Open(); return Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(stream)); }).OrderBy(v => v, StringComparer.Ordinal).ToArray();
+    if (anchors.Length != 7 || second.Descendants(x + "pic").Count() != 1 || anchors.Count(e => e.Name == x + "oneCellAnchor") != 5
+        || anchors.Count(e => e.Name == x + "twoCellAnchor") != 1 || anchors.Count(e => e.Name == x + "absoluteAnchor") != 1
+        || (string?)second.Descendants(a + "xfrm").Single().Attribute("flipH") != "1"
+        || first.Descendants(x + "cNvPr").Count(e => (string?)e.Attribute("name") == "Repeated") != 4
+        || first.Descendants(x + "cNvPr").Any(e => (string?)e.Attribute("descr") != "Original pixels; literal _x0041_ 🧮")
+        || ReadPart("xl/worksheets/sheet1.xml").Descendants(s + "c").Count() != 32
+        || ReadPart("xl/worksheets/sheet2.xml").Descendants(s + "t").Single().Value != "mirror"
+        || !media.SequenceEqual(new[] { "6DCF668917BA5AD5DBA22D894FBC1BFF6AFD507787BF56907BDC96604F8BB880", "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106", "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D" }.OrderBy(v => v, StringComparer.Ordinal)))
+    { throw new InvalidDataException("Installed original media, anchors, repeated placements, mirrors, metadata or retained cell data differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: original PNG/JPEG payloads, eight native absolute/cell/resizing picture placements, repetitions and mirrors verified; {pictureOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

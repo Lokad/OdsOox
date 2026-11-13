@@ -4,23 +4,25 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, PackageImages images, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+    private readonly List<int> drawings = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, Func<XmlWriter, SheetHyperlinks, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, Func<XmlWriter, SheetHyperlinks, SheetPictures, Task> writeSheet)
     {
         views.Match(name, index);
         views.ValidateZeros(print?.Layout.Zeros ?? true);
         using var hyperlinks = new SheetHyperlinks(budget, context);
+        using var pictures = new SheetPictures(images, budget, context);
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
             if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print).ConfigureAwait(false); }
             await XlsxViewWriter.WorksheetAsync(writer, views, name, index, context).ConfigureAwait(false);
-            await writeSheet(writer, hyperlinks).ConfigureAwait(false);
+            await writeSheet(writer, hyperlinks, pictures).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
             {
                 await writer.WriteStartElementAsync(null, "hyperlinks", Main).ConfigureAwait(false);
@@ -41,9 +43,33 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (print is not null) { await XlsxPrintWriter.FinishAsync(writer, print).ConfigureAwait(false); }
+            if (pictures.Any)
+            {
+                await writer.WriteStartElementAsync(null, "drawing", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync("r", "id", Relationships, "rIdDrawing").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
-        if (hyperlinks.Targets.Count == 0) { return; }
+        if (pictures.Any)
+        {
+            drawings.Add(index); pictures.Sort();
+            await WritePartAsync("xl/drawings/drawing" + Invariant(index) + ".xml", async writer =>
+            {
+                await writer.WriteStartElementAsync("xdr", "wsDr", XlsxPictureWriter.Xdr).ConfigureAwait(false);
+                foreach (var placement in pictures.Placements)
+                { context.CancellationToken.ThrowIfCancellationRequested(); await XlsxPictureWriter.WriteAsync(writer, placement).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            await WritePartAsync("xl/drawings/_rels/drawing" + Invariant(index) + ".xml.rels", async writer =>
+            {
+                await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+                foreach (var image in pictures.Images)
+                { context.CancellationToken.ThrowIfCancellationRequested(); await Relationship(writer, image.Relationship, "image", "../" + image.Part).ConfigureAwait(false); }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
+        if (hyperlinks.Targets.Count == 0 && !pictures.Any) { return; }
         await WritePartAsync("xl/worksheets/_rels/sheet" + Invariant(index) + ".xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
@@ -57,6 +83,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteAttributeStringAsync(null, "Target", null, hyperlinks.Targets[target]).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (pictures.Any) { await Relationship(writer, "rIdDrawing", "drawing", "../drawings/drawing" + Invariant(index) + ".xml").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
     }
@@ -343,6 +370,16 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await Override("/xl/worksheets/sheet" + Invariant(index) + ".xml", "worksheet").ConfigureAwait(false);
             }
+            foreach (var index in drawings)
+            { context.CancellationToken.ThrowIfCancellationRequested(); await Override("/xl/drawings/drawing" + Invariant(index) + ".xml", "drawing").ConfigureAwait(false); }
+            foreach (var image in images.Parts)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "Override", types).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/xl/" + image.Part).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, image.Media).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
 
             async Task Override(string part, string kind)
@@ -350,6 +387,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
                 await writer.WriteStartElementAsync(null, "Override", types).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "PartName", null, part).ConfigureAwait(false);
                 var mime = kind == "sheet" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
+                    : kind == "drawing" ? "application/vnd.openxmlformats-officedocument.drawing+xml"
                     : "application/vnd.openxmlformats-officedocument.spreadsheetml." + kind + "+xml";
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, mime).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -366,7 +404,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         await using var writer = XmlWriter.Create(stream, new XmlWriterSettings
         {
             Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false, Indent = false,
-            NewLineHandling = NewLineHandling.None
+            NewLineHandling = NewLineHandling.Entitize
         });
         await writer.WriteStartDocumentAsync().ConfigureAwait(false);
         await write(writer).ConfigureAwait(false);

@@ -113,7 +113,7 @@ internal sealed class OdfPackage
                 {
                     // Retain the already admitted ZIP identity, not arbitrary manifest strings.
                     name = identity.Name;
-                    if (mime == TextMime && media is "image/png" or "image/jpeg")
+                    if (media is "image/png" or "image/jpeg")
                     {
                         // Retain only recognized MIME constants within the admitted ZIP index.
                         identities[name] = identity with { Media = media == "image/png" ? "image/png" : "image/jpeg" };

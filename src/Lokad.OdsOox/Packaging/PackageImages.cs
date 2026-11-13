@@ -2,22 +2,22 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
-internal sealed record DocumentImage(string Source, string Media, string Part, string Relationship)
+internal sealed record PackageImage(string Source, string Media, string Part, string Relationship)
 {
     public ImageMetrics Metrics { get; set; } = new(0, 0, 96, 96);
 }
 
-internal sealed class DocumentImages : IDisposable
+internal sealed class PackageImages : IDisposable
 {
     private readonly OdfPackage package;
     private readonly IMemoryBudget budget;
     private readonly ConversionContext context;
     private readonly IMemoryReservation memory;
-    private readonly Dictionary<string, DocumentImage> images = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, PackageImage> images = new(StringComparer.Ordinal);
     private uint drawingId;
-    public IEnumerable<DocumentImage> Parts => images.Values;
+    public IEnumerable<PackageImage> Parts => images.Values;
 
-    public DocumentImages(OdfPackage package, IMemoryBudget budget, ConversionContext context)
+    public PackageImages(OdfPackage package, IMemoryBudget budget, ConversionContext context)
     {
         this.package = package;
         this.budget = budget;
@@ -33,7 +33,7 @@ internal sealed class DocumentImages : IDisposable
         }
     }
 
-    public DocumentImage? Reference(string href)
+    public PackageImage? Reference(string href)
     {
         if (href.Length == 0 || href.Any(c => c < ' ')) { context.Invalid("An image member IRI is empty or contains a control character."); }
         for (var index = 0; index < href.Length; index++)
@@ -67,13 +67,13 @@ internal sealed class DocumentImages : IDisposable
 
     public uint NextDrawingId()
     {
-        if (drawingId == uint.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native drawing identifiers exceed the DOCX integer range."); }
+        if (drawingId == uint.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native drawing identifiers exceed the unsigned integer range."); }
         return ++drawingId;
     }
 
-    // Media precedes document.xml, so no content reader shares the package's cursor.
+    // Media precedes content XML, so no content reader shares the package's cursor.
     // Header metrics become available without retaining or decoding a raster payload.
-    public async Task WritePartsAsync(StreamingZipWriter archive)
+    public async Task WritePartsAsync(StreamingZipWriter archive, string directory)
     {
         if (images.Count == 0) { return; }
         using var scratch = context.Reserve(budget, 320 * 1024);
@@ -82,7 +82,7 @@ internal sealed class DocumentImages : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             await using var source = await package.OpenPartAsync(image.Source).ConfigureAwait(false);
-            await using var destination = await archive.OpenPartAsync("word/" + image.Part).ConfigureAwait(false);
+            await using var destination = await archive.OpenPartAsync(directory + "/" + image.Part).ConfigureAwait(false);
             var validator = new ImageContainer(image.Media, context);
             int count;
             while ((count = await source.ReadAsync(buffer, context.CancellationToken).ConfigureAwait(false)) != 0)

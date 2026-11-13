@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    SpreadsheetStyles styles, SpreadsheetFormulas formulas, IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, SpreadsheetFormulas formulas, PackageImages images, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -95,7 +95,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, (output, hyperlinks) => ReadSheetAsync(xml, output, index, hyperlinks)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, (output, hyperlinks, pictures) => ReadSheetAsync(xml, output, index, hyperlinks, pictures)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -112,7 +112,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures)
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
@@ -159,7 +159,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
-                await ReadRowAsync(xml, row, rowNumber).ConfigureAwait(false);
+                await ReadRowAsync(xml, row, rowNumber, repeat, pictures, sheets.Names[sheet - 1]).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
                 hyperlinks.Add(row, rowNumber, repeat);
                 if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
@@ -170,6 +170,22 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     }
                 }
                 rowNumber = checked(rowNumber + repeat);
+            }
+            else if (xml.Is(Table, "shapes"))
+            {
+                xml.CheckAttributes(); var shapesDepth = reader.Depth;
+                if (!reader.IsEmptyElement)
+                {
+                    while (await xml.ReadAsync().ConfigureAwait(false))
+                    {
+                        if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == shapesDepth) { break; }
+                        if (xml.Is(OdsPictureReader.Draw, "frame"))
+                        { await new OdsPictureReader(images, styles, budget, context).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
+                        else if (reader.NodeType == XmlNodeType.Element)
+                        { context.Unsupported("This worksheet shape has no native preservation mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                        else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in worksheet shapes."); }
+                    }
+                }
             }
             else if (xml.Is(Table, "table-column"))
             {
@@ -220,7 +236,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
     }
 
-    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber)
+    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, string sheet)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
@@ -242,7 +258,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     context.Invalid("A covered cell cannot itself span other cells.");
                 }
                 row.AddPlacement(new(column, repeat, columns, rows, covered));
-                await ReadCellAsync(xml, row, column, repeat).ConfigureAwait(false);
+                await ReadCellAsync(xml, row, column, repeat, rowNumber, rowRepeat, pictures, sheet).ConfigureAwait(false);
                 column = checked(column + repeat);
                 row.NextColumn = column;
                 context.Cell = null;
@@ -256,7 +272,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat)
+    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows, SheetPictures pictures, string sheet)
     {
         var formula = formulas.ReadCell(xml);
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
@@ -313,6 +329,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     if (paragraphs++ != 0) { text.Append("\n"); }
                     await ReadParagraphAsync(xml, text, row).ConfigureAwait(false);
                 }
+                else if (xml.Is(OdsPictureReader.Draw, "frame") && xml.Reader.Depth == depth + 1)
+                { await new OdsPictureReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
                     context.Unsupported("A cell feature is outside the supported profile.");

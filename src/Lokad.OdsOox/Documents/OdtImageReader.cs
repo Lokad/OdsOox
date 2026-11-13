@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed class ImageFrame(IMemoryReservation memory) : IDisposable
 {
-    public required DocumentImage Image { get; init; }
+    public required PackageImage Image { get; init; }
     public required uint Id { get; init; }
     public required string Name { get; init; }
     public required GraphicFormat Format { get; init; }
@@ -25,7 +25,7 @@ internal sealed class ImageFrame(IMemoryReservation memory) : IDisposable
     public void Dispose() => memory.Dispose();
 }
 
-internal sealed class OdtImageReader(DocumentImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
@@ -68,7 +68,7 @@ internal sealed class OdtImageReader(DocumentImages images, DocumentGraphicStyle
             if (body) { format = format with { FlowWithText = false }; }
             long owned = (name?.Length ?? 0) * 8L;
             Admit(0);
-            DocumentImage? image = null;
+            PackageImage? image = null;
             string? title = null;
             string? description = null;
             var depth = reader.Depth;
