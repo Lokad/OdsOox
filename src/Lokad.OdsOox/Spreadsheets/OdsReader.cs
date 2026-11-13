@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetValidations validations, PackageImages images, IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetValidations validations, SpreadsheetFilters filters, PackageImages images, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -97,8 +97,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
                 using var bindings = new SheetValidations(validations, budget, context);
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings,
-                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings)).ConfigureAwait(false);
+                var filter = filters.Match(sheets.Names[index - 1]);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter,
+                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -112,6 +113,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 validationsSeen = true;
                 await validations.ReadAsync(xml).ConfigureAwait(false);
             }
+            else if (xml.Is(Table, "database-ranges") && xml.Reader.Depth == depth + 1)
+            {
+                // Already parsed and admitted by the planning pass before streaming sheets.
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("A workbook feature is outside the supported profile.");
@@ -121,7 +127,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter)
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
@@ -161,7 +167,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 var repeat = Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows);
                 if (repeat > MaxRows - rowNumber + 1) { FormatLimit("The sheet exceeds the XLSX row bound."); }
-                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
+                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), filter?.CoversRows(rowNumber, repeat) == true);
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Row, layoutName);
                 var defaultStyle = ReadDefaultStyle(xml);
@@ -170,6 +176,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1], bindings).ConfigureAwait(false);
                 geometry.ValidateRow(row, rowNumber, repeat);
+                filter?.Validate(row, rowNumber, repeat);
                 hyperlinks.Add(row, rowNumber, repeat);
                 if (row.Cells.Count != 0 || hidden || format.Height is not null || defaultStyle is not null || format.Optimal is not null)
                 {
@@ -201,7 +208,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (rowsStarted || headerRowDepth is not null) { context.Invalid("Column declarations must precede rows."); }
                 var repeat = Repetitions(reader.GetAttribute("number-columns-repeated", Table), MaxColumns);
                 if (repeat > MaxColumns - declaredColumns) { FormatLimit("The sheet exceeds the XLSX column bound."); }
-                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table));
+                var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), false);
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Column, layoutName);
                 CheckColumnSizing(layout);
@@ -242,6 +249,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         geometry.Complete(rowNumber - 1);
         if (!rowsStarted) { await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
         await output.WriteEndElementAsync().ConfigureAwait(false);
+        if (filter is not null) { await filter.WriteAsync(output).ConfigureAwait(false); }
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
     }
 
@@ -520,13 +528,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         return count;
     }
 
-    private bool ReadVisibility(string? value)
+    private bool ReadVisibility(string? value, bool mappedFilter)
     {
         if (value is null or "visible") { return false; }
         if (value == "collapse") { return true; }
         if (value == "filter")
         {
-            context.Unsupported("Filter-hidden rows are represented as manually hidden rows without filter behavior.");
+            if (!mappedFilter) { context.Unsupported("Filter-hidden rows outside a mapped active AutoFilter are retained as manually hidden rows."); }
             return true;
         }
         context.Invalid("The row or column visibility is invalid.");

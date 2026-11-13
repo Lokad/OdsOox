@@ -245,3 +245,13 @@ boolean spellings can preserve declared meaning without normalizing package byte
 or overlapping bindings fail. Native XML and schemas establish stored editing controls;
 PDF pages cannot establish dropdown behavior, input rejection, paste/delete policy or an
 editor's Unicode-length mode. Missing or timed-out reference output is unavailable evidence.
+
+Filter qualification checks the live range and zero-based field offsets, complete logical
+criteria, exact numeric operands, literal wildcard escaping and control visibility. It checks
+saved visible/hidden rows and every cell/cache independently; a stale saved filter state is
+not corrected by evaluating the predicate. Valid-schema mutations of those properties,
+database range names or the live worksheet target must fail. Equivalent clause/column ordering,
+numeric/boolean spelling, case-insensitive criteria and literal-selection disjunctions can
+preserve meaning without normalizing packages. Native XML is stored editing state; it does not
+prove future recalculation, refresh, collation or editor filtering behavior. Source schema,
+SDK/OPC, component XSD, raw reference comparison and interactive evidence remain separate.

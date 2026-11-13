@@ -400,8 +400,8 @@ meaningful source records, not volatile metadata eligible for normalization.
 a warning for every encountered omission. Unsupported formula expressions are omitted while typed cached
 values survive. Unsupported span properties are dropped while supported formatting and text survive.
 Unsupported hyperlinks lose their targets while visible text survives; partial/differing anchors
-retain only the first target for the whole cell with a warning. Filter-hidden rows become manually hidden with a warning
-because filter behavior is not implemented. Noncontiguous header ranges retain the first
+retain only the first target for the whole cell with a warning. Filter-hidden rows outside a
+mapped active AutoFilter retain manual hidden flags with a warning. Noncontiguous header ranges retain the first
 print-title block with a warning; all cell content survives. Invalid merge topology fails in
 both policies. Source metadata is meaningful content: omitting it is an explicit warning,
 never a metadata-normalization exception. Unsupported scalar types, invalid input, encryption,
@@ -533,6 +533,50 @@ Undefined names, duplicate definitions/collections, invalid flags and definition
 fail as invalid input. `validation.ods.xml` ties this profile to two sheets, four definitions,
 seven native regions, plain messages and stored values. Independent checks resolve live
 worksheet relationships and compare covered areas separately from rule spelling and cell data.
+
+## Database ranges and filters
+
+A streaming planning pass reads `table:database-ranges` before worksheets are written.
+Source database-range names map to workbook defined names when they meet the existing native
+name profile. Undefined sheet targets and duplicate source database names are invalid.
+Name collisions with authored defined names require diagnosed loss; the authored definition
+retains its meaning. Static named areas do not acquire an external data connection or table style.
+
+One header-bearing, row-oriented rectangular range per sheet can become native `autoFilter`.
+Field numbers are zero-based offsets from that range's first column. Criteria include the six
+numeric/text relational operators, text begins/contains/ends and their negations, empty/nonempty,
+and text selection sets. Literal Excel wildcard characters (`*`, `?`, `~`) are escaped before
+generated prefix/suffix wildcards. ODF set-item children override the condition's otherwise
+ignored operator/value/data-type attributes. Text comparisons use ODF's default insensitive
+case policy; an explicit case-sensitive text filter is unsupported. Numeric case flags are inert.
+
+Independent fields are joined by AND. Within a field, up to two same-type custom comparisons
+can use AND/OR, and ORs of text equalities/blank selections can use native selection sets.
+Nested single-child groups remain iterative. Cross-column OR, expressions requiring more
+native custom clauses, regex/ranking filters, advanced criteria ranges, duplicate suppression
+and copied-output filtering require loss and omit the complete predicate. Requested buttons
+can remain; no surviving subset is presented as the original condition.
+
+Stored visible and hidden rows remain unchanged; conversion does not apply predicates, sort,
+discard data or recalculate formula caches. Native `filterMode` accompanies active criteria,
+including saved states with no hidden rows. Button-only ranges remain inactive. Hidden button
+policies cover every field, including those without criteria. Filter-hidden rows outside the
+mapped active range, or a repeated row record crossing its boundary, require diagnosed loss
+and retain manual hidden flags. Manual hidden rows retain their flags separately from criteria.
+
+Filtered data fields are checked against the declared comparison type: text fields retain
+string caches; numeric fields retain float/percentage/currency caches. Mixed types, date/time,
+boolean/error cells, typed empty-string distinctions for empty tests and merged data regions
+have no qualified mapping and require explicit loss; stored data/criteria/geometry stay intact.
+Headerless/column-oriented filtering and additional per-sheet filter ranges are unsupported.
+Database refresh/update policies, connections, sorting and subtotals are diagnosed separately.
+This profile does not implement native structured tables or certify editor coercion, Unicode
+collation, interactive reapplication or changes to a range after editing.
+
+The three-sheet `filters.ods.xml` fixture covers offset fields, conjunctions, literal wildcard
+patterns, text selections, named areas, hidden controls, repeated blank/filled rows, a formula
+cache and independent stale/manual/filter visibility. State, cell data, schemas, reference
+package comparisons and any interactive evidence remain separate qualification results.
 
 ## Memory admission
 

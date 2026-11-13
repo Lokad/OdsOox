@@ -12,7 +12,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
     private readonly List<int> drawings = [];
     private readonly List<int> commentSheets = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
     {
         views.Match(name, index);
         views.ValidateZeros(print?.Layout.Zeros ?? true);
@@ -22,7 +22,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SpreadsheetStyles s
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
-            if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print).ConfigureAwait(false); }
+            if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print, filter?.Active == true).ConfigureAwait(false); }
+            else if (filter?.Active == true)
+            {
+                await writer.WriteStartElementAsync(null, "sheetPr", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "filterMode", null, "1").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await XlsxViewWriter.WorksheetAsync(writer, views, name, index, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks, pictures, comments).ConfigureAwait(false);
             await validations.WriteAsync(writer).ConfigureAwait(false);

@@ -36,6 +36,17 @@ internal sealed class SpreadsheetFormulas(IMemoryBudget budget, ConversionContex
         earlyCalendar = true;
     }
 
+    public void AddDatabaseRange(string name, string expression)
+    {
+        if (!OpenFormula.IsName(name))
+        { context.Unsupported("The database-range name has no native defined-name mapping; its name is omitted."); return; }
+        strings = checked(strings + (name.Length + (long)expression.Length) * 4);
+        Admit();
+        if (!names.Add((null, name.ToUpperInvariant())))
+        { context.Unsupported("A database-range name collides with a native defined name; the database alias is omitted."); return; }
+        definitions.Add(new(name, null, expression));
+    }
+
     private void CalendarConflict() => context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
         "Formulas together with pre-March-1900 calendar values require date-system-aware dependency translation, which is not implemented.");
 

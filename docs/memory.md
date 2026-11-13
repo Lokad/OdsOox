@@ -147,3 +147,11 @@ overlap before release. Each sheet retains only actual binding rectangles and a 
 ordinary rows and adjacent repeated validations do not accumulate processed history. Growth
 admits list/dictionary capacity and copy overlap. Definitions and bindings survive all awaited
 worksheet writes, including held I/O after cancellation, before reservations are refunded.
+
+Spreadsheet database ranges use a conversion-local planning owner for actual range identities,
+compiled criteria and sheet matching. One preliminary XML pass skips table bodies without
+retaining rows. An iterative predicate builder admits authored terms/set entries, logical frames
+and merge/copy overlap, then releases that temporary graph after the retained plan is admitted.
+Omitted criteria do not remain charged through worksheet I/O. Retained string capacity includes
+wildcard and ST_Xstring escape scratch/copies. Plans survive awaited worksheet and workbook-name
+writes, including outstanding I/O after cancellation; processed rows do not accumulate history.

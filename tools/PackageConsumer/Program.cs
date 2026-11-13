@@ -683,6 +683,33 @@ using (var zip = new ZipArchive(validationOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODS -> XLSX: literal whole/decimal/text-length validation, messages, native actions and repeated blank-cell ranges verified; {validationOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var filterInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "filters.ods"));
+using var filterOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(filterInput, filterOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!filterInput.CanRead || !filterOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed filter conversion ownership failed."); }
+using (var zip = new ZipArchive(filterOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing filtered worksheet.")).Open(); return XDocument.Load(stream); }
+    var sheet = ReadPart("xl/worksheets/sheet1.xml"); var filter = sheet.Descendants(s + "autoFilter").Single();
+    var fields = filter.Elements(s + "filterColumn").ToArray(); var quiet = ReadPart("xl/worksheets/sheet2.xml");
+    if ((string?)filter.Attribute("ref") != "A1:D8" || (string?)sheet.Root?.Element(s + "sheetPr")?.Attribute("filterMode") != "1"
+        || fields.Length != 4 || !fields[0].Descendants(s + "filter").Select(e => (string?)e.Attribute("val")).SequenceEqual(new[] { "Blue", "Red" })
+        || (string?)fields[1].Element(s + "customFilters")?.Attribute("and") != "1"
+        || !fields[1].Descendants(s + "customFilter").Select(e => (string?)e.Attribute("val")).SequenceEqual(new[] { "10", "30" })
+        || (string?)fields[2].Descendants(s + "customFilter").Single().Attribute("val") != "*~~~*~?*"
+        || (string?)fields[3].Descendants(s + "customFilter").Single().Attribute("operator") != "notEqual"
+        || !sheet.Descendants(s + "row").Where(e => (string?)e.Attribute("hidden") == "1").Select(e => (string?)e.Attribute("r")).SequenceEqual(new[] { "3", "6", "7", "8" })
+        || sheet.Descendants(s + "c").Single(e => (string?)e.Attribute("r") == "B4").Element(s + "v")?.Value != "35"
+        || (string?)quiet.Descendants(s + "autoFilter").Single().Attribute("ref") != "B3:C6"
+        || quiet.Descendants(s + "filterColumn").Any(e => (string?)e.Attribute("hiddenButton") != "1")
+        || quiet.Descendants(s + "f").Single().Value != "1-3"
+        || ReadPart("xl/worksheets/sheet3.xml").Descendants(s + "filterColumn").Any()
+        || ReadPart("xl/workbook.xml").Descendants(s + "definedName").Count() != 3)
+    { throw new InvalidDataException("Installed filter criteria, field offsets, wildcard literals, controls, names, cached values or saved visibility differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: native AutoFilter criteria, field offsets, controls, database range names and original saved visibility verified; {filterOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

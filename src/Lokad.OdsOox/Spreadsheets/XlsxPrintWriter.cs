@@ -6,9 +6,10 @@ namespace Lokad.OdsOox;
 internal static class XlsxPrintWriter
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    public static async Task StartAsync(XmlWriter writer, SheetPrintLayout print)
+    public static async Task StartAsync(XmlWriter writer, SheetPrintLayout print, bool filterMode)
     {
         await writer.WriteStartElementAsync(null, "sheetPr", Main).ConfigureAwait(false);
+        if (filterMode) { await Attribute("filterMode", "1").ConfigureAwait(false); }
         await writer.WriteStartElementAsync(null, "pageSetUpPr", Main).ConfigureAwait(false);
         await Attribute("fitToPage", print.Layout.FitWidth is not null || print.Layout.FitHeight is not null ? "1" : "0").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);

@@ -519,3 +519,49 @@ exports were not started after the failed primary run. Reference raw/payload/nor
 comparisons, reference intent and editor behavior are therefore unavailable, not passing or
 equal. These runs do not establish a validation-specific reference defect. No PDF rendering
 is offered as proof of validation UI behavior.
+
+### Spreadsheet database filters
+
+`filters.ods.xml` is an MIT-licensed three-sheet source with three named database areas.
+It combines text selections, two numeric bounds, a literal `~*?` substring and a nonempty
+condition; an offset second range hides every button, and a third range has controls only.
+It retains repeated rows, blank filtered rows, manual hiding, a formula cache and a stale saved
+state: two visible quantities of 35 remain visible despite an upper-bound criterion of 30.
+The converter does not apply filtering or replace saved visibility with computed results.
+
+Independent checks resolve live worksheet relationships and compare field offsets, criteria,
+numeric precision, wildcard patterns, joins, buttons, names, all cells/caches and saved hidden
+rows. Equivalent criterion spelling/order and an OR of literal equalities can preserve selection
+meaning without normalizing package bytes. Shared strings and an alternate live worksheet
+also preserve intent; obsolete canonical parts cannot satisfy a changed live target.
+Source schema and native SDK/OPC checks remain separate from raw reference or editor evidence.
+The fixture uses the unmodified ODF 1.3 RNG grammar/datatypes with Jing `-i`; supplementary
+DTD ID/IDREF checking is excluded as described above. Raw evidence is kept under
+`artifacts/conversion/m3-filters/`.
+
+The intent reader also accepts these fixture-specific static full areas as resolved native
+tables with the authored name, complete bounds and header identities. It does not certify
+formula references using database/table names or subsequent table resizing. A table-backed
+positive and four valid-schema name/bounds/header/live-target mutations qualify that rule;
+the old canonical table remains present in the live-target control. No package normalizer
+or metadata exception is added.
+
+Pinned LibreOffice 26.8.2.2 exports all three areas as tables and retains the saved hidden
+rows, but drops the first range's text selection and numeric bounds. It changes the literal
+substring wildcard pattern and represents the nonempty condition as a selection of the
+otherwise ignored value. It omits the second table's filter entirely when buttons are hidden.
+Those are criterion/control findings; the table representation itself preserves the named area.
+Both reference outputs pass SDK/OPC checks but fail the independent intent, with a separate
+recalculation-policy difference retained. Reference repeats have identical uncompressed
+payloads and different raw ZIP bytes. Native/reference raw, payload and normalized comparisons
+remain unequal with the empty allowlist.
+
+All three native AutoFilter containers pass the published `CT_AutoFilter` type; an invalid
+operator control fails. Whole-worksheet XSD checks retain the known `xml:space`/simple-string
+findings on all three sheets. These component checks do not stand in for a whole-part pass,
+and no production text/attributes are removed. No PDF is offered as evidence of filter UI behavior.
+
+Native XLSX import/reexport and a control using the reference-generated XLSX both reached
+their 300-second execution limits without output; owned trees were terminated and identified
+in retained receipts. Import compatibility is unavailable evidence. These failures do not
+establish a native-file-specific defect or waive the successful source exports' criterion loss.
