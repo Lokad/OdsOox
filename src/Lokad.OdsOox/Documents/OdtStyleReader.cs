@@ -10,7 +10,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
 
-    public async Task ReadContainerAsync(XmlPart xml, bool document, Func<XmlPart, Task> readNotes)
+    public async Task ReadContainerAsync(XmlPart xml, bool document, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
         var container = xml.Reader.LocalName;
         var scope = container == "automatic-styles"
@@ -36,6 +36,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (container is "styles" or "automatic-styles" && (xml.Is(OdfPackage.Text, "list-style") || xml.Is(OdfPackage.Text, "outline-style")))
             {
                 await new OdtListStyleReader(this, numbering, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
+            }
+            else if (xml.Reader.NamespaceURI == DocumentTemporalStyles.Number && xml.Reader.LocalName is "date-style" or "time-style")
+            {
+                if (container is not ("styles" or "automatic-styles")) { context.Invalid("Temporal data styles belong in a style container."); }
+                await readTemporal(xml, scope).ConfigureAwait(false);
             }
             else if (xml.Is(OdfPackage.Text, "notes-configuration"))
             {

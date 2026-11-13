@@ -162,6 +162,16 @@ fail intent even though SDK and base XSD checks pass. The recomputed final-page 
 is reported separately from the changed fixed value and failed note binding.
 
 Keep a small licensed/authored frozen corpus and expected reference outputs for offline CI.
+
+Temporal qualification compares date/time picture components, literal characters, locale/color,
+locking, caches and story positions independently of raw instruction spelling. Quoted punctuation
+and an adjacent picture argument can express the same intent; changed calendar switches and
+month/minute or twelve/twenty-four-hour components fail. This semantic rule does not normalize
+packages or waive cached text. The authored source and native target schemas pass independently.
+Pinned source import mis-scopes colliding date styles, and pinned native rendering reparses locked
+localized caches and mishandles literal quote/backslash escaping. Paragraph-language and ISO-cache
+controls isolate those findings. One rendered page on each side does not establish visual or
+value fidelity. Original failed probes remain alongside final evidence; the allowlist stays empty.
 A separate opt-in/live job regenerates and compares using the exact pinned reference. Missing
 tools mean unavailable evidence, never a pass. The fixture generator must not use OdsOox to
 generate its own expected conversion. Track supported, unsupported, lossy and deferred cases

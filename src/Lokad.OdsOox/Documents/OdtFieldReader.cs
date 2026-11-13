@@ -2,38 +2,64 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record WordField(string Instruction, bool Locked);
+internal sealed record WordField(string Instruction, bool Locked)
+{
+    public WordRunFormat Run { get; init; } = WordStyleFormat.Empty.Run;
+}
 
-internal sealed class OdtFieldReader(DocumentLinks links, ConversionContext context)
+internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles temporal, bool stylesDocument, ConversionContext context)
 {
     public static bool IsField(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text
-        && xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref";
+        && xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref" or "date" or "time";
 
     public async Task WriteAsync(XmlPart xml, WordParagraph paragraph)
     {
         var field = Read(xml);
-        await paragraph.BeginFieldAsync(field).ConfigureAwait(false);
-        if (!xml.Reader.IsEmptyElement)
+        var sourceDepth = xml.Reader.Depth;
+        paragraph.Enter(sourceDepth, field?.Run ?? WordStyleFormat.Empty.Run, null);
+        try
         {
-            var depth = xml.Reader.Depth;
-            while (await xml.ReadAsync().ConfigureAwait(false))
+            await paragraph.BeginFieldAsync(field).ConfigureAwait(false);
+            if (!xml.Reader.IsEmptyElement)
             {
-                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                if (xml.Reader.NodeType == XmlNodeType.Element) { context.Invalid("This field's cached display permits character data only."); }
-                if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                var depth = xml.Reader.Depth;
+                while (await xml.ReadAsync().ConfigureAwait(false))
                 {
-                    int count;
-                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                    { await paragraph.FieldCharactersAsync(new string(xml.TextChunk(count))).ConfigureAwait(false); }
+                    if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                    if (xml.Reader.NodeType == XmlNodeType.Element) { context.Invalid("This field's cached display permits character data only."); }
+                    if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                    {
+                        int count;
+                        while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                        { await paragraph.FieldCharactersAsync(new string(xml.TextChunk(count))).ConfigureAwait(false); }
+                    }
                 }
             }
+            await paragraph.EndFieldAsync(field).ConfigureAwait(false);
         }
-        await paragraph.EndFieldAsync(field).ConfigureAwait(false);
+        finally { paragraph.Exit(sourceDepth); }
     }
 
     private WordField? Read(XmlPart xml)
     {
         var reader = xml.Reader;
+        if (reader.LocalName is "date" or "time")
+        {
+            var time = reader.LocalName == "time";
+            var kind = time ? "time" : "date";
+            var temporalLocked = reader.GetAttribute("fixed", OdfPackage.Text) is { } temporalFixed && Boolean(temporalFixed);
+            if (reader.GetAttribute(kind + "-value", OdfPackage.Text) is { } value && !TemporalFieldValues.Valid(value, time)) { context.Invalid("A temporal field has an invalid XML date/time value."); }
+            var adjusted = false;
+            if (reader.GetAttribute(kind + "-adjust", OdfPackage.Text) is { } adjustment)
+            {
+                if (!TemporalFieldValues.Duration(adjustment, context.CancellationToken, out var zero)) { context.Invalid("A temporal field adjustment must be an XML duration."); }
+                if (!zero) { context.Unsupported("Adjusted temporal fields have no qualified native mapping; their cached display is retained."); adjusted = true; }
+            }
+            var style = temporal.Find(reader.GetAttribute("data-style-name", OdtStyleReader.Style), stylesDocument);
+            xml.CheckAttributes((OdfPackage.Text, "fixed"), (OdfPackage.Text, kind + "-value"), (OdfPackage.Text, kind + "-adjust"), (OdtStyleReader.Style, "data-style-name"));
+            if (adjusted || style?.Mapped == false) { return null; }
+            return new(style is null ? (time ? "TIME" : "DATE") + " \\* MERGEFORMAT" : time ? style.TimeInstruction : style.DateInstruction, temporalLocked) { Run = style?.Run ?? WordStyleFormat.Empty.Run };
+        }
         if (reader.LocalName is "bookmark-ref" or "note-ref")
         {
             var note = reader.LocalName == "note-ref";

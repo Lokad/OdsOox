@@ -308,6 +308,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "u", underline).ConfigureAwait(false);
         }
         if (superscript) { await Value(writer, "vertAlign", "superscript").ConfigureAwait(false); }
+        if (format.Language is { } language) { await Value(writer, "lang", language).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

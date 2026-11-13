@@ -10,13 +10,14 @@ internal sealed record WordRunFormat
     public bool? Italic { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
+    public string? Language { get; init; }
     public bool? UnderlineEnabled { get; init; }
     public string? UnderlineType { get; init; }
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
         Font = child.Font ?? Font, HalfPoints = child.HalfPoints ?? HalfPoints,
         Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic, Strike = child.Strike ?? Strike,
-        Color = child.Color ?? Color, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
+        Color = child.Color ?? Color, Language = child.Language ?? Language, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
     };
 }

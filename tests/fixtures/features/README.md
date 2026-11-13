@@ -296,3 +296,23 @@ the same value as NOTEREF, but every matching duplicate must be checked. Referen
 cache 4 also differs from authored cache 3 after rendering its final page. These cache and
 binding differences remain visible with sixteen differing package parts and failed raw/payload/
 normalized comparisons. Repeated reference payloads agree while raw ZIP bytes differ.
+
+`temporal.odt.xml` and its styles sidecar are original MIT ODF 1.3 inputs for eleven DATE/TIME
+fields. Expectations are authored directly from source intent and the native picture definitions,
+including literal quotes/backslashes, French language/color, twelve/twenty-four-hour clocks,
+fixed/live caches, named fallback and colliding content/header style names. Ten schema-valid
+mutations change picture components, calendar switches, caches, locking, language, color, scope
+or escaping and fail independent intent. An equivalent adjacent argument with unquoted picture
+punctuation passes. Both supported runtimes produce the same bytes; SDK/core schemas pass.
+
+Both source/native renders have one page, with substantive value/format differences. The source
+importer applies the header's date style to body/notes. Native output keeps those scopes, but the
+pinned DOCX renderer reparses French and ambiguous numeric fixed caches using paragraph language.
+A paragraph-language control fixes those parses without changing field XML. Quoted-literal and
+backslash controls using ISO caches reproduce separate picture-import failures; plain literal
+words work. Native XML preserves the authored caches, locking, escaped instructions and locale.
+Live external timestamps differ by render time. No pixel or reference equality is claimed.
+Evidence and hashed fonts are under `artifacts/conversion/m4-temporal/`; the initial source had
+misordered text properties and failed RNG validation. Corrected content/styles pass; the failed
+probe remains visible. Apostrophe literals are explicitly unsupported rather than assigned an
+unqualified escape. No metadata exception is introduced.

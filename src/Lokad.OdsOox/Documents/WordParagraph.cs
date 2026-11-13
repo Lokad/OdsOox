@@ -222,7 +222,9 @@ internal sealed class WordParagraph : IDisposable
             await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
             await DocxWriter.Start(writer, "instrText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
-            await writer.WriteStringAsync(" " + field.Instruction + " ").ConfigureAwait(false);
+            await writer.WriteStringAsync(" ").ConfigureAwait(false);
+            await writer.WriteStringAsync(field.Instruction).ConfigureAwait(false);
+            await writer.WriteStringAsync(" ").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             await FieldMarkerAsync("separate", field).ConfigureAwait(false);
         }

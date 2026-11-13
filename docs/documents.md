@@ -150,8 +150,8 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Temporal/variable fields, tracked changes, equations, embedded objects, scripts and authored
-metadata remain follow-up work. Notes and the page/cross-reference fields described below use
+Variable fields, tracked changes, equations, embedded objects, scripts and authored
+metadata remain follow-up work. Notes and the fields described below use
 the same production content path. Broader document coverage, the spreadsheet profile and
 qualification milestones remain open.
 
@@ -260,7 +260,7 @@ These containers add native structure and do not recreate ODF's editing model. N
 margins, backgrounds, borders, padding and unrepresented layout properties require loss permission;
 lossy mode reports omitted formatting and retains supported content. Page/column controls in
 header/footer content and column regions inside these parts require loss permission. Notes,
-temporal/variable fields and spreadsheet-style left/center/right header regions remain unsupported content.
+variable fields and spreadsheet-style left/center/right header regions remain unsupported content.
 Automatic next-master changes that select different header/footer definitions also require loss
 permission; explicit master assignments remain mapped. Fixed extents must leave positive content
 height after the body gap, and active header/footer minima must leave positive page body height.
@@ -548,7 +548,7 @@ Adjacent/adjusted page selection requires page-existence checks and remains unsu
 lossy mode retains its literal cached display without a misleading live field. The same policy
 applies to unavailable destinations, chapter/list-label reference formats and unsupported number
 formats. Synchronized letter sequences remain unsupported under the declared ODF 1.2/1.3
-profile. Temporal, metadata, variable, sequence and other field families remain open work.
+profile. Metadata, variable, sequence and other field families remain open work.
 
 The authored fixture qualifies fifteen fields across body, header, footer and footnote stories,
 page starts 3/4, total pages, Roman formatting, a locked cached value, forward targets and note
@@ -573,3 +573,54 @@ establish fixed-value or alphabetic fidelity. Evidence is under `artifacts/conve
 Mapping follows ODF §§6.1.2, 7.3.4, 7.5.18.2, 7.7.6–7, 19.505 and 19.809 and native
 [complex fields](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.fieldchar)
 and [format switches](https://support.microsoft.com/en-us/word/format-field-results).
+
+## Date and time fields
+
+`text:date` and `text:time` become native DATE/TIME fields with literal cached displays. Fixed
+fields retain the native lock; live fields request recalculation by the consuming editor.
+Conversion never reads a clock, calculates a date or adjusts a timezone. Optional typed values
+are checked against XML date/time lexical rules without rounding or spreadsheet serial-date
+limits. They are not stored as a second, hidden native field value: the portable result is the
+visible cache, instruction and locking state. Later unlocking/recalculation uses the editor's
+clock, calendar and parsing behavior. A deliberately inconsistent source value/cache is not
+reconciled by this converter.
+
+Scoped `number:date-style` and `number:time-style` definitions compile to Word picture switches.
+Body/notes use content automatic styles, headers/footers use styles.xml automatic styles, and
+named styles provide fallback. Supported Gregorian components are two/four-digit years,
+numeric or abbreviated/full textual months, days and weekdays, hours/minutes/whole seconds and
+AM/PM. An AM/PM component selects twelve-hour hours; otherwise hours use twenty-four-hour form.
+Literal text uses picture quoting, with separate field-argument escaping for double quotes
+and backslashes. Data-style language tags become instruction-run language; text color applies
+within the field. Neither property changes following text. A field without a data style uses
+the editor's default date/time display.
+
+Nonzero adjustments, alternate calendars, elapsed-time pictures, fractional-second pictures,
+language-selected ordering, conditional styles and unrepresented style properties require loss
+permission. Apostrophes inside picture literals have no qualified escaping rule and also require
+loss permission. These cases retain diagnosed literal cached text without a misleading live
+field. Zero XML durations remain supported. Missing/duplicate styles, malformed values,
+invalid booleans and nested element content fail. General metadata/creation/modification fields,
+variables and sequences remain future work.
+
+The authored fixture checks eleven fields across body, header, footer and footnote stories,
+colliding automatic style names, named fallback, fixed/live values, French language/color,
+twelve/twenty-four-hour pictures and literal quotes/backslashes. Independent intent compares
+picture components and literal characters after decoding field arguments; it accepts quoted
+punctuation and adjacent switch arguments without hiding changes to month/minute, hour cycle,
+language, cache or scope. Ten schema-valid mutations fail intent. Source ODF, native SDK/core
+schemas and cross-runtime byte equality are qualified separately from rendering.
+
+The pinned source importer applies the header's colliding date style to body/note dates. Native
+XML keeps the declaring scopes. The pinned DOCX renderer reparses locked caches: French dates
+and an ambiguous numeric header date change despite the retained cache, lock and instruction
+language. A paragraph-language control corrects those parses; the converter does not change
+unrelated paragraph language to accommodate it. Controlled ISO caches also reproduce quoted
+literal failures and doubled backslashes, while ordinary literal words work. These are visible
+interoperability limitations, not passing visual evidence. Both final inputs render one page;
+live timestamps differ because the external renderer runs at different times. Receipts,
+failed probes and controls remain under `artifacts/conversion/m4-temporal/`.
+
+Mapping follows [ODF 1.3](https://docs.oasis-open.org/office/OpenDocument/v1.3/os/part3-schema/OpenDocument-v1.3-os-part3-schema.html)
+§§7.3.2–3 and 16.29.11–23 and ECMA-376 Part 1 §§17.16.1 and 17.16.4.1
+([official standard](https://ecma-international.org/publications-and-standards/standards/ecma-376/)).

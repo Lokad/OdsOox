@@ -364,6 +364,122 @@
           "targetText": "Target text 🧮"
         }
       ]
+    },
+    "temporal": {
+      "paragraphs": [
+        "Fixed date: 2000-02-29.",
+        "French: jeudi 29 février 2024.",
+        "Clock24: 14:05:06.",
+        "Clock12: 02:05:06 PM.",
+        "Literals: Year \"2012\" \\ 03/04.",
+        "Live date: 1999-12-31.",
+        "Live time: 00:00:00.",
+        "Note."
+      ],
+      "fields": [
+        {
+          "story": "body",
+          "paragraph": 0,
+          "offset": 12,
+          "operation": "DATE",
+          "result": "2000-02-29",
+          "picture": "yyyy-MM-dd",
+          "locked": true
+        },
+        {
+          "story": "body",
+          "paragraph": 1,
+          "offset": 8,
+          "operation": "DATE",
+          "result": "jeudi 29 février 2024",
+          "picture": "dddd dd MMMM yyyy",
+          "locked": true,
+          "language": "fr-FR",
+          "color": "2244AA"
+        },
+        {
+          "story": "body",
+          "paragraph": 2,
+          "offset": 9,
+          "operation": "TIME",
+          "result": "14:05:06",
+          "picture": "HH:mm:ss",
+          "locked": true
+        },
+        {
+          "story": "body",
+          "paragraph": 3,
+          "offset": 9,
+          "operation": "TIME",
+          "result": "02:05:06 PM",
+          "picture": "hh:mm:ss AM/PM",
+          "locked": true,
+          "language": "en-US"
+        },
+        {
+          "story": "body",
+          "paragraph": 4,
+          "offset": 10,
+          "operation": "DATE",
+          "result": "Year \"2012\" \\ 03/04",
+          "picture": "'Year \"'yyyy'\" \\ 'MM/dd",
+          "locked": true
+        },
+        {
+          "story": "body",
+          "paragraph": 5,
+          "offset": 11,
+          "operation": "DATE",
+          "result": "1999-12-31",
+          "picture": "yyyy-MM-dd",
+          "locked": false
+        },
+        {
+          "story": "body",
+          "paragraph": 6,
+          "offset": 11,
+          "operation": "TIME",
+          "result": "00:00:00",
+          "picture": "HH:mm:ss",
+          "locked": false
+        },
+        {
+          "story": "footnotes",
+          "paragraph": 0,
+          "offset": 5,
+          "operation": "DATE",
+          "result": "1998-04-05",
+          "picture": "yyyy-MM-dd",
+          "locked": true
+        },
+        {
+          "story": "footnotes",
+          "paragraph": 0,
+          "offset": 16,
+          "operation": "TIME",
+          "result": "13:14:15",
+          "picture": "HH:mm:ss",
+          "locked": true
+        },
+        {
+          "story": "header",
+          "paragraph": 0,
+          "offset": 7,
+          "operation": "DATE",
+          "result": "09/07/2011",
+          "picture": "dd/MM/yyyy",
+          "locked": true
+        },
+        {
+          "story": "footer",
+          "paragraph": 0,
+          "offset": 7,
+          "operation": "TIME",
+          "result": "22:23:24",
+          "picture": "HH:mm:ss",
+          "locked": true
+        }
+      ]
     }
   }
 }

@@ -48,3 +48,9 @@ The page/cross-reference field fixture's content and styles pass ODF 1.3. Cached
 data, including LOCK, is part of the authored intent, not disposable display metadata. Rendering
 and export changes to fixed values or alphabetic overflow remain separate fidelity findings;
 the source audit is retained under `artifacts/conversion/m4-fields/final/source-schema.json`.
+
+The temporal field fixture's content and styles pass ODF 1.3; the audit is retained under
+`artifacts/conversion/m4-temporal/final/source-schema.json`. Its first probe placed data-style
+text properties after picture components and failed RNG validation. The corrected source puts
+those properties first. Original failed evidence remains separate. Source conformance does not
+waive renderer changes to locked dates, style scope or picture literals.

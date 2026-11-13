@@ -79,3 +79,10 @@ display strings are not retained. Note-source/required-target indexes share the 
 and deterministic target sorting admits temporary storage before allocation. Native instructions
 contain only mapped operators/switches and bounded prepared bookmark names. Source XML, field
 result buffers and indexes remain owned across awaited writes and are refunded after completion.
+
+Temporal data styles share one coarse retained owner for scoped names, compiled date/time
+pictures and language/color metadata. Per-style scratch admits component/literal builders and
+copy overlap before growth. Instructions are written from retained strings without concatenating
+a full temporary copy. Field caches continue to stream through the bounded paragraph buffer.
+All style and XML storage remains owned through awaited body/story I/O and cancellation cleanup;
+processed fields and cached characters do not consume a cumulative allowance.

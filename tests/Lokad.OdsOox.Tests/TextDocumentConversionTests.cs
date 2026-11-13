@@ -112,7 +112,7 @@ public sealed class TextDocumentConversionTests
 
     [Theory]
     [InlineData("<text:numbered-paragraph><text:p>lost</text:p></text:numbered-paragraph>")]
-    [InlineData("<text:p><text:date>lost</text:date></text:p>")]
+    [InlineData("<text:p><text:expression>lost</text:expression></text:p>")]
     [InlineData("<text:p><office:annotation><text:p>lost</text:p></office:annotation></text:p>")]
     public async Task UnsupportedContentRequiresExplicitLossPolicy(string content)
     {

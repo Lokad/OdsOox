@@ -452,6 +452,31 @@ using (var zip = new ZipArchive(fieldOutput, ZipArchiveMode.Read, true))
 }
 Console.WriteLine($"ODT -> DOCX: live/locked page and total-page fields, forward bookmark/note references and header/footer/note field content verified; {fieldOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var temporalInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "temporal.odt"));
+using var temporalOutput = new MemoryStream();
+await TextDocumentConverter.ConvertAsync(temporalInput, temporalOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!temporalInput.CanRead || !temporalOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed temporal conversion ownership failed."); }
+using (var zip = new ZipArchive(temporalOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing temporal part.")).Open(); return XDocument.Load(stream); }
+    var main = ReadPart("word/document.xml"); var codes = main.Descendants(w + "instrText").Select(c => c.Value.Trim()).ToArray();
+    var parts = zip.Entries.Where(e => e.FullName.StartsWith("word/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.Ordinal)).Select(e => ReadPart(e.FullName)).ToArray();
+    var french = main.Descendants(w + "instrText").ElementAt(1).Parent?.Element(w + "rPr");
+    if (codes.Length != 7 || parts.Sum(p => p.Descendants(w + "instrText").Count()) != 11
+        || codes[0] != "DATE \\@ \"yyyy'-'MM'-'dd\" \\* MERGEFORMAT"
+        || codes[2] != "TIME \\@ \"HH':'mm':'ss\" \\* MERGEFORMAT"
+        || codes[3] != "TIME \\@ \"hh':'mm':'ss' 'AM/PM\" \\* MERGEFORMAT"
+        || !main.Descendants(w + "t").Any(t => t.Value == "Year \"2012\" \\ 03/04")
+        || (string?)french?.Element(w + "lang")?.Attribute(w + "val") != "fr-FR"
+        || (string?)french?.Element(w + "color")?.Attribute(w + "val") != "2244AA"
+        || parts.Sum(p => p.Descendants(w + "fldChar").Count(e => (string?)e.Attribute(w + "fldLock") == "1")) != 9
+        || ReadPart("word/header1.xml").Descendants(w + "instrText").Single().Value.Trim() != "DATE \\@ \"dd'/'MM'/'yyyy\" \\* MERGEFORMAT"
+        || ReadPart("word/footnotes.xml").Descendants(w + "instrText").Count() != 2)
+    { throw new InvalidDataException("Installed temporal pictures, cache, language, color, locking or story scope differ."); }
+}
+Console.WriteLine($"ODT -> DOCX: live/locked DATE/TIME fields, scoped date/time pictures, locale/color and header/footer/note composition verified; {temporalOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

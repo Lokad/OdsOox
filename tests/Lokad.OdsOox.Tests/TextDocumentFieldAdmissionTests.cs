@@ -1,5 +1,6 @@
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 using static Lokad.OdsOox.Tests.TextDocumentHeaderFooterTests;
+using static Lokad.OdsOox.Tests.TextDocumentTemporalTests;
 using DiagnosticSink = Lokad.OdsOox.Tests.SpreadsheetConversionTests.DiagnosticSink;
 
 namespace Lokad.OdsOox.Tests;
@@ -8,9 +9,10 @@ public sealed class TextDocumentFieldAdmissionTests
 {
     private static MemoryStream Source()
     {
-        var note = TextDocumentNoteTests.Note("footnote", "1", "<text:p>note <text:page-count>1</text:page-count></text:p>", "text:id=\"n\"");
-        return Package("<text:p text:style-name=\"A\"><text:bookmark text:name=\"target weird🧮\"/>body <text:page-number>1</text:page-number>; <text:note-ref text:ref-name=\"n\" text:note-class=\"footnote\" text:reference-format=\"text\">1</text:note-ref>" + note + "</text:p>", BodyStyles,
-            Styles("<style:header><text:p>header <text:bookmark-ref text:ref-name=\"target weird🧮\">1</text:bookmark-ref></text:p></style:header>", "", ""));
+        var note = TextDocumentNoteTests.Note("footnote", "1", "<text:p>note <text:page-count>1</text:page-count> <text:time style:data-style-name=\"T\">14:05:06</text:time></text:p>", "text:id=\"n\"");
+        var date = Data("date", "D", IsoDate + "<number:text>" + new string('x', 2048) + "</number:text>", "");
+        return Package("<text:p text:style-name=\"A\"><text:bookmark text:name=\"target weird🧮\"/>body <text:page-number>1</text:page-number>; <text:note-ref text:ref-name=\"n\" text:note-class=\"footnote\" text:reference-format=\"text\">1</text:note-ref> <text:date style:data-style-name=\"D\" text:fixed=\"true\">2000-02-29</text:date>" + note + "</text:p>", BodyStyles + date + Data("time", "T", Clock, ""),
+            Styles("<style:header><text:p>header <text:bookmark-ref text:ref-name=\"target weird🧮\">1</text:bookmark-ref> <text:date style:data-style-name=\"D\">2024</text:date></text:p></style:header>", Data("date", "D", "<number:year number:style=\"long\"/>", ""), ""));
     }
 
     [Theory]
@@ -84,14 +86,16 @@ public sealed class TextDocumentFieldAdmissionTests
         }
     }
 
-    [Fact]
-    public async Task LargeFieldCachesStreamWithoutRetainingTheirText()
+    [Theory]
+    [InlineData("page-number")]
+    [InlineData("date")]
+    public async Task LargeFieldCachesStreamWithoutRetainingTheirText(string kind)
     {
         var peaks = new List<long>();
         foreach (var count in new[] { 1, 100000 })
         {
             var text = string.Concat(Enumerable.Repeat("aä¸–ç•ŒðŸ§®", count));
-            using var input = Package("<text:p><text:page-number>" + text + "</text:page-number></text:p>", "", "");
+            using var input = Package("<text:p><text:" + kind + ">" + text + "</text:" + kind + "></text:p>", "", "");
             using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
             await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None); peaks.Add(budget.Peak); Assert.Equal(0, budget.Current);
             using var zip = new System.IO.Compression.ZipArchive(output, System.IO.Compression.ZipArchiveMode.Read, true);

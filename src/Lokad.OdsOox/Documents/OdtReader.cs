@@ -8,6 +8,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private OdtListReader lists = new(styles, numbering, tables, graphics, pages, false, context);
     private DocumentHeadings headings = new(numbering, budget, context);
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
+    private readonly DocumentTemporalStyles temporal = new(budget, context);
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
     private readonly List<ImageFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
@@ -71,7 +72,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 {
                     if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
                     if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
-                    await styleReader.ReadContainerAsync(xml, document, Notes.ReadConfigurationAsync).ConfigureAwait(false);
+                    await styleReader.ReadContainerAsync(xml, document, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
                 }
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
@@ -368,7 +369,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                         if (target is not null) { await paragraph.BookmarkAsync(target, true).ConfigureAwait(false); }
                     }
                 }
-                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, context).WriteAsync(xml, paragraph).ConfigureAwait(false); }
+                else if (OdtFieldReader.IsField(xml)) { await new OdtFieldReader(links, temporal, stylesDocument, context).WriteAsync(xml, paragraph).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";
@@ -542,5 +543,5 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await paragraph.NoteAsync(note, citation is null ? new() : styles.Format(citation).Run, citation?.Id, true).ConfigureAwait(false);
         noteMarkerPending = false;
     }
-    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } Notes.Dispose(); headings.Dispose(); layouts.Dispose(); sectionMemory.Dispose(); }
+    public void Dispose() { foreach (var image in pendingImages) { image.Dispose(); } temporal.Dispose(); Notes.Dispose(); headings.Dispose(); layouts.Dispose(); sectionMemory.Dispose(); }
 }
