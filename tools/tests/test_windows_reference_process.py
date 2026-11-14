@@ -44,7 +44,8 @@ class WindowsOwnershipTests(unittest.TestCase):
         self.assertEqual(dict(arguments=["a b", 'quote"back\\', "世界"], value="Unicode 世界"), json.loads(record.read_text(encoding="utf-8")))
 
     def test_exited_launcher_cannot_hide_a_live_descendant_or_kill_a_sibling(self):
-        sibling = subprocess.Popen([python_executable(), str(self.child), "sleep"], creationflags=subprocess.CREATE_NO_WINDOW)
+        sibling = self.launch("sleep")
+        sibling_owner = OwnedReference(sibling)
         try:
             process = self.launch("descendant")
             deadline = time.monotonic() + 5
@@ -60,8 +61,9 @@ class WindowsOwnershipTests(unittest.TestCase):
             self.assertEqual([], result["errors"])
             self.assertIsNone(sibling.poll())
         finally:
-            sibling.terminate()
-            sibling.wait(5)
+            result = sibling_owner.cleanup(5)
+            self.assertTrue(result["treeEmpty"])
+            self.assertEqual([], result["errors"])
 
     def test_last_job_handle_close_stops_the_owned_process(self):
         process = self.launch("sleep")
