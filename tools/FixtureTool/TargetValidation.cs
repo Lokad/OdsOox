@@ -36,11 +36,15 @@ public static class TargetValidation
                     {
                         errors.Add($"Invalid relationship identity: {entry.FullName}/{id}");
                     }
+                    var target = (string?)relationship.Attribute("Target") ?? "";
                     if ((string?)relationship.Attribute("TargetMode") == "External")
                     {
+                        if (target.Length == 0 || !Uri.TryCreate(target, UriKind.RelativeOrAbsolute, out _))
+                        {
+                            errors.Add($"Invalid external target: {entry.FullName}/{id}");
+                        }
                         continue;
                     }
-                    var target = (string?)relationship.Attribute("Target") ?? "";
                     var origin = entry.FullName == "_rels/.rels" ? "" :
                         entry.FullName.Replace("/_rels/", "/", StringComparison.Ordinal)[..^5];
                     var resolved = new Uri(new Uri("https://package.invalid/" + origin), target);
@@ -58,10 +62,13 @@ public static class TargetValidation
             // findings already fail validation; do not turn them into a tool crash.
             return errors;
         }
+        // An explicitly read-only OPC container prevents the SDK from copying input to a
+        // writable temporary file for URI repair. Validation must inspect the original package.
+        using var container = System.IO.Packaging.Package.Open(path, FileMode.Open, FileAccess.Read);
         using OpenXmlPackage package = Path.GetExtension(path) switch
         {
-            ".xlsx" => SpreadsheetDocument.Open(path, false),
-            ".docx" => WordprocessingDocument.Open(path, false),
+            ".xlsx" => SpreadsheetDocument.Open(container),
+            ".docx" => WordprocessingDocument.Open(container),
             _ => throw new ArgumentException("Expected .xlsx or .docx.", nameof(path))
         };
         errors.AddRange(new OpenXmlValidator(FileFormatVersions.Microsoft365).Validate(package)
