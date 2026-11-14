@@ -11,7 +11,17 @@ internal sealed record WordField(string Instruction, bool Locked)
 internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles temporal, DocumentProperties properties, bool stylesDocument, ConversionContext context)
 {
     public static bool IsField(XmlPart xml) => xml.Reader.NamespaceURI == OdfPackage.Text
-        && (xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref" or "date" or "time" || OdtMetadataFieldReader.IsField(xml.Reader.LocalName));
+        && (xml.Reader.LocalName is "page-number" or "page-count" or "bookmark-ref" or "note-ref" or "date" or "time"
+            || IsCachedTextField(xml.Reader.LocalName) || OdtMetadataFieldReader.IsField(xml.Reader.LocalName));
+
+    // These ODF fields permit character data, not nested document content. Their stored
+    // displays can survive a diagnosed loss of live behavior without flattening unknown markup.
+    private static bool IsCachedTextField(string name) => name is "author-name" or "author-initials"
+        or "sender-firstname" or "sender-lastname" or "sender-initials" or "sender-title"
+        or "sender-position" or "sender-email" or "sender-phone-private" or "sender-phone-work"
+        or "sender-fax" or "sender-company" or "sender-street" or "sender-city" or "sender-postal-code"
+        or "sender-country" or "sender-state-or-province" or "file-name" or "template-name" or "sheet-name"
+        or "chapter" or "page-continuation" or "database-display" or "database-name" or "database-row-number";
 
     public async Task WriteAsync(XmlPart xml, WordParagraph paragraph)
     {
@@ -44,6 +54,12 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
     private WordField? Read(XmlPart xml)
     {
         var reader = xml.Reader;
+        if (IsCachedTextField(reader.LocalName))
+        {
+            if (reader.GetAttribute("fixed", OdfPackage.Text) is { } cachedFixedValue) { _ = Boolean(cachedFixedValue); }
+            context.Unsupported("This " + reader.LocalName + " field has no live preservation mapping; its literal cached display is retained.");
+            return null;
+        }
         if (OdtMetadataFieldReader.IsField(reader.LocalName)) { return new OdtMetadataFieldReader(properties, temporal, stylesDocument, context).Read(xml); }
         if (reader.LocalName is "date" or "time")
         {

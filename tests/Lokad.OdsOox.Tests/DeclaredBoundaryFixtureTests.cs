@@ -63,6 +63,8 @@ public sealed class DeclaredBoundaryFixtureTests
                         if (name == "odt-protected-section") { Assert.Contains("Protected cached text", paragraphs); }
                         if (name == "odt-linked-section") { Assert.Contains("Linked cached text", paragraphs); }
                         if (name == "odt-tracked-changes") { Assert.Contains("Active inserted text", paragraphs); }
+                        if (name == "odt-author-field") { Assert.Contains("AV", paragraphs); }
+                        if (name == "odt-database-field") { Assert.Contains("Paris", paragraphs); }
                     }
                 }
                 Assert.True(input.CanRead); Assert.True(output.CanWrite); Assert.Equal(0, budget.Current); Assert.False(budget.Disposed);

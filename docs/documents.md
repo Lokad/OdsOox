@@ -203,7 +203,11 @@ caches are outside generation support. Index protection uses the section-protect
 
 Strict mode fails on unsupported parts/elements/attributes/style values. `AllowLossy` warns and
 omits the diagnosed feature. **Unknown blocks and inline elements can lose their entire subtree,
-including cached text.** Do not use this policy when arbitrary text retention is required.
+including cached text.** Known character-only author/sender, file/template/sheet/chapter,
+page-continuation and database fields instead retain literal caches with loss warnings and no
+misleading live instruction. Their caches preserve exact characters and surrounding formatting;
+nested markup and invalid fixed flags still fail. Do not use lossy mode when arbitrary text
+retention is required.
 Tracked changes, equations, embedded objects, user-context/database fields and general computed
 dataflow remain unsupported. Safe rejection does not establish feature support.
 
