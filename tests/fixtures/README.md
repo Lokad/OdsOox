@@ -31,3 +31,7 @@ three runs per input, raw outputs/hashes, schema and semantic findings, and two 
 source/target cases. `corpus.json` distinguishes their coverage counts. Two fixtures retain
 explicit reference findings; these are not accepted converter losses. Offline tests run
 without LibreOffice. Use `tools/run-reference.ps1` for a separate live study.
+
+[producer/](producer/README.md) contains untouched native Calc/Writer saves with independent
+content intent and explicit acceptance failures. These complement the hand-authored inputs;
+their tests preserve the original packages rather than removing producer defaults to fit the profile.

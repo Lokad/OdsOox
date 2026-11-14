@@ -1,0 +1,286 @@
+{
+  "license": "MIT; original project-authored document content. LibreOffice is development-only and not redistributed.",
+  "producer": {
+    "name": "LibreOffice",
+    "version": "26.8.2.2",
+    "buildId": "9dea406ab7695df6325b11b0e19fdca8db4b7276",
+    "platform": "Windows x86-64",
+    "distributionUrl": "https://download.documentfoundation.org/libreoffice/stable/26.8.2/win/x86_64/LibreOffice_26.8.2_Win_x86-64.msi",
+    "distributionSha256": "FF4B911403B67EE9E6249F820F9782C44BB32C94FDAA45B0DA53A8E419E5307A",
+    "executableSha256": "4F133ABA4D8DB66122EC34BC17EEAA8B274CFA5DED03FEB384953F6AE357D4CF",
+    "executable": "program/soffice.com",
+    "license": "MPL-2.0; development reference only, distribution is not included in this repository."
+  },
+  "platform": "Windows x86-64",
+  "uiLocale": "en-US",
+  "processLocale": "en_US.UTF-8",
+  "requestedTimezone": "UTC",
+  "initialSaveVersionOption": 3,
+  "odf13SaveVersionOption": 11,
+  "saveApi": "XStorable.storeAsURL",
+  "packageRewriting": false,
+  "readOnlyReadbackVerified": true,
+  "recipeSha256": "73d9a66b27d4a78f614724521b958f6da1252d339f65eea2fd4e7436a2e2bc13",
+  "cases": [
+    {
+      "source": "calc-default.ods",
+      "family": "calc",
+      "saveMode": "default",
+      "odfVersion": "1.4",
+      "filter": "calc8",
+      "sha256": "5a492449f0c8175d7c75b042413828c76a1c04fbd332cd1599d15e93f093d232",
+      "bytes": 10541,
+      "intent": "calc-orders",
+      "parts": [
+        {
+          "name": "mimetype",
+          "bytes": 46,
+          "sha256": "252a8b94d7a7231935a1e64b941040221ebe10b640ba182f6780fbb89be1d8b1"
+        },
+        {
+          "name": "manifest.rdf",
+          "bytes": 899,
+          "sha256": "aeb297984b26a30bd9a26f304b39bc7d91a2645749b35e7bf3f44c4b9511dc75"
+        },
+        {
+          "name": "Configurations2/",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "styles.xml",
+          "bytes": 14489,
+          "sha256": "0af67a66899aa1c1ef64e7959cfc78cd6ea608730e6da326fedb6ab1126169ac"
+        },
+        {
+          "name": "settings.xml",
+          "bytes": 4820,
+          "sha256": "bbd7503eabe493556728b59a22517f0e978f573146584f828724c7fdd6e5494c"
+        },
+        {
+          "name": "meta.xml",
+          "bytes": 992,
+          "sha256": "1e17ae8b4232345c0fdcc42910e0a1877e58b1f1f67c987a905806c13b856dab"
+        },
+        {
+          "name": "Thumbnails/thumbnail.png",
+          "bytes": 3756,
+          "sha256": "1b8cf7d4b41fabc4e9282d4dc362055b63baf48bc869de59ff13062e462d4ee7"
+        },
+        {
+          "name": "content.xml",
+          "bytes": 5853,
+          "sha256": "f6143707ebf71ca56b9501d1056c12183b4a076ecbc717a16d6f107ff14f1018"
+        },
+        {
+          "name": "META-INF/manifest.xml",
+          "bytes": 1068,
+          "sha256": "e41d73d8aab98e7ce646fae158dcad740b4b367dfea15cef1739ff50da78e578"
+        }
+      ],
+      "readback": {
+        "sheet": "Orders",
+        "values": [
+          37.5,
+          8.5,
+          46.0
+        ]
+      }
+    },
+    {
+      "source": "writer-default.odt",
+      "family": "writer",
+      "saveMode": "default",
+      "odfVersion": "1.4",
+      "filter": "writer8",
+      "sha256": "f69d56e5ecdb27b87f2e44a166e84b40560e091a60f71c1706f7e720b856df7a",
+      "bytes": 10196,
+      "intent": "writer-note",
+      "parts": [
+        {
+          "name": "mimetype",
+          "bytes": 39,
+          "sha256": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593"
+        },
+        {
+          "name": "manifest.rdf",
+          "bytes": 899,
+          "sha256": "aeb297984b26a30bd9a26f304b39bc7d91a2645749b35e7bf3f44c4b9511dc75"
+        },
+        {
+          "name": "Configurations2/",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "styles.xml",
+          "bytes": 12797,
+          "sha256": "a4331a51f32bbf66288ad4bda430a35f69a945e69c7de9b4326c27e606426449"
+        },
+        {
+          "name": "settings.xml",
+          "bytes": 13458,
+          "sha256": "1893dc69864404dfa5e6fedddec8e122d2bf129c7ea96a5fd1007f035a041946"
+        },
+        {
+          "name": "meta.xml",
+          "bytes": 1127,
+          "sha256": "9155c36466ed5edc8ad7bac2eec958322e8380dc36025eb9fff25349e2fb4b20"
+        },
+        {
+          "name": "Thumbnails/thumbnail.png",
+          "bytes": 2792,
+          "sha256": "6d6d623c3d266b25a186b6d7c4e07c75deb1838e9e8aee921e78d25e6df8065d"
+        },
+        {
+          "name": "content.xml",
+          "bytes": 3902,
+          "sha256": "0e43e6d7a37b281ad24b97577d0a9f6d60ebb01461f4bf82582da859ca08cbdb"
+        },
+        {
+          "name": "META-INF/manifest.xml",
+          "bytes": 1061,
+          "sha256": "ea3ba617c4e0918b064fbd592b6d42398201881cc6cff4eecc0fa761bcf8c9ef"
+        }
+      ],
+      "readback": {
+        "paragraphs": [
+          "Purchase note",
+          "Deliver three widgets 世界.",
+          "Keep the quoted price: 12.50.",
+          ""
+        ]
+      }
+    },
+    {
+      "source": "calc-odf13.ods",
+      "family": "calc",
+      "saveMode": "odf13",
+      "odfVersion": "1.3",
+      "filter": "calc8",
+      "sha256": "c32a52a25a731301407261d18b387fa4f5885d4bba44d8e602a8171ccc3ce00c",
+      "bytes": 10541,
+      "intent": "calc-orders",
+      "parts": [
+        {
+          "name": "mimetype",
+          "bytes": 46,
+          "sha256": "252a8b94d7a7231935a1e64b941040221ebe10b640ba182f6780fbb89be1d8b1"
+        },
+        {
+          "name": "manifest.rdf",
+          "bytes": 899,
+          "sha256": "aeb297984b26a30bd9a26f304b39bc7d91a2645749b35e7bf3f44c4b9511dc75"
+        },
+        {
+          "name": "Configurations2/",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "styles.xml",
+          "bytes": 14489,
+          "sha256": "e485b51ef4ba766a972c787911c1391a90b15a0c3e004a996cb95f36837d7439"
+        },
+        {
+          "name": "settings.xml",
+          "bytes": 4820,
+          "sha256": "1ba2f7e160ec64a269d0b286e9332427338559330e81785213d3aa3c59b904bf"
+        },
+        {
+          "name": "meta.xml",
+          "bytes": 992,
+          "sha256": "65ec8b419e8ad73d2ff89d2834881187718d3112029287f509473ea6de723c40"
+        },
+        {
+          "name": "Thumbnails/thumbnail.png",
+          "bytes": 3756,
+          "sha256": "1b8cf7d4b41fabc4e9282d4dc362055b63baf48bc869de59ff13062e462d4ee7"
+        },
+        {
+          "name": "content.xml",
+          "bytes": 5853,
+          "sha256": "b0fc3006edb8387cfabd38cb2a440b5296b30cb11200d4d53e258db57e95562a"
+        },
+        {
+          "name": "META-INF/manifest.xml",
+          "bytes": 1068,
+          "sha256": "df1a6f46d82e05a3d237aa9d79b8e414e3a8e009dddc8ca75f064da7c036bb93"
+        }
+      ],
+      "readback": {
+        "sheet": "Orders",
+        "values": [
+          37.5,
+          8.5,
+          46.0
+        ]
+      }
+    },
+    {
+      "source": "writer-odf13.odt",
+      "family": "writer",
+      "saveMode": "odf13",
+      "odfVersion": "1.3",
+      "filter": "writer8",
+      "sha256": "5ddba74ef9bb5352ce8ee506d756db74d16f3570281905164429d5b3b44e4050",
+      "bytes": 10197,
+      "intent": "writer-note",
+      "parts": [
+        {
+          "name": "mimetype",
+          "bytes": 39,
+          "sha256": "714dbe370b0a7063669217d91b287566fe8babbc8599b629b24476ff81b83593"
+        },
+        {
+          "name": "manifest.rdf",
+          "bytes": 899,
+          "sha256": "aeb297984b26a30bd9a26f304b39bc7d91a2645749b35e7bf3f44c4b9511dc75"
+        },
+        {
+          "name": "Configurations2/",
+          "bytes": 0,
+          "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+        },
+        {
+          "name": "styles.xml",
+          "bytes": 12797,
+          "sha256": "5dfa572dcf4ff1b2a610070129ded18920b22112f38efb81dc8b4c67b466caaa"
+        },
+        {
+          "name": "settings.xml",
+          "bytes": 13458,
+          "sha256": "4bd9e537bc5c9ddde4f055dc97573369f0d937708f3ab9d26f7ff9d34ab55236"
+        },
+        {
+          "name": "meta.xml",
+          "bytes": 1127,
+          "sha256": "2124ea0c95f798258ea8cb769357471f4f8e717a0bc8cd895c09f01ae5a123a5"
+        },
+        {
+          "name": "Thumbnails/thumbnail.png",
+          "bytes": 2792,
+          "sha256": "6d6d623c3d266b25a186b6d7c4e07c75deb1838e9e8aee921e78d25e6df8065d"
+        },
+        {
+          "name": "content.xml",
+          "bytes": 3902,
+          "sha256": "955ae47321c76674afbe962e32e24ef9305470ffa9de3de3f1505afd9edec2a7"
+        },
+        {
+          "name": "META-INF/manifest.xml",
+          "bytes": 1061,
+          "sha256": "fe9955dcafbb896bc979a225c475d759b1b9aac414349eae0c9a68240cfffd76"
+        }
+      ],
+      "readback": {
+        "paragraphs": [
+          "Purchase note",
+          "Deliver three widgets 世界.",
+          "Keep the quoted price: 12.50.",
+          ""
+        ]
+      }
+    }
+  ]
+}

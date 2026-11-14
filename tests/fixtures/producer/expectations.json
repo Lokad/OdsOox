@@ -1,0 +1,40 @@
+{
+  "license": "MIT; original content authored independently of converter output.",
+  "spreadsheets": {
+    "calc-orders": {
+      "sheet": "Orders",
+      "sheetCount": 1,
+      "cells": {
+        "A1": { "type": "string", "value": "Item" },
+        "B1": { "type": "string", "value": "Quantity" },
+        "C1": { "type": "string", "value": "Price" },
+        "D1": { "type": "string", "value": "Total" },
+        "A2": { "type": "string", "value": "Widgets 世界" },
+        "B2": { "type": "number", "value": "3" },
+        "C2": { "type": "number", "value": "12.5" },
+        "D2": { "type": "number", "value": "37.5", "formula": "B2*C2", "sourceFormula": "of:=[.B2]*[.C2]" },
+        "A3": { "type": "string", "value": "Gadgets" },
+        "B3": { "type": "number", "value": "2" },
+        "C3": { "type": "number", "value": "4.25" },
+        "D3": { "type": "number", "value": "8.5", "formula": "B3*C3", "sourceFormula": "of:=[.B3]*[.C3]" },
+        "D4": { "type": "number", "value": "46", "formula": "SUM(D2:D3)", "sourceFormula": "of:=SUM([.D2:.D3])" }
+      },
+      "properties": {
+        "title": "Producer corpus scalc",
+        "initialCreator": "Lokad.OdsOox contributors",
+        "description": "Original project-authored content, MIT license."
+      }
+    }
+  },
+  "documents": {
+    "writer-note": {
+      "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
+      "boldSubstring": "Purchase note",
+      "properties": {
+        "title": "Producer corpus swriter",
+        "initialCreator": "Lokad.OdsOox contributors",
+        "description": "Original project-authored content, MIT license."
+      }
+    }
+  }
+}

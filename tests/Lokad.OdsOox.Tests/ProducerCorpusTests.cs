@@ -1,0 +1,207 @@
+using System.IO.Compression;
+using System.Security.Cryptography;
+using System.Text.Json;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class ProducerCorpusTests
+{
+    private static readonly string Corpus = Path.Combine(AppContext.BaseDirectory, "fixtures", "producer");
+    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    private static readonly XNamespace Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+
+    public static IEnumerable<object[]> Sources()
+    {
+        using var manifest = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus, "corpus.json")));
+        foreach (var entry in manifest.RootElement.GetProperty("cases").EnumerateArray())
+        {
+            yield return [entry.GetProperty("source").GetString() ?? throw new InvalidDataException()];
+        }
+    }
+
+    public static IEnumerable<object[]> Policies()
+    {
+        foreach (var source in Sources())
+        {
+            yield return [source[0], UnsupportedContentHandling.Strict];
+            yield return [source[0], UnsupportedContentHandling.AllowLossy];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Sources))]
+    public void OriginalPackagesKeepEveryProducerPartAndTheIndependentlyAuthoredContent(string name)
+    {
+        var entry = Entry(name);
+        Assert.Equal(entry.GetProperty("sha256").GetString()?.ToUpperInvariant(), Sha(Path.Combine(Corpus, name)));
+        using var zip = ZipFile.OpenRead(Path.Combine(Corpus, name));
+        var parts = entry.GetProperty("parts").EnumerateArray().ToArray();
+        Assert.Equal(parts.Select(part => part.GetProperty("name").GetString()), zip.Entries.Select(part => part.FullName));
+        foreach (var part in parts)
+        {
+            var actual = zip.GetEntry(part.GetProperty("name").GetString() ?? throw new InvalidDataException()) ?? throw new InvalidDataException();
+            using var stream = actual.Open();
+            Assert.Equal(part.GetProperty("bytes").GetInt64(), actual.Length);
+            Assert.Equal(part.GetProperty("sha256").GetString()?.ToUpperInvariant(), Convert.ToHexString(SHA256.HashData(stream)));
+        }
+        Assert.All(new[] { "manifest.rdf", "settings.xml", "meta.xml", "Thumbnails/thumbnail.png", "Configurations2/" }, part => Assert.NotNull(zip.GetEntry(part)));
+        var content = Read(zip, "content.xml");
+        Assert.Equal(entry.GetProperty("odfVersion").GetString(), (string?)content.Root?.Attribute(Office + "version"));
+        using var expectations = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus, "expectations.json")));
+        var spreadsheet = entry.GetProperty("family").GetString() == "calc";
+        var intent = expectations.RootElement.GetProperty(spreadsheet ? "spreadsheets" : "documents").GetProperty(entry.GetProperty("intent").GetString() ?? throw new InvalidDataException());
+        if (spreadsheet) { CheckSourceCells(content, intent); }
+        else
+        {
+            var paragraphs = content.Descendants(Text + "p").ToArray();
+            Assert.Equal(intent.GetProperty("paragraphs").EnumerateArray().Select(value => value.GetString()), paragraphs.Select(paragraph => paragraph.Value));
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+            XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+            var title = content.Descendants(style + "style").Single(item => (string?)item.Attribute(style + "name") == (string?)paragraphs[0].Attribute(Text + "style-name"));
+            Assert.Equal("bold", (string?)title.Element(style + "text-properties")?.Attribute(fo + "font-weight"));
+        }
+        var metadata = Read(zip, "meta.xml");
+        XNamespace dc = "http://purl.org/dc/elements/1.1/";
+        XNamespace meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
+        var properties = intent.GetProperty("properties");
+        Assert.Equal(properties.GetProperty("title").GetString(), metadata.Descendants(dc + "title").Single().Value);
+        Assert.Equal(properties.GetProperty("initialCreator").GetString(), metadata.Descendants(meta + "initial-creator").Single().Value);
+        Assert.Equal(properties.GetProperty("description").GetString(), metadata.Descendants(dc + "description").Single().Value);
+    }
+
+    [Theory]
+    [MemberData(nameof(Policies))]
+    public async Task CurrentProducerRejectionsRemainDistinctFromContentQualification(string name, UnsupportedContentHandling policy)
+    {
+        var entry = Entry(name);
+        var target = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + (name.EndsWith(".ods", StringComparison.Ordinal) ? ".xlsx" : ".docx"));
+        try
+        {
+            var result = await ProducerCorpus.ObserveAsync(Path.Combine(Corpus, name), Path.Combine(Corpus, "expectations.json"),
+                entry.GetProperty("intent").GetString() ?? throw new InvalidDataException(), target, policy);
+            Assert.False(result.ConversionSucceeded);
+            Assert.False(result.Qualified);
+            Assert.Null(result.OutputSha256);
+            Assert.Null(result.TargetValidationErrors);
+            Assert.Null(result.ContentDifferences);
+            Assert.True(result.BorrowedStreamsLeftOpen);
+            Assert.True(result.MemoryRefunded);
+            Assert.Equal(entry.GetProperty("sha256").GetString()?.ToUpperInvariant(), result.InputSha256);
+            var failure = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == ConversionDiagnosticSeverity.Error);
+            if (entry.GetProperty("odfVersion").GetString() == "1.4")
+            {
+                Assert.Equal(nameof(ConversionFailure.UnsupportedInput), result.Failure);
+                Assert.Equal(ConversionDiagnosticCode.UnsupportedVersion, failure.Code);
+                Assert.Equal("META-INF/manifest.xml", failure.Part);
+                Assert.Single(result.Diagnostics);
+            }
+            else if (policy == UnsupportedContentHandling.Strict)
+            {
+                Assert.Equal(nameof(ConversionFailure.UnsupportedContent), result.Failure);
+                Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, failure.Code);
+                Assert.Equal("manifest.rdf", failure.Part);
+                Assert.Single(result.Diagnostics);
+            }
+            else
+            {
+                Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Severity == ConversionDiagnosticSeverity.Warning && diagnostic.Part == "manifest.rdf");
+                Assert.Equal("styles.xml", failure.Part);
+                var calc = entry.GetProperty("family").GetString() == "calc";
+                Assert.Equal(calc ? nameof(ConversionFailure.InvalidInput) : nameof(ConversionFailure.UnsupportedInput), result.Failure);
+                Assert.Equal(calc ? ConversionDiagnosticCode.InvalidContent : ConversionDiagnosticCode.FormatLimit, failure.Code);
+                Assert.Equal(calc ? "Page properties must be empty." : "A list number or level exceeds the native DOCX bound.", failure.Message);
+            }
+        }
+        finally { File.Delete(target); }
+    }
+
+    [Fact]
+    public async Task CompleteConversionAndWrongIntentExerciseBothQualificationOutcomes()
+    {
+        var source = Path.Combine(AppContext.BaseDirectory, "fixtures", "input", "typed.ods");
+        var expectations = Path.Combine(AppContext.BaseDirectory, "fixtures", "expectations.json");
+        foreach (var intent in new[] { "typed", "date-style" })
+        {
+            var target = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+            try
+            {
+                var result = await ProducerCorpus.ObserveAsync(source, expectations, intent, target, UnsupportedContentHandling.Strict);
+                Assert.True(result.ConversionSucceeded);
+                Assert.Null(result.Failure);
+                Assert.Empty(result.TargetValidationErrors ?? throw new InvalidDataException());
+                Assert.NotNull(result.OutputSha256);
+                Assert.Equal(intent == "typed", result.Qualified);
+                var differences = result.ContentDifferences ?? throw new InvalidDataException();
+                if (intent == "typed") { Assert.Empty(differences); }
+                else { Assert.NotEmpty(differences); }
+            }
+            finally { File.Delete(target); }
+        }
+    }
+
+    [Fact]
+    public async Task AnEmptyStudyCannotProduceAnApparentlyQualifiedReport()
+    {
+        var manifest = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+        var output = Path.ChangeExtension(manifest, ".study");
+        try
+        {
+            await File.WriteAllTextAsync(manifest, "{\"cases\":[]}");
+            await Assert.ThrowsAsync<InvalidDataException>(() => ProducerCorpus.StudyAsync(manifest, output));
+            Assert.False(Directory.Exists(output));
+        }
+        finally { File.Delete(manifest); }
+    }
+
+    private static JsonElement Entry(string name)
+    {
+        using var document = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus, "corpus.json")));
+        return document.RootElement.GetProperty("cases").EnumerateArray().Single(entry => entry.GetProperty("source").GetString() == name).Clone();
+    }
+
+    // A reader for these two tiny source tables, independent of the converter's ODF parser.
+    private static void CheckSourceCells(XDocument content, JsonElement intent)
+    {
+        var table = Assert.Single(content.Descendants(Table + "table"));
+        Assert.Equal(intent.GetProperty("sheet").GetString(), (string?)table.Attribute(Table + "name"));
+        var cells = new Dictionary<string, XElement>();
+        var row = 1;
+        foreach (var sourceRow in table.Descendants(Table + "table-row"))
+        {
+            var column = 1;
+            foreach (var cell in sourceRow.Elements(Table + "table-cell"))
+            {
+                var repeat = (int?)cell.Attribute(Table + "number-columns-repeated") ?? 1;
+                if (cell.Attribute(Office + "value-type") is not null || cell.Attribute(Table + "formula") is not null)
+                {
+                    Assert.Equal(1, repeat);
+                    Assert.InRange(column, 1, 4);
+                    cells.Add(((char)('A' + column - 1)).ToString() + row, cell);
+                }
+                column += repeat;
+            }
+            row += (int?)sourceRow.Attribute(Table + "number-rows-repeated") ?? 1;
+        }
+        var expected = intent.GetProperty("cells").EnumerateObject().ToArray();
+        Assert.Equal(expected.Length, cells.Count);
+        foreach (var item in expected)
+        {
+            var cell = cells[item.Name];
+            var text = item.Value.GetProperty("type").GetString() == "string";
+            Assert.Equal(text ? "string" : "float", (string?)cell.Attribute(Office + "value-type"));
+            Assert.Equal(item.Value.GetProperty("value").GetString(), text ? cell.Value : (string?)cell.Attribute(Office + "value"));
+            Assert.Equal(item.Value.TryGetProperty("sourceFormula", out var formula) ? formula.GetString() : null, (string?)cell.Attribute(Table + "formula"));
+        }
+    }
+
+    private static XDocument Read(ZipArchive zip, string name)
+    {
+        using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException()).Open();
+        return XDocument.Load(stream);
+    }
+
+    private static string Sha(string path) => Convert.ToHexString(SHA256.HashData(File.ReadAllBytes(path)));
+}

@@ -2,6 +2,7 @@ using Lokad.OdsOox;
 using Lokad.OdsOox.Examples;
 using Lokad.OdsOox.FixtureTool;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 
 var json = new JsonSerializerOptions { WriteIndented = true };
 switch (args)
@@ -40,6 +41,14 @@ switch (args)
         var fields = DocumentFields.Read(path);
         Console.WriteLine(JsonSerializer.Serialize(fields, json));
         return fields.Errors.Count == 0 ? 0 : 1;
+    case ["producer", var manifestPath, var outputDirectory]:
+        var observations = await ProducerCorpus.StudyAsync(manifestPath, outputDirectory);
+        var producerJson = new JsonSerializerOptions(json);
+        producerJson.Converters.Add(new JsonStringEnumConverter());
+        var producerReport = JsonSerializer.Serialize(new { ProducerCorpus.RuntimeVersion, Cases = observations }, producerJson);
+        await File.WriteAllTextAsync(Path.Combine(outputDirectory, "report.json"), producerReport + "\n");
+        Console.WriteLine(producerReport);
+        return observations.All(observation => observation.Qualified) ? 0 : 1;
     case [var command, var input, var output, var policy] when command is "convert-ods" or "convert-odt" && policy is "strict" or "lossy":
         await using (var source = new FileStream(input, FileMode.Open, FileAccess.Read, FileShare.Read, 65536, FileOptions.Asynchronous))
         await using (var destination = new FileStream(output, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous))
@@ -63,7 +72,7 @@ switch (args)
         }
         return 0;
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
         return 2;
 }
 
