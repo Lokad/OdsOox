@@ -117,7 +117,7 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
 | Embedded PNG/JPEG pictures | Original media bytes, absolute/one-cell/two-cell anchors, mirrors, names/title/description, ordering and repeated placements | Authored two-sheet/eight-placement source with resolved graph, geometry and mutation checks |
 | Cell annotations | Native Excel notes with authors, Unicode/rich text, repeated placements, fixed physical boxes, visibility and cell bindings | Authored two-sheet/ten-note fixture; independent live graph and schema-valid mutations |
-| Literal cell validation | Whole/decimal/text-length comparisons and literal string lists; messages, actions, blank/dropdown flags and repeated bindings | Numeric/list fixtures, original data, live sources and valid-schema/lifetime controls; sorted and expression/date/time rules require diagnosed loss |
+| Cell validation | Literal whole/decimal/text-length checks, literal lists, live source areas and defined names; messages, actions, blank/dropdown flags and repeated bindings | Numeric/list/source fixtures, original data and valid-schema/lifetime controls; remaining predicates/date/time rules require diagnosed loss |
 | Database ranges and saved filters | Native criteria, database aliases, controls and authored row visibility | Three-area source, exact predicate intent and valid-schema/live-target controls |
 | Annotation timestamps, initials, text ranges, lists, hyperlinks and effects | Diagnose and fail; explicit lossy mode retains supported note/paragraph text | Loss controls distinguish unsupported metadata, behavior and additional notes on one cell |
 | Metadata, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
@@ -549,6 +549,21 @@ entries, the size of a native worksheet column. Used lists occupy contiguous ver
 additional source sheets are used when the next list does not fit. Unused definitions add no
 auxiliary sheets or native names. These are native format limits, not processed-cell quotas.
 
+A list can instead reference one bracketed source area or one supported defined-name identifier.
+Fixed, caller-sheet and cross-sheet areas retain their source cells through native names; no
+replacement choice grid is created. Rectangles, horizontal/vertical ranges and whole-row/column
+areas are retained. Relative axes use the named-reference mapping and require an explicit
+single-cell base on an existing source sheet. Relative worksheet displacement and areas spanning
+worksheets remain unsupported. Generated references count toward the native formula limits.
+
+For a named operand, the validation's base sheet determines name lookup; an omitted base uses
+the first source sheet. A hidden sheet-local alias retains that lookup even when the validation
+is used on another sheet. The original name remains a dependency, including aliases, relative
+areas and supported scalar expressions. Caller coordinates and unqualified source areas remain
+those of the validated cell. Undefined source-name operands and missing source-sheet references
+remain unresolved; literal-list helpers cannot capture them. Invalid specified bases fail under
+both policies before helper sheets are added.
+
 Rules without a condition can retain an input prompt. Plain help/error paragraphs preserve
 ODF collapsed whitespace, explicit spaces, tabs, breaks, multiple paragraphs and escaped
 literal text. Native allow-blank and input/error visibility flags retain the ODF defaults
@@ -561,8 +576,9 @@ policy; they are never truncated.
 
 Sorted list presentation requires a further collation mapping. Strict conversion fails;
 explicit loss permission retains every entry in authored order and diagnoses the unsorted
-presentation. Date/time conditions, expression/range list sources, formula or cell-reference
-operands, custom predicates and other condition grammars remain unsupported. Strict conversion fails;
+presentation. Date/time conditions, general list-source expressions, relative areas without an
+explicit base, formula or cell-reference comparison operands, custom predicates and other
+condition grammars remain unsupported. Strict conversion fails;
 explicit loss permission omits the rule and diagnoses each bound cell record at its source
 location. Rich message styles, links, macros and other unmapped content also require diagnosed
 loss. No formula is evaluated, no list is sorted, and no existing invalid value is removed.
@@ -571,7 +587,7 @@ interactive validation behavior, Unicode-length mode or delete/paste policy.
 
 Bindings retain compact rectangles and join adjacent rows with identical column spans/rules.
 A blank rule can cover the entire XLSX grid without materializing its cells or rows.
-Undefined names, duplicate definitions/collections, invalid flags and definitions after sheets
+Undefined validation-rule identities, duplicate definitions/collections, invalid flags and definitions after sheets
 fail as invalid input. `validation.ods.xml` ties this profile to two sheets, four definitions,
 seven native regions, plain messages and stored values. Independent checks resolve live
 worksheet relationships and compare covered areas separately from rule spelling and cell data.
@@ -584,6 +600,16 @@ and cells are accepted only as proven list sources. The qualified representation
 renamed/moved helper parts, split bindings, horizontal and shared/rich-string storage, scoped
 names and unambiguous short inline lists. Native package state and these checks do not certify
 an editor's dropdown item limits, future recalculation, coercion, paste or deletion behavior.
+
+`validation-sources.ods.xml` separately checks two original sheets, six source names and 38
+bindings, including two-dimensional and relative areas, base-sheet shadowing, unresolved
+identities, repeated bindings, messages and original formula caches. Its independent reader follows
+live package relationships and verifies source coordinates and original name dependencies, not
+just current choice values. Copied sources, changed scopes, altered duplicate rules and changed
+original content fail. Equivalent helper names, reference-form INDEX, split/duplicate bindings
+and moved live parts pass. Pinned Calc validity auditing agrees on twelve controlled source/native
+cases and observes source edits changing membership. This is in-memory auditing, not interactive
+entry, dropdown UI or Excel qualification; two-dimensional list acceptance is consumer-specific.
 
 ## Database ranges and filters
 

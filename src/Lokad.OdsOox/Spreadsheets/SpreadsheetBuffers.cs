@@ -101,7 +101,7 @@ internal sealed class RowBuffer : IDisposable
 internal sealed class SheetNames : IDisposable
 {
     private readonly List<string> names = [];
-    private readonly HashSet<string> unique = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, int> unique = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> referenced = new(StringComparer.OrdinalIgnoreCase);
     private readonly Dictionary<int, PrintTitles> titles = [];
     private readonly Dictionary<int, string> areas = [];
@@ -110,15 +110,16 @@ internal sealed class SheetNames : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
-    public bool ContainsSheet(string name) => unique.Contains(name);
-    public bool IsAuxiliaryNameTaken(string name) => unique.Contains(name) || referenced.Contains(name);
+    public bool ContainsSheet(string name) => unique.ContainsKey(name);
+    public int IndexOfSheet(string name) => unique.TryGetValue(name, out var index) ? index : -1;
+    public bool IsAuxiliaryNameTaken(string name) => unique.ContainsKey(name) || referenced.Contains(name);
 
     public void Reference(string name)
     {
         // Helper-like identities must stay unavailable even when the original worksheet is
         // missing. Retain distinct referenced identities, never processed formula/link history.
         if (name.Length > 31 || !name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
-            || unique.Contains(name) || referenced.Contains(name)) { return; }
+            || unique.ContainsKey(name) || referenced.Contains(name)) { return; }
         referenceBytes = checked(referenceBytes + 512);
         context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes + referenceBytes));
         referenced.Add(name);
@@ -148,7 +149,7 @@ internal sealed class SheetNames : IDisposable
             titles.EnsureCapacity(capacity);
             areas.EnsureCapacity(capacity);
         }
-        if (!unique.Add(name))
+        if (!unique.TryAdd(name, names.Count))
         {
             context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidSheetName, "Sheet names must be unique under ordinal case-insensitive comparison.");
         }

@@ -21,7 +21,10 @@ internal sealed partial class OpenFormula
         if (first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
         { return range ? first.Address + ":" + last.Address : first.Address; }
         if (baseAddress is null)
-        { context.Invalid("A relative named expression/range requires a base-cell address."); }
+        {
+            if (validationRange) { return UnsupportedReference("Relative validation areas without an explicit base-cell address have no implemented mapping."); }
+            context.Invalid("A relative named expression/range requires a base-cell address.");
+        }
         if (nameBase is null)
         {
             var parsed = Endpoint(baseAddress);
@@ -69,7 +72,9 @@ internal sealed partial class OpenFormula
         {
             if (coordinate == 0 || fixedAxis) { return coordinate.ToString(CultureInfo.InvariantCulture); }
             var offset = coordinate - origin;
-            var call = function + "()";
+            // Explicit zero-offset references also retain the caller in array contexts
+            // such as list validation; argumentless ROW/COLUMN can lose that context.
+            var call = function == "ROW" ? "ROW($A1)" : "COLUMN(A$1)";
             if (offset == 0) { return call; }
             var expression = call + (offset > 0 ? "+" : "") + offset.ToString(CultureInfo.InvariantCulture);
             var outside = offset > 0 ? ">" + upper.ToString(CultureInfo.InvariantCulture) : "<1";

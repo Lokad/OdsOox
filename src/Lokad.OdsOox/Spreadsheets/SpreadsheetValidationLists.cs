@@ -3,11 +3,15 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class LiteralValidationList(string name, string[] entries)
+internal class ValidationListSource(string name)
 {
     public string Name { get; } = name;
-    public IReadOnlyList<string> Entries { get; } = entries;
     public bool Used { get; set; }
+}
+
+internal sealed class LiteralValidationList(string name, string[] entries) : ValidationListSource(name)
+{
+    public IReadOnlyList<string> Entries { get; } = entries;
     public int Sheet { get; set; }
     public int FirstRow { get; set; }
 }
@@ -21,10 +25,10 @@ internal sealed partial class SpreadsheetValidations
     private readonly List<LiteralValidationList> lists = [];
     private readonly List<ValidationSourceSheet> sourceSheets = [];
     private long retainedListEntries;
-    public IReadOnlyList<LiteralValidationList> Lists => lists;
 
-    private ValidationCondition? CompileList(ReadOnlySpan<char> source)
+    private ValidationCondition? CompileList(ReadOnlySpan<char> source, string? basis)
     {
+        if (source.Length != 0 && source[0] != '"') { return CompileSourceList(source, basis); }
         var remaining = source; var count = 0; long characters = 0;
         while (true)
         {

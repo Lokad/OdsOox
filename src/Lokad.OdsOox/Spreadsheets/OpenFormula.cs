@@ -17,6 +17,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
+    private bool validationRange;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 
     public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress)
@@ -217,10 +218,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
         var inheritedEnd = split >= 0 && last.Value.Sheet is null
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
+        if (validationRange && !SupportedValidationRange(first.Value, inheritedEnd)) { return null; }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
         var sheet = first.Value.Sheet;
-        if (last.Value.Sheet is { } end && end != sheet) { sheet = (sheet ?? context.Sheet) + ":" + end; }
+        if (last.Value.Sheet is { } end && !string.Equals(end, sheet, StringComparison.OrdinalIgnoreCase)) { sheet = (sheet ?? context.Sheet) + ":" + end; }
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
         return split < 0 ? result : result + ":" + last.Value.Address;
     }

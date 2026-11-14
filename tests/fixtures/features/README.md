@@ -822,3 +822,46 @@ metadata exception hides those differences. Forced recalculation is development 
 Excel editing and rendered appearance remain unqualified. Source, schema, native intent and
 reference evidence are under `artifacts/conversion/relative-names/` and
 `artifacts/assessment/m3-relative-names-v2/`. The pinned build SDK is prerelease RC3.
+
+### Spreadsheet live validation sources
+
+`validation-sources.ods.xml` is an original MIT ODF 1.3 workbook with two sheets, six
+source names and 38 validation bindings. It includes fixed/caller/cross-sheet, horizontal,
+whole-axis, rectangular and relative areas; named aliases/scalars; base-sheet shadowing;
+unresolved names/sheets; repeated bindings; messages; Unicode/literal escapes; and original
+formula caches, empty strings and blanks. Live choices stay in their original worksheets.
+
+The independent reader follows active workbook/worksheet/shared-string relationships and
+compares source coordinates and original name dependencies. It rejects snapshots with equal
+current choices, changed lookup scopes, altered duplicates, changed original content and stale
+canonical parts. Equivalent helper names, reference-form INDEX, split/duplicate bindings,
+boolean spellings and moved live parts pass. Original caller names can use verified local
+copies with or without a global fallback; every selected copy is checked. Formula comparisons
+decode native string escapes and preserve case inside quoted string literals.
+
+Source content passes Jing ODF 1.3 grammar/datatype validation. Native output passes SDK/OPC
+and complete intent. Unmodified workbook/styles and the published defined-name/validation
+component types pass XSD; complete worksheets retain 60 `xml:space`/simple `ST_Xstring`
+findings. Invalid source booleans, native scopes and validation types fail their schema controls.
+No production attributes are removed. Admission/cancellation, held workbook I/O, concurrent
+budgets and mixed literal/live-source capture have public-API controls.
+
+Pinned LibreOffice 26.8.2.2 validity auditing compares twelve controlled source/native inputs.
+All 976 trials agree, including text versus numeric scalar choices, relative names/areas,
+caller sheets, local/global shadowing, omitted bases and two-dimensional membership. Thirty-six
+source edits independently change membership. A further view-selection probe keeps relative
+results when native active cells move away from A1. The shared explicit caller references
+also retain all 31 expected results in the prior relative-name workbook after forced native
+recalculation. UNO setters plus `showInvalid()` are in-memory auditing, not interactive entry,
+dropdown UI or Excel qualification. Two-dimensional list UI remains consumer-specific.
+
+The authored reference export and repeat finish and pass SDK/OPC. Repeat payloads and
+empty-allowlist normalized packages agree while raw ZIPs differ. Native/reference raw, payload
+and normalized comparisons all fail. Raw inspection distinguishes changed base-sheet name
+lookup, dropdown suppression, message whitespace, relative `#REF!` definitions, stored empty
+strings and caches from equivalent local caller-name copies and unused list operators.
+Relative A1 forms outside the bounded reader grammar remain reader limitations, not automatic
+content-loss findings. No visual pass is claimed. Raw probes, schemas, reference comparisons
+and current native/source evidence remain under `artifacts/conversion/validation-sources/`
+and `artifacts/assessment/m3-validation-sources-v2/`. Packages remain local; SDK 11 remains
+prerelease RC3.

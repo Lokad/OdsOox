@@ -15,7 +15,7 @@ internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea?
 // It never reads cell values or calculates the workbook. Reference bounds, caller
 // coordinates and native guard predicates are checked independently of the writer.
 internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column,
-    Func<string, NameValue> name, List<string> errors)
+    Func<string, string?, NameValue> name, List<string> errors)
 {
     private int position;
     private int depth;
@@ -86,7 +86,14 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
             if (position > start) { return NameValue.Numeric(long.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture)); }
             var identifier = Word(); if (identifier.Length == 0) { throw new FormatException(); }
-            if (!Take("(")) { return name(identifier); }
+            if (!Take("(")) { return name(identifier, null); }
+            // The generated caller references are relative to a name's native A1
+            // anchor. Read only their unambiguous zero-offset axis here; arbitrary
+            // relative A1 references remain outside this independent grammar.
+            if (identifier.Equals("ROW", StringComparison.OrdinalIgnoreCase) && Take("$A1"))
+            { Need(")"); return NameValue.Numeric(row); }
+            if (identifier.Equals("COLUMN", StringComparison.OrdinalIgnoreCase) && Take("A$1"))
+            { Need(")"); return NameValue.Numeric(column); }
             var arguments = new List<NameValue>();
             if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
             switch (identifier.ToUpperInvariant())
@@ -111,7 +118,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
 
     private bool TryReference(out NameValue value)
     {
-        var saved = position; var targetSheet = sheet; value = default;
+        var saved = position; var targetSheet = sheet; var qualified = false; value = default;
         if (position < text.Length && text[position] == '\'')
         {
             position++; var buffer = new System.Text.StringBuilder(); var closed = false;
@@ -122,13 +129,19 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                 if (position < text.Length && text[position] == '\'') { position++; buffer.Append('\''); continue; }
                 closed = true; break;
             }
-            if (!closed || !Take("!")) { throw new FormatException(); } targetSheet = buffer.ToString();
+            if (!closed || !Take("!")) { throw new FormatException(); } targetSheet = buffer.ToString(); qualified = true;
         }
         else
         {
-            var word = Word(); if (word.Length != 0 && Take("!")) { targetSheet = word; } else { position = saved; }
+            var word = Word(); if (word.Length != 0 && Take("!")) { targetSheet = word; qualified = true; } else { position = saved; }
         }
         if (Take("#REF!")) { value = NameValue.Failure("#REF!"); return true; }
+        if (qualified)
+        {
+            var start = position; var identifier = Word();
+            if (identifier.Length != 0 && !CellLike(identifier)) { value = name(identifier, targetSheet); return true; }
+            position = start;
+        }
         if (!Coordinate(out var first)) { position = saved; return false; }
         var colon = position;
         if (Take(":"))
@@ -151,6 +164,12 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             return NameValue.Reference(new(targetSheet, a.Shape == 1 ? 1 : Math.Min(a.Row, b.Row), a.Shape == 2 ? 1 : Math.Min(a.Column, b.Column),
                 a.Shape == 1 ? 1048576 : Math.Max(a.Row, b.Row), a.Shape == 2 ? 16384 : Math.Max(a.Column, b.Column)));
         }
+    }
+
+    private static bool CellLike(string text)
+    {
+        var i = 0; while (i < text.Length && char.IsAsciiLetter(text[i])) { i++; }
+        return i > 0 && i < text.Length && text.AsSpan(i).IndexOfAnyExceptInRange('0', '9') < 0;
     }
 
     private bool Coordinate(out (int Row, int Column, int Shape, bool Fixed) coordinate)

@@ -17,7 +17,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         if (name is null) { return; }
         var rule = definitions.Resolve(name);
         if (rule.Condition is null)
-        { context.Unsupported("The cell's content-validation rule is outside the supported literal-validation profile and its binding is omitted."); return; }
+        { context.Unsupported("The cell's content-validation rule is outside the supported validation profile and its binding is omitted."); return; }
         if (rule.Condition.List is { } list) { list.Used = true; }
         var key = (column, column + columns - 1, rule);
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)
@@ -62,7 +62,11 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
             await Attribute("sqref", address).ConfigureAwait(false);
             if (condition.List is { } source)
-            { await writer.WriteElementStringAsync(null, "formula1", Main, source.Name).ConfigureAwait(false); }
+            {
+                await writer.WriteStartElementAsync(null, "formula1", Main).ConfigureAwait(false);
+                await XlsxWriter.WriteTextAsync(writer, definitions.ListFormula(source)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             else if (condition.First is { } first)
             { await writer.WriteElementStringAsync(null, "formula1", Main, first).ConfigureAwait(false); }
             if (condition.Second is { } second)

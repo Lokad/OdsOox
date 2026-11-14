@@ -8,6 +8,9 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class RelativeNameExpectations
 {
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
+        => Check(path, intent, new HashSet<(string Name, int? Scope)>());
+
+    internal static IReadOnlyList<string> Check(string path, JsonElement intent, IReadOnlySet<(string Name, int? Scope)> auxiliaryNames)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -33,14 +36,14 @@ public static class RelativeNameExpectations
         foreach (var spec in nameSpecs)
         {
             var identity = spec.GetProperty("name").GetString() ?? ""; var specScope = SpecScope(spec); var actual = Select(identity, specScope); var expanded = false;
-            // A caller-sheet global may be represented by one equivalent local copy
-            // per original sheet. Check every copy; duplication alone is not loss.
-            if (actual.Length == 0 && specScope is null && spec.GetProperty("kind").GetString() == "reference" && spec.GetProperty("sheetMode").GetString() == "caller")
+            // Caller-sheet globals may use local copies, with or without a global
+            // fallback. Resolve each caller's selected definition and check every copy.
+            if (specScope is null && spec.GetProperty("kind").GetString() == "reference" && spec.GetProperty("sheetMode").GetString() == "caller")
             {
-                expanded = true; var copies = new List<XElement>();
+                expanded = true; var copies = new List<XElement>(actual); Require(actual.Length <= 1, "A caller-sheet global is ambiguous.");
                 for (var i = 0; i < sheets.Length; i++)
                 {
-                    var local = Select(identity, i); Require(local.Length == 1, "A caller-sheet name lacks an unambiguous local copy."); copies.AddRange(local);
+                    var local = Select(identity, i); Require(local.Length <= 1 && (local.Length == 1 || actual.Length == 1), "A caller-sheet name lacks an unambiguous definition."); copies.AddRange(local);
                 }
                 actual = copies.ToArray();
             }
@@ -55,7 +58,8 @@ public static class RelativeNameExpectations
             if (actual.Length == 0 || !expanded && actual.Length != 1) { continue; }
             foreach (var caller in sheets.Select(Name))
             {
-                var selected = expanded ? actual.Where(n => Scope(n) is { } id && Name(sheets[id]) == caller).ToArray() : actual;
+                var selected = expanded ? Select(identity, Array.FindIndex(sheets, n => Name(n) == caller)) : actual;
+                if (expanded && selected.Length == 0) { selected = Select(identity, null); }
                 if (selected.Length != 1) { continue; }
                 foreach (var address in profile.GetProperty("cases").EnumerateArray().Select(n => n.GetString() ?? ""))
                 {
@@ -67,7 +71,7 @@ public static class RelativeNameExpectations
                 }
             }
         }
-        Require(claimed.Count == names.Length, "Unexpected native named-expression identities/scopes.");
+        Require(names.All(n => claimed.Contains(n) || auxiliaryNames.Contains((Name(n), Scope(n)))), "Unexpected native named-expression identities/scopes.");
         var calc = book.Root?.Element(s + "calcPr");
         Require((string?)calc?.Attribute("calcMode") == "auto" && (string?)calc?.Attribute("fullCalcOnLoad") is "1" or "true", "Named workbook recalculation intent differs.");
         return errors;
@@ -77,9 +81,9 @@ public static class RelativeNameExpectations
             if (!active.Add(definition)) { return NameValue.Failure("#NAME?"); }
             try
             {
-                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(definition.Value), caller, row, column, identifier =>
+                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(definition.Value), caller, row, column, (identifier, qualifier) =>
                 {
-                    var id = Array.FindIndex(sheets, n => string.Equals(Name(n), caller, StringComparison.OrdinalIgnoreCase));
+                    var id = Array.FindIndex(sheets, n => string.Equals(Name(n), qualifier ?? caller, StringComparison.OrdinalIgnoreCase));
                     var local = Select(identifier, id >= 0 ? id : null); var found = local.Length == 0 ? Select(identifier, null) : local;
                     if (found.Length != 1) { Require(found.Length == 0, "A target alias has ambiguous scope."); return NameValue.Failure("#NAME?"); }
                     return Evaluate(found[0], caller, row, column, active);
@@ -137,7 +141,8 @@ public static class RelativeNameExpectations
                     default: throw new InvalidDataException("Unknown authored cell type.");
                 }
                 var formula = wanted.TryGetProperty("formula", out var expression) ? expression.GetString() : null;
-                Require(string.Equals(cell?.Element(s + "f")?.Value, formula, StringComparison.OrdinalIgnoreCase), "Original formula presence/identity differs.");
+                var actualFormula = cell?.Element(s + "f") is { } f ? ContentExpectations.DecodeXstring(f.Value) : null;
+                Require(SameFormula(actualFormula, formula), "Original formula presence/identity differs.");
             }
         }
 
@@ -186,5 +191,18 @@ public static class RelativeNameExpectations
             return at > 0 && column <= 16384 && int.TryParse(value.AsSpan(at), NumberStyles.None, CultureInfo.InvariantCulture, out row) && row is > 0 and <= 1048576;
         }
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
+    }
+
+    private static bool SameFormula(string? actual, string? expected)
+    {
+        if (actual is null || expected is null) { return actual == expected; }
+        if (actual.Length != expected.Length) { return false; }
+        var literal = false;
+        for (var i = 0; i < actual.Length; i++)
+        {
+            if (literal ? actual[i] != expected[i] : char.ToUpperInvariant(actual[i]) != char.ToUpperInvariant(expected[i])) { return false; }
+            if (actual[i] == '"') { literal = !literal; }
+        }
+        return true;
     }
 }

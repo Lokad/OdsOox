@@ -3,13 +3,13 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record ValidationCondition(string Type, string Operator, string? First, string? Second, LiteralValidationList? List);
+internal sealed record ValidationCondition(string Type, string Operator, string? First, string? Second, ValidationListSource? List);
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
 
-// Definitions precede tables in ODF. Only literal operands are compiled: no evaluation,
-// relative-reference rebasing, date-serial inference or dependency on worksheet contents.
-internal sealed partial class SpreadsheetValidations(IMemoryBudget budget, ConversionContext context) : IDisposable
+// Definitions precede tables in ODF. Native list references remain live; source cells
+// are not evaluated or snapshotted into a replacement list.
+internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formulas, SheetNames workbook, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
     private const string Text = OdfPackage.Text;
@@ -47,7 +47,8 @@ internal sealed partial class SpreadsheetValidations(IMemoryBudget budget, Conve
         if (name is null) { context.Invalid("A content validation requires a name."); }
         if (rules.ContainsKey(name)) { context.Invalid("A content-validation name is duplicated."); }
         var source = reader.GetAttribute("condition", Table);
-        using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0)) * 8));
+        var basis = reader.GetAttribute("base-cell-address", Table);
+        using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0) + (basis?.Length ?? 0)) * 8));
         var condition = Compile(source, reader);
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
@@ -91,7 +92,7 @@ internal sealed partial class SpreadsheetValidations(IMemoryBudget budget, Conve
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
-        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression); }
+        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, reader.GetAttribute("base-cell-address", Table)); }
         var type = "textLength";
         if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
         else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
@@ -131,7 +132,7 @@ internal sealed partial class SpreadsheetValidations(IMemoryBudget budget, Conve
 
         ValidationCondition? Unsupported()
         {
-            context.Unsupported("Only literal string lists and whole-number, decimal or text-length validation with literal decimal comparisons or bounds are mapped; this rule is omitted.");
+            context.Unsupported("Only mapped list sources and whole-number, decimal or text-length validation with literal decimal comparisons or bounds are supported; this rule is omitted.");
             return null;
         }
     }
@@ -251,7 +252,7 @@ internal sealed partial class SpreadsheetValidations(IMemoryBudget budget, Conve
     {
         characters = checked(characters + count);
         // Definitions, dictionary capacity/copy overlap, strings and bounded output escapes.
-        var required = checked(65536 + characters * 8 + retainedListEntries * 64 + (rules.Count + lists.Count + 1L) * 1024);
+        var required = checked(65536 + characters * 8 + retainedListEntries * 64 + (rules.Count + lists.Count + references.Count + 1L) * 1024);
         var bytes = checked((required + 65535) / 65536 * 65536);
         if (reservation is null) { reservation = context.Reserve(budget, bytes); }
         else { context.Grow(reservation, bytes); }

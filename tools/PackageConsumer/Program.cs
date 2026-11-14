@@ -848,8 +848,8 @@ using (var zip = new ZipArchive(relativeNamesOutput, ZipArchiveMode.Read, true))
     XElement Definition(string name) => names.Single(n => (string?)n.Attribute("name") == name && n.Attribute("localSheetId") is null);
     var fixedGrid = "'Entry O''Brien'!$A$1:$XFD$1048576";
     if (names.Length != 15 || !book.Descendants(s + "sheet").Select(n => (string?)n.Attribute("name")).SequenceEqual(new[] { "Entry O'Brien", "Other" })
-        || Definition("Previous").Value != "INDEX(" + fixedGrid + ",IF(ROW()-1<1,1048577,ROW()-1),IF(COLUMN()-1<1,16385,COLUMN()-1))"
-        || Definition("BaseCell").Value != "INDEX(" + fixedGrid + ",ROW(),COLUMN())"
+        || Definition("Previous").Value != "INDEX(" + fixedGrid + ",IF(ROW($A1)-1<1,1048577,ROW($A1)-1),IF(COLUMN(A$1)-1<1,16385,COLUMN(A$1)-1))"
+        || Definition("BaseCell").Value != "INDEX(" + fixedGrid + ",ROW($A1),COLUMN(A$1))"
         || Definition("Here").Value != "$F$6" || Definition("HereColumns").Value != "$A:$B" || Definition("Rate").Value != "7"
         || Definition("AliasPrevious").Value != "Previous"
         || !Definition("ColumnsWindow").Value.StartsWith("INDEX(" + fixedGrid + ",0,1):INDEX(", StringComparison.Ordinal)
@@ -868,6 +868,44 @@ using (var zip = new ZipArchive(relativeNamesOutput, ZipArchiveMode.Read, true))
     }
 }
 Console.WriteLine($"ODS -> XLSX: relative named references, scoped aliases, whole axes, grid guards and original formula caches verified; {relativeNamesOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
+using var validationSourcesInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "validation-sources.ods"));
+using var validationSourcesOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(validationSourcesInput, validationSourcesOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!validationSourcesInput.CanRead || !validationSourcesOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed live validation-source ownership failed."); }
+using (var zip = new ZipArchive(validationSourcesOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing live validation-source part.")).Open(); return XDocument.Load(stream); }
+    var book = Read("xl/workbook.xml"); var names = book.Descendants(s + "definedName").ToArray();
+    if (names.Length != 21 || names.Count(n => (string?)n.Attribute("hidden") == "1") != 15
+        || !book.Descendants(s + "sheet").Select(n => (string?)n.Attribute("name")).SequenceEqual(new[] { "Entry", "Choices O'Brien" })
+        || names.Single(n => (string?)n.Attribute("name") == "RelativeChoice").Value != "INDEX('Entry'!$A$1:$XFD$1048576,IF(ROW($A1)-2<1,1048577,ROW($A1)-2),IF(COLUMN(A$1)-2<1,16385,COLUMN(A$1)-2)):INDEX('Entry'!$A$1:$XFD$1048576,ROW($A1),IF(COLUMN(A$1)-2<1,16385,COLUMN(A$1)-2))")
+    { throw new InvalidDataException("Installed original names, relative caller references or live-source identities differ."); }
+    foreach (var part in new[] { "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml" })
+    {
+        var sheet = Read(part); var rules = sheet.Descendants(s + "dataValidation").ToArray(); var cells = sheet.Descendants(s + "c").ToDictionary(n => (string?)n.Attribute("r") ?? "");
+        XElement Rule(string address) => rules.Single(n => (string?)n.Attribute("sqref") == address);
+        XElement Source(string address)
+        {
+            var formula = Rule(address).Element(s + "formula1")?.Value ?? ""; var offset = formula.LastIndexOf('!');
+            return names.Single(n => (string?)n.Attribute("name") == formula[(offset + 1)..]);
+        }
+        if (rules.Length != 16 || Source("D1").Value != "'Entry'!$A$2:$A$5" || Source("D3").Value != "$A$2:$A$5"
+            || Source("D4").Value != "'Choices O''Brien'!$A$2:$A$5" || Source("D5").Value != "'Entry'!$H$5:$J$5"
+            || Source("F8").Value != "'Entry'!$A$2:$B$5" || Source("D2").Value != "Choice_β_x005F_x0041_"
+            || (string?)Source("D2").Attribute("localSheetId") != "0" || (string?)Source("F3").Attribute("localSheetId") != "1"
+            || Source("D9").Value != "UnresolvedChoice_x005F_x0041_" || Source("D10").Value != "'_OdsOoxValidation'!$A$2:$A$5"
+            || Source("F7").Value != "RelativeChoice" || Source("F9").Value != "Rate"
+            || (string?)Rule("D4").Attribute("showDropDown") != "1" || (string?)Rule("D2").Attribute("promptTitle") != "Live β _x005F_x0041_"
+            || Rule("D11:E12").Element(s + "formula1")?.Value != Rule("D1").Element(s + "formula1")?.Value
+            || cells["F1"].Element(s + "f")?.Value != "SUM(H2:H3)" || cells["F1"].Element(s + "v")?.Value != "99"
+            || cells["H1"].Element(s + "f")?.Value != "UnresolvedChoice_x005F_x0041_" || cells["H1"].Element(s + "v")?.Value != "99"
+            || cells["H4"].Element(s + "f")?.Value != "\"Keep Case _x005F_x0041_\"" || (string?)cells["J1"].Attribute("t") != "inlineStr")
+        { throw new InvalidDataException("Installed live areas, source-name dependencies/scopes, bindings, messages or original cells/caches differ."); }
+    }
+}
+Console.WriteLine($"ODS -> XLSX: live validation areas, base-sheet name lookup, relative caller references, two-dimensional lists and original cells/caches verified; {validationSourcesOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {

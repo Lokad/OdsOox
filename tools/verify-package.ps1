@@ -51,7 +51,7 @@ foreach ($fixture in @('typed', 'whitespace', 'date-style', 'formula')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/conformant/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Conformant consumer fixture packaging failed.' }
 }
-foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks', 'print', 'views', 'print-headers', 'pictures', 'comments', 'validation', 'filters', 'conditional', 'list-validation', 'relative-names')) {
+foreach ($fixture in @('number-formats', 'formulas', 'hyperlinks', 'print', 'views', 'print-headers', 'pictures', 'comments', 'validation', 'filters', 'conditional', 'list-validation', 'relative-names', 'validation-sources')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Feature consumer fixture packaging failed.' }
 }
@@ -122,6 +122,8 @@ $receipt = @{
     odsOrderedConditionalRulesTargetsAndDefaultBindings = $true
     odsLiteralListsAndIndependentOriginalBindings = $true
     odsRelativeNamesScopesWholeAxesAndOriginalCaches = $true
+    odsLiveValidationSourcesScopesRelativeAreasAndOriginalCaches = $true
+    odsValidationSourcesFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'validation-sources.ods') -Algorithm SHA256).Hash
     odsRelativeNamesFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'relative-names.ods') -Algorithm SHA256).Hash
     odsListValidationFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'list-validation.ods') -Algorithm SHA256).Hash
     odsFilterFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'filters.ods') -Algorithm SHA256).Hash

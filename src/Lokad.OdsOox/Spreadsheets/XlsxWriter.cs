@@ -377,16 +377,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await WriteTextAsync(writer, definition.Expression).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            foreach (var list in validations.Lists)
+            foreach (var definition in validations.NameDefinitions(workbook))
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (!list.Used) { continue; }
                 if (!definitionsStarted) { await writer.WriteStartElementAsync(null, "definedNames", Main).ConfigureAwait(false); definitionsStarted = true; }
                 await writer.WriteStartElementAsync(null, "definedName", Main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "name", null, list.Name).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "name", null, definition.Name).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "hidden", null, "1").ConfigureAwait(false);
-                var sheet = "'" + sheets[list.Sheet - 1].Replace("'", "''", StringComparison.Ordinal) + "'!$A$";
-                await WriteTextAsync(writer, sheet + Invariant(list.FirstRow) + ":$A$" + Invariant(list.FirstRow + list.Entries.Count - 1)).ConfigureAwait(false);
+                if (definition.Sheet is { } scope) { await writer.WriteAttributeStringAsync(null, "localSheetId", null, Invariant(scope)).ConfigureAwait(false); }
+                await WriteTextAsync(writer, definition.Expression).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             for (var index = 0; index < sheets.Count; index++)

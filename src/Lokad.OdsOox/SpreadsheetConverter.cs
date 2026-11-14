@@ -53,7 +53,7 @@ public static class SpreadsheetConverter
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);
         using var formulas = new SpreadsheetFormulas(sheets, scope, context);
-        using var validations = new SpreadsheetValidations(scope, context);
+        using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var filters = new SpreadsheetFilters(scope, context);
         await filters.ReadAsync(package).ConfigureAwait(false);
         using var views = new SpreadsheetViews(scope, context);

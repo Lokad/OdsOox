@@ -311,3 +311,15 @@ declared named-parent chain contributes differential properties; family defaults
 fallbacks for the base, not resets implied by the target. Equal standalone native formats do
 not establish equivalent source declarations. Keep renderer/reference default-style defects
 separate from the source-intent expectation.
+
+Live-list qualification checks source coordinates and original name dependencies independently
+of current cell values. A copied choice range is not equivalent to a live reference. Resolve
+name lookup from the validation's authored base, then check caller-relative coordinates at the
+binding. Cover unresolved identities, helpers, scalar names and each equivalent local copy.
+Schema-valid source/scope, cache, message, binding and duplicate-rule mutations must fail intent.
+Pinned Calc `showInvalid()` auditing supplies separate membership evidence: twelve controlled
+source/native cases agree across 976 trials, and 36 source edits change membership. Shared
+caller-reference generation also retains all 31 authored relative-name recalculation results.
+These development checks do not establish interactive entry, dropdown UI or Excel behavior.
+Reference export/repeat, exact ZIP/payload/normalized comparisons, schema results and visual
+evidence remain separate; the metadata allowlist stays empty.

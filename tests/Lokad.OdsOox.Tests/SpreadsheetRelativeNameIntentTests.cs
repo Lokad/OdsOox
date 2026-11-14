@@ -41,6 +41,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
     [InlineData("live-sheet")]
     [InlineData("live-workbook")]
     [InlineData("changed-local-copy")]
+    [InlineData("changed-local-copy-with-global")]
     public async Task ValidSchemaCannotHideChangedReferenceMeaningOrSourceContent(string change)
     {
         await WithFixture((path, expected) =>
@@ -51,11 +52,11 @@ public sealed class SpreadsheetRelativeNameIntentTests
                 switch (change)
                 {
                     case "offset": previous.Value = previous.Value.Replace("-1", "-2", StringComparison.Ordinal); break;
-                    case "row-guard": previous.Value = previous.Value.Replace("IF(ROW()-1<1,1048577,ROW()-1)", "ROW()-1", StringComparison.Ordinal); break;
-                    case "column-guard": previous.Value = previous.Value.Replace("IF(COLUMN()-1<1,16385,COLUMN()-1)", "COLUMN()-1", StringComparison.Ordinal); break;
-                    case "upper-row": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(ROW()+1>1048576,1048577,ROW()+1)", "1", StringComparison.Ordinal); break;
-                    case "upper-column": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(COLUMN()+1>16384,16385,COLUMN()+1)", "1", StringComparison.Ordinal); break;
-                    case "swapped-axes": previous.Value = previous.Value.Replace("ROW()", "SWAP()", StringComparison.Ordinal).Replace("COLUMN()", "ROW()", StringComparison.Ordinal).Replace("SWAP()", "COLUMN()", StringComparison.Ordinal); break;
+                    case "row-guard": previous.Value = previous.Value.Replace("IF(ROW($A1)-1<1,1048577,ROW($A1)-1)", "ROW($A1)-1", StringComparison.Ordinal); break;
+                    case "column-guard": previous.Value = previous.Value.Replace("IF(COLUMN(A$1)-1<1,16385,COLUMN(A$1)-1)", "COLUMN(A$1)-1", StringComparison.Ordinal); break;
+                    case "upper-row": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(ROW($A1)+1>1048576,1048577,ROW($A1)+1)", "1", StringComparison.Ordinal); break;
+                    case "upper-column": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(COLUMN(A$1)+1>16384,16385,COLUMN(A$1)+1)", "1", StringComparison.Ordinal); break;
+                    case "swapped-axes": previous.Value = previous.Value.Replace("ROW($A1)", "SWAP()", StringComparison.Ordinal).Replace("COLUMN(A$1)", "ROW($A1)", StringComparison.Ordinal).Replace("SWAP()", "COLUMN(A$1)", StringComparison.Ordinal); break;
                     case "absolute-axis": edit.Name("MixedColumn").Value = edit.Name("MixedColumn").Value[..^2] + "3)"; break;
                     case "whole-axis": edit.Name("ColumnsWindow").Value = edit.Name("ColumnsWindow").Value.Replace(",0,1)", ",0,2)", StringComparison.Ordinal); break;
                     case "caller-sheet": edit.Name("Dynamic").Value = edit.Name("Dynamic").Value.Replace("INDEX(", "INDEX('Entry O''Brien'!", StringComparison.Ordinal); break;
@@ -75,6 +76,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
                     case "live-sheet": edit.MoveSheet(); edit.Cell("E5").Element(S + "v")?.SetValue("44"); break;
                     case "live-workbook": edit.MoveWorkbook(); edit.Name("Rate").Value = "8"; break;
                     case "changed-local-copy": edit.LocalCopies(); edit.Book.Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == "Here" && (string?)n.Attribute("localSheetId") == "1").Value = "$F$7"; break;
+                    case "changed-local-copy-with-global": edit.LocalCopies(true); edit.Book.Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == "Here" && (string?)n.Attribute("localSheetId") == "1").Value = "$F$7"; break;
                     default: throw new ArgumentException(change);
                 }
                 edit.Save();
@@ -95,6 +97,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
     [InlineData("shared-strings")]
     [InlineData("live-move")]
     [InlineData("local-copies")]
+    [InlineData("local-copies-with-global")]
     public async Task EquivalentNativeReferencesAndStoragePassCompleteIntent(string representation)
     {
         await WithFixture((path, expected) =>
@@ -105,7 +108,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
                 switch (representation)
                 {
                     case "zero-predicate": previous.Value = previous.Value.Replace("<1", "<=0", StringComparison.Ordinal); break;
-                    case "inverted-predicate": previous.Value = previous.Value.Replace("IF(ROW()-1<1,1048577,ROW()-1)", "IF(ROW()-1>=1,ROW()-1,1048577)", StringComparison.Ordinal); break;
+                    case "inverted-predicate": previous.Value = previous.Value.Replace("IF(ROW($A1)-1<1,1048577,ROW($A1)-1)", "IF(ROW($A1)-1>=1,ROW($A1)-1,1048577)", StringComparison.Ordinal); break;
                     case "parentheses": previous.Value = " ( " + previous.Value + " ) "; break;
                     case "function-case": foreach (var name in edit.Book.Descendants(S + "definedName")) { name.Value = name.Value.ToLowerInvariant(); } break;
                     case "index-area": edit.Name("BaseCell").Value = edit.Name("BaseCell").Value[..^1] + ",1)"; break;
@@ -115,6 +118,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
                     case "shared-strings": edit.SharedStrings(); break;
                     case "live-move": edit.MoveSheet(); edit.MoveWorkbook(); break;
                     case "local-copies": edit.LocalCopies(); break;
+                    case "local-copies-with-global": edit.LocalCopies(true); break;
                     default: throw new ArgumentException(representation);
                 }
                 edit.Save();
@@ -181,12 +185,15 @@ public sealed class SpreadsheetRelativeNameIntentTests
             Relationships.Root?.Add(new XElement(P + "Relationship", new XAttribute("Id", "liveStrings"), new XAttribute("Type", R.NamespaceName + "/sharedStrings"), new XAttribute("Target", "live-strings.xml")));
         }
         public void LocalCopies()
+            => LocalCopies(false);
+
+        public void LocalCopies(bool keepGlobal)
         {
             foreach (var name in new[] { "Dynamic", "Here", "HereColumns" })
             {
                 var original = Name(name); var parent = Assert.IsType<XElement>(original.Parent);
                 for (var i = 0; i < 2; i++) { var copy = new XElement(original); copy.SetAttributeValue("localSheetId", i); parent.Add(copy); }
-                original.Remove();
+                if (!keepGlobal) { original.Remove(); }
             }
         }
         private void Override(string path, string kind) => Types.Root?.Add(new XElement(C + "Override", new XAttribute("PartName", "/" + path), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml." + kind + "+xml")));

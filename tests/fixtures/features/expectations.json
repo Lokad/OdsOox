@@ -3803,6 +3803,1580 @@
         ]
       },
       "calculateOnLoad": true
+    },
+    "validation-sources": {
+      "namedReferences": {
+        "sheets": [
+          {
+            "name": "Entry",
+            "cells": {
+              "A1": {
+                "type": "string",
+                "value": "Live sources β _x0041_"
+              },
+              "B1": {
+                "type": "blank"
+              },
+              "C1": {
+                "type": "blank"
+              },
+              "D1": {
+                "type": "string",
+                "value": "stored D1"
+              },
+              "E1": {
+                "type": "blank"
+              },
+              "F1": {
+                "type": "number",
+                "value": "99",
+                "formula": "SUM(H2:H3)"
+              },
+              "G1": {
+                "type": "blank"
+              },
+              "H1": {
+                "type": "number",
+                "value": "99",
+                "formula": "UnresolvedChoice_x0041_"
+              },
+              "I1": {
+                "type": "blank"
+              },
+              "J1": {
+                "type": "string",
+                "value": ""
+              },
+              "A2": {
+                "type": "string",
+                "value": "One"
+              },
+              "B2": {
+                "type": "string",
+                "value": "MatrixOne"
+              },
+              "C2": {
+                "type": "blank"
+              },
+              "D2": {
+                "type": "string",
+                "value": "stored D2"
+              },
+              "E2": {
+                "type": "blank"
+              },
+              "F2": {
+                "type": "blank"
+              },
+              "G2": {
+                "type": "blank"
+              },
+              "H2": {
+                "type": "number",
+                "value": "11"
+              },
+              "I2": {
+                "type": "blank"
+              },
+              "J2": {
+                "type": "blank"
+              },
+              "A3": {
+                "type": "string",
+                "value": "comma,choice"
+              },
+              "B3": {
+                "type": "string",
+                "value": "MatrixTwo"
+              },
+              "C3": {
+                "type": "blank"
+              },
+              "D3": {
+                "type": "string",
+                "value": "stored D3"
+              },
+              "E3": {
+                "type": "blank"
+              },
+              "F3": {
+                "type": "string",
+                "value": "stored F3"
+              },
+              "G3": {
+                "type": "blank"
+              },
+              "H3": {
+                "type": "number",
+                "value": "22"
+              },
+              "I3": {
+                "type": "blank"
+              },
+              "J3": {
+                "type": "blank"
+              },
+              "A4": {
+                "type": "string",
+                "value": ""
+              },
+              "B4": {
+                "type": "blank"
+              },
+              "C4": {
+                "type": "blank"
+              },
+              "D4": {
+                "type": "string",
+                "value": "stored D4"
+              },
+              "E4": {
+                "type": "blank"
+              },
+              "F4": {
+                "type": "blank"
+              },
+              "G4": {
+                "type": "blank"
+              },
+              "H4": {
+                "type": "string",
+                "value": "Keep Case _x0041_",
+                "formula": "\"Keep Case _x0041_\""
+              },
+              "I4": {
+                "type": "blank"
+              },
+              "J4": {
+                "type": "blank"
+              },
+              "A5": {
+                "type": "string",
+                "value": "One"
+              },
+              "B5": {
+                "type": "blank"
+              },
+              "C5": {
+                "type": "blank"
+              },
+              "D5": {
+                "type": "string",
+                "value": "stored D5"
+              },
+              "E5": {
+                "type": "blank"
+              },
+              "F5": {
+                "type": "blank"
+              },
+              "G5": {
+                "type": "blank"
+              },
+              "H5": {
+                "type": "string",
+                "value": "left;choice"
+              },
+              "I5": {
+                "type": "string",
+                "value": "comma,choice"
+              },
+              "J5": {
+                "type": "string",
+                "value": ""
+              },
+              "A6": {
+                "type": "blank"
+              },
+              "B6": {
+                "type": "blank"
+              },
+              "C6": {
+                "type": "blank"
+              },
+              "D6": {
+                "type": "string",
+                "value": "stored D6"
+              },
+              "E6": {
+                "type": "blank"
+              },
+              "F6": {
+                "type": "string",
+                "value": "stored F6"
+              },
+              "G6": {
+                "type": "blank"
+              },
+              "H6": {
+                "type": "blank"
+              },
+              "I6": {
+                "type": "blank"
+              },
+              "J6": {
+                "type": "blank"
+              },
+              "A7": {
+                "type": "blank"
+              },
+              "B7": {
+                "type": "blank"
+              },
+              "C7": {
+                "type": "blank"
+              },
+              "D7": {
+                "type": "string",
+                "value": "stored D7"
+              },
+              "E7": {
+                "type": "blank"
+              },
+              "F7": {
+                "type": "string",
+                "value": "stored F7"
+              },
+              "G7": {
+                "type": "blank"
+              },
+              "H7": {
+                "type": "blank"
+              },
+              "I7": {
+                "type": "blank"
+              },
+              "J7": {
+                "type": "blank"
+              },
+              "A8": {
+                "type": "blank"
+              },
+              "B8": {
+                "type": "blank"
+              },
+              "C8": {
+                "type": "blank"
+              },
+              "D8": {
+                "type": "string",
+                "value": "stored D8"
+              },
+              "E8": {
+                "type": "blank"
+              },
+              "F8": {
+                "type": "string",
+                "value": "stored F8"
+              },
+              "G8": {
+                "type": "blank"
+              },
+              "H8": {
+                "type": "blank"
+              },
+              "I8": {
+                "type": "blank"
+              },
+              "J8": {
+                "type": "blank"
+              },
+              "A9": {
+                "type": "blank"
+              },
+              "B9": {
+                "type": "blank"
+              },
+              "C9": {
+                "type": "blank"
+              },
+              "D9": {
+                "type": "string",
+                "value": "stored D9"
+              },
+              "E9": {
+                "type": "blank"
+              },
+              "F9": {
+                "type": "string",
+                "value": "stored F9"
+              },
+              "G9": {
+                "type": "blank"
+              },
+              "H9": {
+                "type": "blank"
+              },
+              "I9": {
+                "type": "blank"
+              },
+              "J9": {
+                "type": "blank"
+              },
+              "A10": {
+                "type": "blank"
+              },
+              "B10": {
+                "type": "blank"
+              },
+              "C10": {
+                "type": "blank"
+              },
+              "D10": {
+                "type": "string",
+                "value": "stored D10"
+              },
+              "E10": {
+                "type": "blank"
+              },
+              "F10": {
+                "type": "blank"
+              },
+              "G10": {
+                "type": "blank"
+              },
+              "H10": {
+                "type": "blank"
+              },
+              "I10": {
+                "type": "blank"
+              },
+              "J10": {
+                "type": "blank"
+              },
+              "A11": {
+                "type": "blank"
+              },
+              "A12": {
+                "type": "blank"
+              },
+              "B11": {
+                "type": "blank"
+              },
+              "B12": {
+                "type": "blank"
+              },
+              "C11": {
+                "type": "blank"
+              },
+              "C12": {
+                "type": "blank"
+              },
+              "D11": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "D12": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "E11": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "E12": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "F11": {
+                "type": "blank"
+              },
+              "F12": {
+                "type": "blank"
+              },
+              "G11": {
+                "type": "blank"
+              },
+              "G12": {
+                "type": "blank"
+              },
+              "H11": {
+                "type": "blank"
+              },
+              "H12": {
+                "type": "blank"
+              },
+              "I11": {
+                "type": "blank"
+              },
+              "I12": {
+                "type": "blank"
+              },
+              "J11": {
+                "type": "blank"
+              },
+              "J12": {
+                "type": "blank"
+              }
+            }
+          },
+          {
+            "name": "Choices O'Brien",
+            "cells": {
+              "A1": {
+                "type": "string",
+                "value": "Live sources β _x0041_"
+              },
+              "B1": {
+                "type": "blank"
+              },
+              "C1": {
+                "type": "blank"
+              },
+              "D1": {
+                "type": "string",
+                "value": "stored D1"
+              },
+              "E1": {
+                "type": "blank"
+              },
+              "F1": {
+                "type": "number",
+                "value": "99",
+                "formula": "SUM(H2:H3)"
+              },
+              "G1": {
+                "type": "blank"
+              },
+              "H1": {
+                "type": "number",
+                "value": "99",
+                "formula": "UnresolvedChoice_x0041_"
+              },
+              "I1": {
+                "type": "blank"
+              },
+              "J1": {
+                "type": "string",
+                "value": ""
+              },
+              "A2": {
+                "type": "string",
+                "value": "OtherOne"
+              },
+              "B2": {
+                "type": "string",
+                "value": "MatrixOne"
+              },
+              "C2": {
+                "type": "blank"
+              },
+              "D2": {
+                "type": "string",
+                "value": "stored D2"
+              },
+              "E2": {
+                "type": "blank"
+              },
+              "F2": {
+                "type": "blank"
+              },
+              "G2": {
+                "type": "blank"
+              },
+              "H2": {
+                "type": "number",
+                "value": "11"
+              },
+              "I2": {
+                "type": "blank"
+              },
+              "J2": {
+                "type": "blank"
+              },
+              "A3": {
+                "type": "string",
+                "value": "OtherTwo"
+              },
+              "B3": {
+                "type": "string",
+                "value": "MatrixTwo"
+              },
+              "C3": {
+                "type": "blank"
+              },
+              "D3": {
+                "type": "string",
+                "value": "stored D3"
+              },
+              "E3": {
+                "type": "blank"
+              },
+              "F3": {
+                "type": "string",
+                "value": "stored F3"
+              },
+              "G3": {
+                "type": "blank"
+              },
+              "H3": {
+                "type": "number",
+                "value": "22"
+              },
+              "I3": {
+                "type": "blank"
+              },
+              "J3": {
+                "type": "blank"
+              },
+              "A4": {
+                "type": "string",
+                "value": ""
+              },
+              "B4": {
+                "type": "blank"
+              },
+              "C4": {
+                "type": "blank"
+              },
+              "D4": {
+                "type": "string",
+                "value": "stored D4"
+              },
+              "E4": {
+                "type": "blank"
+              },
+              "F4": {
+                "type": "blank"
+              },
+              "G4": {
+                "type": "blank"
+              },
+              "H4": {
+                "type": "string",
+                "value": "Keep Case _x0041_",
+                "formula": "\"Keep Case _x0041_\""
+              },
+              "I4": {
+                "type": "blank"
+              },
+              "J4": {
+                "type": "blank"
+              },
+              "A5": {
+                "type": "string",
+                "value": "OtherOne"
+              },
+              "B5": {
+                "type": "blank"
+              },
+              "C5": {
+                "type": "blank"
+              },
+              "D5": {
+                "type": "string",
+                "value": "stored D5"
+              },
+              "E5": {
+                "type": "blank"
+              },
+              "F5": {
+                "type": "blank"
+              },
+              "G5": {
+                "type": "blank"
+              },
+              "H5": {
+                "type": "string",
+                "value": "left;choice"
+              },
+              "I5": {
+                "type": "string",
+                "value": "comma,choice"
+              },
+              "J5": {
+                "type": "string",
+                "value": ""
+              },
+              "A6": {
+                "type": "blank"
+              },
+              "B6": {
+                "type": "blank"
+              },
+              "C6": {
+                "type": "blank"
+              },
+              "D6": {
+                "type": "string",
+                "value": "stored D6"
+              },
+              "E6": {
+                "type": "blank"
+              },
+              "F6": {
+                "type": "string",
+                "value": "stored F6"
+              },
+              "G6": {
+                "type": "blank"
+              },
+              "H6": {
+                "type": "blank"
+              },
+              "I6": {
+                "type": "blank"
+              },
+              "J6": {
+                "type": "blank"
+              },
+              "A7": {
+                "type": "blank"
+              },
+              "B7": {
+                "type": "blank"
+              },
+              "C7": {
+                "type": "blank"
+              },
+              "D7": {
+                "type": "string",
+                "value": "stored D7"
+              },
+              "E7": {
+                "type": "blank"
+              },
+              "F7": {
+                "type": "string",
+                "value": "stored F7"
+              },
+              "G7": {
+                "type": "blank"
+              },
+              "H7": {
+                "type": "blank"
+              },
+              "I7": {
+                "type": "blank"
+              },
+              "J7": {
+                "type": "blank"
+              },
+              "A8": {
+                "type": "blank"
+              },
+              "B8": {
+                "type": "blank"
+              },
+              "C8": {
+                "type": "blank"
+              },
+              "D8": {
+                "type": "string",
+                "value": "stored D8"
+              },
+              "E8": {
+                "type": "blank"
+              },
+              "F8": {
+                "type": "string",
+                "value": "stored F8"
+              },
+              "G8": {
+                "type": "blank"
+              },
+              "H8": {
+                "type": "blank"
+              },
+              "I8": {
+                "type": "blank"
+              },
+              "J8": {
+                "type": "blank"
+              },
+              "A9": {
+                "type": "blank"
+              },
+              "B9": {
+                "type": "blank"
+              },
+              "C9": {
+                "type": "blank"
+              },
+              "D9": {
+                "type": "string",
+                "value": "stored D9"
+              },
+              "E9": {
+                "type": "blank"
+              },
+              "F9": {
+                "type": "string",
+                "value": "stored F9"
+              },
+              "G9": {
+                "type": "blank"
+              },
+              "H9": {
+                "type": "blank"
+              },
+              "I9": {
+                "type": "blank"
+              },
+              "J9": {
+                "type": "blank"
+              },
+              "A10": {
+                "type": "blank"
+              },
+              "B10": {
+                "type": "blank"
+              },
+              "C10": {
+                "type": "blank"
+              },
+              "D10": {
+                "type": "string",
+                "value": "stored D10"
+              },
+              "E10": {
+                "type": "blank"
+              },
+              "F10": {
+                "type": "blank"
+              },
+              "G10": {
+                "type": "blank"
+              },
+              "H10": {
+                "type": "blank"
+              },
+              "I10": {
+                "type": "blank"
+              },
+              "J10": {
+                "type": "blank"
+              },
+              "A11": {
+                "type": "blank"
+              },
+              "A12": {
+                "type": "blank"
+              },
+              "B11": {
+                "type": "blank"
+              },
+              "B12": {
+                "type": "blank"
+              },
+              "C11": {
+                "type": "blank"
+              },
+              "C12": {
+                "type": "blank"
+              },
+              "D11": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "D12": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "E11": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "E12": {
+                "type": "string",
+                "value": "stored repeated"
+              },
+              "F11": {
+                "type": "blank"
+              },
+              "F12": {
+                "type": "blank"
+              },
+              "G11": {
+                "type": "blank"
+              },
+              "G12": {
+                "type": "blank"
+              },
+              "H11": {
+                "type": "blank"
+              },
+              "H12": {
+                "type": "blank"
+              },
+              "I11": {
+                "type": "blank"
+              },
+              "I12": {
+                "type": "blank"
+              },
+              "J11": {
+                "type": "blank"
+              },
+              "J12": {
+                "type": "blank"
+              }
+            }
+          }
+        ],
+        "names": [
+          {
+            "name": "Choice_β_x0041_",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "fixed": 2
+            },
+            "lastRow": {
+              "fixed": 5
+            },
+            "firstColumn": {
+              "fixed": 1
+            },
+            "lastColumn": {
+              "fixed": 1
+            },
+            "targetSheet": "Entry"
+          },
+          {
+            "name": "Choice_β_x0041_",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "fixed": 2
+            },
+            "lastRow": {
+              "fixed": 5
+            },
+            "firstColumn": {
+              "fixed": 1
+            },
+            "lastColumn": {
+              "fixed": 1
+            },
+            "targetSheet": "Choices O'Brien",
+            "scopeSheet": "Entry"
+          },
+          {
+            "name": "CallerChoices",
+            "kind": "reference",
+            "sheetMode": "caller",
+            "firstRow": {
+              "fixed": 2
+            },
+            "lastRow": {
+              "fixed": 5
+            },
+            "firstColumn": {
+              "fixed": 1
+            },
+            "lastColumn": {
+              "fixed": 1
+            }
+          },
+          {
+            "name": "ChoicesAlias",
+            "kind": "alias",
+            "alias": "CallerChoices"
+          },
+          {
+            "name": "Rate",
+            "kind": "number",
+            "value": 7
+          },
+          {
+            "name": "RelativeChoice",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": -2
+            },
+            "lastRow": {
+              "offset": 0
+            },
+            "firstColumn": {
+              "offset": -2
+            },
+            "lastColumn": {
+              "offset": -2
+            },
+            "targetSheet": "Entry"
+          }
+        ],
+        "cases": [
+          "A1",
+          "D5",
+          "F7",
+          "XFD1048576"
+        ]
+      },
+      "liveLists": [
+        {
+          "sheet": "Entry",
+          "address": "D1",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D2",
+          "allowBlank": false,
+          "showList": true,
+          "help": {
+            "title": "Live β _x0041_",
+            "text": "Choose a source value.\nKeep\tspacing",
+            "display": true
+          },
+          "error": {
+            "title": "Check source",
+            "text": "Use a live member.",
+            "style": "warning",
+            "display": true
+          },
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          },
+          "dependency": {
+            "name": "Choice_β_x0041_",
+            "scopeSheet": "Entry"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D3",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D4",
+          "allowBlank": false,
+          "showList": false,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D5",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              5,
+              8,
+              5,
+              10
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D6",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              1,
+              1,
+              1048576,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D7",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          },
+          "dependency": {
+            "name": "ChoicesAlias"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D8",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              2,
+              16384
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D9",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "dependency": {
+            "name": "UnresolvedChoice_x0041_"
+          },
+          "unresolved": true
+        },
+        {
+          "sheet": "Entry",
+          "address": "D10",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "_OdsOoxValidation",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "F3",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          },
+          "dependency": {
+            "name": "Choice_β_x0041_"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "F6",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              4,
+              4,
+              6,
+              4
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "F7",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              5,
+              4,
+              7,
+              4
+            ]
+          },
+          "dependency": {
+            "name": "RelativeChoice"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "F8",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              2
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "F9",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "dependency": {
+            "name": "Rate"
+          },
+          "number": 7
+        },
+        {
+          "sheet": "Entry",
+          "address": "D11",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "E11",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "D12",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "E12",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D1",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D2",
+          "allowBlank": false,
+          "showList": true,
+          "help": {
+            "title": "Live β _x0041_",
+            "text": "Choose a source value.\nKeep\tspacing",
+            "display": true
+          },
+          "error": {
+            "title": "Check source",
+            "text": "Use a live member.",
+            "style": "warning",
+            "display": true
+          },
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          },
+          "dependency": {
+            "name": "Choice_β_x0041_",
+            "scopeSheet": "Entry"
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D3",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D4",
+          "allowBlank": false,
+          "showList": false,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D5",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              5,
+              8,
+              5,
+              10
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D6",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              1,
+              1,
+              1048576,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D7",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          },
+          "dependency": {
+            "name": "ChoicesAlias"
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D8",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Choices O'Brien",
+            "bounds": [
+              2,
+              1,
+              2,
+              16384
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D9",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "dependency": {
+            "name": "UnresolvedChoice_x0041_"
+          },
+          "unresolved": true
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D10",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "_OdsOoxValidation",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "F3",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          },
+          "dependency": {
+            "name": "Choice_β_x0041_"
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "F6",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              4,
+              4,
+              6,
+              4
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "F7",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              5,
+              4,
+              7,
+              4
+            ]
+          },
+          "dependency": {
+            "name": "RelativeChoice"
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "F8",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              2
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "F9",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "dependency": {
+            "name": "Rate"
+          },
+          "number": 7
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D11",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "E11",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "D12",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        },
+        {
+          "sheet": "Choices O'Brien",
+          "address": "E12",
+          "allowBlank": false,
+          "showList": true,
+          "help": null,
+          "error": null,
+          "area": {
+            "sheet": "Entry",
+            "bounds": [
+              2,
+              1,
+              5,
+              1
+            ]
+          }
+        }
+      ]
     }
   },
   "documents": {

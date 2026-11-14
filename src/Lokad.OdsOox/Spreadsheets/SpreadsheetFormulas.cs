@@ -16,6 +16,28 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
     public bool HasCells { get; private set; }
 
+    public string? CompileValidationRange(string source, string? basis)
+    {
+        Admit();
+        var expression = compiler.TranslateValidationRange(source, basis);
+        if (expression is not null && compiler.RelativeBaseSheet is { } sheet) { RequireBase(sheet); }
+        return expression;
+    }
+
+    public bool TryValidationBase(string? source, out string? sheet)
+    {
+        Admit();
+        if (!compiler.TryValidationBase(source, out sheet)) { return false; }
+        if (sheet is not null) { RequireBase(sheet); }
+        return true;
+    }
+
+    private void RequireBase(string sheet)
+    {
+        if (bases.Contains(sheet)) { return; }
+        strings = checked(strings + sheet.Length * 4L + 256); Admit(); bases.Add(sheet);
+    }
+
     public CellFormula? ReadCell(XmlPart xml)
     {
         var value = xml.Reader.GetAttribute("formula", OdfPackage.Table);
@@ -86,10 +108,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 if (formula is { } compiled)
                 {
-                    if (compiler.RelativeBaseSheet is { } basis && !bases.Contains(basis))
-                    {
-                        strings = checked(strings + basis.Length * 4L + 256); Admit(); bases.Add(basis);
-                    }
+                    if (compiler.RelativeBaseSheet is { } basis) { RequireBase(basis); }
                     strings = checked(strings + compiled.Expression.Length * 4L);
                     Admit();
                     definitions.Add(new(name, sheet, compiled.Expression));
@@ -111,7 +130,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!sheets.ContainsSheet(basis))
-            { context.Invalid("A relative named expression/range uses a base worksheet that does not exist: " + basis + "."); }
+            { context.Invalid("A formula or validation uses a base worksheet that does not exist: " + basis + "."); }
         }
     }
 

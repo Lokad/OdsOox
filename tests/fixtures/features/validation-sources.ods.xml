@@ -1,0 +1,311 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <!-- Original MIT project-authored live validation sources; cached values are intentionally retained. -->
+  <office:body>
+    <office:spreadsheet>
+      <table:content-validations>
+        <table:content-validation table:name="Fixed" table:condition="of:cell-content-is-in-list([$Entry.$A$2:.$A$5])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Named" table:condition="of:cell-content-is-in-list(Choice_β_x0041_)" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted">
+          <table:help-message table:display="true" table:title="Live β _x0041_">
+            <text:p>Choose  a source value.</text:p>
+            <text:p>Keep<text:tab/>spacing</text:p>
+          </table:help-message>
+          <table:error-message table:display="true" table:title="Check source" table:message-type="warning">
+            <text:p>Use a live member.</text:p>
+          </table:error-message>
+        </table:content-validation>
+        <table:content-validation table:name="Caller" table:condition="of:cell-content-is-in-list([.$A$2:.$A$5])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Cross" table:condition="of:cell-content-is-in-list([$'Choices O''Brien'.$A$2:.$A$5])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="none"/>
+        <table:content-validation table:name="Horizontal" table:condition="of:cell-content-is-in-list([$Entry.$H$5:.$J$5])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Column" table:condition="of:cell-content-is-in-list([.$A:.$A])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Alias" table:condition="of:cell-content-is-in-list(ChoicesAlias)" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Row" table:condition="of:cell-content-is-in-list([.$2:.$2])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Undefined" table:condition="of:cell-content-is-in-list(UnresolvedChoice_x0041_)" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Missing" table:condition="of:cell-content-is-in-list([$'_OdsOoxValidation'.$A$2:.$A$5])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Relative" table:condition="of:cell-content-is-in-list([$Entry.A1:.A3])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="RelativeName" table:condition="of:cell-content-is-in-list(RelativeChoice)" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Rectangle" table:condition="of:cell-content-is-in-list([$Entry.$A$2:.$B$5])" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Number" table:condition="of:cell-content-is-in-list(Rate)" table:base-cell-address="$Entry.$C$3" table:allow-empty-cell="false" table:display-list="unsorted"/>
+        <table:content-validation table:name="Global" table:condition="of:cell-content-is-in-list(Choice_β_x0041_)" table:base-cell-address="$'Choices O''Brien'.$D$1" table:allow-empty-cell="false" table:display-list="unsorted"/>
+      </table:content-validations>
+      <table:table table:name="Entry">
+        <table:table-column table:number-columns-repeated="10"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Live sources β _x0041_"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D1" table:content-validation-name="Fixed"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="99" table:formula="of:=SUM([.H2:.H3])"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="99" table:formula="of:=UnresolvedChoice_x0041_"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="One"/>
+          <table:table-cell office:value-type="string" office:string-value="MatrixOne"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D2" table:content-validation-name="Named"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="11"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="comma,choice"/>
+          <table:table-cell office:value-type="string" office:string-value="MatrixTwo"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D3" table:content-validation-name="Caller"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F3" table:content-validation-name="Global"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="22"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D4" table:content-validation-name="Cross"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="Keep Case _x0041_" table:formula="of:=&quot;Keep Case _x0041_&quot;"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="One"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D5" table:content-validation-name="Horizontal"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="left;choice"/>
+          <table:table-cell office:value-type="string" office:string-value="comma,choice"/>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D6" table:content-validation-name="Column"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F6" table:content-validation-name="Relative"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D7" table:content-validation-name="Alias"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F7" table:content-validation-name="RelativeName"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D8" table:content-validation-name="Row"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F8" table:content-validation-name="Rectangle"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D9" table:content-validation-name="Undefined"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F9" table:content-validation-name="Number"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D10" table:content-validation-name="Missing"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row table:number-rows-repeated="2">
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored repeated" table:content-validation-name="Fixed" table:number-columns-repeated="2"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:named-expressions>
+          <table:named-range table:name="Choice_β_x0041_" table:cell-range-address="$'Choices O''Brien'.$A$2:.$A$5"/>
+        </table:named-expressions>
+      </table:table>
+      <table:table table:name="Choices O'Brien">
+        <table:table-column table:number-columns-repeated="10"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Live sources β _x0041_"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D1" table:content-validation-name="Fixed"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="99" table:formula="of:=SUM([.H2:.H3])"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="99" table:formula="of:=UnresolvedChoice_x0041_"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="OtherOne"/>
+          <table:table-cell office:value-type="string" office:string-value="MatrixOne"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D2" table:content-validation-name="Named"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="11"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="OtherTwo"/>
+          <table:table-cell office:value-type="string" office:string-value="MatrixTwo"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D3" table:content-validation-name="Caller"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F3" table:content-validation-name="Global"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="22"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D4" table:content-validation-name="Cross"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="Keep Case _x0041_" table:formula="of:=&quot;Keep Case _x0041_&quot;"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="OtherOne"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D5" table:content-validation-name="Horizontal"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="left;choice"/>
+          <table:table-cell office:value-type="string" office:string-value="comma,choice"/>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D6" table:content-validation-name="Column"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F6" table:content-validation-name="Relative"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D7" table:content-validation-name="Alias"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F7" table:content-validation-name="RelativeName"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D8" table:content-validation-name="Row"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F8" table:content-validation-name="Rectangle"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D9" table:content-validation-name="Undefined"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored F9" table:content-validation-name="Number"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored D10" table:content-validation-name="Missing"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row table:number-rows-repeated="2">
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="stored repeated" table:content-validation-name="Fixed" table:number-columns-repeated="2"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+      </table:table>
+      <table:named-expressions>
+        <table:named-range table:name="Choice_β_x0041_" table:cell-range-address="$Entry.$A$2:.$A$5"/>
+        <table:named-expression table:name="CallerChoices" table:expression="[.$A$2:.$A$5]"/>
+        <table:named-expression table:name="ChoicesAlias" table:expression="CallerChoices"/>
+        <table:named-expression table:name="Rate" table:expression="7"/>
+        <table:named-range table:name="RelativeChoice" table:cell-range-address="$Entry.A1:.A3" table:base-cell-address="$Entry.$C$3"/>
+      </table:named-expressions>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

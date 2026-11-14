@@ -157,6 +157,14 @@ an auxiliary sheet from binding an originally missing target. Capacity and strin
 admitted; repeated references retain no processed-cell history. No extra source pass or live
 package-reader reopening is needed.
 
+Live validation sources reuse the formula owner's bounded parser/reference scratch. The
+validation owner retains only actual source expressions, native alias identities and lookup
+bases, admitting strings, list growth and copy overlap before retention. Source cells remain
+in their original streamed worksheets. The existing sheet-name owner indexes native scopes;
+distinct required bases stay under the formula owner and are checked before literal helpers
+are added. Aliases survive awaited worksheet/workbook I/O and cancellation cleanup alongside
+the ordinary validation definitions and bindings.
+
 Spreadsheet database ranges use a conversion-local planning owner for actual range identities,
 compiled criteria and sheet matching. One preliminary XML pass skips table bodies without
 retaining rows. An iterative predicate builder admits authored terms/set entries, logical frames
