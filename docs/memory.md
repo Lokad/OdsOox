@@ -165,6 +165,14 @@ Omitted criteria do not remain charged through worksheet I/O. Retained string ca
 wildcard and ST_Xstring escape scratch/copies. Plans survive awaited worksheet and workbook-name
 writes, including outstanding I/O after cancellation; processed rows do not accumulate history.
 
+Spreadsheet named references share the formula owner's admitted token/frame/output scratch and
+retained definitions. Generated native references remain bounded by target formula limits;
+growth and retained-copy overlap are included in the coarse reservation. Required base-sheet
+identities have a distinct-name index admitted before insertion and are validated against source
+worksheets before validation helpers are prepared. Repeated base text retains one identity.
+Definitions and indexes survive awaited final workbook I/O, including cancellation during an
+outstanding write; the borrowed root remains available for later or concurrent conversions.
+
 Document TOCs retain only actual index identities, compact native instructions and two saved
 paragraph endpoints under a conversion-local owner. The preliminary pass runs only when the
 content/style scan found an index. Its iterative frames admit capacity before growth. Saved

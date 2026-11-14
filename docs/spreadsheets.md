@@ -111,7 +111,7 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Printed headers/footers | Literal/multiline/rich text, page/count/sheet/file fields, left/center/right and first/even variants, fixed area reservation | Authored multipage fixture, command interpretation and schema-valid mutation controls |
 | Movable split panes | Diagnose and fail | Explicit lossy fallback retains the active pane's cell/scrolling while removing movable splits |
 | Formulas | Token-based OpenFormula translation, scalar caches and recalculation intent | Frozen formula case and independent three-sheet feature grid |
-| Defined names | Workbook/sheet scope, constants and absolute named expressions/ranges | Scope/identity mutation controls; relative base-cell rebasing remains unsupported |
+| Defined names | Workbook/sheet scope, constants, absolute references and same-sheet/fixed-sheet 2D relative names | Independent caller/grid-edge/whole-axis checks; worksheet displacement remains unsupported |
 | Whole-cell hyperlinks | External URI relationships, internal cell/range/name locations, titles and declared fonts | Independent two-sheet fixture, target mutations, repeated-range and lifetime controls |
 | Error caches | Seven native errors when explicitly marked by the Calc value-type extension | Error-versus-literal-string control; unknown errors fail |
 | Unknown ODF scalar types and unmapped temporal domains | Diagnose and fail | Unsupported scalar boundary |
@@ -447,12 +447,25 @@ arrays, matrix/spill formulas, labels and external source references remain unsu
 target profile limits formulas to 8,192 decoded characters, 64 nested functions and 255 arguments
 per function. Invalid mapped grammar and coordinate bounds fail in either content policy.
 
-Named constants and expressions/ranges containing fully absolute, explicitly sheet-qualified
-references retain workbook or sheet scope through native `definedName` entries. Names resolve
+Named constants and expressions/ranges retain workbook or sheet scope through native
+`definedName` entries. Names resolve
 case-insensitively and duplicates in a scope fail. The supported name profile uses letters,
 digits and underscores, excludes target cell-reference/reserved names and limits names to 255
-characters. Relative names requiring `base-cell-address` rebasing are diagnosed; they are not
-silently made absolute. Source scopes and print-title definitions can coexist.
+characters. Unprefixed named expressions default to OpenFormula; a leading equals sign is
+optional. An explicit formula prefix resolves through its XML namespace binding.
+
+Relative row/column coordinates use the offset from `table:base-cell-address` at each name
+use. The base must identify one existing source worksheet and cell; dollar signs on that
+base are optional. Fixed target worksheets and relative qualifiers naming the base worksheet
+are supported. An omitted target worksheet follows the caller; a sheet-local name keeps its
+scope when invoked from another worksheet. Fully absolute coordinates on an omitted worksheet
+need no rebasing anchor. Cells, rectangular areas and whole-row/column areas retain their
+reference meaning through native reference-form `INDEX` and caller `ROW`/`COLUMN` coordinates.
+Derived coordinates outside the XLSX grid yield `#REF!`; zero cannot become a whole axis by
+accident. Generated functions and characters count against the native nesting/length bounds.
+Relative worksheet displacement and relative 3D areas remain explicitly diagnosed. Source
+scopes and print-title definitions can coexist. These translations preserve original caches;
+they add no calculation engine or auxiliary data grid.
 
 Numeric lexical precision, booleans, strings (including empty strings) and missing caches remain
 distinct. String formula caches use `t="str"`; they cannot retain rich text runs, so that loss

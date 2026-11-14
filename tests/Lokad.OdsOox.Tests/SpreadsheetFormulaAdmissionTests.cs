@@ -145,7 +145,7 @@ public sealed class SpreadsheetFormulaAdmissionTests
 
     [Theory]
     [InlineData("<table:named-expression table:name=\"R1C1\" table:expression=\"of:=1\"/>")]
-    [InlineData("<table:named-range table:name=\"Relative\" table:base-cell-address=\"Sheet.C3\" table:cell-range-address=\"Sheet.A1\"/>")]
+    [InlineData("<table:named-range table:name=\"Relative\" table:base-cell-address=\"Sheet.C3\" table:cell-range-address=\"Other.A1\"/>")]
     public async Task UnmappedNamesAndRelativeBasesAreExplicitLosses(string definitions)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

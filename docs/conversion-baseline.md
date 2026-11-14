@@ -108,6 +108,19 @@ picture cell, rounded extents and differing layout remain visible without normal
 
 ## Daily and live checks
 
+Relative-name qualification checks native reference results at independent caller coordinates,
+including scope, mixed axes, whole rows/columns and both grid edges. It checks original cells,
+formula uses and caches separately. Development-only symbolic reading is a bounded fixture
+profile, not a spreadsheet calculation engine. Pinned source/native import probes explicitly
+set both ODFRecalcMode and OOXMLRecalcMode to 0 (hard recalculation), since retained stale caches
+cannot prove correct references. On the authored relative-name fixture, native recalculation
+matches every independently expected value/error. Source import instead returns zero for two
+uses whose derived row is zero; that discrepancy remains recorded against the ODF offset/error
+rules. Reference export also changes stored caches and negative-relative definitions. Raw,
+payload and normalized native/reference comparisons fail; repeat reference payloads agree
+while raw archives differ. No metadata exception or Excel editor/visual pass follows from
+those calculation checks.
+
 Header/footer qualification resolves part references, local relationships, scoped styles and
 stored numbering separately from rendered repetitions. Check every duplicated equivalent part;
 do not choose an arbitrary first/last copy or count duplication alone as content loss. Explicit

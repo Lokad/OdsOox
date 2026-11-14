@@ -775,3 +775,50 @@ and owned-process audit are retained, and it is excluded from passing qualificat
 clean build completed after those readers exited. Exact delivery evidence and current
 source/package bindings are under `artifacts/conversion/list-validation/delivery/` and
 `artifacts/tests/list-validation/delivery-v2/`. Packages remain local and unpublished.
+
+### Spreadsheet relative named references
+
+`relative-names.ods.xml` is an original MIT ODF 1.3 workbook with two sheets and fifteen
+source name identities. An apostrophe-containing sheet name, global/local shadowing,
+aliases, constants, caller-sheet references, mixed fixed/relative axes, named ranges and
+whole-row/column areas have independently authored offsets. Every formula cache is deliberately
+`99`, including a use whose derived row is zero. Original numeric cells, Unicode/literal
+escape text, stored empty strings and blanks remain separate expectations.
+
+The fixture reader follows live OPC workbook/worksheet/shared-string relationships and
+checks every original cell, formula and cache. A development-only symbolic reference reader
+checks each name from both caller sheets at eight asymmetric/grid-edge positions. Expected
+areas come from the authored offsets, independently of the conversion writer. Equivalent
+guard predicates, parentheses, function case, reference-form `INDEX` area numbers, whole-grid
+notation and local copies of caller-sheet globals pass. Every local copy is checked; a changed
+duplicate fails. Other valid-schema mutations change offsets, bounds, axes, scopes, aliases,
+original cells or live parts while preserving stale canonical copies. These comparisons do
+not normalize package bytes or provide a general spreadsheet evaluator.
+
+Source content passes ODF 1.3 Jing `-i`; native output passes SDK/OPC and complete intent.
+Unmodified workbook/styles and the published defined-name XSD component pass. Complete native
+worksheets keep their four existing `xml:space`/simple `ST_Xstring` findings; no attributes are
+removed. Missing-name and invalid-scope schema controls fail independently of content checks.
+Native formula nesting/length include generated reference functions. Invalid bases fail in
+both policies, and worksheet displacement/relative 3D areas remain explicitly unsupported.
+Admission/cancellation, held workbook writes, shared concurrent budgets and repeated base
+identity storage have focused public-API controls. A first resource fixture used cell-like
+`Name1` identities and was corrected to `Name_1`; its failed run remains retained.
+
+Pinned LibreOffice 26.8.2.2 runs explicitly set ODFRecalcMode and OOXMLRecalcMode to 0. Native
+import/recalculation matches all independently expected formula results, including local
+names invoked from the other sheet and whole-axis `ROWS`/`COLUMNS`. All stale caches change.
+Source recalculation instead returns zero for the two boundary uses whose derived row is
+zero. The expected error follows the relative-offset rules in ODF Part 3 §§19.597.8/19.639
+and the invalid-reference rules in Part 4 §5.8; the discrepancy is retained.
+
+Completed reference export/repeat pass SDK. Their uncompressed payloads and empty-allowlist
+normalized packages agree, while raw archives differ. Native/reference raw, payload and
+normalized comparisons all fail. The reference replaces five negative-relative definitions
+with qualified `#REF!`, expands three caller-sheet globals into sheet-local copies and changes
+original caches. Local-copy representation alone is not content loss; unresolved relative A1
+forms remain a reader limitation, separate from confirmed changed definitions/caches. No
+metadata exception hides those differences. Forced recalculation is development evidence;
+Excel editing and rendered appearance remain unqualified. Source, schema, native intent and
+reference evidence are under `artifacts/conversion/relative-names/` and
+`artifacts/assessment/m3-relative-names-v2/`. The pinned build SDK is prerelease RC3.

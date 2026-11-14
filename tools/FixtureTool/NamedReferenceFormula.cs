@@ -1,0 +1,184 @@
+using System.Globalization;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+internal readonly record struct NameArea(string Sheet, int Top, int Left, int Bottom, int Right);
+internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea? Area, string? Error)
+{
+    public static NameValue Numeric(long value) => new(value, null, null, null);
+    public static NameValue Logical(bool value) => new(null, value, null, null);
+    public static NameValue Reference(NameArea value) => new(null, null, value, null);
+    public static NameValue Failure(string code) => new(null, null, null, code);
+}
+
+// Development-only symbolic reader for the fixture's native reference expressions.
+// It never reads cell values or calculates the workbook. Reference bounds, caller
+// coordinates and native guard predicates are checked independently of the writer.
+internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column,
+    Func<string, NameValue> name, List<string> errors)
+{
+    private int position;
+    private int depth;
+
+    public NameValue Read()
+    {
+        try
+        {
+            var value = Expression(); Space();
+            if (position != text.Length) { throw new FormatException(); }
+            return value;
+        }
+        catch (Exception error) when (error is FormatException or OverflowException)
+        { errors.Add("A named expression is outside the independent reference-reader grammar."); return NameValue.Failure("#VALUE!"); }
+    }
+
+    private NameValue Expression()
+    {
+        var left = Additive();
+        foreach (var op in new[] { "<=", ">=", "<>", "=", "<", ">" })
+        {
+            if (!Take(op)) { continue; } var right = Additive();
+            if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
+            var a = Number(left); var b = Number(right);
+            return NameValue.Logical(op switch { "<=" => a <= b, ">=" => a >= b, "<>" => a != b, "=" => a == b, "<" => a < b, _ => a > b });
+        }
+        return left;
+    }
+
+    private NameValue Additive()
+    {
+        var value = ReferenceRange();
+        while (true)
+        {
+            var add = Take("+"); if (!add && !Take("-")) { return value; }
+            var next = ReferenceRange();
+            if (value.Error is not null) { continue; } if (next.Error is not null) { value = next; continue; }
+            value = NameValue.Numeric(add ? checked(Number(value) + Number(next)) : checked(Number(value) - Number(next)));
+        }
+    }
+
+    private NameValue ReferenceRange()
+    {
+        var value = Primary();
+        while (Take(":"))
+        {
+            var next = Primary();
+            if (value.Error is not null) { continue; } if (next.Error is not null) { value = next; continue; }
+            if (value.Area is not { } a || next.Area is not { } b || !string.Equals(a.Sheet, b.Sheet, StringComparison.OrdinalIgnoreCase)) { throw new FormatException(); }
+            value = NameValue.Reference(new(a.Sheet, Math.Min(a.Top, b.Top), Math.Min(a.Left, b.Left), Math.Max(a.Bottom, b.Bottom), Math.Max(a.Right, b.Right)));
+        }
+        return value;
+    }
+
+    private NameValue Primary()
+    {
+        if (++depth > 128) { throw new FormatException(); }
+        try
+        {
+            Space();
+            if (Take("+")) { return Primary(); }
+            if (Take("-")) { var value = Primary(); return value.Error is not null ? value : NameValue.Numeric(checked(-Number(value))); }
+            if (Take("(")) { var value = Expression(); Need(")"); return value; }
+            if (Take("#REF!")) { return NameValue.Failure("#REF!"); }
+            if (Take("#NAME?")) { return NameValue.Failure("#NAME?"); }
+            if (TryReference(out var reference)) { return reference; }
+            var start = position;
+            while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
+            if (position > start) { return NameValue.Numeric(long.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture)); }
+            var identifier = Word(); if (identifier.Length == 0) { throw new FormatException(); }
+            if (!Take("(")) { return name(identifier); }
+            var arguments = new List<NameValue>();
+            if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
+            switch (identifier.ToUpperInvariant())
+            {
+                case "ROW" when arguments.Count == 0: return NameValue.Numeric(row);
+                case "COLUMN" when arguments.Count == 0: return NameValue.Numeric(column);
+                case "IF" when arguments.Count == 3:
+                    if (arguments[0].Error is not null) { return arguments[0]; }
+                    return (arguments[0].Boolean ?? Number(arguments[0]) != 0) ? arguments[1] : arguments[2];
+                case "INDEX" when arguments.Count is 3 or 4:
+                    foreach (var argument in arguments) { if (argument.Error is not null) { return argument; } }
+                    if (arguments[0].Area is not { } area || arguments.Count == 4 && Number(arguments[3]) != 1) { throw new FormatException(); }
+                    var r = Number(arguments[1]); var c = Number(arguments[2]);
+                    if (r < 0 || c < 0 || r > area.Bottom - area.Top + 1L || c > area.Right - area.Left + 1L) { return NameValue.Failure("#REF!"); }
+                    return NameValue.Reference(new(area.Sheet, r == 0 ? area.Top : checked(area.Top + (int)r - 1), c == 0 ? area.Left : checked(area.Left + (int)c - 1),
+                        r == 0 ? area.Bottom : checked(area.Top + (int)r - 1), c == 0 ? area.Right : checked(area.Left + (int)c - 1)));
+                default: throw new FormatException();
+            }
+        }
+        finally { depth--; }
+    }
+
+    private bool TryReference(out NameValue value)
+    {
+        var saved = position; var targetSheet = sheet; value = default;
+        if (position < text.Length && text[position] == '\'')
+        {
+            position++; var buffer = new System.Text.StringBuilder(); var closed = false;
+            while (position < text.Length)
+            {
+                var c = text[position++];
+                if (c != '\'') { buffer.Append(c); continue; }
+                if (position < text.Length && text[position] == '\'') { position++; buffer.Append('\''); continue; }
+                closed = true; break;
+            }
+            if (!closed || !Take("!")) { throw new FormatException(); } targetSheet = buffer.ToString();
+        }
+        else
+        {
+            var word = Word(); if (word.Length != 0 && Take("!")) { targetSheet = word; } else { position = saved; }
+        }
+        if (Take("#REF!")) { value = NameValue.Failure("#REF!"); return true; }
+        if (!Coordinate(out var first)) { position = saved; return false; }
+        var colon = position;
+        if (Take(":"))
+        {
+            if (Coordinate(out var last) && first.Shape == last.Shape)
+            {
+                value = Area(first, last); return true;
+            }
+            position = colon;
+        }
+        if (first.Shape != 0) { position = saved; return false; }
+        value = Area(first, first); return true;
+
+        NameValue Area((int Row, int Column, int Shape, bool Fixed) a, (int Row, int Column, int Shape, bool Fixed) b)
+        {
+            // Relative A1 names have wrapping/anchor ambiguities. This profile accepts
+            // proven absolute areas and reference-form INDEX representations instead.
+            if (!a.Fixed || !b.Fixed) { throw new FormatException(); }
+            if (a.Row > 1048576 || b.Row > 1048576 || a.Column > 16384 || b.Column > 16384) { return NameValue.Failure("#REF!"); }
+            return NameValue.Reference(new(targetSheet, a.Shape == 1 ? 1 : Math.Min(a.Row, b.Row), a.Shape == 2 ? 1 : Math.Min(a.Column, b.Column),
+                a.Shape == 1 ? 1048576 : Math.Max(a.Row, b.Row), a.Shape == 2 ? 16384 : Math.Max(a.Column, b.Column)));
+        }
+    }
+
+    private bool Coordinate(out (int Row, int Column, int Shape, bool Fixed) coordinate)
+    {
+        Space(); var saved = position; coordinate = default; var fixedColumn = Take("$"); var c = 0; var count = 0;
+        while (position < text.Length && char.IsAsciiLetter(text[position]))
+        { c = c <= 16384 ? c * 26 + char.ToUpperInvariant(text[position]) - 'A' + 1 : 16385; position++; count++; }
+        var fixedRow = count == 0 ? fixedColumn : Take("$"); var start = position;
+        while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
+        var hasRow = position != start;
+        if (count == 0 && !hasRow) { position = saved; return false; }
+        var r = hasRow ? int.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture) : 0;
+        if (hasRow && r == 0 && fixedRow) { throw new FormatException(); }
+        coordinate = (r, c, hasRow ? count > 0 ? 0 : 2 : 1, (count == 0 || fixedColumn) && (!hasRow || fixedRow)); return true;
+    }
+
+    private string Word()
+    {
+        Space(); var start = position;
+        while (position < text.Length && (char.IsLetterOrDigit(text[position]) || text[position] is '_' or '.' or '\\')) { position++; }
+        return text[start..position];
+    }
+    private bool Take(string token)
+    {
+        Space(); if (!text.AsSpan(position).StartsWith(token, StringComparison.OrdinalIgnoreCase)) { return false; }
+        position += token.Length; return true;
+    }
+    private void Need(string token) { if (!Take(token)) { throw new FormatException(); } }
+    private void Space() { while (position < text.Length && char.IsWhiteSpace(text[position])) { position++; } }
+    private static long Number(NameValue value) => value.Number ?? throw new FormatException();
+}

@@ -10,7 +10,7 @@ rectangular merges, hidden rows/columns, print titles/areas, paper geometry and 
 workbook/worksheet views and frozen panes, printed header/footer regions and page variants,
 original PNG/JPEG media with native picture anchors and mirrors, cell notes with authors and rich text,
 literal validation rules/lists, database filters, conditional cell styles, hyperlinks, and a
-documented subset of formulas and scoped names
+documented subset of formulas and scoped names, including 2D relative named references,
 through a governed stream API. Read the explicit
 [spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it.
 The text-document path preserves paragraphs, Unicode text, explicit whitespace and basic

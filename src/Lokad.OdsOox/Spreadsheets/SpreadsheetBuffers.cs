@@ -110,6 +110,7 @@ internal sealed class SheetNames : IDisposable
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
+    public bool ContainsSheet(string name) => unique.Contains(name);
     public bool IsAuxiliaryNameTaken(string name) => unique.Contains(name) || referenced.Contains(name);
 
     public void Reference(string name)

@@ -3260,6 +3260,549 @@
           "expression": "8"
         }
       ]
+    },
+    "relative-names": {
+      "namedReferences": {
+        "sheets": [
+          {
+            "name": "Entry O'Brien",
+            "cells": {
+              "A1": {
+                "type": "string",
+                "value": "Named references β _x0041_ 🧮"
+              },
+              "J1": {
+                "type": "string",
+                "value": ""
+              },
+              "J2": {
+                "type": "blank"
+              },
+              "D4": {
+                "type": "number",
+                "value": "44"
+              },
+              "F6": {
+                "type": "number",
+                "value": "66"
+              },
+              "B6": {
+                "type": "number",
+                "value": "26"
+              },
+              "I2": {
+                "type": "number",
+                "value": "29"
+              },
+              "G7": {
+                "type": "number",
+                "value": "77"
+              },
+              "H7": {
+                "type": "number",
+                "value": "78"
+              },
+              "F8": {
+                "type": "number",
+                "value": "88"
+              },
+              "H6": {
+                "type": "number",
+                "value": "68"
+              },
+              "F3": {
+                "type": "number",
+                "value": "36"
+              },
+              "D8": {
+                "type": "number",
+                "value": "48"
+              },
+              "F10": {
+                "type": "number",
+                "value": "610"
+              },
+              "H10": {
+                "type": "number",
+                "value": "810"
+              },
+              "B1": {
+                "type": "number",
+                "value": "99",
+                "formula": "Previous"
+              },
+              "E5": {
+                "type": "number",
+                "value": "99",
+                "formula": "Previous"
+              },
+              "G5": {
+                "type": "number",
+                "value": "99",
+                "formula": "Next"
+              },
+              "F5": {
+                "type": "number",
+                "value": "99",
+                "formula": "MixedColumn"
+              },
+              "H4": {
+                "type": "number",
+                "value": "99",
+                "formula": "MixedRow"
+              },
+              "H8": {
+                "type": "number",
+                "value": "99",
+                "formula": "SUM(Window)"
+              },
+              "E7": {
+                "type": "number",
+                "value": "99",
+                "formula": "Dynamic"
+              },
+              "D7": {
+                "type": "number",
+                "value": "99",
+                "formula": "Here"
+              },
+              "E9": {
+                "type": "number",
+                "value": "99",
+                "formula": "Step"
+              },
+              "G4": {
+                "type": "number",
+                "value": "99",
+                "formula": "AliasPrevious"
+              },
+              "I7": {
+                "type": "number",
+                "value": "99",
+                "formula": "ROW(BaseCell)"
+              },
+              "G11": {
+                "type": "number",
+                "value": "99",
+                "formula": "COLUMNS(ColumnsWindow)"
+              },
+              "I12": {
+                "type": "number",
+                "value": "99",
+                "formula": "ROWS(RowsWindow)"
+              },
+              "B10": {
+                "type": "number",
+                "value": "99",
+                "formula": "COLUMNS(HereColumns)"
+              },
+              "C10": {
+                "type": "number",
+                "value": "99",
+                "formula": "Rate"
+              }
+            }
+          },
+          {
+            "name": "Other",
+            "cells": {
+              "A1": {
+                "type": "string",
+                "value": "Original caller data"
+              },
+              "J1": {
+                "type": "string",
+                "value": ""
+              },
+              "J2": {
+                "type": "blank"
+              },
+              "D4": {
+                "type": "number",
+                "value": "144"
+              },
+              "F6": {
+                "type": "number",
+                "value": "166"
+              },
+              "B6": {
+                "type": "number",
+                "value": "126"
+              },
+              "I2": {
+                "type": "number",
+                "value": "129"
+              },
+              "G7": {
+                "type": "number",
+                "value": "177"
+              },
+              "H7": {
+                "type": "number",
+                "value": "178"
+              },
+              "F8": {
+                "type": "number",
+                "value": "188"
+              },
+              "H6": {
+                "type": "number",
+                "value": "168"
+              },
+              "F3": {
+                "type": "number",
+                "value": "136"
+              },
+              "D8": {
+                "type": "number",
+                "value": "148"
+              },
+              "F10": {
+                "type": "number",
+                "value": "710"
+              },
+              "H10": {
+                "type": "number",
+                "value": "910"
+              },
+              "B1": {
+                "type": "number",
+                "value": "99",
+                "formula": "Previous"
+              },
+              "E5": {
+                "type": "number",
+                "value": "99",
+                "formula": "Previous"
+              },
+              "G5": {
+                "type": "number",
+                "value": "99",
+                "formula": "Next"
+              },
+              "F5": {
+                "type": "number",
+                "value": "99",
+                "formula": "MixedColumn"
+              },
+              "H4": {
+                "type": "number",
+                "value": "99",
+                "formula": "MixedRow"
+              },
+              "H8": {
+                "type": "number",
+                "value": "99",
+                "formula": "SUM(Window)"
+              },
+              "E7": {
+                "type": "number",
+                "value": "99",
+                "formula": "Dynamic"
+              },
+              "D7": {
+                "type": "number",
+                "value": "99",
+                "formula": "Here"
+              },
+              "E9": {
+                "type": "number",
+                "value": "99",
+                "formula": "Step"
+              },
+              "G4": {
+                "type": "number",
+                "value": "99",
+                "formula": "AliasPrevious"
+              },
+              "I7": {
+                "type": "number",
+                "value": "99",
+                "formula": "ROW(BaseCell)"
+              },
+              "G11": {
+                "type": "number",
+                "value": "99",
+                "formula": "COLUMNS(ColumnsWindow)"
+              },
+              "I12": {
+                "type": "number",
+                "value": "99",
+                "formula": "ROWS(RowsWindow)"
+              },
+              "B10": {
+                "type": "number",
+                "value": "99",
+                "formula": "COLUMNS(HereColumns)"
+              },
+              "C10": {
+                "type": "number",
+                "value": "99",
+                "formula": "Rate"
+              },
+              "G9": {
+                "type": "number",
+                "value": "99",
+                "formula": "'Entry O''Brien'!Step"
+              }
+            }
+          }
+        ],
+        "names": [
+          {
+            "name": "Previous",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": -1
+            },
+            "firstColumn": {
+              "offset": -1
+            },
+            "lastRow": {
+              "offset": -1
+            },
+            "lastColumn": {
+              "offset": -1
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "Next",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": 1
+            },
+            "firstColumn": {
+              "offset": 1
+            },
+            "lastRow": {
+              "offset": 1
+            },
+            "lastColumn": {
+              "offset": 1
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "MixedColumn",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": 1
+            },
+            "firstColumn": {
+              "fixed": 2
+            },
+            "lastRow": {
+              "offset": 1
+            },
+            "lastColumn": {
+              "fixed": 2
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "MixedRow",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "fixed": 2
+            },
+            "firstColumn": {
+              "offset": 1
+            },
+            "lastRow": {
+              "fixed": 2
+            },
+            "lastColumn": {
+              "offset": 1
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "Window",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": -1
+            },
+            "firstColumn": {
+              "offset": -1
+            },
+            "lastRow": {
+              "offset": -1
+            },
+            "lastColumn": {
+              "offset": 0
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "ColumnsWindow",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "fixed": 1
+            },
+            "firstColumn": {
+              "fixed": 1
+            },
+            "lastRow": {
+              "fixed": 1048576
+            },
+            "lastColumn": {
+              "offset": -1
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "RowsWindow",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "fixed": 1
+            },
+            "firstColumn": {
+              "fixed": 1
+            },
+            "lastRow": {
+              "offset": -1
+            },
+            "lastColumn": {
+              "fixed": 16384
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "Dynamic",
+            "kind": "reference",
+            "sheetMode": "caller",
+            "firstRow": {
+              "offset": 1
+            },
+            "firstColumn": {
+              "offset": 1
+            },
+            "lastRow": {
+              "offset": 1
+            },
+            "lastColumn": {
+              "offset": 1
+            }
+          },
+          {
+            "name": "Here",
+            "kind": "reference",
+            "sheetMode": "caller",
+            "firstRow": {
+              "fixed": 6
+            },
+            "firstColumn": {
+              "fixed": 6
+            },
+            "lastRow": {
+              "fixed": 6
+            },
+            "lastColumn": {
+              "fixed": 6
+            }
+          },
+          {
+            "name": "BaseCell",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": 0
+            },
+            "firstColumn": {
+              "offset": 0
+            },
+            "lastRow": {
+              "offset": 0
+            },
+            "lastColumn": {
+              "offset": 0
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "HereColumns",
+            "kind": "reference",
+            "sheetMode": "caller",
+            "firstRow": {
+              "fixed": 1
+            },
+            "firstColumn": {
+              "fixed": 1
+            },
+            "lastRow": {
+              "fixed": 1048576
+            },
+            "lastColumn": {
+              "fixed": 2
+            }
+          },
+          {
+            "name": "Step",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "firstRow": {
+              "offset": -1
+            },
+            "firstColumn": {
+              "offset": -1
+            },
+            "lastRow": {
+              "offset": -1
+            },
+            "lastColumn": {
+              "offset": -1
+            },
+            "targetSheet": "Entry O'Brien"
+          },
+          {
+            "name": "AliasPrevious",
+            "kind": "alias",
+            "alias": "Previous"
+          },
+          {
+            "name": "Rate",
+            "kind": "number",
+            "value": 7
+          },
+          {
+            "name": "Step",
+            "kind": "reference",
+            "sheetMode": "caller",
+            "firstRow": {
+              "offset": 1
+            },
+            "firstColumn": {
+              "offset": 1
+            },
+            "lastRow": {
+              "offset": 1
+            },
+            "lastColumn": {
+              "offset": 1
+            },
+            "scopeSheet": "Entry O'Brien"
+          }
+        ],
+        "cases": [
+          "E5",
+          "G4",
+          "A1",
+          "B1",
+          "A2",
+          "XFD1048576",
+          "XFD2",
+          "B1048576"
+        ]
+      },
+      "calculateOnLoad": true
     }
   },
   "documents": {

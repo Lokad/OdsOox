@@ -836,6 +836,39 @@ using (var zip = new ZipArchive(listValidationOutput, ZipArchiveMode.Read, true)
 }
 Console.WriteLine($"ODS -> XLSX: exact literal lists, independent hidden sources, dropdown flags, original names/data/caches and unresolved references verified; {listValidationOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var relativeNamesInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "relative-names.ods"));
+using var relativeNamesOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(relativeNamesInput, relativeNamesOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!relativeNamesInput.CanRead || !relativeNamesOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed relative-name conversion ownership failed."); }
+using (var zip = new ZipArchive(relativeNamesOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing relative-name part.")).Open(); return XDocument.Load(stream); }
+    var book = Read("xl/workbook.xml"); var names = book.Descendants(s + "definedName").ToArray();
+    XElement Definition(string name) => names.Single(n => (string?)n.Attribute("name") == name && n.Attribute("localSheetId") is null);
+    var fixedGrid = "'Entry O''Brien'!$A$1:$XFD$1048576";
+    if (names.Length != 15 || !book.Descendants(s + "sheet").Select(n => (string?)n.Attribute("name")).SequenceEqual(new[] { "Entry O'Brien", "Other" })
+        || Definition("Previous").Value != "INDEX(" + fixedGrid + ",IF(ROW()-1<1,1048577,ROW()-1),IF(COLUMN()-1<1,16385,COLUMN()-1))"
+        || Definition("BaseCell").Value != "INDEX(" + fixedGrid + ",ROW(),COLUMN())"
+        || Definition("Here").Value != "$F$6" || Definition("HereColumns").Value != "$A:$B" || Definition("Rate").Value != "7"
+        || Definition("AliasPrevious").Value != "Previous"
+        || !Definition("ColumnsWindow").Value.StartsWith("INDEX(" + fixedGrid + ",0,1):INDEX(", StringComparison.Ordinal)
+        || !Definition("RowsWindow").Value.StartsWith("INDEX(" + fixedGrid + ",1,0):INDEX(", StringComparison.Ordinal)
+        || names.Single(n => (string?)n.Attribute("name") == "Step" && (string?)n.Attribute("localSheetId") == "0").Value != Definition("Dynamic").Value
+        || (string?)book.Root?.Element(s + "calcPr")?.Attribute("fullCalcOnLoad") != "1")
+    { throw new InvalidDataException("Installed relative offsets, native reference guards, whole axes, scope or caller context differ."); }
+    foreach (var part in new[] { "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml" })
+    {
+        var cells = Read(part).Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
+        if (cells["B1"].Element(s + "f")?.Value != "Previous" || cells["E5"].Element(s + "f")?.Value != "Previous"
+            || cells.Values.Where(c => c.Element(s + "f") is not null).Any(c => c.Element(s + "v")?.Value != "99")
+            || (string?)cells["J1"].Attribute("t") != "inlineStr" || string.Concat(cells["J1"].Descendants(s + "t").Select(t => t.Value)) != ""
+            || cells["H8"].Element(s + "f")?.Value != "SUM(Window)" || cells["G11"].Element(s + "f")?.Value != "COLUMNS(ColumnsWindow)")
+        { throw new InvalidDataException("Installed original formula uses, stale caches or empty strings differ."); }
+    }
+}
+Console.WriteLine($"ODS -> XLSX: relative named references, scoped aliases, whole axes, grid guards and original formula caches verified; {relativeNamesOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

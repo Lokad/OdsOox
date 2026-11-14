@@ -9,6 +9,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     private readonly OpenFormula compiler = new(sheets, context);
     private readonly List<DefinedFormula> definitions = [];
     private readonly HashSet<(int? Sheet, string Name)> names = [];
+    private readonly HashSet<string> bases = new(StringComparer.OrdinalIgnoreCase);
     private IMemoryReservation? reservation;
     private long strings;
     private bool earlyCalendar;
@@ -79,12 +80,16 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
                     {
                         context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A named range exceeds the XLSX formula-length bound.");
                     }
-                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, true);
+                    formula = compiler.Translate("of:=[" + expression + "]", OpenFormula.Namespace, 3, true, xml.Reader.GetAttribute("base-cell-address", table));
                 }
                 else { formula = Translate(xml, expression, true); }
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 if (formula is { } compiled)
                 {
+                    if (compiler.RelativeBaseSheet is { } basis && !bases.Contains(basis))
+                    {
+                        strings = checked(strings + basis.Length * 4L + 256); Admit(); bases.Add(basis);
+                    }
                     strings = checked(strings + compiled.Expression.Length * 4L);
                     Admit();
                     definitions.Add(new(name, sheet, compiled.Expression));
@@ -100,10 +105,36 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
         }
     }
 
+    public void Complete()
+    {
+        foreach (var basis in bases)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!sheets.ContainsSheet(basis))
+            { context.Invalid("A relative named expression/range uses a base worksheet that does not exist: " + basis + "."); }
+        }
+    }
+
     private CellFormula? Translate(XmlPart xml, string source, bool definition)
     {
+        if (definition)
+        {
+            // ODF 1.3 §19.639 defaults unprefixed named expressions to OpenFormula.
+            // Read the header in place: a colon inside a literal or a range operator
+            // is not a namespace qualifier, and whitespace is not native formula text.
+            var start = 0;
+            while (start < source.Length && char.IsWhiteSpace(source[start]))
+            { if ((start & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); } start++; }
+            var end = start;
+            while (end < source.Length && source[end] is not (':' or '(' or '[' or ']' or '"' or '\'' or '=' or '$') && !char.IsWhiteSpace(source[end]))
+            { if ((end & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); } end++; }
+            var prefixed = end + 1 < source.Length && source[end] == ':' && source[end + 1] == '=';
+            var uri = prefixed ? xml.Reader.LookupNamespace(source[start..end]) : OpenFormula.Namespace;
+            return compiler.Translate(source, uri, prefixed ? end + 1 : start, true,
+                xml.Reader.GetAttribute("base-cell-address", OdfPackage.Table));
+        }
         var colon = source.IndexOf(':');
-        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), definition);
+        return compiler.Translate(source, colon <= 0 ? null : xml.Reader.LookupNamespace(source[..colon]), colon + 1, false, null);
     }
 
     private async Task RequireEmptyAsync(XmlPart xml)

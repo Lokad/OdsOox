@@ -7,21 +7,23 @@ internal readonly record struct CellFormula(string Expression, bool Recalculate)
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
-internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
+internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private readonly List<Token> tokens = [];
     private readonly List<Frame> frames = [];
     private int characters;
-    private bool absoluteReferences;
     private int functions;
+    private bool namedDefinition;
+    private string? baseAddress;
+    private ReferenceEnd? nameBase;
+    public string? RelativeBaseSheet => nameBase?.Sheet;
 
-    public CellFormula? Translate(string source, string? namespaceUri, bool definition)
+    public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress)
     {
-        tokens.Clear(); frames.Clear(); characters = 0; functions = 0; absoluteReferences = true;
+        tokens.Clear(); frames.Clear(); characters = 0; functions = 0;
+        namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
-        var colon = source.IndexOf(':');
-        var position = colon + 1;
         var recalculate = false;
         if (position < source.Length && source[position] == '=')
         {
@@ -177,7 +179,6 @@ internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
             operand = false;
         }
         if (operand || frames.Count != 1) { Invalid(); }
-        if (definition && !absoluteReferences) { return Unsupported("Relative named expressions/ranges require base-cell rebasing, which is not implemented."); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens)
         {
@@ -211,22 +212,25 @@ internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
         var first = Endpoint(split < 0 ? source : source[..split]);
         var last = split < 0 ? first : Endpoint(source[(split + 1)..]);
         if (first is null || last is null) { return null; }
-        if (first.Value.Sheet is null || !source.StartsWith('$')
-            || split >= 0 && last.Value.Sheet is not null && source[split + 1] != '$') { absoluteReferences = false; }
         if (first.Value.Shape != last.Value.Shape || split < 0 && first.Value.Shape != 0) { Invalid(); }
         if (first.Value.Sheet is { } firstSheet) { sheets.Reference(firstSheet); }
         if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
+        var inheritedEnd = split >= 0 && last.Value.Sheet is null
+            ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
+        if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
+        { return NamedReference(first.Value, inheritedEnd, split >= 0); }
         var sheet = first.Value.Sheet;
         if (last.Value.Sheet is { } end && end != sheet) { sheet = (sheet ?? context.Sheet) + ":" + end; }
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
         return split < 0 ? result : result + ":" + last.Value.Address;
     }
 
-    private (string? Sheet, string Address, int Shape)? Endpoint(string source)
+    private ReferenceEnd? Endpoint(string source)
     {
         var position = 0;
         string? sheet = null;
-        if (source.StartsWith('$')) { position++; }
+        var fixedSheet = source.StartsWith('$');
+        if (fixedSheet) { position++; }
         if (position < source.Length && source[position] == '\'')
         {
             sheet = Quoted(source, ref position);
@@ -242,6 +246,7 @@ internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
         if (sheet is not null && !ValidSheet(sheet)) { return UnsupportedEndpoint("A referenced sheet or subtable has no supported XLSX identity."); }
         var start = position;
         var absolute = position < source.Length && source[position] == '$';
+        var fixedColumn = absolute;
         if (absolute) { position++; }
         var columnStart = position;
         var column = 0;
@@ -251,7 +256,6 @@ internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
             column = column * 26 + source[position++] - 'A' + 1;
         }
         var hasColumn = position != columnStart;
-        if (hasColumn && !absolute) { absoluteReferences = false; }
         if (hasColumn) { absolute = position < source.Length && source[position] == '$'; if (absolute) { position++; } }
         var rowStart = position;
         var row = 0;
@@ -261,10 +265,9 @@ internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
             row = row * 10 + source[position++] - '0';
         }
         var hasRow = position != rowStart;
-        if (hasRow && !absolute) { absoluteReferences = false; }
         if (position != source.Length || !hasRow && !hasColumn || hasRow && source[rowStart] == '0') { Invalid(); }
         if (column > 16384 || row > 1_048_576) { Limit("A formula reference exceeds the XLSX coordinate bounds."); }
-        return (sheet, source[start..], hasRow ? hasColumn ? 0 : 2 : 1);
+        return new(sheet, fixedSheet, column, fixedColumn, row, absolute, source[start..]);
     }
 
     public static bool IsName(string name)
@@ -316,7 +319,7 @@ internal sealed class OpenFormula(SheetNames sheets, ConversionContext context)
     private void CheckLength() { if (characters > 8192) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
     private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
     private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
-    private (string? Sheet, string Address, int Shape)? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
+    private ReferenceEnd? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
     private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
     private readonly record struct Token(string Text, bool Before, bool After);
