@@ -55,7 +55,8 @@ through year 9999. Early typed dates with numeric/elapsed formats also fail. A w
 pre-March-1900 typed dates with cell formulas or used value-validation predicates fails under
 both policies: date-system-aware dependencies are not translated. This conservative guard covers
 lists, numeric and text-length checks; unused rules and prompt-only controls do not trigger it.
-Custom calculation/null-date settings are unsupported.
+ODF calculation parameters and custom null dates are unsupported; the application-defined
+`AutoCalculate` flag maps separately to the native automatic/manual policy.
 
 Number styles resolve in their declaring part, with common named fallback, inheritance and
 defaults. Explicit styles precede typed fallbacks: ISO date/clock, elapsed hours with milliseconds,
@@ -168,8 +169,10 @@ results yield `#REF!`. Generated syntax counts toward native limits. Relative sh
 and relative 3D areas are unsupported. No auxiliary data grid is added for names.
 
 Numeric/boolean/string/empty/missing caches remain distinct. Missing caches are not invented;
-rich string formula caches require diagnosed loss. Formula workbooks request full recalculation;
-the forced marker also sets the cell calculate flag. Explicit Calc error caches map the seven
+rich string formula caches require diagnosed loss. Formula workbooks request automatic full
+recalculation unless Calc's `AutoCalculate` configuration flag selects manual calculation. Manual
+mode clears load/full/save recalculation requests and retains stored caches. The forced formula
+marker still sets the cell calculate flag. Explicit Calc error caches map the seven
 native errors (`#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!`, `#VALUE!`) when marked
 by `calcext:value-type="error"` in
 `urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0`. Ordinary strings beginning
@@ -277,6 +280,10 @@ are relative to the visible origin. Default zoom is 100% normal and 60% preview;
 10–400% needs warning/clamping. Movable splits lose their split behavior with diagnosed fallback
 to active-pane scrolling. Dynamic fitting, custom grid colors and other settings are unsupported.
 Zero display and print-zero policy must agree strictly; lossy mode keeps view flags and data.
+Document configuration supplies grid/header/zero/outline/tab defaults when a view omits them;
+explicit views override these defaults. With no saved views, display configuration creates one
+native view. Configuration flags require unique typed Boolean values. Unmapped configuration
+requires loss permission and one omission warning per configuration group.
 
 ## Properties
 

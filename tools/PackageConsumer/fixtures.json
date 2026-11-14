@@ -352,5 +352,14 @@
       "spreadsheet-metadata",
       "spreadsheet-metadata-other"
     ]
+  },
+  {
+    "name": "configuration",
+    "family": "ods",
+    "source": "tests/fixtures/features/configuration.ods.xml",
+    "expectations": "tests/fixtures/features/configuration-expectations.json",
+    "intents": [
+      "configuration"
+    ]
   }
 ]

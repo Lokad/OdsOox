@@ -1,0 +1,21 @@
+{
+  "spreadsheets": {
+    "configuration": {
+      "sheet": "Grid",
+      "cells": {
+        "A1": { "type": "number", "value": "7" },
+        "B1": { "type": "number", "value": "99", "formula": "A1*2" },
+        "C1": { "type": "number", "value": "0" }
+      },
+      "calculation": { "mode": "manual", "fullOnLoad": false, "forceFull": false, "onSave": false },
+      "views": [{
+        "activeSheet": "Grid", "tabs": false,
+        "sheets": [{
+          "sheet": "Grid", "grid": false, "headers": false, "zeros": false, "outline": false,
+          "preview": false, "topLeft": "A1", "cursor": "A1", "normalZoom": 100, "pageZoom": 60,
+          "columns": 0, "rows": 0, "origin": "A1", "pane": "topLeft"
+        }]
+      }]
+    }
+  }
+}

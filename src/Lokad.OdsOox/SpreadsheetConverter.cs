@@ -41,14 +41,14 @@ public static class SpreadsheetConverter
         using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var filters = new SpreadsheetFilters(scope, context);
         await filters.ReadAsync(package).ConfigureAwait(false);
-        using var views = new SpreadsheetViews(scope, context);
-        await views.ReadAsync(package).ConfigureAwait(false);
+        using var settings = new SpreadsheetSettings(scope, context);
+        await settings.ReadAsync(package).ConfigureAwait(false);
         using var images = new PackageImages(package, scope, context);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
-            var writer = new XlsxWriter(archive, sheets, styles, formulas, views, images, properties, scope, context);
+            var writer = new XlsxWriter(archive, sheets, styles, formulas, settings, images, properties, scope, context);
             await new OdsReader(package, writer, sheets, styles, formulas, validations, filters, images, scope, context).ConvertAsync().ConfigureAwait(false);
             validations.CompleteReferences();
             formulas.Complete();

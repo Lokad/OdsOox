@@ -9,7 +9,7 @@ Default saves declare ODF 1.4; a separate pair selects ODF 1.3 Extended in the p
 [corpus.json](corpus.json) pins original ZIP hashes, every entry, producer identity, save options
 and read-only producer readback. No metadata, settings, RDF, extensions, thumbnail or default
 style is removed. [expectations.json](expectations.json) independently specifies all 13 cells,
-three formulas/caches, paragraph text, bold title and authored properties.
+three formulas/caches, calculation/display policies, paragraph text, bold title and authored properties.
 
 ## Current acceptance
 
@@ -23,6 +23,7 @@ three formulas/caches, paragraph text, bold title and authored properties.
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
 properties and pass target validation. Their warnings report omitted RDF/settings, style/layout
 properties and the unsupported outline definition; this is bounded content retention, not full fidelity.
+Calc's automatic calculation and five document display defaults have native mappings.
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML
 parts and both manifests; the other three parts retain producer extensions outside the schema.
 ODF 1.4 uses the existing conversion profile; its new error scalar domain and richer layout/list

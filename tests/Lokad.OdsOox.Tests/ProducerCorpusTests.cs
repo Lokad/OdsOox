@@ -53,7 +53,18 @@ public sealed class ProducerCorpusTests
         using var expectations = JsonDocument.Parse(File.ReadAllBytes(Path.Combine(Corpus, "expectations.json")));
         var spreadsheet = entry.GetProperty("family").GetString() == "calc";
         var intent = expectations.RootElement.GetProperty(spreadsheet ? "spreadsheets" : "documents").GetProperty(entry.GetProperty("intent").GetString() ?? throw new InvalidDataException());
-        if (spreadsheet) { CheckSourceCells(content, intent); }
+        if (spreadsheet)
+        {
+            CheckSourceCells(content, intent);
+            XNamespace config = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
+            var settings = Read(zip, "settings.xml").Descendants(config + "config-item").ToArray();
+            foreach (var nameOfFlag in new[] { "AutoCalculate", "ShowGrid", "ShowZeroValues", "HasColumnRowHeaders", "HasSheetTabs", "IsOutlineSymbolsSet" })
+            {
+                var flag = Assert.Single(settings, item => (string?)item.Attribute(config + "name") == nameOfFlag);
+                Assert.Equal("boolean", (string?)flag.Attribute(config + "type"));
+                Assert.Equal("true", flag.Value);
+            }
+        }
         else
         {
             var paragraphs = content.Descendants(Text + "p").ToArray();

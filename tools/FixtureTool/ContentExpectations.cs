@@ -67,7 +67,17 @@ public static class ContentExpectations
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
-            var workbook = ReadXml("xl/workbook.xml");
+            var mainLinks = ReadXml("_rels/.rels").Root?.Elements(p + "Relationship")
+                .Where(link => (string?)link.Attribute("Type") == r.NamespaceName + "/officeDocument").ToArray() ?? [];
+            Require(mainLinks.Length == 1, "The workbook relationship is missing or ambiguous.");
+            if (mainLinks.Length != 1) { return; }
+            var workbookUri = new Uri(new Uri("https://package.invalid/"), (string?)mainLinks[0].Attribute("Target") ?? "");
+            var internalWorkbook = (string?)mainLinks[0].Attribute("TargetMode") is null or "Internal"
+                && workbookUri.Scheme == "https" && workbookUri.Host == "package.invalid" && workbookUri.Query.Length == 0 && workbookUri.Fragment.Length == 0;
+            Require(internalWorkbook, "The workbook relationship is not an internal package target.");
+            if (!internalWorkbook) { return; }
+            var workbookPart = Uri.UnescapeDataString(workbookUri.AbsolutePath.TrimStart('/'));
+            var workbook = ReadXml(workbookPart);
             var sheets = workbook.Descendants(s + "sheet").ToArray();
             Require(sheets.Length == (intent.TryGetProperty("sheetCount", out var count) ? count.GetInt32() : 1), "Sheet count differs.");
             var selected = sheets.Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
@@ -77,9 +87,10 @@ public static class ContentExpectations
                 return;
             }
             var sheet = selected[0];
-            var relationship = ReadXml("xl/_rels/workbook.xml.rels").Descendants(p + "Relationship")
+            var workbookSlash = workbookPart.LastIndexOf('/');
+            var relationship = ReadXml(workbookPart[..(workbookSlash + 1)] + "_rels/" + workbookPart[(workbookSlash + 1)..] + ".rels").Descendants(p + "Relationship")
                 .Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id"));
-            var target = new Uri(new Uri("https://package.invalid/xl/workbook.xml"), (string?)relationship.Attribute("Target") ?? "");
+            var target = new Uri(workbookUri, (string?)relationship.Attribute("Target") ?? "");
             var worksheet = ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
             var hyperlinkNodes = worksheet.Descendants(s + "hyperlink").ToArray();
             var worksheetName = Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/'));
@@ -97,6 +108,17 @@ public static class ContentExpectations
             {
                 var properties = workbook.Root?.Element(s + "calcPr");
                 Require((string?)properties?.Attribute("calcMode") == "auto" && BooleanAttribute(properties, "fullCalcOnLoad"), "Workbook recalculation intent differs.");
+            }
+            if (intent.TryGetProperty("calculation", out var policy))
+            {
+                var properties = workbook.Root?.Element(s + "calcPr");
+                Require(((string?)properties?.Attribute("calcMode") ?? "auto") == policy.GetProperty("mode").GetString(), "Workbook calculation mode differs.");
+                foreach (var (attribute, property, fallback) in new[] { ("fullCalcOnLoad", "fullOnLoad", false), ("forceFullCalc", "forceFull", false), ("calcOnSave", "onSave", true) })
+                {
+                    var flag = (string?)properties?.Attribute(attribute);
+                    Require(flag is null or "true" or "false" or "1" or "0", "A calculation flag is malformed.");
+                    Require((flag is null ? fallback : flag is "true" or "1") == policy.GetProperty(property).GetBoolean(), "Workbook calculation flag differs: " + attribute);
+                }
             }
             if (intent.TryGetProperty("definedNames", out var definitions))
             {

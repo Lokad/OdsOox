@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, PackageImages images, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetSettings settings, PackageImages images, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -14,8 +14,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
 
     public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
     {
-        views.Match(name, index);
-        views.ValidateZeros(print?.Layout.Zeros ?? true);
+        settings.Match(name, index);
+        settings.ValidateZeros(print?.Layout.Zeros ?? true);
         using var hyperlinks = new SheetHyperlinks(workbook, budget, context);
         using var pictures = new SheetPictures(images, budget, context);
         using var comments = new SheetComments(budget, context);
@@ -29,7 +29,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "filterMode", null, "1").ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            await XlsxViewWriter.WorksheetAsync(writer, views, name, index, context).ConfigureAwait(false);
+            await XlsxViewWriter.WorksheetAsync(writer, settings, name, index, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks, pictures, comments).ConfigureAwait(false);
             await validations.WriteAsync(writer).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)
@@ -354,7 +354,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await XlsxViewWriter.WorkbookAsync(writer, views, context).ConfigureAwait(false);
+            await XlsxViewWriter.WorkbookAsync(writer, settings, context).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "sheets", Main).ConfigureAwait(false);
             for (var index = 0; index < sheets.Count; index++)
             {
@@ -423,12 +423,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await WriteTextAsync(writer, area).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (definitionsStarted) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
-            if (formulas.HasCells)
+            if (formulas.HasCells || settings.AutomaticCalculation is not null)
             {
+                var automatic = settings.AutomaticCalculation != false;
                 await writer.WriteStartElementAsync(null, "calcPr", Main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "calcMode", null, "auto").ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "fullCalcOnLoad", null, "1").ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "forceFullCalc", null, "1").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "calcMode", null, automatic ? "auto" : "manual").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "fullCalcOnLoad", null, automatic ? "1" : "0").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "forceFullCalc", null, automatic ? "1" : "0").ConfigureAwait(false);
+                if (!automatic) { await writer.WriteAttributeStringAsync(null, "calcOnSave", null, "0").ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);

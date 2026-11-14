@@ -18,6 +18,7 @@ Names below use the suffix `.ods.xml`.
 | hyperlinks | External/internal targets, exact linked text/fonts, relative package escapes and repeated bindings |
 | print | Inherited paper/margins/scaling, areas/titles, scope and cells excluded from printing |
 | views | Multiple views, active/selected sheets/cells, scrolling, frozen origins, zoom and display flags |
+| configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
 | comments | Note authors/text/fonts, empty/repeated attachments, VML geometry and visibility |

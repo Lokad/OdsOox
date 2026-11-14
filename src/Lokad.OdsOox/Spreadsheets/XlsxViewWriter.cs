@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 internal static class XlsxViewWriter
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-    public static async Task WorkbookAsync(XmlWriter writer, SpreadsheetViews settings, ConversionContext context)
+    public static async Task WorkbookAsync(XmlWriter writer, SpreadsheetSettings settings, ConversionContext context)
     {
         settings.Validate();
         if (settings.Views.Count == 0) { return; }
@@ -23,7 +23,7 @@ internal static class XlsxViewWriter
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
     }
 
-    public static async Task WorksheetAsync(XmlWriter writer, SpreadsheetViews settings, string name, int index, ConversionContext context)
+    public static async Task WorksheetAsync(XmlWriter writer, SpreadsheetSettings settings, string name, int index, ConversionContext context)
     {
         if (settings.Views.Count == 0) { return; }
         await writer.WriteStartElementAsync(null, "sheetViews", Main).ConfigureAwait(false);

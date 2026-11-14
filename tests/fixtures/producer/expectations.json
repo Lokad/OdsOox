@@ -19,6 +19,15 @@
         "D3": { "type": "number", "value": "8.5", "formula": "B3*C3", "sourceFormula": "of:=[.B3]*[.C3]" },
         "D4": { "type": "number", "value": "46", "formula": "SUM(D2:D3)", "sourceFormula": "of:=SUM([.D2:.D3])" }
       },
+      "calculation": { "mode": "auto", "fullOnLoad": true, "forceFull": true, "onSave": true },
+      "views": [{
+        "activeSheet": "Orders", "tabs": true,
+        "sheets": [{
+          "sheet": "Orders", "grid": true, "headers": true, "zeros": true, "outline": true,
+          "preview": false, "topLeft": "A1", "cursor": "A1", "normalZoom": 100, "pageZoom": 60,
+          "columns": 0, "rows": 0, "origin": "A1", "pane": "topLeft"
+        }]
+      }],
       "properties": {
         "title": "Producer corpus scalc",
         "initialCreator": "Lokad.OdsOox contributors",

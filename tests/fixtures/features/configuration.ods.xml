@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <!-- Original MIT fixture: manual calculation deliberately retains a stale formula cache. -->
+  <office:body><office:spreadsheet>
+    <table:table table:name="Grid" table:style-name="Base"><table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="7"/>
+        <table:table-cell table:formula="of:=[.A1]*2" office:value-type="float" office:value="99"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>
