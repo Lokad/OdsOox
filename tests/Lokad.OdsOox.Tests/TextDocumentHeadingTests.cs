@@ -106,7 +106,7 @@ public sealed class TextDocumentHeadingTests
 
     [Theory]
     [InlineData("<text:outline-style style:name=\"Second\"/>", "", ConversionFailure.InvalidInput)]
-    [InlineData("<text:outline-style style:name=\"Bad\"><text:outline-level-style text:level=\"10\" style:num-format=\"1\"/></text:outline-style>", "", ConversionFailure.UnsupportedInput)]
+    [InlineData("<text:outline-style style:name=\"Bad\"><text:outline-level-style text:level=\"10\" style:num-format=\"1\"/></text:outline-style>", "", ConversionFailure.UnsupportedContent)]
     [InlineData("<style:style style:name=\"Bad\" style:family=\"paragraph\" style:default-outline-level=\"10\"/>", "", ConversionFailure.UnsupportedInput)]
     [InlineData("", "<text:outline-style style:name=\"O\"/>", ConversionFailure.InvalidInput)]
     [InlineData("<style:style style:name=\"Bad\" style:family=\"paragraph\"><style:paragraph-properties fo:keep-with-next=\"maybe\"/></style:style>", "", ConversionFailure.InvalidInput)]

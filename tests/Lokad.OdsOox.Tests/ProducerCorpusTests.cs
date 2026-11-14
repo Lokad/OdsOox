@@ -74,7 +74,7 @@ public sealed class ProducerCorpusTests
 
     [Theory]
     [MemberData(nameof(Policies))]
-    public async Task CurrentProducerRejectionsRemainDistinctFromContentQualification(string name, UnsupportedContentHandling policy)
+    public async Task ProducerAcceptanceAndContentQualificationAreReportedSeparately(string name, UnsupportedContentHandling policy)
     {
         var entry = Entry(name);
         var target = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + (name.EndsWith(".ods", StringComparison.Ordinal) ? ".xlsx" : ".docx"));
@@ -82,14 +82,30 @@ public sealed class ProducerCorpusTests
         {
             var result = await ProducerCorpus.ObserveAsync(Path.Combine(Corpus, name), Path.Combine(Corpus, "expectations.json"),
                 entry.GetProperty("intent").GetString() ?? throw new InvalidDataException(), target, policy);
+            Assert.True(result.BorrowedStreamsLeftOpen);
+            Assert.True(result.MemoryRefunded);
+            Assert.Equal(entry.GetProperty("sha256").GetString()?.ToUpperInvariant(), result.InputSha256);
+            if (entry.GetProperty("odfVersion").GetString() == "1.3" && policy == UnsupportedContentHandling.AllowLossy)
+            {
+                Assert.True(result.ConversionSucceeded);
+                Assert.True(result.Qualified);
+                Assert.Null(result.Failure);
+                Assert.NotNull(result.OutputSha256);
+                Assert.Empty(result.TargetValidationErrors ?? throw new InvalidDataException());
+                Assert.Empty(result.ContentDifferences ?? throw new InvalidDataException());
+                Assert.NotEmpty(result.Diagnostics);
+                Assert.All(result.Diagnostics, diagnostic => Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity));
+                if (entry.GetProperty("family").GetString() == "writer")
+                {
+                    Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Message == "Outline numbering definitions above level nine have no native DOCX mapping and are omitted.");
+                }
+                return;
+            }
             Assert.False(result.ConversionSucceeded);
             Assert.False(result.Qualified);
             Assert.Null(result.OutputSha256);
             Assert.Null(result.TargetValidationErrors);
             Assert.Null(result.ContentDifferences);
-            Assert.True(result.BorrowedStreamsLeftOpen);
-            Assert.True(result.MemoryRefunded);
-            Assert.Equal(entry.GetProperty("sha256").GetString()?.ToUpperInvariant(), result.InputSha256);
             var failure = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == ConversionDiagnosticSeverity.Error);
             if (entry.GetProperty("odfVersion").GetString() == "1.4")
             {
@@ -98,21 +114,13 @@ public sealed class ProducerCorpusTests
                 Assert.Equal("META-INF/manifest.xml", failure.Part);
                 Assert.Single(result.Diagnostics);
             }
-            else if (policy == UnsupportedContentHandling.Strict)
+            else
             {
+                Assert.Equal(UnsupportedContentHandling.Strict, policy);
                 Assert.Equal(nameof(ConversionFailure.UnsupportedContent), result.Failure);
                 Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, failure.Code);
                 Assert.Equal("manifest.rdf", failure.Part);
                 Assert.Single(result.Diagnostics);
-            }
-            else
-            {
-                Assert.Contains(result.Diagnostics, diagnostic => diagnostic.Severity == ConversionDiagnosticSeverity.Warning && diagnostic.Part == "manifest.rdf");
-                Assert.Equal("styles.xml", failure.Part);
-                var calc = entry.GetProperty("family").GetString() == "calc";
-                Assert.Equal(calc ? nameof(ConversionFailure.InvalidInput) : nameof(ConversionFailure.UnsupportedInput), result.Failure);
-                Assert.Equal(calc ? ConversionDiagnosticCode.InvalidContent : ConversionDiagnosticCode.FormatLimit, failure.Code);
-                Assert.Equal(calc ? "Page properties must be empty." : "A list number or level exceeds the native DOCX bound.", failure.Message);
             }
         }
         finally { File.Delete(target); }

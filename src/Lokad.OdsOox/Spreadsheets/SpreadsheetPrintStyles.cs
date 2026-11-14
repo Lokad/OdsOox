@@ -225,7 +225,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                         } while (r.MoveToNextAttribute()); r.MoveToElement();
                     }
                     if (fixedHeight && minimumHeight) { context.Invalid("Fixed and minimum header/footer heights are mutually exclusive."); }
-                    await EmptyAsync(xml).ConfigureAwait(false);
+                    await ReadAreaContentAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { context.Unsupported("This header/footer style content is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -233,6 +233,62 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
             }
         }
         return new(height, gap, automatic);
+    }
+
+    private async Task ReadAreaContentAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        var backgroundSeen = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Is(Style, "background-image"))
+            {
+                if (backgroundSeen) { context.Invalid("A print header/footer background image is duplicated."); }
+                backgroundSeen = true;
+                await ReadBackgroundAsync(xml).ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                context.Unsupported("This print header/footer property group has no preservation mapping and is omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in print header/footer properties."); }
+        }
+    }
+
+    private async Task ReadBackgroundAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var warned = false;
+        if (reader.MoveToFirstAttribute())
+        {
+            do
+            {
+                if (reader.NamespaceURI != "http://www.w3.org/2000/xmlns/") { Unsupported(); break; }
+            } while (reader.MoveToNextAttribute());
+            reader.MoveToElement();
+        }
+        if (reader.IsEmptyElement) { return; }
+        var depth = reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { return; }
+            if (reader.NodeType == XmlNodeType.Element)
+            {
+                Unsupported();
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a print header/footer background image."); }
+        }
+
+        void Unsupported()
+        {
+            if (warned) { return; }
+            context.Unsupported("Print header/footer background images or image controls have no preservation mapping and are omitted.");
+            warned = true;
+        }
     }
 
     private PrintLayout ReadProperties(XmlPart xml)

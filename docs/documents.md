@@ -72,7 +72,9 @@ suppression does not advance them. Enabled restarts use an explicit start or zer
 an inactive start does not restart. Headings in ordinary lists use the list counters independently.
 Paragraph default-outline metadata
 is retained, while existing ordinary paragraphs explicitly suppress inherited outline assignment.
-Heading IDs/conditional styles and broader reference behavior remain unsupported.
+Outline definitions above level nine require diagnosed omission in lossy mode; active headings
+above nine still fail rather than being lowered or dropped. Heading IDs/conditional styles and
+broader reference behavior remain unsupported.
 
 Tables preserve declared grids up to 63 columns, ordered rows/cells, rectangular horizontal/vertical
 merges, repetition, nested paragraphs/lists/tables and required final cell paragraphs. Overlaps,

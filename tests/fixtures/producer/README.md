@@ -17,11 +17,13 @@ three formulas/caches, paragraph text, bold title and authored properties.
 | --- | --- | --- | ---: |
 | calc-default.ods | Unsupported ODF 1.4 | Unsupported ODF 1.4 | 0 |
 | writer-default.odt | Unsupported ODF 1.4 | Unsupported ODF 1.4 | 0 |
-| calc-odf13.ods | Unmapped manifest.rdf | Invalid empty-page-properties assumption | 81 |
-| writer-odf13.odt | Unmapped manifest.rdf | Outline level 10 exceeds profile | 101 |
+| calc-odf13.ods | Unmapped manifest.rdf | Complete; target/declared content checks pass | 100 |
+| writer-odf13.odt | Unmapped manifest.rdf | Complete; target/declared content checks pass | 119 |
 
-**No complete target exists: target schema and content retention are unavailable.** Passing corpus
-tests verify these observed rejections and original inputs; they do not establish producer support.
+The ODF 1.3 lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
+properties and pass target validation. Their warnings report omitted RDF/settings, style/layout
+properties and the unsupported outline definition; this is bounded content retention, not full fidelity.
+Default-format targets remain unavailable. Strict acceptance remains zero.
 The ODF 1.3 RNG accepts five of eight checked XML parts; the other three retain producer extensions
 outside that schema. ODF 1.4 source-schema and editor/visual equality are unqualified.
 

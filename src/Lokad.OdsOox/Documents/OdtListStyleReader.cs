@@ -34,7 +34,13 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
                 if (outline ? xml.Is(Text, "outline-level-style") : xml.Is(Text, "list-level-style-number") || xml.Is(Text, "list-level-style-bullet"))
                 {
-                    var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, 9) - 1;
+                    var level = Integer(Required(xml.Reader.GetAttribute("level", Text)), 1, outline ? int.MaxValue : 9) - 1;
+                    if (level >= levels.Length)
+                    {
+                        context.Unsupported("Outline numbering definitions above level nine have no native DOCX mapping and are omitted.");
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
                     if (levels[level] is not null) { context.Invalid("A list level style is duplicated."); }
                     levels[level] = await ReadLevelAsync(xml, document).ConfigureAwait(false);
                     var retained = levels[level];

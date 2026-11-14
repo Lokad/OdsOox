@@ -267,7 +267,9 @@ sheet/file fields with first/even variants. Missing variants inherit ordinary co
 empties stay empty. Fixed areas/gaps reserve margins. Rich text supports native font/effect/color
 commands; fractional sizes need rounding permission. Fixed/adjusted/unmapped fields retain diagnosed
 caches. Date/time pictures, images/tables, dynamic heights/spacing, borders/backgrounds and other
-layout effects are unsupported. Encoded stories must fit 255 UTF-16 units without truncation.
+layout effects are unsupported. Empty header/footer background-image resets are accepted; image
+sources or image controls require diagnosed omission. Encoded stories must fit 255 UTF-16 units
+without truncation.
 
 Calc settings map ordered workbook/worksheet views: active/selected sheets/cells, scroll origins,
 frozen axes, percentage zoom, preview mode and grid/header/zero/outline/tab flags. Frozen counts
