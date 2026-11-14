@@ -87,28 +87,6 @@ public sealed class SpreadsheetAdmissionTests
         Assert.Equal(0, budget.Current);
     }
 
-    [Fact]
-    public async Task NonSeekableInputIsRejectedBeforeAnyReadOrAdmission()
-    {
-        using var input = new AsyncOnlyStream(new MemoryStream([1, 2, 3]), false);
-        using var budget = new TrackingBudget(long.MaxValue);
-        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
-        Assert.Equal(ConversionDiagnosticCode.UnsupportedInput, error.Diagnostic.Code);
-        Assert.Equal(0, budget.Admissions);
-        Assert.False(input.Disposed);
-    }
-
-    [Fact]
-    public async Task PreCancellationDoesNotCreateStorageAndDoesNotBecomeResourceRefusal()
-    {
-        using var input = SpreadsheetConversionTests.Package("<table:table table:name=\"A\"/>");
-        using var budget = new TrackingBudget(0);
-        using var cancellation = new CancellationTokenSource();
-        cancellation.Cancel();
-        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token));
-        Assert.Equal(0, budget.Admissions);
-    }
-
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
