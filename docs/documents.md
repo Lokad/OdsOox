@@ -214,6 +214,6 @@ same content path. Nested table/section boundaries yield to avoid synchronous st
 Notes and stories use additional streaming passes, without retaining their full text. Awaited
 I/O completes before owners are released; no processed-paragraph or nesting fuel quota is used.
 
-See [delivery checks](qualification.md), [reference policy](conversion-baseline.md) and
-[fixture evidence](../tests/fixtures/features/README.md). Native schema/content checks do not
+See [delivery checks](qualification.md), [reference policy](conversion-baseline.md) and the source
+checkout’s fixture evidence at `tests/fixtures/features/README.md`. Native schema/content checks do not
 establish universal editor behavior, reference package equality or pixel parity.

@@ -17,6 +17,10 @@ switch (args)
         var errors = TargetValidation.Validate(path);
         Console.WriteLine(JsonSerializer.Serialize(errors, json));
         return errors.Count == 0 ? 0 : 1;
+    case ["package-docs", var packagePath]:
+        var documentationErrors = PackageDocumentation.Check(packagePath);
+        Console.WriteLine(JsonSerializer.Serialize(documentationErrors, json));
+        return documentationErrors.Count == 0 ? 0 : 1;
     case ["semantic", var path, var expectations, var fixture]:
         var differences = ContentExpectations.Check(path, expectations, fixture);
         Console.WriteLine(JsonSerializer.Serialize(differences, json));
@@ -51,7 +55,7 @@ switch (args)
         }
         return 0;
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
         return 2;
 }
 

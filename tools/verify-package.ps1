@@ -17,6 +17,7 @@ $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
     foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md', 'docs/documents.md', 'docs/benchmarks.md', 'docs/qualification.md',
+        'docs/csharp.md', 'docs/conversion-baseline.md',
         'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
         'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
         if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }
@@ -47,6 +48,8 @@ Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/Program.cs') -D
 Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'PackageConsumer/ExampleMemoryScope.cs') -Destination $consumerRoot
 $fixtureTool = Join-Path $repoRoot 'tools/FixtureTool/bin/Release/net11.0/FixtureTool.dll'
 if (-not (Test-Path -LiteralPath $fixtureTool)) { throw 'Build the full solution in Release before package verification.' }
+& $DotNet $fixtureTool package-docs $packagePath
+if ($LASTEXITCODE -ne 0) { throw 'Packaged documentation links failed verification.' }
 foreach ($fixture in @('typed', 'whitespace', 'date-style', 'formula')) {
     & $DotNet $fixtureTool create (Join-Path $repoRoot "tests/fixtures/features/conformant/$fixture.ods.xml") (Join-Path $consumerRoot "$fixture.ods")
     if ($LASTEXITCODE -ne 0) { throw 'Conformant consumer fixture packaging failed.' }
@@ -107,6 +110,7 @@ $receipt = @{
     frameworks = @('net11.0', 'net10.0')
     icon = '128x128 PNG'
     runtimeDependencies = 0
+    documentationLinks = $true
     odsTypedCellConversion = $true
     odsMultilineConversion = $true
     odsDateAndNumberFormats = $true

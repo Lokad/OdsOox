@@ -47,9 +47,9 @@ and independent expectations. Keep the raw mismatch and its explanation. Missing
 render or editor evidence is unavailable evidence. A failed process remains failed even if it
 leaves an inspectable output.
 
-The [frozen study](../tests/fixtures/REFERENCE.md),
-[source-schema audit](../tests/fixtures/SOURCE-SCHEMA.md) and
-[feature evidence](../tests/fixtures/features/README.md) distinguish historical compatibility
-inputs, schema-valid variants and observed reference defects. Current conversion scope lives in
+The source checkout contains the frozen study (`tests/fixtures/REFERENCE.md`), source-schema
+audit (`tests/fixtures/SOURCE-SCHEMA.md`) and feature evidence (`tests/fixtures/features/README.md`).
+These development materials are not packaged; they distinguish historical compatibility inputs,
+schema-valid variants and observed reference defects. Current conversion scope lives in
 the [spreadsheet](spreadsheets.md) and [document](documents.md) profiles. Reference package and
 rendering differences remain; content checks do not establish universal Office parity.

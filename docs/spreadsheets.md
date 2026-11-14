@@ -14,7 +14,7 @@ Encryption and ZIP64 fail. Output is ZIP32 with at most 65,534 parts and sizes/o
 the ZIP64 sentinel. These are format bounds, not processing quotas.
 
 The converter is not a complete source-schema validator. Omitted column declarations are
-accepted for compatibility; the [source audit](../tests/fixtures/SOURCE-SCHEMA.md) distinguishes
+accepted for compatibility; `tests/fixtures/SOURCE-SCHEMA.md` in the source checkout distinguishes
 these inputs from schema-valid variants. Output uses transitional SpreadsheetML/OPC,
 deterministic ordering/timestamps and inline strings. Worksheet names are preserved;
 unrepresentable names and case-insensitive duplicates fail rather than being renamed.
@@ -266,7 +266,7 @@ formula caches and supported surrounding content survive where described. It can
 unsupported feature useful. Invalid merges/input, encryption, unsupported versions/scalar domains
 and target bounds still fail. Inspect the diagnostics.
 
-The [authored fixtures](../tests/fixtures/features/README.md) and independent graph/content checks
+The authored fixtures (`tests/fixtures/features/README.md` in the source checkout) and graph/content checks
 exercise mappings and exclusions. Source validity, target SDK/XSD validity, semantic fidelity,
 reference package equality, editor operations and rendered pixels are separate results under the
 [reference policy](conversion-baseline.md). No universal reference or visual parity is claimed.
