@@ -51,6 +51,8 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
     public TextStyleReference? ListStyle { get; init; }
     public int? DefaultOutline { get; init; }
     public string? MasterPage { get; init; }
+    public bool ControlsLayout => MasterPage is not null || Paragraph.PageNumber is not null
+        || Paragraph.BreakBefore is "page" or "column" || Paragraph.BreakAfter is "page" or "column";
     public static WordStyleFormat Empty { get; } = new(new(), new());
     public WordStyleFormat Overlay(WordStyleFormat child) => new(Run.Overlay(child.Run), Paragraph.Overlay(child.Paragraph))
     { ListStyle = child.ListStyle ?? ListStyle, DefaultOutline = child.DefaultOutline ?? DefaultOutline, MasterPage = child.MasterPage ?? MasterPage };
@@ -86,6 +88,7 @@ internal sealed class TextStyles : IDisposable
     private readonly Dictionary<bool, TextStyleDefinition> defaults = [];
     private long retained;
     public bool HasListReferences { get; private set; }
+    public bool HasLayoutControls { get; private set; }
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
     private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
@@ -107,6 +110,7 @@ internal sealed class TextStyles : IDisposable
     {
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
+        HasLayoutControls |= patch.ControlsLayout;
         var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, alias, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)

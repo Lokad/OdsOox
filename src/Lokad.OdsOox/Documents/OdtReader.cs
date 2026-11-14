@@ -10,6 +10,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private readonly DocumentLayouts layouts = new(pages, styles, tables, budget, context);
     private readonly DocumentTemporalStyles temporal = new(budget, context);
     private readonly DocumentIndexes indexes = new(budget, context);
+    private readonly DocumentPlanningNeeds contentNeeds = new();
+    private readonly DocumentPlanningNeeds storyNeeds = new();
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
     private readonly List<ImageFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
@@ -42,29 +44,34 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             { await indexes.PlanAsync(xml, false).ConfigureAwait(false); }
             await VisitStoriesAsync((xml, _) => indexes.PlanAsync(xml, true)).ConfigureAwait(false);
         }
-        context.Part = "content.xml";
-        await using (var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false))
-        await using (var xml = new XmlPart(stream, budget, context))
+        if (contentNeeds.Variables)
         {
+            context.Part = "content.xml";
+            await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, context);
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.Is(OdfPackage.Office, "text") && xml.Reader.Depth == 2) { await Variables.ScanAsync(xml, false).ConfigureAwait(false); break; }
                 if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.Depth == 1 && !xml.Is(OdfPackage.Office, "body")) { await xml.SkipElementAsync().ConfigureAwait(false); }
             }
         }
-        await VisitStoriesAsync((xml, _) => Variables.ScanAsync(xml, true)).ConfigureAwait(false);
-        Variables.Prepare();
-        context.Part = "content.xml";
-        await using (var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false))
-        await using (var xml = new XmlPart(stream, budget, context))
-        { await layouts.PlanAsync(xml).ConfigureAwait(false); }
-        if (styles.HasListReferences)
+        if (storyNeeds.Variables) { await VisitStoriesAsync((xml, _) => Variables.ScanAsync(xml, true)).ConfigureAwait(false); }
+        if (contentNeeds.Variables || storyNeeds.Variables) { Variables.Prepare(); }
+        if (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions)
         {
+            context.Part = "content.xml";
+            await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, context);
+            await layouts.PlanAsync(xml).ConfigureAwait(false);
+        }
+        if (styles.HasListReferences && contentNeeds.Lists)
+        {
+            context.Part = "content.xml";
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
             await using var xml = new XmlPart(stream, budget, context);
             await lists.ReadHintsAsync(xml).ConfigureAwait(false);
         }
-        if (styles.HasListReferences && pages.Stories.Any)
+        if (styles.HasListReferences && storyNeeds.Lists)
         {
             var hints = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
             await VisitStoriesAsync(async (xml, _) => await hints.ReadHintsAsync(xml, true).ConfigureAwait(false)).ConfigureAwait(false);
@@ -100,13 +107,13 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true)).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, storyNeeds.Observe, _ => { })).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "body"))
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await links.ReadBookmarksAsync(xml, false, Notes.Observe).ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml, false, contentNeeds.Observe, Notes.Observe).ConfigureAwait(false);
                 }
                 else
                 {

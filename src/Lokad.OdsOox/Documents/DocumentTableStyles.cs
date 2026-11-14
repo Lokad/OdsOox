@@ -52,6 +52,7 @@ internal sealed class DocumentTableStyles : IDisposable
     private readonly Dictionary<(WordTablePatch Cell, WordTablePatch Row, WordTablePatch Column), WordTablePatch> cellFormats = [];
     private long retained;
     public IReadOnlyList<WordTableInstanceStyle> Instances => instances;
+    public bool HasLayoutControls { get; private set; }
 
     public DocumentTableStyles(TextStyles textStyles, IMemoryBudget budget, ConversionContext context)
     {
@@ -63,6 +64,7 @@ internal sealed class DocumentTableStyles : IDisposable
     public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, string? alias, bool document, bool isDefault)
     {
         Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Text.Run.Font?.Length ?? 0) + (patch.Text.MasterPage?.Length ?? 0)) * 8);
+        HasLayoutControls |= key.Family == DocumentTableFamily.Table && patch.Text.ControlsLayout;
         var definition = new Definition(key, parent, patch, alias, document, context.Part);
         if (isDefault)
         {

@@ -1,3 +1,6 @@
+using System.Buffers.Binary;
+using System.Text;
+
 namespace Lokad.OdsOox.Tests;
 
 internal class AsyncOnlyStream(Stream inner, bool seekable) : Stream
@@ -64,6 +67,41 @@ internal sealed class YieldingInputStream(Stream inner) : AsyncOnlyStream(inner,
     {
         await Task.Yield();
         return await base.ReadAsync(buffer, cancellationToken);
+    }
+}
+
+// The generated test packages use seekable ZIP output and ordinary local headers.
+// Count actual payload reads, independently of the converter's internal planning calls.
+internal sealed class ZipPartReadStream(byte[] source, string part) : AsyncOnlyStream(new MemoryStream(source, false), true)
+{
+    private readonly long payload = FindPayload(source, part);
+    public int PartReads { get; private set; }
+    public long BytesRead { get; private set; }
+
+    public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
+    {
+        var startsPart = Position == payload;
+        var count = await base.ReadAsync(buffer, cancellationToken);
+        if (startsPart && count != 0) { PartReads++; }
+        BytesRead += count;
+        return count;
+    }
+
+    private static long FindPayload(byte[] source, string part)
+    {
+        var offset = 0;
+        while (offset <= source.Length - 30 && BinaryPrimitives.ReadUInt32LittleEndian(source.AsSpan(offset)) == 0x04034b50)
+        {
+            var header = source.AsSpan(offset, 30);
+            if ((BinaryPrimitives.ReadUInt16LittleEndian(header[6..]) & 8) != 0) { throw new InvalidDataException("Test ZIP requires fixed local sizes."); }
+            var compressed = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(header[18..]));
+            var name = BinaryPrimitives.ReadUInt16LittleEndian(header[26..]);
+            var extra = BinaryPrimitives.ReadUInt16LittleEndian(header[28..]);
+            var payload = checked(offset + 30 + name + extra);
+            if (Encoding.UTF8.GetString(source, offset + 30, name) == part) { return payload; }
+            offset = checked(payload + compressed);
+        }
+        throw new InvalidDataException("Test ZIP part is missing.");
     }
 }
 
