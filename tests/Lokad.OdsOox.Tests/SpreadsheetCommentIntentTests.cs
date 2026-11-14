@@ -4,11 +4,11 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetCommentIntentTests
+public sealed class SpreadsheetCommentIntentTests(SpreadsheetCommentIntentFixture fixture) : IClassFixture<SpreadsheetCommentIntentFixture>
 {
     [Fact]
     public async Task AuthoredNotesRetainEveryCellBodyAuthorStyleAndBinding()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "comments"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "comments"))); }
 
     [Theory]
     [InlineData("author")]
@@ -27,7 +27,7 @@ public sealed class SpreadsheetCommentIntentTests
     [InlineData("vml-target")]
     public async Task SchemaValidCommentMutationsFailIndependentLiveIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             var s = SpreadsheetCommentTests.S; var v = SpreadsheetCommentTests.V; var x = SpreadsheetCommentTests.X;
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -77,7 +77,7 @@ public sealed class SpreadsheetCommentIntentTests
     [Fact]
     public async Task EquivalentRunSplitsAuthorOrderAndLexicalVisibilityPreserveIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -97,17 +97,5 @@ public sealed class SpreadsheetCommentIntentTests
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "comments"));
         });
-    }
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "comments.ods.xml"), source); using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            var expectations = Path.Combine(fixtures, "expectations.json"); Assert.Empty(ContentExpectations.Check(target, expectations, "comments-other")); verify(target, expectations);
-        }
-        finally { File.Delete(source); File.Delete(target); }
     }
 }

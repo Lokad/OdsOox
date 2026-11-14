@@ -4,13 +4,13 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetValidationDefaultBaseIntentTests
+public sealed class SpreadsheetValidationDefaultBaseIntentTests(SpreadsheetValidationDefaultBaseIntentFixture fixture) : IClassFixture<SpreadsheetValidationDefaultBaseIntentFixture>
 {
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Fact]
     public Task AuthoredDefaultBasesRetainCallerCoordinatesFirstSheetLookupAndOriginalCells()
-        => WithFixture((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-default-base")));
+        => fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-default-base")));
 
     [Theory]
     [InlineData("caller-snapshot")]
@@ -20,7 +20,7 @@ public sealed class SpreadsheetValidationDefaultBaseIntentTests
     [InlineData("source-cache")]
     [InlineData("source-empty")]
     public Task ValidSchemaChangesToDefaultBaseMeaningFailIndependentIntent(string mutation)
-        => WithFixture((path, expected) =>
+        => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -50,17 +50,4 @@ public sealed class SpreadsheetValidationDefaultBaseIntentTests
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "validation-default-base"));
         });
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "validation-default-base.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            var expected = Path.Combine(fixtures, "expectations.json"); Assert.Empty(ContentExpectations.Check(target, expected, "validation-default-base")); verify(target, expected);
-        }
-        finally { File.Delete(source); File.Delete(target); }
-    }
 }

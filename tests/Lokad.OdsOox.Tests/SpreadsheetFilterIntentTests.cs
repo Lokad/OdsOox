@@ -4,11 +4,11 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetFilterIntentTests
+public sealed class SpreadsheetFilterIntentTests(SpreadsheetFilterIntentFixture fixture) : IClassFixture<SpreadsheetFilterIntentFixture>
 {
     [Fact]
     public async Task AuthoredCriteriaControlsNamesVisibilityAndDataPassIndependentIntent()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "filters"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "filters"))); }
 
     [Theory]
     [InlineData("area")]
@@ -34,7 +34,7 @@ public sealed class SpreadsheetFilterIntentTests
     [InlineData("live-target")]
     public async Task SchemaValidFilterAndSavedStateMutationsFailIndependentLiveIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -83,7 +83,7 @@ public sealed class SpreadsheetFilterIntentTests
     [Fact]
     public async Task EquivalentOrderingNumericFlagsAndCaseInsensitiveSelectionDisjunctionPass()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -107,7 +107,7 @@ public sealed class SpreadsheetFilterIntentTests
     [Fact]
     public async Task SharedStringsAndAnAlternateLiveWorksheetPreserveFilterIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -185,16 +185,4 @@ public sealed class SpreadsheetFilterIntentTests
 
     private static void Replace(ZipArchive zip, string part, XDocument document)
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); document.Save(stream); }
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "filters.ods.xml"), source); using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            verify(target, Path.Combine(fixtures, "expectations.json"));
-        }
-        finally { File.Delete(source); File.Delete(target); }
-    }
 }

@@ -4,11 +4,11 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetValidationIntentTests
+public sealed class SpreadsheetValidationIntentTests(SpreadsheetValidationIntentFixture fixture) : IClassFixture<SpreadsheetValidationIntentFixture>
 {
     [Fact]
     public async Task AuthoredRulesMessagesBindingsAndExistingInvalidValuesAreIndependent()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "validation"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "validation"))); }
 
     [Theory]
     [InlineData("type")]
@@ -30,7 +30,7 @@ public sealed class SpreadsheetValidationIntentTests
     [InlineData("live-target")]
     public async Task SchemaValidChangesFailIndependentLiveValidationIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -73,7 +73,7 @@ public sealed class SpreadsheetValidationIntentTests
     [Fact]
     public async Task EquivalentRectangleSplittingNumericSpellingsFlagsAndOrderingPreserveIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -97,17 +97,4 @@ public sealed class SpreadsheetValidationIntentTests
 
     private static System.Text.Json.JsonElement Intent(string path)
     { using var json = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(path)); return json.RootElement.GetProperty("spreadsheets").GetProperty("validation").Clone(); }
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "validation.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            verify(target, Path.Combine(fixtures, "expectations.json"));
-        }
-        finally { File.Delete(source); File.Delete(target); }
-    }
 }

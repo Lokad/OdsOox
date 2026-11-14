@@ -4,12 +4,12 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetViewIntentTests
+public sealed class SpreadsheetViewIntentTests(SpreadsheetViewIntentFixture fixture) : IClassFixture<SpreadsheetViewIntentFixture>
 {
     private static readonly XNamespace S = SpreadsheetViewTests.S;
     [Fact]
     public async Task AuthoredViewsRetainBothWindowsAndAllSheetBindings()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "views"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "views"))); }
 
     [Theory]
     [InlineData("window-count")]
@@ -36,7 +36,7 @@ public sealed class SpreadsheetViewIntentTests
     [InlineData("workbook-target")]
     public async Task SchemaValidViewChangesFailIndependentIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -98,7 +98,7 @@ public sealed class SpreadsheetViewIntentTests
     [Fact]
     public async Task ViewOrderAndEquivalentBooleanNumericSpellingsRetainIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -111,19 +111,5 @@ public sealed class SpreadsheetViewIntentTests
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "views"));
         });
-    }
-
-    internal static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "views.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target)); var expectations = Path.Combine(fixtures, "expectations.json");
-            foreach (var key in new[] { "views-1", "views-2", "views-3" }) { Assert.Empty(ContentExpectations.Check(target, expectations, key)); }
-            verify(target, expectations);
-        }
-        finally { File.Delete(source); File.Delete(target); }
     }
 }

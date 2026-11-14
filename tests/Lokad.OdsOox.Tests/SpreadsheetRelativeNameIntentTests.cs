@@ -4,7 +4,7 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetRelativeNameIntentTests
+public sealed class SpreadsheetRelativeNameIntentTests(SpreadsheetRelativeNameIntentFixture fixture) : IClassFixture<SpreadsheetRelativeNameIntentFixture>
 {
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
     private static readonly XNamespace R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -13,7 +13,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
 
     [Fact]
     public async Task AuthoredNamesKeepIndependentOffsetsScopesAndAllOriginalCells()
-    { await WithFixture((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "relative-names"))); }
+    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "relative-names"))); }
 
     [Theory]
     [InlineData("offset")]
@@ -44,7 +44,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
     [InlineData("changed-local-copy-with-global")]
     public async Task ValidSchemaCannotHideChangedReferenceMeaningOrSourceContent(string change)
     {
-        await WithFixture((path, expected) =>
+        await fixture.WithCopyAsync((path, expected) =>
         {
             using (var edit = new Editor(path))
             {
@@ -100,7 +100,7 @@ public sealed class SpreadsheetRelativeNameIntentTests
     [InlineData("local-copies-with-global")]
     public async Task EquivalentNativeReferencesAndStoragePassCompleteIntent(string representation)
     {
-        await WithFixture((path, expected) =>
+        await fixture.WithCopyAsync((path, expected) =>
         {
             using (var edit = new Editor(path))
             {
@@ -127,18 +127,6 @@ public sealed class SpreadsheetRelativeNameIntentTests
         });
     }
 
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "relative-names.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            var expected = Path.Combine(fixtures, "expectations.json"); Assert.Empty(ContentExpectations.Check(target, expected, "relative-names")); verify(target, expected);
-        }
-        finally { File.Delete(source); File.Delete(target); }
-    }
 
     private sealed class Editor : IDisposable
     {

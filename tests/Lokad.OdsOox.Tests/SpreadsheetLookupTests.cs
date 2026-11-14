@@ -285,6 +285,6 @@ public sealed class SpreadsheetLookupFixture : IAsyncLifetime
     private byte[] output = [];
     public byte[] CopyInput() => input.ToArray();
     public byte[] CopyOutput() => output.ToArray();
-    public async Task InitializeAsync() => (input, output) = await SpreadsheetFeatureFixture.CreateAsync("lookups.ods.xml");
+    public async Task InitializeAsync() => (input, output) = await FeatureFixtureSource.CreateAsync("lookups.ods.xml");
     public Task DisposeAsync() => Task.CompletedTask;
 }

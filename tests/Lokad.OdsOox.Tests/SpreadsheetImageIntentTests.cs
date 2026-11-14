@@ -4,11 +4,11 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetImageIntentTests
+public sealed class SpreadsheetImageIntentTests(SpreadsheetImageIntentFixture fixture) : IClassFixture<SpreadsheetImageIntentFixture>
 {
     [Fact]
     public async Task AuthoredPicturesPreserveEveryPlacementMediaByteAndCell()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "pictures"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "pictures"))); }
 
     [Theory]
     [InlineData("name")]
@@ -30,7 +30,7 @@ public sealed class SpreadsheetImageIntentTests
     [InlineData("drawing-target")]
     public async Task SchemaValidPictureMutationsFailIndependentIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             var x = SpreadsheetImageTests.D; var a = SpreadsheetImageTests.A;
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -77,7 +77,7 @@ public sealed class SpreadsheetImageIntentTests
     [Fact]
     public async Task EquivalentLexicalCoordinatesAndBooleanFlagsPreserveIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -91,17 +91,5 @@ public sealed class SpreadsheetImageIntentTests
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "pictures"));
         });
-    }
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "pictures.ods.xml"), source); using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            var expectations = Path.Combine(fixtures, "expectations.json"); Assert.Empty(ContentExpectations.Check(target, expectations, "pictures-mirror")); verify(target, expectations);
-        }
-        finally { File.Delete(source); File.Delete(target); }
     }
 }

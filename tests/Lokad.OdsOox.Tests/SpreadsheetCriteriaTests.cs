@@ -292,7 +292,7 @@ public sealed class SpreadsheetCriteriaFixture : IAsyncLifetime
     public byte[] CopyInput() => input.ToArray();
     public byte[] CopyOutput() => output.ToArray();
 
-    public async Task InitializeAsync() => (input, output) = await SpreadsheetFeatureFixture.CreateAsync("criteria.ods.xml");
+    public async Task InitializeAsync() => (input, output) = await FeatureFixtureSource.CreateAsync("criteria.ods.xml");
 
     public Task DisposeAsync() => Task.CompletedTask;
 }

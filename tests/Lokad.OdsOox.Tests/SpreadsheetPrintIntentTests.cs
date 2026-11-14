@@ -5,7 +5,7 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetPrintIntentTests
+public sealed class SpreadsheetPrintIntentTests(SpreadsheetPrintIntentFixture fixture) : IClassFixture<SpreadsheetPrintIntentFixture>
 {
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
     [Theory]
@@ -14,7 +14,7 @@ public sealed class SpreadsheetPrintIntentTests
     [InlineData("run-boundary")]
     public async Task StringIntentDecodesFourDigitEscapesOncePerTextItem(string mode)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             const string literal = "outside _x0041_";
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -41,7 +41,7 @@ public sealed class SpreadsheetPrintIntentTests
     }
     [Fact]
     public async Task AuthoredPrintFixtureRetainsAreasScopeInheritedLayoutAndNonprintedCells()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "print-layout"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "print-layout"))); }
 
     [Theory]
     [InlineData("paper")]
@@ -64,7 +64,7 @@ public sealed class SpreadsheetPrintIntentTests
     [InlineData("string-escape")]
     public async Task SchemaValidPrintMutationsFailIndependentIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -109,7 +109,7 @@ public sealed class SpreadsheetPrintIntentTests
     [Fact]
     public async Task EquivalentPaperCodesAndBooleanSpellingsDoNotChangePrintIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -121,18 +121,5 @@ public sealed class SpreadsheetPrintIntentTests
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "print-layout"));
         });
-    }
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "print.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            var expectations = Path.Combine(fixtures, "expectations.json"); Assert.Empty(ContentExpectations.Check(target, expectations, "print-layout-narrow")); verify(target, expectations);
-        }
-        finally { File.Delete(source); File.Delete(target); }
     }
 }

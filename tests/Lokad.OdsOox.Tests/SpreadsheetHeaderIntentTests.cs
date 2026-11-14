@@ -4,11 +4,11 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetHeaderIntentTests
+public sealed class SpreadsheetHeaderIntentTests(SpreadsheetHeaderIntentFixture fixture) : IClassFixture<SpreadsheetHeaderIntentFixture>
 {
     [Fact]
     public async Task AuthoredMultipageStoriesAndAllCellsPassIndependentIntent()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "print-headers"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "print-headers"))); }
 
     [Theory]
     [InlineData("text")]
@@ -30,7 +30,7 @@ public sealed class SpreadsheetHeaderIntentTests
     [InlineData("worksheet-target")]
     public async Task SchemaValidStoryMutationsFailIndependentIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -72,7 +72,7 @@ public sealed class SpreadsheetHeaderIntentTests
     [Fact]
     public async Task EquivalentFontCaseAndBooleanLexicalFormsKeepIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -84,18 +84,5 @@ public sealed class SpreadsheetHeaderIntentTests
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "print-headers"));
         });
-    }
-
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "print-headers.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target));
-            var expectations = Path.Combine(fixtures, "expectations.json"); Assert.Empty(ContentExpectations.Check(target, expectations, "print-headers-shared")); verify(target, expectations);
-        }
-        finally { File.Delete(source); File.Delete(target); }
     }
 }

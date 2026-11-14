@@ -5,11 +5,11 @@ using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class TextDocumentIndexIntentTests
+public sealed class TextDocumentIndexIntentTests(TextDocumentIndexIntentFixture fixture) : IClassFixture<TextDocumentIndexIntentFixture>
 {
     [Fact]
     public async Task AuthoredIndexesPreserveGenerationStaleCachesHeadingLevelsAndDestinations()
-        => await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "indexes")));
+        => await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "indexes")));
 
     [Theory]
     [InlineData("level")]
@@ -31,7 +31,7 @@ public sealed class TextDocumentIndexIntentTests
     [InlineData("live-color")]
     public async Task SchemaValidGenerationCacheAndTargetMutationsFailLiveIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -74,7 +74,7 @@ public sealed class TextDocumentIndexIntentTests
     [Fact]
     public async Task EquivalentFlagSpellingsSwitchOrderSplitInstructionsAndLivePartsPass()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -117,7 +117,7 @@ public sealed class TextDocumentIndexIntentTests
     [Fact]
     public async Task BuiltInHeadingBindingsExpressEquivalentSelectionWithoutTheAppliedOutlineSwitch()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -156,16 +156,4 @@ public sealed class TextDocumentIndexIntentTests
 
     private static void Replace(ZipArchive zip, string part, XDocument document)
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); document.Save(stream); }
-
-    private static async Task WithFixture(Action<string, string> inspect)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".odt"); var target = Path.ChangeExtension(source, ".docx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "features", "indexes.odt.xml"), source);
-            using var input = File.OpenRead(source); await File.WriteAllBytesAsync(target, await ConvertBytes(input));
-            Assert.Empty(TargetValidation.Validate(target)); inspect(target, Path.Combine(fixtures, "expectations.json"));
-        }
-        finally { File.Delete(source); File.Delete(target); }
-    }
 }

@@ -290,19 +290,7 @@ public sealed class SpreadsheetMetadataFixture : IAsyncLifetime
     public MemoryStream OpenInput() => new(input, false);
     public byte[] CopyOutput() => output.ToArray();
 
-    public async Task InitializeAsync()
-    {
-        var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ods");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(AppContext.BaseDirectory, "fixtures/features/metadata.ods.xml"), source);
-            input = await File.ReadAllBytesAsync(source);
-        }
-        finally { File.Delete(source); }
-        using var stream = OpenInput();
-        using var result = await SpreadsheetFormulaTests.Convert(stream);
-        output = result.ToArray();
-    }
+    public async Task InitializeAsync() => (input, output) = await FeatureFixtureSource.CreateAsync("metadata.ods.xml");
 
     public Task DisposeAsync() => Task.CompletedTask;
 }

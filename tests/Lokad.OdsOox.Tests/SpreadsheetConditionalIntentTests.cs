@@ -5,13 +5,13 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class SpreadsheetConditionalIntentTests
+public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalIntentFixture fixture) : IClassFixture<SpreadsheetConditionalIntentFixture>
 {
     private static readonly XNamespace S = SpreadsheetConditionalTests.S;
 
     [Fact]
     public async Task AuthoredRangesPredicatesFormattingAndAllCellDataPassIndependentIntent()
-    { await WithFixture((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "conditional"))); }
+    { await fixture.WithCopyAsync((path, expectations) => Assert.Empty(ContentExpectations.Check(path, expectations, "conditional"))); }
 
     [Theory]
     [InlineData("operator")]
@@ -38,7 +38,7 @@ public sealed class SpreadsheetConditionalIntentTests
     [InlineData("live-sheet")]
     public async Task ValidSchemaMutationsFailIndependentConditionalIntent(string mutation)
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -85,7 +85,7 @@ public sealed class SpreadsheetConditionalIntentTests
     [Fact]
     public async Task EquivalentSplitsPrioritiesBooleanSpellingsAndFormatIndexesPreserveIntent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -122,7 +122,7 @@ public sealed class SpreadsheetConditionalIntentTests
     [Fact]
     public async Task LiveAlternateStylesAndWorksheetPassWithObsoleteCanonicalPartsPresent()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -136,7 +136,7 @@ public sealed class SpreadsheetConditionalIntentTests
     [Fact]
     public async Task ADisjointSingleRuleDoesNotNeedAStopFlagToPreserveSelection()
     {
-        await WithFixture((path, expectations) =>
+        await fixture.WithCopyAsync((path, expectations) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
@@ -160,16 +160,5 @@ public sealed class SpreadsheetConditionalIntentTests
         Replace(zip, "xl/_rels/workbook.xml.rels", rels); Replace(zip, replacement, payload);
         var types = Read(zip, "[Content_Types].xml"); var content = new XElement(types.Root?.Elements().Single(n => (string?)n.Attribute("PartName") == "/" + original) ?? throw new InvalidDataException("Missing original content type."));
         content.SetAttributeValue("PartName", "/" + replacement); types.Root?.Add(content); Replace(zip, "[Content_Types].xml", types);
-    }
-    private static async Task WithFixture(Action<string, string> verify)
-    {
-        var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features"); var source = Path.Combine(Path.GetTempPath(), Guid.NewGuid() + ".ods"); var target = Path.ChangeExtension(source, ".xlsx");
-        try
-        {
-            FixturePackaging.Create(Path.Combine(fixtures, "conditional.ods.xml"), source);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(source)); using var output = await SpreadsheetFormulaTests.Convert(input);
-            await File.WriteAllBytesAsync(target, output.ToArray()); Assert.Empty(TargetValidation.Validate(target)); verify(target, Path.Combine(fixtures, "expectations.json"));
-        }
-        finally { File.Delete(source); File.Delete(target); }
     }
 }
