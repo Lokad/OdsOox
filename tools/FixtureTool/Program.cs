@@ -21,6 +21,14 @@ switch (args)
         var documentationErrors = PackageDocumentation.Check(packagePath);
         Console.WriteLine(JsonSerializer.Serialize(documentationErrors, json));
         return documentationErrors.Count == 0 ? 0 : 1;
+    case ["installed-prepare", var catalog, var repository, var consumer]:
+        var prepared = InstalledPackageVerification.Prepare(catalog, repository, consumer);
+        Console.WriteLine(JsonSerializer.Serialize(new { Fixtures = prepared.Fixtures.Length, prepared.CatalogSha256 }, json));
+        return 0;
+    case ["installed-verify", var catalog, var repository, var consumer, var output, var framework, var packagePath]:
+        var installedErrors = InstalledPackageVerification.Verify(catalog, repository, consumer, output, framework, packagePath);
+        Console.WriteLine(JsonSerializer.Serialize(installedErrors, json));
+        return installedErrors.Count == 0 ? 0 : 1;
     case ["semantic", var path, var expectations, var fixture]:
         var differences = ContentExpectations.Check(path, expectations, fixture);
         Console.WriteLine(JsonSerializer.Serialize(differences, json));
@@ -55,7 +63,7 @@ switch (args)
         }
         return 0;
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
         return 2;
 }
 

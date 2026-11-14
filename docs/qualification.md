@@ -16,6 +16,12 @@ checkout and exercises both converters on both frameworks. Record source revisio
 SDK/runtimes, binaries, package/symbol hashes, packaged documentation and consumer inputs.
 A configured CI workflow is distinct from an executed run. Keep failed/interrupted runs separate.
 
+`tools/PackageConsumer/fixtures.json` in the source checkout selects installed inputs, families and
+independent intents. Catalog, prepared, copied, exercised and output sets must agree on both
+frameworks. The consumer checks borrowed ownership; the development tool checks exact loaded package
+assets, target schemas and shared semantic expectations. Source/intent hashes, inputs, outputs and
+receipts remain under `artifacts/package-consumers/`, including failed runs. CI uploads this evidence.
+
 ## Tests with distinct responsibilities
 
 | Checks | What they establish |

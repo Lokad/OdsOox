@@ -49,6 +49,7 @@ jobs:
           path: |
             TestResults/
             artifacts/package-consumer.json
+            artifacts/package-consumers/
             artifacts/benchmarks/qualification/
           if-no-files-found: ignore
       - name: Upload local packages

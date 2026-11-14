@@ -1,0 +1,337 @@
+[
+  {
+    "name": "typed",
+    "family": "ods",
+    "source": "tests/fixtures/features/conformant/typed.ods.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "typed"
+    ]
+  },
+  {
+    "name": "whitespace",
+    "family": "ods",
+    "source": "tests/fixtures/features/conformant/whitespace.ods.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "whitespace"
+    ]
+  },
+  {
+    "name": "date-style",
+    "family": "ods",
+    "source": "tests/fixtures/features/conformant/date-style.ods.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "date-style"
+    ]
+  },
+  {
+    "name": "number-formats",
+    "family": "ods",
+    "source": "tests/fixtures/features/number-formats.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "number-formats"
+    ]
+  },
+  {
+    "name": "formula",
+    "family": "ods",
+    "source": "tests/fixtures/features/conformant/formula.ods.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "formula"
+    ]
+  },
+  {
+    "name": "formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/formulas.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "formulas",
+      "formula-inputs",
+      "formula-quoted"
+    ]
+  },
+  {
+    "name": "hyperlinks",
+    "family": "ods",
+    "source": "tests/fixtures/features/hyperlinks.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "hyperlinks",
+      "hyperlink-data"
+    ]
+  },
+  {
+    "name": "print",
+    "family": "ods",
+    "source": "tests/fixtures/features/print.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "print-layout",
+      "print-layout-narrow"
+    ]
+  },
+  {
+    "name": "views",
+    "family": "ods",
+    "source": "tests/fixtures/features/views.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "views",
+      "views-1",
+      "views-2",
+      "views-3"
+    ]
+  },
+  {
+    "name": "print-headers",
+    "family": "ods",
+    "source": "tests/fixtures/features/print-headers.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "print-headers",
+      "print-headers-shared"
+    ]
+  },
+  {
+    "name": "pictures",
+    "family": "ods",
+    "source": "tests/fixtures/features/pictures.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "pictures",
+      "pictures-mirror"
+    ]
+  },
+  {
+    "name": "comments",
+    "family": "ods",
+    "source": "tests/fixtures/features/comments.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "comments",
+      "comments-other"
+    ]
+  },
+  {
+    "name": "validation",
+    "family": "ods",
+    "source": "tests/fixtures/features/validation.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "validation"
+    ]
+  },
+  {
+    "name": "filters",
+    "family": "ods",
+    "source": "tests/fixtures/features/filters.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "filters"
+    ]
+  },
+  {
+    "name": "conditional",
+    "family": "ods",
+    "source": "tests/fixtures/features/conditional.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "conditional"
+    ]
+  },
+  {
+    "name": "list-validation",
+    "family": "ods",
+    "source": "tests/fixtures/features/list-validation.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "list-validation"
+    ]
+  },
+  {
+    "name": "relative-names",
+    "family": "ods",
+    "source": "tests/fixtures/features/relative-names.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "relative-names"
+    ]
+  },
+  {
+    "name": "validation-sources",
+    "family": "ods",
+    "source": "tests/fixtures/features/validation-sources.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "validation-sources"
+    ]
+  },
+  {
+    "name": "validation-default-base",
+    "family": "ods",
+    "source": "tests/fixtures/features/validation-default-base.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "validation-default-base"
+    ]
+  },
+  {
+    "name": "paragraphs",
+    "family": "odt",
+    "source": "tests/fixtures/authored/paragraphs.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "paragraphs"
+    ]
+  },
+  {
+    "name": "lists",
+    "family": "odt",
+    "source": "tests/fixtures/features/lists.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "lists"
+    ]
+  },
+  {
+    "name": "tables",
+    "family": "odt",
+    "source": "tests/fixtures/features/tables.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "tables"
+    ]
+  },
+  {
+    "name": "table-cascade",
+    "family": "odt",
+    "source": "tests/fixtures/features/table-cascade.odt.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "table-cascade"
+    ]
+  },
+  {
+    "name": "list-table",
+    "family": "odt",
+    "source": "tests/fixtures/input/list-table.odt",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "list-table"
+    ]
+  },
+  {
+    "name": "document-links",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-links.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "document-links"
+    ]
+  },
+  {
+    "name": "images",
+    "family": "odt",
+    "source": "tests/fixtures/features/images.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "images"
+    ]
+  },
+  {
+    "name": "headings",
+    "family": "odt",
+    "source": "tests/fixtures/features/headings.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "headings"
+    ]
+  },
+  {
+    "name": "pages",
+    "family": "odt",
+    "source": "tests/fixtures/features/pages.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "pages"
+    ]
+  },
+  {
+    "name": "headers",
+    "family": "odt",
+    "source": "tests/fixtures/features/headers.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "headers"
+    ]
+  },
+  {
+    "name": "notes",
+    "family": "odt",
+    "source": "tests/fixtures/features/notes.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "notes"
+    ]
+  },
+  {
+    "name": "fields",
+    "family": "odt",
+    "source": "tests/fixtures/features/fields.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "fields"
+    ]
+  },
+  {
+    "name": "temporal",
+    "family": "odt",
+    "source": "tests/fixtures/features/temporal.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "temporal"
+    ]
+  },
+  {
+    "name": "metadata",
+    "family": "odt",
+    "source": "tests/fixtures/features/metadata.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "metadata"
+    ]
+  },
+  {
+    "name": "variables",
+    "family": "odt",
+    "source": "tests/fixtures/features/variables.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "variables"
+    ]
+  },
+  {
+    "name": "indexes",
+    "family": "odt",
+    "source": "tests/fixtures/features/indexes.odt.xml",
+    "expectations": "tests/fixtures/expectations.json",
+    "intents": [
+      "indexes"
+    ]
+  },
+  {
+    "name": "spreadsheet-metadata",
+    "family": "ods",
+    "source": "tests/fixtures/features/metadata.ods.xml",
+    "expectations": "tests/fixtures/features/expectations.json",
+    "intents": [
+      "spreadsheet-metadata",
+      "spreadsheet-metadata-other"
+    ]
+  }
+]

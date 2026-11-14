@@ -12,5 +12,6 @@
   </ItemGroup>
   <ItemGroup>
     <None Include="../fixtures/**" Link="fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../tools/PackageConsumer/fixtures.json" Link="consumer-fixtures.json" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

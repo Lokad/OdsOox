@@ -6,5 +6,6 @@
     <PackageReference Include="DocumentFormat.OpenXml" />
     <ProjectReference Include="../../src/Lokad.OdsOox/Lokad.OdsOox.csproj" />
     <Compile Include="../PackageConsumer/ExampleMemoryScope.cs" Link="ExampleMemoryScope.cs" />
+    <Compile Include="../PackageConsumer/FixtureCatalog.cs" Link="FixtureCatalog.cs" />
   </ItemGroup>
 </Project>

@@ -12,6 +12,13 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class ContentExpectations
 {
     public static IReadOnlyList<string> Check(string packagePath, string expectationsPath, string fixture)
+        => Check(packagePath, expectationsPath, fixture, false);
+
+    // Explicit native contracts supplement source intent without changing reference-study checks.
+    public static IReadOnlyList<string> CheckNative(string packagePath, string expectationsPath, string fixture)
+        => Check(packagePath, expectationsPath, fixture, true);
+
+    private static IReadOnlyList<string> Check(string packagePath, string expectationsPath, string fixture, bool nativeContract)
     {
         using var expected = JsonDocument.Parse(File.ReadAllBytes(expectationsPath));
         using var zip = ZipFile.OpenRead(packagePath);
@@ -87,7 +94,7 @@ public static class ContentExpectations
             if (intent.TryGetProperty("calculateOnLoad", out var calculation) && calculation.GetBoolean())
             {
                 var properties = workbook.Root?.Element(s + "calcPr");
-                Require((string?)properties?.Attribute("calcMode") == "auto" && Enabled(properties, "fullCalcOnLoad"), "Workbook recalculation intent differs.");
+                Require((string?)properties?.Attribute("calcMode") == "auto" && BooleanAttribute(properties, "fullCalcOnLoad"), "Workbook recalculation intent differs.");
             }
             if (intent.TryGetProperty("definedNames", out var definitions))
             {
@@ -104,6 +111,9 @@ public static class ContentExpectations
             var strings = zip.GetEntry("xl/sharedStrings.xml") is null ? [] : ReadXml("xl/sharedStrings.xml").Descendants(s + "si").ToArray();
             var styles = ReadXml("xl/styles.xml");
             var xfs = styles.Root?.Element(s + "cellXfs")?.Elements().ToArray() ?? [];
+            var native = nativeContract && intent.TryGetProperty("native", out var nativeIntent) ? nativeIntent : default;
+            if (native.ValueKind == JsonValueKind.Object && native.TryGetProperty("automaticRowHeights", out var automatic) && automatic.GetBoolean())
+            { Require(!worksheet.Descendants(s + "row").Any(row => BooleanAttribute(row, "customHeight")), "Automatic row sizing became fixed."); }
             var expectedAddresses = intent.GetProperty("cells").EnumerateObject().Select(c => c.Name).ToHashSet(StringComparer.Ordinal);
             foreach (var (address, cell) in cells)
             {
@@ -115,6 +125,8 @@ public static class ContentExpectations
             {
                 var address = cellIntent.Name;
                 var spec = cellIntent.Value;
+                var nativeCell = native.ValueKind == JsonValueKind.Object && native.TryGetProperty("cells", out var nativeCells)
+                    && nativeCells.TryGetProperty(address, out var nativeCellIntent) ? nativeCellIntent : default;
                 cells.TryGetValue(address, out var cell);
                 var kind = (string?)cell?.Attribute("t");
                 var value = cell?.Element(s + "v")?.Value ?? "";
@@ -174,7 +186,13 @@ public static class ContentExpectations
                     Require(text?.Elements(s + "r").Any(run => string.Concat(run.Descendants(s + "t").Select(t => t.Value)) == boldText.GetString()
                         && Enabled(run.Element(s + "rPr")?.Element(s + "b"), "val")) == true, $"{address}: rich bold run differs.");
                 }
-                if (spec.TryGetProperty("sourceType", out var sourceType))
+                if (nativeCell.ValueKind == JsonValueKind.Object && nativeCell.TryGetProperty("wrap", out var wrap))
+                {
+                    var xf = xfs[int.Parse((string?)cell?.Attribute("s") ?? "0", CultureInfo.InvariantCulture)];
+                    Require(BooleanAttribute(xf.Element(s + "alignment"), "wrapText") == wrap.GetBoolean(), $"{address}: wrapping differs.");
+                }
+                var scalarSpec = spec.TryGetProperty("sourceType", out _) ? spec : nativeCell;
+                if (scalarSpec.ValueKind == JsonValueKind.Object && scalarSpec.TryGetProperty("sourceType", out var sourceType))
                 {
                     XNamespace data = "urn:lokad:odsoox:source-data:1";
                     XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
@@ -183,8 +201,8 @@ public static class ContentExpectations
                     var source = sources.FirstOrDefault();
                     Require((string?)source?.Attribute(office + "value-type") == sourceType.GetString(), $"{address}: source scalar type differs.");
                     var attribute = sourceType.GetString() switch { "date" => "date-value", "time" => "time-value", _ => "value" };
-                    Require((string?)source?.Attribute(office + attribute) == spec.GetProperty("sourceValue").GetString(), $"{address}: exact source scalar differs.");
-                    if (spec.TryGetProperty("currency", out var currency))
+                    Require((string?)source?.Attribute(office + attribute) == scalarSpec.GetProperty("sourceValue").GetString(), $"{address}: exact source scalar differs.");
+                    if (scalarSpec.TryGetProperty("currency", out var currency))
                     {
                         Require((string?)source?.Attribute(office + "currency") == currency.GetString(), $"{address}: source currency differs.");
                     }
@@ -383,4 +401,6 @@ public static class ContentExpectations
 
     private static bool Enabled(XElement? element, XName attribute) => element is not null
         && (string?)element.Attribute(attribute) is not ("0" or "false" or "off");
+
+    private static bool BooleanAttribute(XElement? element, XName attribute) => (string?)element?.Attribute(attribute) is "1" or "true";
 }

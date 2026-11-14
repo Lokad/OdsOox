@@ -17,6 +17,7 @@
     },
     "whitespace": {
       "sheet": "Whitespace",
+      "native": { "automaticRowHeights": true, "cells": { "A1": { "wrap": true } } },
       "cells": {
         "A1": { "type": "string", "value": " a  b \nnext\tline\nend" },
         "B1": { "type": "string", "value": "plain bold tail", "boldSubstring": "bold" }
@@ -32,6 +33,7 @@
     },
     "date-style": {
       "sheet": "Date",
+      "native": { "cells": { "A1": { "sourceType": "date", "sourceValue": "2024-02-29" } } },
       "cells": { "A1": { "type": "number", "value": "45351", "dateFormat": "yyyy-mm-dd", "bold": true, "fill": "FFFFFF00" } }
     },
     "merge": {
