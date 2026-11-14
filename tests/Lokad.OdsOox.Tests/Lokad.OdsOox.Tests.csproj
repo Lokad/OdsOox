@@ -13,5 +13,6 @@
   <ItemGroup>
     <None Include="../fixtures/**" Link="fixtures/%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
     <None Include="../../tools/PackageConsumer/fixtures.json" Link="consumer-fixtures.json" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../../build/BannedSymbols.txt" Link="runtime-policy/BannedSymbols.txt" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

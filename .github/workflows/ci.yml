@@ -40,6 +40,9 @@ jobs:
         run: dotnet test Lokad.OdsOox.slnx -c Release --no-build --no-restore --logger trx --results-directory TestResults
       - name: Pack Release
         run: dotnet pack src/Lokad.OdsOox/Lokad.OdsOox.csproj -c Release --no-build --no-restore
+      - name: Runtime capability policy controls
+        shell: pwsh
+        run: ./tools/verify-runtime-policy.ps1 -OutputDirectory artifacts/runtime-policy
       - name: Benchmark workload correctness
         shell: pwsh
         run: ./tools/verify-benchmarks.ps1 -OutputDirectory artifacts/benchmarks/qualification
@@ -56,6 +59,7 @@ jobs:
             artifacts/package-consumer.json
             artifacts/package-consumers/
             artifacts/benchmarks/qualification/
+            artifacts/runtime-policy/
           if-no-files-found: ignore
       - name: Upload local packages
         uses: actions/upload-artifact@v7.0.2

@@ -15,6 +15,17 @@ public sealed class ArchitectureTests
     }
 
     [Fact]
+    public void RuntimeBuildDisallowsUnsafeBlocks()
+    {
+        var setting = Assert.Single(typeof(IMemoryBudget).Assembly.GetCustomAttributes<AssemblyMetadataAttribute>(), attribute => attribute.Key == "AllowUnsafeBlocks");
+        Assert.Equal("false", setting.Value);
+    }
+
+    [Fact]
+    public void RuntimeDeclarationsHaveNoProhibitedCapabilities()
+        => Assert.Empty(RuntimeDeclarationGuard.Check(typeof(IMemoryBudget).Assembly.GetTypes()));
+
+    [Fact]
     public void PublicParametersRequireExplicitArguments()
     {
         var methods = typeof(IMemoryBudget).Assembly.GetExportedTypes()

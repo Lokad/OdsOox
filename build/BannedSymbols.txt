@@ -1,0 +1,47 @@
+// Authored runtime APIs; development tools do not import RuntimePolicy.props.
+T:System.Diagnostics.Process;External processes are development tools only.
+T:System.Diagnostics.ProcessStartInfo;External processes are development tools only.
+N:System.Net.Http;The runtime must not access the network.
+N:System.Net.Sockets;The runtime must not access the network.
+N:System.Net.WebSockets;The runtime must not access the network.
+N:System.Net.Quic;The runtime must not access the network.
+N:System.Net.Security;The runtime must not access the network.
+N:System.Net.NetworkInformation;The runtime must not access the network.
+N:System.Net.Mail;The runtime must not access the network.
+T:System.Net.Dns;The runtime must not access the network.
+T:System.Net.WebClient;The runtime must not access the network.
+T:System.Net.WebRequest;The runtime must not access the network.
+T:System.Net.WebResponse;The runtime must not access the network.
+T:System.Net.WebProxy;The runtime must not access the network.
+T:System.Net.HttpListener;The runtime must not access the network.
+T:System.Net.HttpWebRequest;The runtime must not access the network.
+T:System.Net.HttpWebResponse;The runtime must not access the network.
+T:System.Net.FtpWebRequest;The runtime must not access the network.
+T:System.Net.FtpWebResponse;The runtime must not access the network.
+T:System.Net.FileWebRequest;The runtime must not access the network.
+T:System.Net.FileWebResponse;The runtime must not access the network.
+T:System.Runtime.CompilerServices.Unsafe;Keep authored conversion code safe and managed.
+T:System.Runtime.InteropServices.Marshal;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.NativeLibrary;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.ComWrappers;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.ComImportAttribute;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.DllImportAttribute;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.LibraryImportAttribute;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.UnmanagedCallersOnlyAttribute;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.UnmanagedFunctionPointerAttribute;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.Marshalling.GeneratedComInterfaceAttribute;Native interop and COM are prohibited in the runtime.
+T:System.Runtime.InteropServices.Marshalling.GeneratedComClassAttribute;Native interop and COM are prohibited in the runtime.
+M:System.Type.GetTypeFromCLSID(System.Guid);COM activation is prohibited in the runtime.
+M:System.Type.GetTypeFromCLSID(System.Guid,System.Boolean);COM activation is prohibited in the runtime.
+M:System.Type.GetTypeFromProgID(System.String);COM activation is prohibited in the runtime.
+M:System.Type.GetTypeFromProgID(System.String,System.Boolean);COM activation is prohibited in the runtime.
+T:System.Xml.XmlUrlResolver;Use the shared stream reader with external resolution disabled.
+T:System.Xml.XmlSecureResolver;Use the shared stream reader with external resolution disabled.
+M:System.Xml.XmlReader.Create(System.String);Use the shared stream reader, not URL/path input.
+M:System.Xml.XmlReader.Create(System.String,System.Xml.XmlReaderSettings);Use the shared stream reader, not URL/path input.
+M:System.Xml.XmlReader.Create(System.String,System.Xml.XmlReaderSettings,System.Xml.XmlParserContext);Use the shared stream reader, not URL/path input.
+M:System.Xml.XmlDocument.Load(System.String);Use stream input, not URL/path input.
+M:System.Xml.Linq.XDocument.Load(System.String);Use stream input, not URL/path input.
+M:System.Xml.Linq.XDocument.Load(System.String,System.Xml.Linq.LoadOptions);Use stream input, not URL/path input.
+M:System.Xml.Linq.XElement.Load(System.String);Use stream input, not URL/path input.
+M:System.Xml.Linq.XElement.Load(System.String,System.Xml.Linq.LoadOptions);Use stream input, not URL/path input.

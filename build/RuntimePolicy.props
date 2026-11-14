@@ -1,0 +1,13 @@
+<Project>
+  <PropertyGroup>
+    <WarningsAsErrors>$(WarningsAsErrors);RS0030;RS0031</WarningsAsErrors>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Microsoft.CodeAnalysis.BannedApiAnalyzers" PrivateAssets="all" IncludeAssets="analyzers;build;buildTransitive" />
+    <AdditionalFiles Include="$(MSBuildThisFileDirectory)BannedSymbols.txt" />
+    <AssemblyMetadata Include="AllowUnsafeBlocks" Value="$(AllowUnsafeBlocks)" />
+  </ItemGroup>
+  <Target Name="RequireManagedRuntimePolicy" BeforeTargets="CoreCompile">
+    <Error Condition="'$(AllowUnsafeBlocks)' != 'false'" Code="ODS0001" Text="The converter runtime must compile with AllowUnsafeBlocks=false." />
+  </Target>
+</Project>

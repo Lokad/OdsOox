@@ -27,12 +27,17 @@ receipts remain under `artifacts/package-consumers/`, including failed runs. CI 
 | Checks | What they establish |
 | --- | --- |
 | Runtime/API tests | Values, grammar, styles, scopes, references, native bounds and loss policy |
+| Architecture checks | Runtime dependency/build policy, declared types and banned process/network/interop/unsafe API operations |
 | Ownership tests | Borrowed streams/budgets, refusal cleanup, cancellation, held I/O and concurrency |
 | Semantic fixtures | Original content and live package bindings; schema-valid mutations expose incorrect meaning |
 | Schema/OPC checks | Target structure and internal relationships; source ODF validity is checked separately |
 | Installed consumer | Exact package assets and public API work outside the source checkout |
 | Reference/render/editor checks | Separately labeled compatibility and behavior evidence |
 | Benchmark preflight | Workloads are correct before timing; timing is not a CI pass/fail threshold |
+
+In the source checkout, run `pwsh -File tools/verify-runtime-policy.ps1 -OutputDirectory <new-directory>`
+to check forbidden compilation examples and accepted managed code on both frameworks. CI retains
+the compiler diagnostics. The analyzer is private to the runtime build; development tools are excluded.
 
 The original MIT fixtures in `tests/fixtures/features/boundaries/` exercise strict rejection and
 lossy warnings for spreadsheet protection, vector/SVG/chart/object content, external formulas and
