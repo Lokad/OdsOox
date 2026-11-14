@@ -13,6 +13,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     private IMemoryReservation? reservation;
     private long strings;
     private bool earlyCalendar;
+    private bool validationValues;
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
     public bool HasCells { get; private set; }
 
@@ -55,8 +56,14 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     public void RecordCalendar(string canonical)
     {
         if (string.CompareOrdinal(canonical, "1900-03-01") >= 0) { return; }
-        if (HasCells) { CalendarConflict(); }
+        if (HasCells || validationValues) { CalendarConflict(); }
         earlyCalendar = true;
+    }
+
+    public void UseValidationValues()
+    {
+        if (earlyCalendar) { CalendarConflict(); }
+        validationValues = true;
     }
 
     public void AddDatabaseRange(string name, string expression)
@@ -71,7 +78,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     }
 
     private void CalendarConflict() => context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
-        "Formulas together with pre-March-1900 calendar values require date-system-aware dependency translation, which is not implemented.");
+        "Cell formulas or validation criteria together with pre-March-1900 calendar values require date-system-aware dependency translation, which is not implemented.");
 
     public async Task ReadNamesAsync(XmlPart xml, int? sheet)
     {

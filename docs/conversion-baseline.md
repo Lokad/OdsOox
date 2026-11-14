@@ -323,3 +323,11 @@ caller-reference generation also retains all 31 authored relative-name recalcula
 These development checks do not establish interactive entry, dropdown UI or Excel behavior.
 Reference export/repeat, exact ZIP/payload/normalized comparisons, schema results and visual
 evidence remain separate; the metadata allowlist stays empty.
+
+Calendar qualification also checks the numeric domain consumed by validation. An ODF default
+January 1900 date can be serial 2 while its correctly mapped XLSX date is serial 1. A validated
+ordinary numeric 2 remains 2; preserving the referenced cell alone cannot preserve membership.
+Apply the early-calendar dependency guard to used validation predicates as well as cell
+formulas. Check both input orders, the March common-domain control and unbound/prompt-only
+rules. Stored source scalar extensions do not repair native criteria and are not an exception
+to semantic fidelity.

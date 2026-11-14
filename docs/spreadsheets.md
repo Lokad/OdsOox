@@ -368,9 +368,14 @@ For numeric cells with calendar formats, only the common ODF-default/XLSX serial
 from March 1, 1900 through 9999 is supported: earlier values cannot keep both their number
 and calendar display across the 1900 discontinuity. Early typed calendar values with numeric
 or elapsed formats are also diagnosed. Custom calculation/null-date settings remain unsupported.
-Workbooks combining formulas with typed calendar values before March 1, 1900 also fail in both
-policies: their dependencies would require date-system-aware translation before recalculation.
-The converter does not silently let native formulas recalculate across different date epochs.
+Workbooks combining cell formulas or used validation predicates with typed calendar values
+before March 1, 1900 also fail in both policies. Their
+native numeric dependencies would require date-system-aware translation before calculation
+or membership checking. This is a conservative workbook-wide guard; dependencies are not
+evaluated to prove that an individual rule avoids the date cells. Lists (including literal
+choices), numeric bounds and text-length predicates all inspect a cell's value. Unused rules
+and prompt-only controls do not acquire that dependency merely from their definitions.
+The converter does not silently calculate across different date epochs.
 
 `style:data-style-name` resolves through its originating document's automatic styles and
 common number styles, including inheritance/defaults. Explicit formats take precedence over

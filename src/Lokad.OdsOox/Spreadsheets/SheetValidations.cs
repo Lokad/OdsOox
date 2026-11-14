@@ -18,6 +18,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
         var rule = definitions.Resolve(name);
         if (rule.Condition is null)
         { context.Unsupported("The cell's content-validation rule is outside the supported validation profile and its binding is omitted."); return; }
+        definitions.UseNativeValues(rule.Condition);
         if (rule.Condition.List is { } list) { list.Used = true; }
         var key = (column, column + columns - 1, rule);
         if (lastRanges.TryGetValue(key, out var previous) && ranges[previous].LastRow + 1 == row)

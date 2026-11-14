@@ -23,6 +23,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return rule;
     }
 
+    public void UseNativeValues(ValidationCondition condition)
+    {
+        if (condition.Type != "none")
+        { formulas.UseValidationValues(); }
+    }
+
     public async Task ReadAsync(XmlPart xml)
     {
         xml.CheckAttributes();

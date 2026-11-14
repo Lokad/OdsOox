@@ -865,3 +865,15 @@ content-loss findings. No visual pass is claimed. Raw probes, schemas, reference
 and current native/source evidence remain under `artifacts/conversion/validation-sources/`
 and `artifacts/assessment/m3-validation-sources-v2/`. Packages remain local; SDK 11 remains
 prerelease RC3.
+
+A later calendar-domain control exposes a gap that schema and reference-coordinate checks
+cannot catch: an ODF January 1900 date member is numeric 2, its mapped XLSX date is numeric 1,
+and an ordinary validated numeric 2 stays 2. The retained source-scalar record does not repair
+the native membership calculation. The March control remains 61 on both sides. Used validation
+predicates therefore share the existing early-calendar dependency guard with cell formulas,
+including literal-list and text-length checks which also inspect the validated cell's value.
+Both input orders and strict/lossy policies fail explicitly; unused definitions and prompt-only
+controls do not invent a value dependency.
+The guard is workbook-wide and does not evaluate whether a particular criterion avoids the
+date cells. Raw counterexamples remain under `artifacts/assessment/m3-validation-calendar-v1/`;
+ordinary live-source qualification and this corrected boundary stay separately recorded.
