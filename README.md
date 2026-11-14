@@ -9,7 +9,7 @@ basic number/cell styles and rich strings, physical row/column sizes,
 rectangular merges, hidden rows/columns, print titles/areas, paper geometry and scaling,
 workbook/worksheet views and frozen panes, printed header/footer regions and page variants,
 original PNG/JPEG media with native picture anchors and mirrors, cell notes with authors and rich text,
-literal validation rules/lists, database filters, conditional cell styles, hyperlinks, and a
+literal/live-source validation rules and lists, database filters, conditional cell styles, hyperlinks, and a
 documented subset of formulas and scoped names, including 2D relative named references,
 through a governed stream API. Read the explicit
 [spreadsheet support profile and ownership contract](docs/spreadsheets.md) before using it.
@@ -30,6 +30,8 @@ unimplemented features fail in strict mode. Development tests
 include an authored ODF corpus, pinned frozen reference outputs, independent content checks
 and fail-sensitive package comparisons. The [reference findings](tests/fixtures/REFERENCE.md)
 are reported separately from converter support.
+The [qualification and declared limits](docs/qualification.md) connect those profiles to required
+delivery checks, explicit exclusion fixtures and the separate byte/content/visual evidence levels.
 
 The runtime uses only .NET framework libraries, with stream-based input/output,
 cooperative cancellation, caller-supplied memory admission and explicit conversion-loss

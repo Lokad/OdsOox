@@ -120,6 +120,7 @@ Strings use inline encoding. No formula is inferred from a text value beginning 
 | Cell validation | Literal whole/decimal/text-length checks, literal lists, live source areas and defined names; messages, actions, blank/dropdown flags and repeated bindings | Numeric/list/source fixtures, original data and valid-schema/lifetime controls; remaining predicates/date/time rules require diagnosed loss |
 | Database ranges and saved filters | Native criteria, database aliases, controls and authored row visibility | Three-area source, exact predicate intent and valid-schema/live-target controls |
 | Annotation timestamps, initials, text ranges, lists, hyperlinks and effects | Diagnose and fail; explicit lossy mode retains supported note/paragraph text | Loss controls distinguish unsupported metadata, behavior and additional notes on one cell |
+| Sheet/cell protection, vector drawings and embedded charts/objects | Diagnose and fail; explicit lossy mode omits the diagnosed behavior/object | Source-schema-valid boundary fixtures check warnings and independently retained surrounding cells |
 | Metadata, charts, other package parts/extensions | Diagnose and fail | Package and unknown-content controls |
 
 Rows are limited to 1,048,576, columns to 16,384 and cell/note text to 32,767 UTF-16 code units.

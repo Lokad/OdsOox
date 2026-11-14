@@ -16,7 +16,7 @@ if (-not (Test-Path -LiteralPath (Join-Path $feed "Lokad.OdsOox.$packageVersion.
 $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
-    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md', 'docs/documents.md', 'docs/benchmarks.md',
+    foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md', 'docs/documents.md', 'docs/benchmarks.md', 'docs/qualification.md',
         'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
         'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
         if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }

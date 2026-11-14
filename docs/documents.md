@@ -151,10 +151,10 @@ describes that loss. Unsupported style properties are omitted while supported pr
 Diagnostics use the source part and leave spreadsheet coordinates absent. Do not use lossy mode
 when arbitrary source text must be retained.
 
-Variable fields, tracked changes, equations, embedded objects, scripts and broader authored
+General computed variable/dataflow fields, tracked changes, equations, embedded objects, scripts and broader authored
 metadata remain follow-up work. Notes and the fields described below use
-the same production content path. Broader document coverage, the spreadsheet profile and
-qualification milestones remain open.
+the same production content path. The [qualification assessment](qualification.md) also covers
+explicit exclusion fixtures; unsupported cached subtrees remain actual diagnosed content loss.
 
 Heading IDs/conditional styles, broader outline/index fields and unrepresented
 editing metadata remain unsupported. Heading restarts in an ordinary list header, or an item
