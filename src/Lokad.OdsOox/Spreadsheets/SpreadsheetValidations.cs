@@ -153,16 +153,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
 
     private bool Number(ReadOnlySpan<char> value)
     {
-        var digits = 0; var dot = false;
-        for (var i = 0; i < value.Length; i++)
-        {
-            if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
-            if (i == 0 && value[i] is '+' or '-') { continue; }
-            if (value[i] == '.' && !dot) { dot = true; continue; }
-            if (!char.IsAsciiDigit(value[i])) { return false; }
-            digits++;
-        }
-        return digits != 0 && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+        return OdfLexical.SignedDecimal(value, context.CancellationToken) == DecimalSyntax.Valid && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out var number) && double.IsFinite(number);
     }
 
@@ -250,9 +241,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     private bool Boolean(string? value, bool fallback)
     {
         if (value is null) { return fallback; }
-        value = value.Trim();
-        if (value is not ("true" or "false" or "1" or "0")) { context.Invalid("A content-validation boolean is invalid."); }
-        return value is "true" or "1";
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result)) { context.Invalid("A content-validation boolean is invalid."); }
+        return result;
     }
 
     private void Retain(long count)

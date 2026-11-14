@@ -154,8 +154,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Fo && name == "font-style") { format = format with { Italic = Choice(value, "italic", "normal") }; }
             else if (ns == Fo && name == "color")
             {
-                if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { context.Invalid("The text color is invalid."); }
-                format = format with { Color = value[1..].ToUpperInvariant() };
+                if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
+                format = format with { Color = rgb };
             }
             else if (ns == Style && name == "text-underline-style") { format = format with { UnderlineEnabled = Choice(value, "solid", "none") }; }
             else if (ns == Style && name == "text-underline-type")
@@ -231,7 +231,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     public int? Length(string value, int unitsPerPoint, bool negative)
     {
         if (value.Length < 3) { context.Invalid("A physical text length is invalid."); }
-        var factor = value[^2..] switch { "pt" => 1m, "in" => 72m, "cm" => 72m / 2.54m, "mm" => 72m / 25.4m, "pc" => 12m, _ => 0m };
+        var factor = OdfLexical.LengthUnit(value) switch
+        {
+            OdfLengthUnit.Point => 1m, OdfLengthUnit.Inch => 72m, OdfLengthUnit.Centimeter => 72m / 2.54m,
+            OdfLengthUnit.Millimeter => 72m / 25.4m, OdfLengthUnit.Pica => 12m, _ => 0m
+        };
         if (factor == 0) { context.Unsupported("Relative or unsupported text lengths have no preservation mapping."); return null; }
         if (!decimal.TryParse(value.AsSpan(0, value.Length - 2), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out var number) || (!negative && number < 0))

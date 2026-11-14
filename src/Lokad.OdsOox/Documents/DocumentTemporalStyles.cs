@@ -108,8 +108,8 @@ internal sealed class DocumentTemporalStyles(IMemoryBudget budget, ConversionCon
                     if (textProperties) { context.Invalid("Temporal text properties are duplicated."); } textProperties = true;
                     if (xml.Reader.GetAttribute("color", OdtStyleReader.Fo) is { } color)
                     {
-                        if (color.Length != 7 || color[0] != '#' || color.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { context.Invalid("A temporal text color is invalid."); }
-                        run = run with { Color = color[1..].ToUpperInvariant() };
+                        if (!OdfLexical.TryRgbColor(color, out var rgb)) { context.Invalid("A temporal text color is invalid."); }
+                        run = run with { Color = rgb };
                     }
                     CheckAttributes((OdtStyleReader.Fo, "color")); await EmptyAsync(xml).ConfigureAwait(false);
                 }
@@ -158,7 +158,10 @@ internal sealed class DocumentTemporalStyles(IMemoryBudget budget, ConversionCon
         { if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; } if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("This temporal component must be empty."); } }
     }
     internal static bool Boolean(string value, ConversionContext context)
-    { value = value.Trim(); if (value is not ("true" or "false" or "1" or "0")) { context.Invalid("A temporal boolean is invalid."); } return value is "true" or "1"; }
+    {
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result)) { context.Invalid("A temporal boolean is invalid."); }
+        return result;
+    }
     private bool Boolean(string value) => Boolean(value, context);
     private static bool Language(string value)
     {

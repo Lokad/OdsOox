@@ -129,5 +129,8 @@ internal sealed class OdtFieldReader(DocumentLinks links, DocumentTemporalStyles
     }
 
     private bool Boolean(string value)
-    { value = value.Trim(); if (value is not ("true" or "false" or "1" or "0")) { context.Invalid("A field boolean is invalid."); } return value is "true" or "1"; }
+    {
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result)) { context.Invalid("A field boolean is invalid."); }
+        return result;
+    }
 }

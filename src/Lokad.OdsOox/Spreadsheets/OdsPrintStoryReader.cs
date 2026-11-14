@@ -209,9 +209,8 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The encoded header/footer exceeds Excel's 255-character bound.");
     private bool Boolean(string value)
     {
-        var text = value.AsSpan().Trim(); if (text.SequenceEqual("true") || text.SequenceEqual("1")) { return true; }
-        if (text.SequenceEqual("false") || text.SequenceEqual("0")) { return false; }
-        context.Invalid("A print story boolean is invalid."); return false;
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result)) { context.Invalid("A print story boolean is invalid."); }
+        return result;
     }
     private async Task EmptyAsync(XmlPart xml)
     {

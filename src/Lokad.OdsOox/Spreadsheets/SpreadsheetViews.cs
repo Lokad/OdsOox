@@ -140,7 +140,7 @@ internal sealed class SpreadsheetViews(IMemoryBudget budget, ConversionContext c
         }
         if (expected == "boolean")
         {
-            if (scalar is not ("true" or "false" or "1" or "0")) { context.Invalid("A view flag is invalid."); } flag = scalar is "true" or "1";
+            if (!OdfLexical.TryBoolean(scalar, out flag)) { context.Invalid("A view flag is invalid."); }
         }
         switch (name)
         {

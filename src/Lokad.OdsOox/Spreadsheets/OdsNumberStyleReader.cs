@@ -247,9 +247,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private bool Boolean(string? value, bool fallback)
     {
         if (value is null) { return fallback; }
-        if (value is "true" or "1") { return true; }
-        if (value is "false" or "0") { return false; }
-        context.Invalid("A number-format boolean is invalid."); return false;
+        if (!OdfLexical.TryBoolean(value, out var result)) { context.Invalid("A number-format boolean is invalid."); }
+        return result;
     }
     private int Integer(string? value, int fallback, int maximum)
     {

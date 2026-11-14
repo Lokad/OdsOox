@@ -297,7 +297,11 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
     private PrintMeasure? Measure(string value, bool positive)
     {
         var text = value.AsSpan().Trim(); var unit = text.Length < 2 ? default : text[^2..];
-        var divisor = unit switch { "in" => 1.0, "cm" => 2.54, "mm" => 25.4, "pt" => 72, "pc" => 6, _ => 0 };
+        var divisor = OdfLexical.LengthUnit(text) switch
+        {
+            OdfLengthUnit.Inch => 1.0, OdfLengthUnit.Centimeter => 2.54, OdfLengthUnit.Millimeter => 25.4,
+            OdfLengthUnit.Point => 72, OdfLengthUnit.Pica => 6, _ => 0
+        };
         if (divisor == 0) { context.Unsupported("Relative, automatic or unknown page measurements have no qualified mapping; paper dimensions are omitted or margins use zero only with loss permission."); return positive ? null : new(0, "0in"); }
         if (!double.TryParse(text[..^2], NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number) || number < 0 || positive && number == 0) { context.Invalid("An absolute page measurement is invalid."); }
         var lexical = text[..^2].TrimStart('+'); var native = lexical.ToString();

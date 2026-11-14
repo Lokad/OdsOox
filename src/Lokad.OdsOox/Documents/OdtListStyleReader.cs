@@ -217,10 +217,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
 
     public bool Boolean(string value)
     {
-        if (value.Trim() is "true" or "1") { return true; }
-        if (value.Trim() is "false" or "0") { return false; }
-        context.Invalid("A list Boolean attribute is invalid.");
-        return false;
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result)) { context.Invalid("A list Boolean attribute is invalid."); }
+        return result;
     }
 
     public int Integer(string value, int minimum, int maximum)

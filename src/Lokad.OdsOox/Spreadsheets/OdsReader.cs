@@ -415,9 +415,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 row.Retain(sourceValue.Length);
                 break;
             case "boolean":
-                value = value?.Trim();
-                if (value is not ("true" or "false" or "1" or "0")) { context.Invalid("The boolean cell has no valid scalar value."); }
-                value = value is "true" or "1" ? "1" : "0";
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var flag)) { context.Invalid("The boolean cell has no valid scalar value."); }
+                value = flag ? "1" : "0";
                 kind = CellKind.Boolean;
                 row.Retain(value.Length);
                 break;

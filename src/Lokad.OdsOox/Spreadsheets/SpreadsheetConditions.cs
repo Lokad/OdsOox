@@ -155,16 +155,7 @@ internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBud
 
     private bool Number(ReadOnlySpan<char> value)
     {
-        var digits = false; var point = false;
-        for (var i = 0; i < value.Length; i++)
-        {
-            if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
-            if (i == 0 && value[i] is '+' or '-') { continue; }
-            if (value[i] == '.' && !point) { point = true; continue; }
-            if (!char.IsAsciiDigit(value[i])) { return false; }
-            digits = true;
-        }
-        if (!digits) { return false; }
+        if (OdfLexical.SignedDecimal(value, context.CancellationToken) != DecimalSyntax.Valid) { return false; }
         if (value.Length > 8192 || !double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
         { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A conditional operand exceeds the native finite-number or formula bound."); }
         return true;

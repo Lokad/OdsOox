@@ -18,7 +18,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         using var metadata = context.Reserve(budget, 65536);
         var r = xml.Reader;
         var display = r.GetAttribute("display", Office)?.Trim() ?? "false";
-        if (display is not ("true" or "false" or "1" or "0")) { context.Invalid("The annotation display flag is invalid."); }
+        if (!OdfLexical.TryBoolean(display, out var visible)) { context.Invalid("The annotation display flag is invalid."); }
         var x = Length("x", true); var y = Length("y", true);
         var width = Length("width", false) ?? 144; var height = Length("height", false) ?? 79;
         var graphic = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
@@ -63,24 +63,22 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
                 else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside an annotation paragraph."); }
             }
         }
-        comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), display is "true" or "1", x, y, width, height, alignment ?? "Left"), column, row, columns, rows);
+        comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left"), column, row, columns, rows);
 
         decimal? Length(string name, bool negative)
         {
             if (r.GetAttribute(name, Svg) is not { } value) { return null; }
-            var span = value.AsSpan().Trim(); var (numerator, denominator) = span.Length < 2 ? (0m, 1m) : span[^2..] switch
-            { "in" => (72m, 1m), "cm" => (3600m, 127m), "mm" => (360m, 127m), "pt" => (1m, 1m), "pc" => (12m, 1m), _ => (0m, 1m) };
-            if (numerator == 0) { context.Unsupported("Relative annotation geometry has no fixed Excel note mapping; the native default is used."); return null; }
-            var lexical = span[..^2]; var digits = 0; var dot = false;
-            for (var i = 0; i < lexical.Length; i++)
+            var span = value.AsSpan().Trim();
+            var (numerator, denominator) = OdfLexical.LengthUnit(span) switch
             {
-                if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
-                if (i == 0 && lexical[i] is '+' or '-') { continue; }
-                if (lexical[i] == '.' && !dot) { dot = true; continue; }
-                if (!char.IsAsciiDigit(lexical[i])) { context.Invalid("An annotation length is malformed."); }
-                digits++;
-            }
-            if (digits == 0) { context.Invalid("An annotation length requires a number."); }
+                OdfLengthUnit.Inch => (72m, 1m), OdfLengthUnit.Centimeter => (3600m, 127m), OdfLengthUnit.Millimeter => (360m, 127m),
+                OdfLengthUnit.Point => (1m, 1m), OdfLengthUnit.Pica => (12m, 1m), _ => (0m, 1m)
+            };
+            if (numerator == 0) { context.Unsupported("Relative annotation geometry has no fixed Excel note mapping; the native default is used."); return null; }
+            var lexical = span[..^2];
+            var syntax = OdfLexical.SignedDecimal(lexical, context.CancellationToken);
+            if (syntax == DecimalSyntax.Invalid) { context.Invalid("An annotation length is malformed."); }
+            if (syntax == DecimalSyntax.MissingDigits) { context.Invalid("An annotation length requires a number."); }
             if (!decimal.TryParse(lexical, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var number))
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An annotation length exceeds the supported numeric range."); }
             if (!negative && number < 0) { context.Invalid("An annotation size must not be negative."); }

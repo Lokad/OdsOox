@@ -118,19 +118,17 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
         long? Measure(string value, bool negative)
         {
-            var text = value.AsSpan().Trim(); var factor = text.Length < 2 ? 0m : text[^2..] switch
-            { "in" => 914400m, "cm" => 360000m, "mm" => 36000m, "pt" => 12700m, "pc" => 152400m, _ => 0m };
-            if (factor == 0) { context.Unsupported("Relative or unknown image lengths have no qualified mapping; intrinsic sizes or zero offsets are used."); return null; }
-            var lexical = text[..^2]; var digits = 0; var dot = false;
-            for (var i = 0; i < lexical.Length; i++)
+            var text = value.AsSpan().Trim();
+            var factor = OdfLexical.LengthUnit(text) switch
             {
-                if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
-                if (i == 0 && lexical[i] is '+' or '-') { continue; }
-                if (lexical[i] == '.' && !dot) { dot = true; continue; }
-                if (!char.IsAsciiDigit(lexical[i])) { context.Invalid("An image length is malformed."); }
-                digits++;
-            }
-            if (digits == 0) { context.Invalid("An image length requires a number."); }
+                OdfLengthUnit.Inch => 914400m, OdfLengthUnit.Centimeter => 360000m, OdfLengthUnit.Millimeter => 36000m,
+                OdfLengthUnit.Point => 12700m, OdfLengthUnit.Pica => 152400m, _ => 0m
+            };
+            if (factor == 0) { context.Unsupported("Relative or unknown image lengths have no qualified mapping; intrinsic sizes or zero offsets are used."); return null; }
+            var lexical = text[..^2];
+            var syntax = OdfLexical.SignedDecimal(lexical, context.CancellationToken);
+            if (syntax == DecimalSyntax.Invalid) { context.Invalid("An image length is malformed."); }
+            if (syntax == DecimalSyntax.MissingDigits) { context.Invalid("An image length requires a number."); }
             if (!decimal.TryParse(lexical, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                 || number < MinCoordinate / factor || number > MaxCoordinate / factor)
             { Limit("An image length exceeds the native coordinate range."); }

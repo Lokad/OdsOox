@@ -250,9 +250,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
 
     private bool Boolean(string value)
     {
-        if (value is "true" or "1") { return true; }
-        if (value is "false" or "0") { return false; }
-        context.Invalid("A style boolean is invalid."); return false;
+        if (!OdfLexical.TryBoolean(value, out var result)) { context.Invalid("A style boolean is invalid."); }
+        return result;
     }
 
     private bool Choice(string value, string enabled, string disabled)
@@ -271,20 +270,18 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
 
     private string Color(string value)
     {
-        if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0)
-        {
-            context.Invalid("An RGB style color is invalid.");
-        }
-        return "FF" + value[1..].ToUpperInvariant();
+        if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("An RGB style color is invalid."); }
+        return "FF" + rgb;
     }
 
     // ODF absolute lengths are converted to points without ambient DPI or culture.
     private double Length(string value, double minimum, double maximum)
     {
         var text = value.AsSpan().Trim();
-        var factor = text.Length < 2 ? 0 : text[^2..] switch
+        var factor = OdfLexical.LengthUnit(text) switch
         {
-            "pt" => 1, "pc" => 12, "in" => 72, "cm" => 72 / 2.54, "mm" => 72 / 25.4, _ => 0
+            OdfLengthUnit.Point => 1, OdfLengthUnit.Pica => 12, OdfLengthUnit.Inch => 72,
+            OdfLengthUnit.Centimeter => 72 / 2.54, OdfLengthUnit.Millimeter => 72 / 25.4, _ => 0
         };
         if (factor == 0)
         {
@@ -326,7 +323,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 if (color is not null) { context.Invalid("A cell border has duplicate colors."); }
                 color = Color(token.ToString());
             }
-            else if (token.Length >= 2 && token[^2..] is "pt" or "pc" or "in" or "cm" or "mm")
+            else if (OdfLexical.LengthUnit(token) != OdfLengthUnit.Unknown)
             {
                 if (parsedWidth is not null) { context.Invalid("A cell border has duplicate widths."); }
                 parsedWidth = Length(token.ToString(), 0, 409);

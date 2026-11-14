@@ -162,9 +162,8 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private bool Boolean(string? value, bool fallback)
     {
         if (value is null) { return fallback; }
-        value = value.Trim();
-        if (value is not ("true" or "false" or "1" or "0")) { context.Invalid("A database-range boolean is invalid."); }
-        return value is "true" or "1";
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result)) { context.Invalid("A database-range boolean is invalid."); }
+        return result;
     }
 
     private void Admit()

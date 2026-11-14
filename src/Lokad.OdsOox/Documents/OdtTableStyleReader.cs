@@ -190,8 +190,8 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
 
     private string Color(string value)
     {
-        if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { context.Invalid("A document table color is invalid."); }
-        return value[1..].ToUpperInvariant();
+        if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("A document table color is invalid."); }
+        return rgb;
     }
 
     private WordTableBorder? Border(string value)

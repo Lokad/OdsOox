@@ -1,0 +1,46 @@
+namespace Lokad.OdsOox;
+
+internal enum OdfLengthUnit { Unknown, Point, Pica, Inch, Centimeter, Millimeter }
+internal enum DecimalSyntax { Valid, MissingDigits, Invalid }
+
+// Exact source tokens only. Callers own whitespace normalization, diagnostics, defaults,
+// numeric representation, native bounds and rounding.
+internal static class OdfLexical
+{
+    public static bool TryBoolean(ReadOnlySpan<char> value, out bool result)
+    {
+        result = value is "true" or "1";
+        return result || value is "false" or "0";
+    }
+
+    public static bool TryRgbColor(string value, out string rgb)
+    {
+        rgb = "";
+        if (value.Length != 7 || value[0] != '#' || value.AsSpan(1).IndexOfAnyExcept("0123456789abcdefABCDEF") >= 0) { return false; }
+        rgb = value[1..].ToUpperInvariant();
+        return true;
+    }
+
+    // Identify the two-character absolute suffix without trimming or parsing its number.
+    public static OdfLengthUnit LengthUnit(ReadOnlySpan<char> value) => value.Length < 2 ? OdfLengthUnit.Unknown : value[^2..] switch
+    {
+        "pt" => OdfLengthUnit.Point, "pc" => OdfLengthUnit.Pica, "in" => OdfLengthUnit.Inch,
+        "cm" => OdfLengthUnit.Centimeter, "mm" => OdfLengthUnit.Millimeter, _ => OdfLengthUnit.Unknown
+    };
+
+    // [+-]?([0-9]+(\.[0-9]*)?|\.[0-9]+), without exponents, grouping or whitespace.
+    public static DecimalSyntax SignedDecimal(ReadOnlySpan<char> value, CancellationToken cancellationToken)
+    {
+        var digits = false;
+        var point = false;
+        for (var i = 0; i < value.Length; i++)
+        {
+            if ((i & 4095) == 0) { cancellationToken.ThrowIfCancellationRequested(); }
+            if (i == 0 && value[i] is '+' or '-') { continue; }
+            if (value[i] == '.' && !point) { point = true; continue; }
+            if (!char.IsAsciiDigit(value[i])) { return DecimalSyntax.Invalid; }
+            digits = true;
+        }
+        return digits ? DecimalSyntax.Valid : DecimalSyntax.MissingDigits;
+    }
+}
