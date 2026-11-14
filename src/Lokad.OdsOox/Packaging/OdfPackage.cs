@@ -134,7 +134,7 @@ internal sealed class OdfPackage
                     context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest has a duplicate identity.");
                 }
                 if (name == "content.xml" && media != "text/xml") { context.Invalid("The content part must be declared as XML."); }
-                if (mime == TextMime && name == "meta.xml" && media != "text/xml") { context.Invalid("The metadata part must be declared as XML."); }
+                if (name == "meta.xml" && media != "text/xml") { context.Invalid("The metadata part must be declared as XML."); }
                 if (mime == SpreadsheetMime && name == "settings.xml" && media != "text/xml") { context.Invalid("The spreadsheet settings part must be declared as XML."); }
             }
             else if (xml.Is(Manifest, "encryption-data"))
@@ -162,7 +162,7 @@ internal sealed class OdfPackage
             {
                 context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A document part is absent from the manifest.");
             }
-            if (name is not ("content.xml" or "styles.xml") && !(mime == TextMime && name == "meta.xml")
+            if (name is not ("content.xml" or "styles.xml" or "meta.xml")
                 && !(mime == SpreadsheetMime && name == "settings.xml") && identities[name].Media is null)
             {
                 context.Part = name;

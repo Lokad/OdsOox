@@ -1,6 +1,155 @@
 {
   "license": "MIT; original project-authored supplementary feature grid. Separate from the eight-input frozen reference study.",
   "spreadsheets": {
+    "spreadsheet-metadata": {
+      "sheet": "Data",
+      "sheetCount": 2,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Keep 世界 _x0041_"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        },
+        "C1": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "D1": {
+          "type": "string",
+          "value": ""
+        },
+        "E1": {
+          "type": "blank",
+          "value": ""
+        },
+        "A2": {
+          "type": "number",
+          "value": "99",
+          "formula": "1+1"
+        }
+      },
+      "properties": {
+        "title": " Spreadsheet  世界 _x0041_ ",
+        "subject": "Saved source state",
+        "description": "First\r\nSecond",
+        "language": "fr-FR",
+        "initialCreator": "Alice Initial",
+        "lastModifier": "Bob Last",
+        "created": "2001-02-03T04:05:06.123456789Z",
+        "modified": "2024-02-29T12:13:14+02:00",
+        "lastPrinted": "2019-03-04T05:06:07Z",
+        "keywords": "alpha; beta",
+        "revision": "9007199254740993",
+        "application": "Authored spreadsheet producer",
+        "totalMinutes": "90",
+        "pages": "9",
+        "words": "73",
+        "paragraphs": "13",
+        "characters": "400",
+        "nonWhitespaceCharacters": "327",
+        "custom": [
+          {
+            "name": "Client \" West \\",
+            "type": "string",
+            "value": " exact  世界 _x0041_ \rvalue "
+          },
+          {
+            "name": "Amount",
+            "type": "float",
+            "value": "+1.2345678901234567"
+          },
+          {
+            "name": "Approved",
+            "type": "boolean",
+            "value": "true"
+          },
+          {
+            "name": "Deadline",
+            "type": "date",
+            "value": "2008-09-10T11:12:13.123456789Z"
+          },
+          {
+            "name": "ODF Table Count",
+            "type": "string",
+            "value": "authored count name"
+          },
+          {
+            "name": "odf table count 2",
+            "type": "string",
+            "value": "second authored count name"
+          },
+          {
+            "name": "ODF Printed By",
+            "type": "string",
+            "value": "authored printer name"
+          },
+          {
+            "name": "ODF Printed By 2",
+            "type": "string",
+            "value": "Carol Printer"
+          },
+          {
+            "name": "ODF Table Count 3",
+            "type": "integer",
+            "value": "17"
+          },
+          {
+            "name": "ODF Drawing Count",
+            "type": "integer",
+            "value": "18"
+          },
+          {
+            "name": "ODF Image Count",
+            "type": "integer",
+            "value": "19"
+          },
+          {
+            "name": "ODF OLE Object Count",
+            "type": "integer",
+            "value": "20"
+          },
+          {
+            "name": "ODF Object Count",
+            "type": "integer",
+            "value": "21"
+          },
+          {
+            "name": "ODF Frame Count",
+            "type": "integer",
+            "value": "22"
+          },
+          {
+            "name": "ODF Sentence Count",
+            "type": "integer",
+            "value": "23"
+          },
+          {
+            "name": "ODF Syllable Count",
+            "type": "integer",
+            "value": "24"
+          },
+          {
+            "name": "ODF Row Count",
+            "type": "integer",
+            "value": "25"
+          },
+          {
+            "name": "ODF Cell Count",
+            "type": "integer",
+            "value": "9007199254740993"
+          }
+        ]
+      }
+    },
+    "spreadsheet-metadata-other": {
+      "sheet": "Other",
+      "sheetCount": 2,
+      "cells": {"A1": {"type": "string", "value": "Other sheet"}}
+    },
     "conditional": {
       "sheet": "Rules",
       "sheetCount": 2,

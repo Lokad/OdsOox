@@ -49,6 +49,8 @@ public static class SpreadsheetConverter
         _ = context.Reserve(scope, 1024 * 1024);
         using var source = new BorrowedStream(input, cancellationToken, false);
         var package = await OdfPackage.OpenAsync(source, OdfPackage.SpreadsheetMime, scope, context).ConfigureAwait(false);
+        using var properties = new DocumentProperties(scope, context);
+        await properties.ReadAsync(package).ConfigureAwait(false);
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);
@@ -63,7 +65,7 @@ public static class SpreadsheetConverter
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
-            var writer = new XlsxWriter(archive, sheets, styles, formulas, views, images, scope, context);
+            var writer = new XlsxWriter(archive, sheets, styles, formulas, views, images, properties, scope, context);
             await new OdsReader(package, writer, sheets, styles, formulas, validations, filters, images, scope, context).ConvertAsync().ConfigureAwait(false);
             validations.CompleteReferences();
             formulas.Complete();

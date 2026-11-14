@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, PackageImages images, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetViews views, PackageImages images, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -429,6 +429,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, context).WriteAsync).ConfigureAwait(false);
+        foreach (var part in properties.Parts)
+        {
+            await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false);
+        }
         await WritePartAsync("xl/_rels/workbook.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
@@ -444,6 +448,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await Relationship(writer, "rId1", "officeDocument", "xl/workbook.xml").ConfigureAwait(false);
+            foreach (var part in properties.Parts)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "Relationship", PackageRelationships).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Id", null, "rIdProperties" + part.Name).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Type", null, part.Relationship).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "Target", null, "docProps/" + part.Name + ".xml").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("[Content_Types].xml", async writer =>
@@ -460,6 +473,14 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Override("/xl/workbook.xml", "sheet").ConfigureAwait(false);
             await Override("/xl/styles.xml", "styles").ConfigureAwait(false);
+            foreach (var part in properties.Parts)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "Override", types).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/docProps/" + part.Name + ".xml").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, part.ContentType).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             for (var index = 1; index <= sheets.Count; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

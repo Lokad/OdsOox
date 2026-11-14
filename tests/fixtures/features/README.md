@@ -26,6 +26,7 @@ Names below use the suffix `.ods.xml`.
 | validation-default-base | First-sheet A1 default bases, later-sheet callers, shadowed names and whole axes |
 | filters | Field offsets, exact predicates/wildcards, controls, named areas and independent saved row visibility |
 | conditional | Ordered rules, exact thresholds, differential properties, default cascade and original data |
+| metadata | Author roles, exact custom values/types, stale statistics, collision-free generated names and unchanged cells on both sheets |
 
 ## Text-document sources
 

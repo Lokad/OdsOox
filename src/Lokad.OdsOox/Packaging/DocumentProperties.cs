@@ -17,11 +17,13 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
     public const string App = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
     public const string Custom = "http://schemas.openxmlformats.org/officeDocument/2006/custom-properties";
     public const string Variant = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
+    private const string OfficeRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly List<DocumentProperty> values = [];
     private readonly Dictionary<string, DocumentProperty> custom = new(StringComparer.Ordinal);
     private readonly Dictionary<string, int> customNameCounts = new(StringComparer.OrdinalIgnoreCase);
     private readonly List<string> keywords = [];
+    private readonly List<(string Name, string Value)> statistics = [];
     private readonly Dictionary<(string Prefix, TemporalStyle? Style), string> instructions = [];
     private readonly Dictionary<string, string> prefixes = new(StringComparer.Ordinal);
     private long bytes;
@@ -33,8 +35,8 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
         get
         {
             if (values.Any(p => p.Part == "core")) { yield return ("core", "coreProperties", Core, "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties", "application/vnd.openxmlformats-package.core-properties+xml"); }
-            if (values.Any(p => p.Part == "app")) { yield return ("app", "Properties", App, DocxWriter.Relationships + "/extended-properties", "application/vnd.openxmlformats-officedocument.extended-properties+xml"); }
-            if (values.Any(p => p.Part == "custom")) { yield return ("custom", "Properties", Custom, DocxWriter.Relationships + "/custom-properties", "application/vnd.openxmlformats-officedocument.custom-properties+xml"); }
+            if (values.Any(p => p.Part == "app")) { yield return ("app", "Properties", App, OfficeRelationships + "/extended-properties", "application/vnd.openxmlformats-officedocument.extended-properties+xml"); }
+            if (values.Any(p => p.Part == "custom")) { yield return ("custom", "Properties", Custom, OfficeRelationships + "/custom-properties", "application/vnd.openxmlformats-officedocument.custom-properties+xml"); }
         }
     }
 
@@ -73,6 +75,12 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
         {
             var name = AuxiliaryName("ODF Printed By"); Admit(name.Length); values.Add(new("custom", Custom, name, "lpwstr", printedBy, true));
             PrintedByPrefix = CustomPrefix(name);
+        }
+        // Choose generated names after all authored properties, independently of input order.
+        foreach (var (name, value) in statistics)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            Add(new("custom", Custom, AuxiliaryName(name), "ui8", value, true));
         }
     }
 
@@ -222,7 +230,33 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
             if (values.Any(p => p.Part == "app" && p.Name == name)) { context.Unsupported("Repeated statistics cannot be represented; the first value is retained."); continue; }
             Add(new("app", App, name, "integer", count.ToString(CultureInfo.InvariantCulture), true));
         }
-        xml.CheckAttributes((Meta, "page-count"), (Meta, "word-count"), (Meta, "paragraph-count"), (Meta, "character-count"), (Meta, "non-whitespace-character-count"));
+        foreach (var (source, name) in new[]
+        {
+            ("table-count", "ODF Table Count"), ("draw-count", "ODF Drawing Count"), ("image-count", "ODF Image Count"),
+            ("ole-object-count", "ODF OLE Object Count"), ("object-count", "ODF Object Count"), ("frame-count", "ODF Frame Count"),
+            ("sentence-count", "ODF Sentence Count"), ("syllable-count", "ODF Syllable Count"),
+            ("row-count", "ODF Row Count"), ("cell-count", "ODF Cell Count")
+        })
+        {
+            if (xml.Reader.GetAttribute(source, Meta) is not { } value) { continue; }
+            if (!Nonnegative(value)) { context.Invalid("A metadata statistic must be a nonnegative integer."); }
+            if (!ulong.TryParse(value.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var count))
+            {
+                context.Unsupported("A metadata statistic exceeds its native unsigned integer range and is omitted.");
+                continue;
+            }
+            if (statistics.Any(p => p.Name == name))
+            {
+                context.Unsupported("Repeated statistics cannot be represented; the first value is retained.");
+                continue;
+            }
+            Admit(name.Length + 20);
+            statistics.Add((name, count.ToString(CultureInfo.InvariantCulture)));
+        }
+        xml.CheckAttributes((Meta, "page-count"), (Meta, "word-count"), (Meta, "paragraph-count"),
+            (Meta, "character-count"), (Meta, "non-whitespace-character-count"), (Meta, "table-count"),
+            (Meta, "draw-count"), (Meta, "image-count"), (Meta, "ole-object-count"), (Meta, "object-count"),
+            (Meta, "frame-count"), (Meta, "sentence-count"), (Meta, "syllable-count"), (Meta, "row-count"), (Meta, "cell-count"));
     }
 
     public async Task WriteAsync(XmlWriter writer, string part)

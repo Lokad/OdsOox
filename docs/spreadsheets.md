@@ -258,9 +258,14 @@ are relative to the visible origin. Default zoom is 100% normal and 60% preview;
 to active-pane scrolling. Dynamic fitting, custom grid colors and other settings are unsupported.
 Zero display and print-zero policy must agree strictly; lossy mode keeps view flags and data.
 
+## Properties
+
+Optional `meta.xml` follows the shared [document-property mappings and limits](properties.md).
+Core/application/custom values and saved statistics survive independently of cell values and caches.
+
 ## Limits and evidence
 
-Sheet/cell protection, spreadsheet metadata, broader drawing/chart/object content and unknown
+Sheet/cell protection, broader drawing/chart/object content and unknown
 parts/extensions remain unsupported. `AllowLossy` reports omitted properties/subtrees/parts;
 formula caches and supported surrounding content survive where described. It cannot make every
 unsupported feature useful. Invalid merges/input, encryption, unsupported versions/scalar domains

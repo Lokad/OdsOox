@@ -66,3 +66,25 @@ internal sealed class YieldingInputStream(Stream inner) : AsyncOnlyStream(inner,
         return await base.ReadAsync(buffer, cancellationToken);
     }
 }
+
+internal sealed class ZipPartGateStream(Stream inner, string part) : AsyncOnlyStream(inner, false)
+{
+    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+    private readonly byte[] marker = System.Text.Encoding.UTF8.GetBytes(part);
+    private bool opened;
+    private bool gated;
+
+    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    {
+        if (opened && !gated)
+        {
+            gated = true;
+            Entered.SetResult();
+            await Release.Task;
+        }
+        if (buffer.Span.IndexOf(marker) >= 0) { opened = true; }
+        // Keep the borrowed buffer in use until released, even after cancellation.
+        await base.WriteAsync(buffer, CancellationToken.None);
+    }
+}

@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-meta xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3">
+  <office:meta>
+    <meta:generator>Authored spreadsheet producer</meta:generator>
+    <dc:title> Spreadsheet  世界 _x0041_ </dc:title><dc:subject>Saved source state</dc:subject>
+    <dc:description>First&#13;&#10;Second</dc:description><dc:language>fr-FR</dc:language>
+    <meta:initial-creator>Alice Initial</meta:initial-creator><dc:creator>Bob Last</dc:creator><meta:printed-by>Carol Printer</meta:printed-by>
+    <meta:creation-date>2001-02-03T04:05:06.123456789Z</meta:creation-date><dc:date>2024-02-29T12:13:14+02:00</dc:date><meta:print-date>2019-03-04T05:06:07Z</meta:print-date>
+    <meta:keyword>alpha</meta:keyword><meta:keyword>beta</meta:keyword><meta:editing-cycles>9007199254740993</meta:editing-cycles><meta:editing-duration>PT1H30M</meta:editing-duration>
+    <meta:document-statistic meta:page-count="9" meta:word-count="73" meta:paragraph-count="13" meta:character-count="400" meta:non-whitespace-character-count="327" meta:table-count="17" meta:draw-count="18" meta:image-count="19" meta:ole-object-count="20" meta:object-count="21" meta:frame-count="22" meta:sentence-count="23" meta:syllable-count="24" meta:row-count="25" meta:cell-count="9007199254740993"/>
+    <meta:user-defined meta:name="Client &quot; West \" meta:value-type="string"> exact  世界 _x0041_ &#13;value </meta:user-defined>
+    <meta:user-defined meta:name="Amount" meta:value-type="float">+1.2345678901234567</meta:user-defined>
+    <meta:user-defined meta:name="Approved" meta:value-type="boolean">true</meta:user-defined>
+    <meta:user-defined meta:name="Deadline" meta:value-type="date">2008-09-10T11:12:13.123456789Z</meta:user-defined>
+    <meta:user-defined meta:name="ODF Table Count">authored count name</meta:user-defined>
+    <meta:user-defined meta:name="odf table count 2">second authored count name</meta:user-defined>
+    <meta:user-defined meta:name="ODF Printed By">authored printer name</meta:user-defined>
+  </office:meta>
+</office:document-meta>

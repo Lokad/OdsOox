@@ -2,6 +2,7 @@ using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 using static Lokad.OdsOox.Tests.TextDocumentHeaderFooterTests;
 using static Lokad.OdsOox.Tests.TextDocumentTemporalTests;
 using static Lokad.OdsOox.Tests.TextDocumentMetadataTests;
+using static Lokad.OdsOox.Tests.MetadataTestPackages;
 using DiagnosticSink = Lokad.OdsOox.Tests.SpreadsheetConversionTests.DiagnosticSink;
 
 namespace Lokad.OdsOox.Tests;
@@ -23,29 +24,8 @@ public sealed class TextDocumentFieldAdmissionTests
     [InlineData(true)]
     public async Task FieldTargetsAndStoryBuffersRefundEveryRefusalOrCancellation(bool cancel)
     {
-        using var original = Source(); var source = original.ToArray();
-        using var baseline = new TrackingBudget(16 * 1024 * 1024); using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(source); using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel)
-            {
-                var target = point; budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, new DiagnosticSink(), cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = point;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null; input.Position = 0; output.SetLength(0);
-            await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        using var original = Source();
+        await ConversionAdmissionAssertions.SweepAsync(original.ToArray(), Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Fact]

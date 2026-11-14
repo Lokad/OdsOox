@@ -5,6 +5,7 @@ using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 using static Lokad.OdsOox.Tests.TextDocumentHeadingTests;
 using static Lokad.OdsOox.Tests.TextDocumentTemporalTests;
+using static Lokad.OdsOox.Tests.MetadataTestPackages;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -109,19 +110,6 @@ public sealed class TextDocumentMetadataTests
     internal static readonly XNamespace App = "http://schemas.openxmlformats.org/officeDocument/2006/extended-properties";
     internal static readonly XNamespace Vt = "http://schemas.openxmlformats.org/officeDocument/2006/docPropsVTypes";
 
-    internal static MemoryStream WithMetadata(MemoryStream input, string properties)
-    {
-        using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
-        {
-            var manifest = Read(zip, "META-INF/manifest.xml"); XNamespace m = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
-            manifest.Root?.Add(new XElement(m + "file-entry", new XAttribute(m + "full-path", "meta.xml"), new XAttribute(m + "media-type", "text/xml")));
-            zip.GetEntry("META-INF/manifest.xml")?.Delete(); using (var stream = zip.CreateEntry("META-INF/manifest.xml").Open()) { manifest.Save(stream); }
-            using var metadata = zip.CreateEntry("meta.xml").Open();
-            metadata.Write(Encoding.UTF8.GetBytes("<office:document-meta xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:dc=\"" + Dc + "\" xmlns:meta=\"" + Meta + "\" office:version=\"1.3\"><office:meta>" + properties + "</office:meta></office:document-meta>"));
-        }
-        input.Position = 0; return input;
-    }
-
     [Fact]
     public async Task MetadataPropertiesKeepInitialAndLastAuthorsTimestampsKeywordsAndGenerator()
     {
@@ -217,11 +205,12 @@ public sealed class TextDocumentMetadataTests
     [Fact]
     public async Task PrintedByUsesACollisionFreeCustomPropertyAndStatisticsKeepWhitespaceMeaning()
     {
-        using var input = WithMetadata(Package("<text:p><text:printed-by>Printer</text:printed-by></text:p>", "", ""), "<meta:printed-by>Printer</meta:printed-by><meta:user-defined meta:name=\"ODF Printed By\">authored</meta:user-defined><meta:document-statistic meta:word-count=\"17\" meta:character-count=\"100\" meta:non-whitespace-character-count=\"83\"/>");
+        using var input = WithMetadata(Package("<text:p><text:printed-by>Printer</text:printed-by></text:p>", "", ""), "<meta:printed-by>Printer</meta:printed-by><meta:user-defined meta:name=\"ODF Printed By\">authored</meta:user-defined><meta:document-statistic meta:word-count=\"17\" meta:character-count=\"100\" meta:non-whitespace-character-count=\"83\" meta:cell-count=\"9007199254740993\"/>");
         await Inspect(await ConvertBytes(input), path =>
         {
             using var zip = ZipFile.OpenRead(path); var properties = Read(zip, "docProps/custom.xml").Descendants(Custom + "property").ToDictionary(p => (string?)p.Attribute("name") ?? "");
             Assert.Equal("authored", properties["ODF Printed By"].Value); Assert.Equal("Printer", properties["ODF Printed By 2"].Value);
+            Assert.Equal("9007199254740993", properties["ODF Cell Count"].Element(Vt + "ui8")?.Value);
             Assert.Equal("DOCPROPERTY \"ODF Printed By 2\" \\* MERGEFORMAT", Assert.Single(DocumentFields.Read(path).Values).Instruction);
             var app = Read(zip, "docProps/app.xml"); Assert.Equal("100", app.Root?.Element(App + "CharactersWithSpaces")?.Value); Assert.Equal("83", app.Root?.Element(App + "Characters")?.Value);
         });
@@ -292,16 +281,6 @@ public sealed class TextDocumentMetadataTests
     }
 
     [Fact]
-    public async Task SpreadsheetMetadataRemainsDiagnosedUntilItsOwnPreservationPathExists()
-    {
-        using var source = SpreadsheetConversionTests.Package("<table:table table:name=\"Sheet\"><table:table-column/><table:table-row><table:table-cell/></table:table-row></table:table>");
-        using var input = new MemoryStream(); source.CopyTo(input); input.Position = 0; WithMetadata(input, "<dc:title>Title</dc:title>");
-        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
-    }
-
-    [Fact]
     public async Task RepeatedCustomFieldsReuseRetainedInstructionsWithoutAProcessingAllowance()
     {
         var peaks = new List<long>();
@@ -319,7 +298,7 @@ public sealed class TextDocumentMetadataTests
     public async Task MetadataValuesStayOwnedThroughHeldOutputAndCancellation()
     {
         using var input = WithMetadata(Package("<text:p><text:user-defined text:name=\"Client\">cached</text:user-defined></text:p>", "", ""), "<meta:user-defined meta:name=\"Client\">" + new string('x', 100000) + "</meta:user-defined>");
-        using var backing = new MemoryStream(); using var output = new MetadataGateStream(backing); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "docProps/custom.xml"); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1500000);
         cancellation.Cancel(); Assert.False(conversion.IsCompleted); Assert.Equal(held, budget.Current);
@@ -327,16 +306,4 @@ public sealed class TextDocumentMetadataTests
         Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
     }
 
-    private sealed class MetadataGateStream(Stream inner) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool metadata; private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (metadata && !gated) { gated = true; Entered.SetResult(); await Release.Task; }
-            if (buffer.Span.IndexOf("docProps/custom.xml"u8) >= 0) { metadata = true; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
-    }
 }

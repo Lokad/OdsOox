@@ -171,16 +171,8 @@ seconds, automatic ordering, conditional styles and apostrophes in picture liter
 fallback. Typed temporal values retain XML lexical validation without spreadsheet year/serial bounds;
 they are not stored as a second hidden native value.
 
-Optional meta.xml maps core/application properties: title, subject, description, language, initial
-creator/last modifier, timestamps, revision, keywords, source generator, whole editing minutes and
-supported statistics. Counts with/without whitespace stay distinct; no author/time/statistic is
-fabricated. Custom properties keep names/types as strings, XML doubles, booleans or dateTimes,
-including precision/zones. Date-only/duration custom values need diagnosed string fallback.
-Empty/delimited keywords and repeated singletons need loss permission; the first singleton survives.
-Duplicate custom names fail. Ambiguous case/built-in field lookup uses diagnosed caches. Last-printer
-metadata uses a collision-free visible custom property. Editing duration must be nonnegative whole
-minutes within native integer bounds. Templates, reload links, RDF and broader statistics/fields
-are unsupported. Package preservation does not certify every editor’s timestamp domain.
+Optional `meta.xml` follows the shared [document-property mappings and limits](properties.md).
+Bound fields retain their independent cached display; property preservation does not recalculate it.
 
 Simple variables recognize literal strings; sequences recognize basic expressions in known
 ODF/OpenOffice namespaces. Numeric/date/time/computed variables, chapter-dependent sequences,

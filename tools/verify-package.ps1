@@ -17,7 +17,7 @@ $packageHash = (Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
     foreach ($name in @('README.md', 'LICENSE.txt', 'icon.png', 'docs/memory.md', 'docs/spreadsheets.md', 'docs/documents.md', 'docs/benchmarks.md', 'docs/qualification.md',
-        'docs/csharp.md', 'docs/conversion-baseline.md',
+        'docs/csharp.md', 'docs/conversion-baseline.md', 'docs/properties.md',
         'lib/net10.0/Lokad.OdsOox.dll', 'lib/net11.0/Lokad.OdsOox.dll',
         'lib/net10.0/Lokad.OdsOox.xml', 'lib/net11.0/Lokad.OdsOox.xml')) {
         if ($null -eq $archive.GetEntry($name)) { throw "Missing package entry: $name" }
@@ -90,10 +90,13 @@ if ($LASTEXITCODE -ne 0) { throw 'ODT metadata consumer fixture packaging failed
 if ($LASTEXITCODE -ne 0) { throw 'ODT variable consumer fixture packaging failed.' }
 & $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/indexes.odt.xml') (Join-Path $consumerRoot 'indexes.odt')
 if ($LASTEXITCODE -ne 0) { throw 'ODT index consumer fixture packaging failed.' }
+& $DotNet $fixtureTool create (Join-Path $repoRoot 'tests/fixtures/features/metadata.ods.xml') (Join-Path $consumerRoot 'spreadsheet-metadata.ods')
+if ($LASTEXITCODE -ne 0) { throw 'ODS metadata consumer fixture packaging failed.' }
 Set-Content -LiteralPath (Join-Path $consumerRoot 'NuGet.Config') -Encoding utf8 -Value (
     '<configuration><packageSources><clear /><add key="local" value="' + $escapedFeed + '" /></packageSources></configuration>')
 $consumerProject = Join-Path $consumerRoot 'PackageConsumer.csproj'
 $cachePath = Join-Path $consumerRoot 'packages'
+$metadataOutputs = @{}
 Push-Location $repoRoot
 try {
     & $DotNet restore $consumerProject --configfile (Join-Path $consumerRoot 'NuGet.Config') --packages $cachePath "-p:OdsOoxPackageVersion=$packageVersion" --nologo
@@ -101,6 +104,17 @@ try {
     foreach ($framework in @('net11.0', 'net10.0')) {
         & $DotNet run --project $consumerProject -c Release -f $framework --no-restore "-p:OdsOoxPackageVersion=$packageVersion"
         if ($LASTEXITCODE -ne 0) { throw "Package consumer failed on $framework." }
+        $installedConsumer = Join-Path $consumerRoot "bin/Release/$framework/PackageConsumer.dll"
+        $metadataOutput = Join-Path $consumerRoot "spreadsheet-metadata-$framework.xlsx"
+        & $DotNet $installedConsumer convert-ods (Join-Path $consumerRoot 'spreadsheet-metadata.ods') $metadataOutput
+        if ($LASTEXITCODE -ne 0) { throw "Installed metadata conversion failed on $framework." }
+        & $DotNet $fixtureTool validate $metadataOutput
+        if ($LASTEXITCODE -ne 0) { throw "Installed metadata target schema failed on $framework." }
+        foreach ($intent in @('spreadsheet-metadata', 'spreadsheet-metadata-other')) {
+            & $DotNet $fixtureTool semantic $metadataOutput (Join-Path $repoRoot 'tests/fixtures/features/expectations.json') $intent
+            if ($LASTEXITCODE -ne 0) { throw "Installed metadata intent failed on $framework ($intent)." }
+        }
+        $metadataOutputs[$framework] = @{ path = $metadataOutput; sha256 = (Get-FileHash -LiteralPath $metadataOutput -Algorithm SHA256).Hash }
     }
 } finally { Pop-Location }
 if ((Get-FileHash -LiteralPath $packagePath -Algorithm SHA256).Hash -ne $packageHash) { throw 'Package changed during qualification.' }
@@ -116,6 +130,9 @@ $receipt = @{
     odsDateAndNumberFormats = $true
     odsFormulasAndScopedNames = $true
     odsHyperlinks = $true
+    odsMetadataPropertiesStatisticsTypesAndOriginalCells = $true
+    odsMetadataFixtureSha256 = (Get-FileHash -LiteralPath (Join-Path $consumerRoot 'spreadsheet-metadata.ods') -Algorithm SHA256).Hash
+    odsMetadataOutputs = $metadataOutputs
     odsPrintLayoutsOptionsAndAreas = $true
     odsWorksheetViewsAndFrozenPanes = $true
     odsPrintedHeaderFooterStories = $true

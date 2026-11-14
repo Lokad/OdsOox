@@ -13,6 +13,31 @@ if (!typeof(IMemoryScope).IsAssignableTo(typeof(IMemoryBudget))
 
 Console.WriteLine($"{typeof(IMemoryBudget).Assembly.GetName().Name}: {RuntimeInformation.FrameworkDescription}");
 
+if (args.Length != 0)
+{
+    if (args is not ["convert-ods" or "convert-odt", _, _])
+    {
+        throw new ArgumentException("Expected convert-ods|convert-odt <input> <new-output>.");
+    }
+    await using var source = File.OpenRead(args[1]);
+    await using var destination = new FileStream(args[2], FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous);
+    using var scope = new ExampleMemoryScope();
+    if (args[0] == "convert-ods")
+    {
+        await SpreadsheetConverter.ConvertAsync(source, destination, new(UnsupportedContentHandling.Strict), scope, new RejectDiagnostics(), CancellationToken.None);
+    }
+    else
+    {
+        await TextDocumentConverter.ConvertAsync(source, destination, new(UnsupportedContentHandling.Strict), scope, new RejectDiagnostics(), CancellationToken.None);
+    }
+    if (!source.CanRead || !destination.CanWrite || scope.LiveBytes != 0 || scope.IsDisposed)
+    {
+        throw new InvalidOperationException("The installed converter did not honor caller ownership or cleanup.");
+    }
+    Console.WriteLine($"{args[0]}: {destination.Length} finalized bytes; live reservations = {scope.LiveBytes}.");
+    return;
+}
+
 using var input = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "typed.ods"));
 using var output = new MemoryStream();
 using var memory = new ExampleMemoryScope();
