@@ -64,7 +64,7 @@ public static class TargetValidation
         }
         // An explicitly read-only OPC container prevents the SDK from copying input to a
         // writable temporary file for URI repair. Validation must inspect the original package.
-        using var container = System.IO.Packaging.Package.Open(path, FileMode.Open, FileAccess.Read);
+        using var container = System.IO.Packaging.Package.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
         using OpenXmlPackage package = Path.GetExtension(path) switch
         {
             ".xlsx" => SpreadsheetDocument.Open(container),

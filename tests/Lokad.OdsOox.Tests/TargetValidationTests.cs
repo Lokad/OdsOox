@@ -9,6 +9,19 @@ public sealed class TargetValidationTests
     [Theory]
     [InlineData("empty.xlsx")]
     [InlineData("paragraphs.docx")]
+    public void ValidationAllowsConcurrentReadersOfImmutablePackages(string name)
+    {
+        WithPackage(name, path =>
+        {
+            using var reader = File.OpenRead(path);
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.True(reader.CanRead);
+        });
+    }
+
+    [Theory]
+    [InlineData("empty.xlsx")]
+    [InlineData("paragraphs.docx")]
     public void ValidationLeavesOriginalPackagesUnchanged(string name)
     {
         WithPackage(name, path =>
