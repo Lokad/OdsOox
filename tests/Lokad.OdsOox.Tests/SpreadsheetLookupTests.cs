@@ -1,0 +1,290 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : IClassFixture<SpreadsheetLookupFixture>
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/lookup-expectations.json");
+
+    [Fact]
+    public void IndependentCalculationAndOriginalCellsKeepTheirSeparateContracts()
+        => Inspect(fixture.CopyOutput(), path =>
+        {
+            Assert.Empty(ContentExpectations.Check(path, Expectations, "lookups"));
+            Assert.Empty(ContentExpectations.Check(path, Expectations, "lookup-horizontal"));
+        });
+
+    [Fact]
+    public void LookupArrayStateDoesNotLeakIntoOtherSourceFormulas()
+    {
+        using var bytes = new MemoryStream(fixture.CopyOutput(), false);
+        using var zip = new ZipArchive(bytes, ZipArchiveMode.Read);
+        foreach (var part in new[] { "xl/worksheets/sheet1.xml", "xl/worksheets/sheet2.xml" })
+        {
+            var xml = SpreadsheetConversionTests.ReadXml(zip, part);
+            var scalar = xml.Descendants(S + "f").Where(f => f.Value is "NA()" or "\"\"").ToArray();
+            Assert.Equal(3, scalar.Length);
+            Assert.All(scalar, f => { Assert.Null(f.Attribute("t")); Assert.Null(f.Attribute("ref")); });
+        }
+    }
+
+    [Theory]
+    [InlineData("first-match")]
+    [InlineData("logical-type")]
+    [InlineData("text-type")]
+    [InlineData("literal")]
+    [InlineData("wildcard")]
+    [InlineData("error-mask")]
+    [InlineData("result-column")]
+    [InlineData("result-row")]
+    [InlineData("array-kind")]
+    [InlineData("array-binding")]
+    public void SchemaValidMutationsCannotHideBehindUnchangedNumberStringAndLogicalCaches(string mutation)
+    {
+        using var bytes = new MemoryStream();
+        bytes.Write(fixture.CopyOutput());
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            var address = mutation switch
+            {
+                "logical-type" => "D2", "text-type" => "D7", "literal" => "D10", "wildcard" => "D11",
+                "error-mask" => "D17", "result-column" => "E7", "result-row" => "F7", _ => "D1"
+            };
+            var formula = Assert.IsType<XElement>(xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address).Element(S + "f"));
+            var original = formula.ToString();
+            if (mutation == "array-kind") { formula.Attribute("t")?.Remove(); formula.Attribute("ref")?.Remove(); }
+            else if (mutation == "array-binding") { formula.SetAttributeValue("ref", "D2"); }
+            else
+            {
+                formula.Value = mutation switch
+                {
+                    "first-match" => formula.Value.Replace("MATCH(1,", "MATCH(0,", StringComparison.Ordinal),
+                    "logical-type" => formula.Value.Replace("ISLOGICAL($A$1:$A$21)", "ISNUMBER($A$1:$A$21)", StringComparison.Ordinal),
+                    "text-type" => formula.Value.Replace("ISTEXT($A$1:$A$21)", "ISNUMBER($A$1:$A$21)", StringComparison.Ordinal),
+                    "literal" => formula.Value.Replace("a~b", "ab", StringComparison.Ordinal),
+                    "wildcard" => formula.Value.Replace("=\"*\"", "<>\"\"", StringComparison.Ordinal),
+                    "error-mask" => formula.Value.Replace(",0),0)", ",1),0)", StringComparison.Ordinal),
+                    "result-column" => formula.Value[..^2] + "1)",
+                    _ => formula.Value.Replace("$U$2,2,MATCH", "$U$2,1,MATCH", StringComparison.Ordinal)
+                };
+            }
+            Assert.NotEqual(original, formula.ToString());
+            Write(zip, "xl/worksheets/sheet1.xml", xml);
+        }
+        Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "lookups")));
+    }
+
+    [Fact]
+    public void EquivalentFunctionCaseAndGroupingRetainCalculatedIntent()
+    {
+        using var bytes = new MemoryStream();
+        bytes.Write(fixture.CopyOutput());
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            foreach (var f in xml.Descendants(S + "f").Where(f => (string?)f.Attribute("t") == "array"))
+            { f.Value = "(" + f.Value.Replace("MATCH(", "match(", StringComparison.Ordinal).Replace("INDEX(", "index(", StringComparison.Ordinal) + ")"; }
+            Write(zip, "xl/worksheets/sheet1.xml", xml);
+        }
+        Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, Expectations, "lookups")));
+    }
+
+    [Theory]
+    [InlineData("IFERROR(MATCH(1;[.A1:.A2];0);0)")]
+    [InlineData("SUM(VLOOKUP(1;[.A1:.B2];2;FALSE());1)")]
+    [InlineData("HLOOKUP(\"a~b\";[.A1:.B2];2;0)")]
+    [InlineData("MATCH((+1);([.A1:.A2]);(0))")]
+    [InlineData("VLOOKUP(1;[.A1:.B2];+2;0e0)")]
+    public async Task ArrayRequirementsFollowCompositionAndRepeatedCellBindings(string formula)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999");
+        cell.SetAttributeValue("number-columns-repeated", "2");
+        using var input = SpreadsheetFormulaTests.Input(cell, "table:number-rows-repeated=\"2\"");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(zip);
+        Assert.Equal(4, cells.Length);
+        foreach (var c in cells)
+        {
+            var f = Assert.IsType<XElement>(c.Element(S + "f"));
+            Assert.Equal("array", (string?)f.Attribute("t"));
+            Assert.Equal((string?)c.Attribute("r"), (string?)f.Attribute("ref"));
+            Assert.Equal("999", c.Element(S + "v")?.Value);
+        }
+        await SpreadsheetFormulaTests.Validate(output);
+    }
+
+    [Theory]
+    [InlineData("VLOOKUP(1;[.$B$3:.D9];2;0)", "$B$3:$B9")]
+    [InlineData("VLOOKUP(1;[.D9:.$B$3];2;0)", "$B$3:$B9")]
+    [InlineData("HLOOKUP(1;[.$B$3:.D9];2;0)", "$B$3:D$3")]
+    [InlineData("HLOOKUP(1;[.D9:.$B$3];2;0)", "$B$3:D$3")]
+    public async Task GeneratedKeyVectorsKeepTheAuthoredEndpointAxes(string source, string vector)
+    {
+        using var input = Input(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Contains("ISNUMBER(" + vector + ")", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f")?.Value ?? "");
+    }
+
+    [Theory]
+    [InlineData("MATCH()")]
+    [InlineData("MATCH(1)")]
+    [InlineData("MATCH(1;[.A1];0;1)")]
+    [InlineData("MATCH(;[.A1];0)")]
+    [InlineData("VLOOKUP(1;[.A1])")]
+    [InlineData("VLOOKUP(1;[.A1];;0)")]
+    [InlineData("HLOOKUP(1;[.A1];1;0;0)")]
+    public async Task MalformedCallsAreInvalidInBothPolicies(string source)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        { await Failure(source, policy, ConversionFailure.InvalidInput); }
+    }
+
+    [Theory]
+    [InlineData("MATCH(1;[.A1:.A2])")]
+    [InlineData("MATCH(1;[.A1:.A2];1)")]
+    [InlineData("MATCH(1;[.A1:.A2];-1)")]
+    [InlineData("VLOOKUP(1;[.A1:.B2];2;TRUE())")]
+    [InlineData("HLOOKUP(1;[.A1:.B2];2)")]
+    [InlineData("MATCH([.B1];[.A1:.A2];0)")]
+    [InlineData("MATCH(\"1\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"TRUE\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"FALSE\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"#N/A\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"1,5\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"1ABC\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"\";[.A1:.A2];0)")]
+    [InlineData("MATCH(\"a.*\";[.A1:.A2];0)")]
+    [InlineData("MATCH(1;[.A1:.B2];0)")]
+    [InlineData("MATCH(1;[.A:.A];0)")]
+    [InlineData("MATCH(1;[$First.$A$1:$Last.$A$2];0)")]
+    [InlineData("VLOOKUP(1;[.A1:.B2];[.C1];0)")]
+    [InlineData("VLOOKUP(1;[.A1:.B2];3;0)")]
+    public async Task UnqualifiedModesKeysAndAreasNeedExplicitLossPermission(string source)
+    {
+        await Failure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
+        using var input = Input(source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics);
+        Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("MATCH(1;[.A1:.A2];0)", 61)]
+    [InlineData("VLOOKUP(1;[.A1:.B2];2;0)", 60)]
+    public async Task NativeExpansionHonorsFunctionNesting(string source, int wrappers)
+    {
+        var formula = string.Concat(Enumerable.Repeat("SUM(", wrappers)) + source + new string(')', wrappers);
+        using var input = Input(formula);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await Failure("SUM(" + formula + ")", UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
+    }
+
+    [Fact]
+    public async Task NativeExpansionHonorsTheFormulaLengthBound()
+        => await Failure("MATCH(\"" + new string('a', 8170) + "\";[.A1];0)", UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
+
+    [Fact]
+    public async Task ExplicitCalculationSettingsOmitDependentLookupsWithTheirCachePreserved()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings/>
+            <table:table table:name="Lookup"><table:table-row>
+            <table:table-cell table:formula="of:=MATCH(1;[.B1];0)" office:value-type="float" office:value="999"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("999", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "v")?.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task NamedLookupArraysRemainAnExplicitExclusion()
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = SpreadsheetStyleTests.Package("", "", """
+                <table:named-expressions><table:named-expression table:name="LookupName" table:expression="of:=MATCH(1;[$Lookup.$A$1:.$A$2];0)"/></table:named-expressions>
+                <table:table table:name="Lookup"><table:table-row><table:table-cell office:value-type="float" office:value="999"/></table:table-row></table:table>
+                """);
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var operation = SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict)
+            { Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => operation)).Failure); }
+            else
+            {
+                await operation;
+                using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+                Assert.Empty(SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+                Assert.Equal("999", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "v")?.Value);
+                Assert.NotEmpty(sink.Diagnostics);
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LookupsRefundEveryAdmissionRefusalAndCancellation(bool cancel)
+        => await ConversionAdmissionAssertions.SweepAsync(fixture.CopyInput(), SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+
+    private static MemoryStream Input(string formula)
+        => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999"), "");
+
+    private static async Task Failure(string formula, UnsupportedContentHandling policy, ConversionFailure failure)
+    {
+        using var input = Input(formula);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(failure, error.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static void Inspect(byte[] bytes, Action<string> verify)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+        try { File.WriteAllBytes(path, bytes); Assert.Empty(TargetValidation.Validate(path)); verify(path); }
+        finally { File.Delete(path); }
+    }
+
+    private static void Write(ZipArchive zip, string path, XDocument xml)
+    {
+        zip.GetEntry(path)?.Delete();
+        using var stream = zip.CreateEntry(path).Open();
+        xml.Save(stream);
+    }
+}
+
+public sealed class SpreadsheetLookupFixture : IAsyncLifetime
+{
+    private byte[] input = [];
+    private byte[] output = [];
+    public byte[] CopyInput() => input.ToArray();
+    public byte[] CopyOutput() => output.ToArray();
+    public async Task InitializeAsync() => (input, output) = await SpreadsheetFeatureFixture.CreateAsync("lookups.ods.xml");
+    public Task DisposeAsync() => Task.CompletedTask;
+}

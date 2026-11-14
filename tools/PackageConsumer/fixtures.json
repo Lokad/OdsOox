@@ -65,6 +65,16 @@
     ]
   },
   {
+    "name": "lookups",
+    "family": "ods",
+    "source": "tests/fixtures/features/lookups.ods.xml",
+    "expectations": "tests/fixtures/features/lookup-expectations.json",
+    "intents": [
+      "lookups",
+      "lookup-horizontal"
+    ]
+  },
+  {
     "name": "hyperlinks",
     "family": "ods",
     "source": "tests/fixtures/features/hyperlinks.ods.xml",

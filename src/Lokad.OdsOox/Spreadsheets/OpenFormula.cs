@@ -3,7 +3,7 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct CellFormula(string Expression, bool Recalculate);
+internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array);
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
@@ -14,12 +14,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private readonly List<Frame> frames = [];
     private int characters;
     private int functions;
-    private int criteriaFunctions;
+    private int mappedFunctions;
+    private bool arrayFormula;
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
     private bool validationRange;
-    public bool CriteriaEnabled { get; set; } = true;
+    public bool MatchingEnabled { get; set; } = true;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 
     public CellFormula? Translate(string source, string? namespaceUri, int position, bool definition, string? baseCellAddress)
@@ -28,7 +29,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         frames.Clear();
         characters = 0;
         functions = 0;
-        criteriaFunctions = 0;
+        mappedFunctions = 0;
+        arrayFormula = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         var recalculate = false;
@@ -52,12 +54,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 FinishArgument(frame);
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
-                if (frame.Criteria is { } criteria)
+                if (frame.Mapped is { } call)
                 {
-                    criteriaFunctions--;
-                    var expression = CompileCriteria(criteria);
+                    mappedFunctions--;
+                    var expression = call.Name is "COUNTIF" or "SUMIF" ? CompileCriteria(call) : CompileLookup(call);
                     if (expression is null) { return null; }
-                    ReplaceCriteria(criteria.Opening, expression);
+                    ReplaceMapped(call.Opening, expression);
                     position++;
                     operand = false;
                     continue;
@@ -188,10 +190,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 var function = identifier.ToUpperInvariant();
                 if (!FunctionNames.Contains(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var criteria = function is "COUNTIF" or "SUMIF" ? new CriteriaCall(function, tokens.Count) : null;
-                if (criteria is not null && !CriteriaEnabled) { return Unsupported("Criteria formulas require supported calculation settings; the formula is omitted."); }
-                if (criteria is not null) { criteriaFunctions++; }
-                Add(function + "("); position++; frames.Add(new(true, tokens.Count, 0, false, criteria)); operand = true; continue;
+                var call = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP" ? new MappedCall(function, tokens.Count) : null;
+                if (call is not null && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
+                if (call is not null) { mappedFunctions++; }
+                Add(function + "(");
+                position++;
+                frames.Add(new(true, tokens.Count, 0, false, call));
+                operand = true;
+                continue;
             }
             if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
@@ -206,7 +212,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
             output.Append(token.Text);
             if (token.After) { output.Append(')'); }
         }
-        return new(output.ToString(), recalculate);
+        return new(output.ToString(), recalculate, arrayFormula);
     }
 
     private string? Reference(string source, out FormulaArea? area)
@@ -241,7 +247,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         if (validationRange && !SupportedValidationRange(first.Value, inheritedEnd)) { return null; }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
-        if (criteriaFunctions != 0) { area = new(first.Value, inheritedEnd); }
+        if (mappedFunctions != 0) { area = new(first.Value, inheritedEnd); }
         var sheet = first.Value.Sheet;
         if (last.Value.Sheet is { } end && !string.Equals(end, sheet, StringComparison.OrdinalIgnoreCase)) { sheet = (sheet ?? context.Sheet) + ":" + end; }
         var result = (sheet is null ? "" : QuoteSheet(sheet) + "!") + first.Value.Address;
@@ -333,10 +339,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
     private void FinishArgument(Frame frame)
     {
-        if (frame.Criteria is { } criteria)
+        if (frame.Mapped is { } call)
         {
-            if (criteria.Arguments.Count == 3) { Invalid(); }
-            criteria.Arguments.Add((frame.Start, tokens.Count));
+            if (call.Arguments.Count == 4) { Invalid(); }
+            call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
         tokens[frame.Start] = tokens[frame.Start] with { Before = true };
@@ -352,7 +358,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
     private readonly record struct Token(string Text, bool Before, bool After, FormulaArea? Area);
-    private readonly record struct Frame(bool Function, int Start, int Separators, bool Union, CriteriaCall? Criteria);
+    private readonly record struct Frame(bool Function, int Start, int Separators, bool Union, MappedCall? Mapped);
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
@@ -362,6 +368,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
-        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF"
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "MATCH", "VLOOKUP", "HLOOKUP"
     };
 }

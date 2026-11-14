@@ -5,15 +5,14 @@ using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
 
-// A finite native-calculation oracle for authored criteria grids, separate from saved caches.
+// A finite native-calculation oracle for authored grids, separate from saved caches.
 // Declared data regions bound reference enumeration; operand edits test live dependencies.
-public static class CriteriaCalculationExpectations
+public static class ArrayCalculationExpectations
 {
-    public static IReadOnlyList<string> Check(string path, JsonElement intent)
+    public static IReadOnlyList<string> Check(string path, JsonElement intent, JsonElement calculations)
     {
         using var zip = ZipFile.OpenRead(path);
         var errors = new List<string>();
-        var calculations = intent.GetProperty("criteriaCalculations");
         var data = calculations.GetProperty("data").EnumerateArray().Select(Area).ToArray();
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -37,6 +36,9 @@ public static class CriteriaCalculationExpectations
             { errors.Add(address + ": live calculation is missing."); continue; }
             try
             {
+                if (calculations.TryGetProperty("array", out var array) && array.GetBoolean()
+                    && ((string?)formula.Attribute("t") != "array" || (string?)formula.Attribute("ref") != address))
+                { errors.Add(address + ": single-cell array calculation binding differs."); }
                 var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet);
                 var expression = reader.Parse();
                 if (reader.References.Any(a => !data.Any(d => Covers(d, a))))

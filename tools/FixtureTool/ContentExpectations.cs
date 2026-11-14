@@ -48,7 +48,8 @@ public static class ContentExpectations
         void CheckSpreadsheet(JsonElement intent)
         {
             if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("criteriaCalculations", out _)) { errors.AddRange(CriteriaCalculationExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("criteriaCalculations", out var criteria)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, criteria)); }
+            if (intent.TryGetProperty("lookupCalculations", out var lookups)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, lookups)); }
             if (intent.TryGetProperty("liveLists", out _)) { errors.AddRange(ReferencedValidationExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("namedReferences", out _)) { errors.AddRange(RelativeNameExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("printing", out _)) { errors.AddRange(PrintExpectations.Check(packagePath, intent)); }

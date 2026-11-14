@@ -142,6 +142,16 @@ selected sum errors. `SUMIF` sizes its sum area from its top-left cell and the c
 clipping at the native grid. Saved caches remain unchanged. Dynamic criteria, ordered text,
 locale-dependent coercion, 3D criteria ranges and explicit calculation settings are unsupported.
 
+`MATCH`, `VLOOKUP` and `HLOOKUP` support explicit exact-match mode, bounded worksheet rectangles,
+literal numeric/logical or text keys, and in-range positive integer result indexes.
+`MATCH` requires a row or column vector. Typed predicates select the first match; selected blank,
+empty-string, logical and error results retain their native meanings. The compiler emits a
+single-cell array formula, including when composed or repeated, and preserves the saved cache.
+Numeric/logical keys compare with numeric/logical values; text keys match text values. Regex
+punctuation must be escaped under the default ODF settings. Empty, digit-leading and other text
+keys requiring numeric/logical/error/date coercion are unsupported, as are approximate modes,
+dynamic keys/indexes, whole axes, 3D areas and lookup named definitions.
+
 Unlisted functions, date-system-dependent, volatile/external/vendor functions,
 inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
 64 nested functions, 255 arguments per function. Invalid mapped grammar/bounds fail in either mode.

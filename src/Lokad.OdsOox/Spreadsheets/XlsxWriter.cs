@@ -291,6 +291,11 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 {
                     if (cell.Formula is not { } formula) { return; }
                     await writer.WriteStartElementAsync(null, "f", Main).ConfigureAwait(false);
+                    if (formula.Array)
+                    {
+                        await writer.WriteAttributeStringAsync(null, "t", null, "array").ConfigureAwait(false);
+                        await writer.WriteAttributeStringAsync(null, "ref", null, address).ConfigureAwait(false);
+                    }
                     if (formula.Recalculate) { await writer.WriteAttributeStringAsync(null, "ca", null, "1").ConfigureAwait(false); }
                     await WriteTextAsync(writer, formula.Expression).ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false);

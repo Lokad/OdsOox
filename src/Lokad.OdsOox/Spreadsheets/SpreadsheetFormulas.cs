@@ -17,7 +17,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
     public bool HasCells { get; private set; }
 
-    public void DisableCriteria() => compiler.CriteriaEnabled = false;
+    public void DisableMatching() => compiler.MatchingEnabled = false;
 
     public string? CompileValidationRange(string source, string basis)
     {

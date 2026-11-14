@@ -35,9 +35,8 @@ internal sealed class NativeArrayFormula(string source, string sheet)
 
     public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell)
     {
-        if (node is not Call { Name: "SUMPRODUCT", Arguments.Length: 1 } product)
-        { throw new FormatException("The independent criteria profile requires one array reduction."); }
         if (References.Count == 0) { throw new FormatException("The calculation lost its data references."); }
+        if (node is not Call { Name: "SUMPRODUCT", Arguments.Length: 1 } product) { return Evaluate(node, 0, 0); }
         var first = References[0];
         var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
         if (References.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
@@ -72,6 +71,40 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name == "MATCH" && call.Arguments.Length == 3)
+            {
+                var key = Evaluate(call.Arguments[0], 0, 0);
+                if (key.Error is not null) { return key; }
+                var mode = Evaluate(call.Arguments[2], 0, 0);
+                if (mode.Number != 0) { throw new FormatException("Only exact native matching is part of the fixture grammar."); }
+                var areas = Areas(call.Arguments[1]).ToArray();
+                if (areas.Length == 0) { throw new FormatException("The lookup mask has no live operands."); }
+                var first = areas[0];
+                var rows = first.Bottom - first.Top + 1;
+                var columns = first.Right - first.Left + 1;
+                if (rows != 1 && columns != 1 || areas.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
+                { return FormulaScalar.Failure("#N/A"); }
+                for (var index = 0; index < Math.Max(rows, columns); index++)
+                {
+                    var candidate = Evaluate(call.Arguments[1], columns == 1 ? index : 0, rows == 1 ? index : 0);
+                    if (candidate.Error is not null) { return candidate; }
+                    if (candidate == key) { return FormulaScalar.Numeric(index + 1); }
+                }
+                return FormulaScalar.Failure("#N/A");
+            }
+            if (call.Name == "INDEX" && call.Arguments.Length == 3 && call.Arguments[0] is Reference table)
+            {
+                var r = Evaluate(call.Arguments[1], 0, 0);
+                var c = Evaluate(call.Arguments[2], 0, 0);
+                if (r.Error is not null) { return r; }
+                if (c.Error is not null) { return c; }
+                if (r.Number is not { } rowNumber || c.Number is not { } columnNumber || rowNumber < 1 || columnNumber < 1)
+                { return FormulaScalar.Failure("#VALUE!"); }
+                if (rowNumber > table.Bounds.Bottom - table.Bounds.Top + 1 || columnNumber > table.Bounds.Right - table.Bounds.Left + 1)
+                { return FormulaScalar.Failure("#REF!"); }
+                var selected = cell(table.Bounds, (int)rowNumber - 1, (int)columnNumber - 1);
+                return selected.Blank ? FormulaScalar.Numeric(0) : selected;
+            }
             if (call.Name == "IF" && call.Arguments.Length == 3)
             {
                 var condition = Evaluate(call.Arguments[0], row, column);
@@ -93,6 +126,21 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 "ISTEXT" => argument.Text is not null,
                 _ => throw new FormatException("Unexpected native calculation function.")
             });
+        }
+    }
+
+    private static IEnumerable<Area> Areas(Node node)
+    {
+        if (node is Reference reference) { yield return reference.Bounds; }
+        if (node is Binary binary)
+        {
+            foreach (var area in Areas(binary.Left)) { yield return area; }
+            foreach (var area in Areas(binary.Right)) { yield return area; }
+        }
+        if (node is Call call)
+        {
+            foreach (var argument in call.Arguments)
+            { foreach (var area in Areas(argument)) { yield return area; } }
         }
     }
 
