@@ -224,17 +224,18 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         => await ConversionAdmissionAssertions.SweepAsync(fixture.CopyInput(), SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
 
     [Fact]
-    public async Task FormulaStorageRemainsOwnedDuringOutstandingWorksheetIo()
+    public async Task FormulaStorageRemainsOwnedDuringOutstandingWorkbookIo()
     {
         using var input = new MemoryStream(fixture.CopyInput(), false);
         using var backing = new MemoryStream();
-        using var output = new ZipPartGateStream(backing, "xl/worksheets/sheet1.xml");
+        // Workbook output starts after all source formulas have been compiled.
+        using var output = new ZipPartGateStream(backing, "xl/workbook.xml");
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         using var cancellation = new CancellationTokenSource();
         var operation = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
         var held = budget.Current;
-        Assert.True(held > 0);
+        Assert.True(held > 2 * 1024 * 1024);
         cancellation.Cancel();
         Assert.False(operation.IsCompleted);
         Assert.Equal(held, budget.Current);
