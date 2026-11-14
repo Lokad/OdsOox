@@ -79,6 +79,13 @@ cleanup; reference intervals cover synchronous UNO load/export/close. Profiles, 
 setup and startup are outside resident timing. Macros/link updates are disabled. Retain every
 warmup/output/log and verify measured outputs before completing a receipt.
 
+The resident driver requires Windows 10+ and owns the server tree through an anonymous Job
+Object assigned at process creation. `-ShutdownTimeoutSeconds` (default 15) bounds graceful
+shutdown and final cleanup separately; their elapsed times are outside conversion samples.
+`cleanup.json` records termination and secondary errors; driver failures retain `failure.json` and
+never produce a completed `series.json`. Python lifecycle controls run in CI; locally use
+`python -m unittest discover -s tools/tests -v` with Python 3.13.
+
 Office import/layout/recalculation and IPC are intrinsic reference work; the native converter
 preserves caches without evaluation. Follow the [fidelity policy](conversion-baseline.md) and
 report these scopes separately. Shared-machine observations and a few repeats do not establish

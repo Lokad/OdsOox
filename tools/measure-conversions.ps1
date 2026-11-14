@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)] [string] $OutputDirectory,
     [int] $Repeats = 3,
     [int] $TimeoutSeconds = 240,
+    [int] $ShutdownTimeoutSeconds = 15,
     [string] $DotNet = 'dotnet'
 )
 
@@ -18,7 +19,7 @@ function Test-ReferenceOutput([string] $Scenario, [string] $Target, [string] $Re
     if ($LASTEXITCODE -ne 0) { throw 'Measured reference output failed declared content/SDK intent.' }
 }
 if (-not $IsWindows) { throw 'The current LibreOffice distribution pin and UNO driver are Windows-specific.' }
-if ($Repeats -lt 3 -or $TimeoutSeconds -lt 1) { throw 'Use at least three observations and a positive timeout.' }
+if ($Repeats -lt 3 -or $TimeoutSeconds -lt 1 -or $ShutdownTimeoutSeconds -lt 1) { throw 'Use at least three observations and positive operation/shutdown timeouts.' }
 $repo = Split-Path -Parent $PSScriptRoot
 foreach ($name in @('Soffice', 'Distribution', 'InputDirectory', 'NativeVerificationDirectory', 'ReferenceQualification')) {
     Set-Variable -Name $name -Value (Resolve-Path -LiteralPath (Get-Variable -Name $name -ValueOnly)).Path
@@ -137,9 +138,19 @@ $residentCases = @($plan.scenarios | ForEach-Object {
     @{ name = $scenarioName; source = (Join-Path $InputDirectory $case.Source); extension = $(if ($spreadsheet) { '.xlsx' } else { '.docx' }); filter = $(if ($spreadsheet) { 'Calc Office Open XML' } else { 'Office Open XML Text' }) }
 })
 $specification = Join-Path $OutputDirectory 'resident-specification.json'
-@{ soffice = $Soffice; output = $residentPath; cases = $residentCases; repeats = $Repeats; timeoutSeconds = $TimeoutSeconds; dotnet = $DotNet; checker = $tool11; inputs = $InputDirectory } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $specification -Encoding utf8
+@{ soffice = $Soffice; output = $residentPath; cases = $residentCases; repeats = $Repeats; timeoutSeconds = $TimeoutSeconds; shutdownTimeoutSeconds = $ShutdownTimeoutSeconds; dotnet = $DotNet; checker = $tool11; inputs = $InputDirectory } | ConvertTo-Json -Depth 10 | Set-Content -LiteralPath $specification -Encoding utf8
 $driver = Join-Path $PSScriptRoot 'reference-resident.py'
-$null = Invoke-ReferenceProcess $python @($driver, $specification) (Join-Path $OutputDirectory 'resident-reference.log') ($TimeoutSeconds * ($plan.scenarios.Count * ($Repeats + 1) + 2))
+$residentSources = @{}
+foreach ($name in @('reference-resident.py', 'reference_lifecycle.py', 'windows_reference_process.py')) {
+    $path = Join-Path $PSScriptRoot $name
+    $residentSources[$name] = (Get-FileHash -LiteralPath $path).Hash
+}
+# Startup, each conversion/check, setup/report I/O, then graceful and forced cleanup windows.
+$residentTimeout = $TimeoutSeconds * ($plan.scenarios.Count * ($Repeats + 2) + 2) + 2 * $ShutdownTimeoutSeconds
+$null = Invoke-ReferenceProcess $python @($driver, $specification) (Join-Path $OutputDirectory 'resident-reference.log') $residentTimeout
+foreach ($name in $residentSources.Keys) {
+    if ((Get-FileHash -LiteralPath (Join-Path $PSScriptRoot $name)).Hash -ne $residentSources[$name]) { throw 'Resident reference source changed during measurement.' }
+}
 $resident = Get-Content -LiteralPath (Join-Path $residentPath 'series.json') -Raw | ConvertFrom-Json
 foreach ($observation in $resident.observations) {
     $target = Join-Path $residentPath $observation.target
@@ -155,7 +166,8 @@ foreach ($path in $identities.Keys) { if ((Get-FileHash -LiteralPath $path).Hash
     classification = 'Shared-machine exploratory observations; no stable speed/runtime/admission superiority claim.'
     reference = $pin; version = $version; scenarios = $plan.scenarios; repeats = $Repeats; cold = $cold
     inputManifestSha256 = $manifestHash; planSha256 = (Get-FileHash -LiteralPath $planPath).Hash; binaries = $identities
-    pythonSha256 = (Get-FileHash -LiteralPath $python).Hash; residentDriverSha256 = (Get-FileHash -LiteralPath $driver).Hash
+    pythonSha256 = (Get-FileHash -LiteralPath $python).Hash; residentSources = $residentSources
+    residentShutdown = $resident.shutdown; residentCleanup = $resident.cleanup; residentTimeoutSeconds = $residentTimeout
     fontsSha256 = (Get-FileHash -LiteralPath (Join-Path $OutputDirectory 'fonts.json')).Hash
     os = [Runtime.InteropServices.RuntimeInformation]::OSDescription; architecture = [Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture.ToString(); processors = [Environment]::ProcessorCount
     requestedLocale = 'en_US.UTF-8'; documentLocale = 'en-US'; requestedTimezone = 'UTC'; osTimezone = [TimeZoneInfo]::Local.Id
