@@ -118,7 +118,8 @@ public sealed class TextDocumentPlanningTests
     [Theory]
     [InlineData("<draw:rect><text:variable-get text:name=\"Missing\">cache</text:variable-get></draw:rect>")]
     [InlineData("<draw:rect><text:variable-decls/></draw:rect>")]
-    public async Task FieldsAndDeclarationsInOmittedSubtreesStillReceiveSourceValidation(string body)
+    [InlineData("<text:index-body><text:p text:style-name=\"Missing\">cache</text:p></text:index-body>")]
+    public async Task OmittedContentStillReceivesRequiredSourceValidation(string body)
     {
         using var package = Package(body, "", "");
         using var output = new MemoryStream();

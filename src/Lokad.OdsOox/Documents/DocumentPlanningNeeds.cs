@@ -12,7 +12,7 @@ internal sealed class DocumentPlanningNeeds
     {
         Variables |= DocumentVariables.IsContainer(xml) || DocumentVariables.IsField(xml);
         Regions |= xml.Reader.NamespaceURI == OdfPackage.Text
-            && xml.Reader.LocalName is "section" or "table-of-content" or "index-title";
+            && xml.Reader.LocalName is "section" or "table-of-content" or "index-title" or "index-body";
         Lists |= xml.Is(OdfPackage.Text, "list");
     }
 }
