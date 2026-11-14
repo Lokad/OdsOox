@@ -56,6 +56,15 @@
     ]
   },
   {
+    "name": "criteria",
+    "family": "ods",
+    "source": "tests/fixtures/features/criteria.ods.xml",
+    "expectations": "tests/fixtures/features/criteria-expectations.json",
+    "intents": [
+      "criteria"
+    ]
+  },
+  {
     "name": "hyperlinks",
     "family": "ods",
     "source": "tests/fixtures/features/hyperlinks.ods.xml",

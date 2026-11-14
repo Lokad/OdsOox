@@ -13,6 +13,7 @@ Names below use the suffix `.ods.xml`.
 | --- | --- |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
+| criteria | Typed COUNTIF/SUMIF predicates, escaped literals, errors, sum-area geometry and recalculation independent of stale caches; separate `criteria-expectations.json` |
 | hyperlinks | External/internal targets, exact linked text/fonts, relative package escapes and repeated bindings |
 | print | Inherited paper/margins/scaling, areas/titles, scope and cells excluded from printing |
 | views | Multiple views, active/selected sheets/cells, scrolling, frozen origins, zoom and display flags |

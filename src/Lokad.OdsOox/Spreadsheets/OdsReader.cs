@@ -77,6 +77,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
         var validationsSeen = false;
+        var calculationsSeen = false;
+        var namesSeen = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
@@ -105,7 +107,17 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             }
             else if (xml.Is(Table, "named-expressions") && xml.Reader.Depth == depth + 1)
             {
+                namesSeen = true;
                 await formulas.ReadNamesAsync(xml, null).ConfigureAwait(false);
+            }
+            else if (xml.Is(Table, "calculation-settings") && xml.Reader.Depth == depth + 1)
+            {
+                if (calculationsSeen || validationsSeen || namesSeen || sheets.Names.Count != 0)
+                { context.Invalid("One calculation-settings collection must precede formula definitions, validations and tables."); }
+                calculationsSeen = true;
+                formulas.DisableCriteria();
+                context.Unsupported("Calculation settings have no implemented mapping; dependent criteria formulas are omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
             }
             else if (xml.Is(Table, "content-validations") && xml.Reader.Depth == depth + 1)
             {

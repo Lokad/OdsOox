@@ -48,6 +48,7 @@ public static class ContentExpectations
         void CheckSpreadsheet(JsonElement intent)
         {
             if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("criteriaCalculations", out _)) { errors.AddRange(CriteriaCalculationExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("liveLists", out _)) { errors.AddRange(ReferencedValidationExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("namedReferences", out _)) { errors.AddRange(RelativeNameExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("printing", out _)) { errors.AddRange(PrintExpectations.Check(packagePath, intent)); }
@@ -153,6 +154,9 @@ public static class ContentExpectations
                         break;
                     case "blank":
                         Require(cell is null || kind is null && value.Length == 0 && !cell.Descendants(s + "t").Any(), $"{address}: blank became a value.");
+                        break;
+                    case "missing-cache":
+                        Require(cell?.Element(s + "f") is not null && cell.Element(s + "v") is null, $"{address}: a missing formula cache was replaced.");
                         break;
                     default:
                         throw new InvalidDataException("Unknown expected cell type.");

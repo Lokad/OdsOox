@@ -134,7 +134,15 @@ Supported functions, with their existing argument order:
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 
-Unlisted functions, criteria/regex, date-system-dependent, volatile/external/vendor functions,
+`COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
+numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
+ODF regex settings: escaped punctuation is literal; regex operators require loss permission.
+Typed native array expressions preserve numeric/text/logical distinctions, blank matching and
+selected sum errors. `SUMIF` sizes its sum area from its top-left cell and the criteria geometry,
+clipping at the native grid. Saved caches remain unchanged. Dynamic criteria, ordered text,
+locale-dependent coercion, 3D criteria ranges and explicit calculation settings are unsupported.
+
+Unlisted functions, date-system-dependent, volatile/external/vendor functions,
 inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
 64 nested functions, 255 arguments per function. Invalid mapped grammar/bounds fail in either mode.
 

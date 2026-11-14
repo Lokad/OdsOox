@@ -1,0 +1,234 @@
+using System.Globalization;
+using System.Text;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+internal readonly record struct FormulaScalar(double? Number, string? Text, bool? Logical, string? Error)
+{
+    public static FormulaScalar Numeric(double value) => new(value, null, null, null);
+    public static FormulaScalar String(string value) => new(null, value, null, null);
+    public static FormulaScalar Boolean(bool value) => new(null, null, value, null);
+    public static FormulaScalar Failure(string value) => new(null, null, null, value);
+    public bool Blank => Number is null && Text is null && Logical is null && Error is null;
+}
+
+// Development-only expression reader for bounded, authored array-calculation probes.
+// It has no source-formula compiler dependency and accepts equivalent native arithmetic.
+internal sealed class NativeArrayFormula(string source, string sheet)
+{
+    internal sealed record Area(string Sheet, int Top, int Left, int Bottom, int Right);
+    internal abstract record Node;
+    private sealed record Constant(FormulaScalar Value) : Node;
+    private sealed record Reference(Area Bounds) : Node;
+    private sealed record Binary(string Operator, Node Left, Node Right) : Node;
+    private sealed record Call(string Name, Node[] Arguments) : Node;
+    private int position;
+    private int depth;
+    public List<Area> References { get; } = [];
+
+    public Node Parse()
+    {
+        var node = Expression(); Space();
+        if (position != source.Length) { throw new FormatException("Unexpected native expression text."); }
+        return node;
+    }
+
+    public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell)
+    {
+        if (node is not Call { Name: "SUMPRODUCT", Arguments.Length: 1 } product)
+        { throw new FormatException("The independent criteria profile requires one array reduction."); }
+        if (References.Count == 0) { throw new FormatException("The calculation lost its data references."); }
+        var first = References[0];
+        var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
+        if (References.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
+        { return FormulaScalar.Failure("#VALUE!"); }
+        double sum = 0;
+        for (var row = 0; row < rows; row++)
+        {
+            for (var column = 0; column < columns; column++)
+            {
+                var value = Evaluate(product.Arguments[0], row, column);
+                if (value.Error is not null) { return value; }
+                if (value.Number is { } number) { sum += number; }
+            }
+        }
+        return FormulaScalar.Numeric(sum);
+
+        FormulaScalar Evaluate(Node value, int row, int column)
+        {
+            if (value is Constant constant) { return constant.Value; }
+            if (value is Reference reference) { return cell(reference.Bounds, row, column); }
+            if (value is Binary binary)
+            {
+                var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
+                if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
+                if (binary.Operator is "+" or "-" or "*")
+                {
+                    if (!Number(left, out var a) || !Number(right, out var b)) { return FormulaScalar.Failure("#VALUE!"); }
+                    return FormulaScalar.Numeric(binary.Operator switch { "+" => a + b, "-" => a - b, _ => a * b });
+                }
+                var comparison = Compare(left, right);
+                return FormulaScalar.Boolean(binary.Operator switch
+                { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
+            }
+            var call = (Call)value;
+            if (call.Name == "IF" && call.Arguments.Length == 3)
+            {
+                var condition = Evaluate(call.Arguments[0], row, column);
+                if (condition.Error is not null) { return condition; }
+                if (!Number(condition, out var flag)) { return FormulaScalar.Failure("#VALUE!"); }
+                return Evaluate(call.Arguments[flag == 0 ? 2 : 1], row, column);
+            }
+            if (call.Name == "IFERROR" && call.Arguments.Length == 2)
+            {
+                var result = Evaluate(call.Arguments[0], row, column);
+                return result.Error is null ? result : Evaluate(call.Arguments[1], row, column);
+            }
+            if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
+            var argument = Evaluate(call.Arguments[0], row, column);
+            return FormulaScalar.Boolean(call.Name switch
+            {
+                "ISNUMBER" => argument.Number is not null,
+                "ISLOGICAL" => argument.Logical is not null,
+                "ISTEXT" => argument.Text is not null,
+                _ => throw new FormatException("Unexpected native calculation function.")
+            });
+        }
+    }
+
+    private Node Expression()
+    {
+        var node = Additive();
+        foreach (var op in new[] { "<=", ">=", "<>", "=", "<", ">" })
+        { if (Take(op)) { return new Binary(op, node, Additive()); } }
+        return node;
+    }
+
+    private Node Additive()
+    {
+        var node = Product();
+        while (true)
+        {
+            if (Take("+")) { node = new Binary("+", node, Product()); }
+            else if (Take("-")) { node = new Binary("-", node, Product()); }
+            else { return node; }
+        }
+    }
+
+    private Node Product()
+    {
+        var node = Primary();
+        while (Take("*")) { node = new Binary("*", node, Primary()); }
+        return node;
+    }
+
+    private Node Primary()
+    {
+        if (++depth > 128) { throw new FormatException("The fixture expression is too deep."); }
+        try
+        {
+            Space();
+            if (Take("+")) { return Primary(); }
+            if (Take("-")) { return new Binary("-", new Constant(FormulaScalar.Numeric(0)), Primary()); }
+            if (Take("(")) { var result = Expression(); Need(")"); return result; }
+            if (Take("\""))
+            {
+                var text = new StringBuilder();
+                while (position < source.Length)
+                {
+                    var c = source[position++];
+                    if (c != '"') { text.Append(c); continue; }
+                    if (position < source.Length && source[position] == '"') { position++; text.Append('"'); continue; }
+                    return new Constant(FormulaScalar.String(text.ToString()));
+                }
+                throw new FormatException("Unterminated native string.");
+            }
+            if (TryReference(out var reference)) { References.Add(reference); return new Reference(reference); }
+            var start = position;
+            while (position < source.Length && (char.IsAsciiDigit(source[position]) || source[position] == '.')) { position++; }
+            if (position > start)
+            {
+                if (position < source.Length && source[position] is 'e' or 'E')
+                {
+                    position++; if (position < source.Length && source[position] is '+' or '-') { position++; }
+                    while (position < source.Length && char.IsAsciiDigit(source[position])) { position++; }
+                }
+                return new Constant(FormulaScalar.Numeric(double.Parse(source.AsSpan(start, position - start), NumberStyles.Float, CultureInfo.InvariantCulture)));
+            }
+            var word = Word(); Need("(");
+            var arguments = new List<Node>();
+            if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
+            return new Call(word.ToUpperInvariant(), arguments.ToArray());
+        }
+        finally { depth--; }
+    }
+
+    private bool TryReference(out Area area)
+    {
+        var saved = position; var target = sheet;
+        area = new("", 0, 0, 0, 0);
+        if (Take("'"))
+        {
+            var text = new StringBuilder(); var closed = false;
+            while (position < source.Length)
+            {
+                var c = source[position++];
+                if (c != '\'') { text.Append(c); continue; }
+                if (position < source.Length && source[position] == '\'') { position++; text.Append('\''); continue; }
+                closed = true; break;
+            }
+            if (!closed) { throw new FormatException(); }
+            Need("!"); target = text.ToString();
+        }
+        else
+        {
+            var name = Word(); if (Take("!")) { target = name; } else { position = saved; }
+        }
+        if (!Coordinate(out var row, out var column)) { position = saved; return false; }
+        var bottom = row; var right = column;
+        if (Take(":")) { if (!Coordinate(out bottom, out right)) { throw new FormatException(); } }
+        area = new(target, Math.Min(row, bottom), Math.Min(column, right), Math.Max(row, bottom), Math.Max(column, right));
+        return true;
+    }
+
+    private bool Coordinate(out int row, out int column)
+    {
+        var saved = position; row = column = 0; Take("$");
+        while (position < source.Length && char.IsAsciiLetter(source[position]))
+        { column = column <= 16384 ? column * 26 + char.ToUpperInvariant(source[position]) - 'A' + 1 : 16385; position++; }
+        if (column == 0) { position = saved; return false; }
+        Take("$"); var start = position;
+        while (position < source.Length && char.IsAsciiDigit(source[position])) { row = checked(row * 10 + source[position++] - '0'); }
+        if (position == start || row == 0 || row > 1048576 || column > 16384) { position = saved; return false; }
+        return true;
+    }
+
+    private string Word()
+    {
+        Space(); var start = position;
+        while (position < source.Length && (char.IsAsciiLetterOrDigit(source[position]) || source[position] is '_' or '.')) { position++; }
+        return source[start..position];
+    }
+    private bool Take(string value) { Space(); if (!source.AsSpan(position).StartsWith(value, StringComparison.Ordinal)) { return false; } position += value.Length; return true; }
+    private void Need(string value) { if (!Take(value)) { throw new FormatException("Unexpected native token."); } }
+    private void Space() { while (position < source.Length && char.IsWhiteSpace(source[position])) { position++; } }
+
+    private static bool Number(FormulaScalar value, out double result)
+    {
+        if (value.Number is { } n) { result = n; return true; }
+        if (value.Logical is { } b) { result = b ? 1 : 0; return true; }
+        if (value.Blank) { result = 0; return true; }
+        return double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+    }
+
+    private static int Compare(FormulaScalar left, FormulaScalar right)
+    {
+        if (left.Blank) { left = right.Text is not null ? FormulaScalar.String("") : FormulaScalar.Numeric(0); }
+        if (right.Blank) { right = left.Text is not null ? FormulaScalar.String("") : FormulaScalar.Numeric(0); }
+        if (left.Number is { } a && right.Number is { } b) { return a.CompareTo(b); }
+        if (left.Text is { } x && right.Text is { } y) { return StringComparer.OrdinalIgnoreCase.Compare(x, y); }
+        if (left.Logical is { } p && right.Logical is { } q) { return p.CompareTo(q); }
+        return Rank(left).CompareTo(Rank(right));
+        static int Rank(FormulaScalar value) => value.Number is not null ? 0 : value.Text is not null ? 1 : 2;
+    }
+}

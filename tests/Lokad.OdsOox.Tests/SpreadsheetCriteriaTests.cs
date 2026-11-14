@@ -1,0 +1,309 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture) : IClassFixture<SpreadsheetCriteriaFixture>
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/criteria-expectations.json");
+
+    [Fact]
+    public void OriginalOperandsStaleCachesAndRecalculatedResultsHaveIndependentChecks()
+        => Inspect(fixture.CopyOutput(), path => Assert.Empty(ContentExpectations.Check(path, Expectations, "criteria")));
+
+    [Theory]
+    [InlineData("numeric-type")]
+    [InlineData("logical-type")]
+    [InlineData("text-spelling")]
+    [InlineData("literal-escape")]
+    [InlineData("blank")]
+    [InlineData("error-mask")]
+    [InlineData("sum-reference")]
+    [InlineData("constant")]
+    [InlineData("live-sheet")]
+    public void SchemaValidFormulaChangesCannotHideBehindUnchangedCaches(string mutation)
+    {
+        using var bytes = new MemoryStream();
+        bytes.Write(fixture.CopyOutput());
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            var address = mutation switch
+            {
+                "text-spelling" => "D20", "literal-escape" => "D16", "blank" => "D11",
+                "error-mask" or "sum-reference" => "E21", _ => "D2"
+            };
+            var formula = Assert.IsType<XElement>(xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address).Element(S + "f"));
+            var original = formula.Value;
+            formula.Value = mutation switch
+            {
+                "numeric-type" => formula.Value.Replace("ISNUMBER($A$1:$A$18)", "ISTEXT($A$1:$A$18)", StringComparison.Ordinal),
+                "logical-type" => formula.Value.Replace("ISLOGICAL($A$1:$A$18)", "ISNUMBER($A$1:$A$18)", StringComparison.Ordinal),
+                "text-spelling" => formula.Value.Replace("=\"1\"", "=\"01\"", StringComparison.Ordinal),
+                "literal-escape" => formula.Value.Replace("=\"a~b\"", "=\"ab\"", StringComparison.Ordinal),
+                "blank" => formula.Value.Replace("=\"\"", "=0", StringComparison.Ordinal),
+                "error-mask" => formula.Value.Replace(",0))", ",1))", StringComparison.Ordinal),
+                "sum-reference" => formula.Value.Replace("$B$1:$B$18", "$A$1:$A$18", StringComparison.Ordinal),
+                "constant" => "SUMPRODUCT(2+0*$A$1:$A$18)",
+                _ => formula.Value.Replace("$A$1:$A$18", "'Absent'!$A$1:$A$18", StringComparison.Ordinal)
+            };
+            Assert.NotEqual(original, formula.Value);
+            Write(zip, "xl/worksheets/sheet1.xml", xml);
+        }
+        Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "criteria")));
+    }
+
+    [Fact]
+    public void EquivalentNativeGroupingAndFunctionCasePreserveCalculatedIntent()
+    {
+        using var bytes = new MemoryStream();
+        bytes.Write(fixture.CopyOutput());
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            foreach (var f in xml.Descendants(S + "f").Where(f => f.Value.StartsWith("SUMPRODUCT(", StringComparison.Ordinal)))
+            { f.Value = "sumproduct((" + f.Value[11..^1] + "))"; }
+            Write(zip, "xl/worksheets/sheet1.xml", xml);
+        }
+        Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, Expectations, "criteria")));
+    }
+
+    [Theory]
+    [InlineData("SUMIF([.A1:.A3];1;[.B1])", "B1:B3", "A1:A3")]
+    [InlineData("SUMIF([.A3:.A1];1;[.B3:.B1])", "B1:B3", "A1:A3")]
+    [InlineData("SUMIF([.A1:.C1];1;[.XFD1])", "XFD1:XFD1", "A1:A1")]
+    [InlineData("SUMIF([.A1:.A3];1;[.B1048576])", "B1048576:B1048576", "A1:A1")]
+    [InlineData("SUMIF([.$A$1:.$A$3];1;[.$B$1:.$D$6])", "$B$1:$B$3", "$A$1:$A$3")]
+    [InlineData("SUMIF([.A1:.A3];1)", "A1:A3", "A1:A3")]
+    public async Task SumAreaUsesTopLeftAndCriteriaGeometryWithinTheNativeGrid(string source, string sum, string range)
+    {
+        using var input = Input(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f")?.Value ?? "";
+        Assert.Contains("ISTEXT(" + sum + ")", formula);
+        Assert.Contains("ISNUMBER(" + range + ")", formula);
+    }
+
+    [Theory]
+    [InlineData("COUNTIF(([.A1:.A3]);(+1))")]
+    [InlineData("SUM(COUNTIF([.A1:.A3];1);COUNTIF([.A1:.A3];-1))")]
+    [InlineData("IF(TRUE();SUMIF([.A1:.A3];\">0\");0)")]
+    [InlineData("COUNTIF([.A1];TRUE())")]
+    [InlineData("COUNTIF([.A1];FALSE())")]
+    public async Task CriteriaFunctionsComposeWithExistingFormulaTokens(string source)
+    {
+        using var input = Input(source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+    }
+
+    [Theory]
+    [InlineData("COUNTIF()")]
+    [InlineData("COUNTIF([.A1])")]
+    [InlineData("COUNTIF([.A1];1;[.B1])")]
+    [InlineData("COUNTIF(;1)")]
+    [InlineData("COUNTIF([.A1];)")]
+    [InlineData("SUMIF([.A1];1;)")]
+    public async Task MissingOrExtraArgumentsAreInvalidInBothPolicies(string source)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        { await AssertFailure(source, policy, ConversionFailure.InvalidInput); }
+    }
+
+    [Theory]
+    [InlineData("COUNTIF([.A1:.A3];[.B1])")]
+    [InlineData("COUNTIF([.A1:.A3];\"a.*\")")]
+    [InlineData("COUNTIF([.A1:.A3];\"\\d\")")]
+    [InlineData("COUNTIF([.A1:.A3];\">apple\")")]
+    [InlineData("COUNTIF([.A1:.A3];\"1/2/2020\")")]
+    [InlineData("COUNTIF([.A1:.A3];\"TRUE\")")]
+    [InlineData("COUNTIF([.A1:.A3];\"#N/A\")")]
+    [InlineData("COUNTIF([.A1:.A3];\">\")")]
+    [InlineData("COUNTIF([.A1]~[.A3];1)")]
+    [InlineData("COUNTIF(Amounts;1)")]
+    [InlineData("COUNTIF([$First.$A$1:$Last.$A$3];1)")]
+    public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
+    {
+        await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
+        using var input = Input(source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics);
+        Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = SpreadsheetFormulaTests.Cells(zip).Single();
+        Assert.Null(cell.Element(S + "f"));
+        Assert.Equal("999", cell.Element(S + "v")?.Value);
+    }
+
+    [Theory]
+    [InlineData("COUNTIF([.A1];1)", 61)]
+    [InlineData("COUNTIF([.A1];\"\")", 62)]
+    [InlineData("SUMIF([.A1];1)", 60)]
+    public async Task ExpandedNativeNestingHonorsTheExcelBound(string source, int wrappers)
+    {
+        var prefix = string.Concat(Enumerable.Repeat("SUM(", wrappers));
+        var suffix = new string(')', wrappers);
+        using var input = Input(prefix + source + suffix);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await AssertFailure("SUM(" + prefix + source + suffix + ")", UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
+    }
+
+    [Fact]
+    public async Task ExpandedExpressionLengthIsCheckedBeforeWritingAnOversizedFormula()
+    {
+        var source = "COUNTIF([.A1];\"" + new string('a', 8170) + "\")";
+        await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
+    }
+
+    [Fact]
+    public void IndependentCalculationFollowsTheLiveWorksheetWithTheOldPartStillPresent()
+    {
+        using var bytes = new MemoryStream();
+        bytes.Write(fixture.CopyOutput());
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var worksheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            Assert.IsType<XElement>(worksheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "D2").Element(S + "f")).Value = "SUMPRODUCT(2+0*$A$1:$A$18)";
+            Write(zip, "xl/worksheets/live.xml", worksheet);
+            var relationships = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
+            relationships.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml")
+                .SetAttributeValue("Target", "worksheets/live.xml");
+            Write(zip, "xl/_rels/workbook.xml.rels", relationships);
+            var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
+            var declaration = Assert.IsType<XElement>(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/xl/worksheets/sheet1.xml"));
+            var copy = new XElement(declaration);
+            copy.SetAttributeValue("PartName", "/xl/worksheets/live.xml");
+            types.Root?.Add(copy);
+            Write(zip, "[Content_Types].xml", types);
+        }
+        Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "criteria")));
+    }
+
+    [Fact]
+    public async Task ExplicitCalculationSettingsDisableDependentCriteriaWithoutChangingCaches()
+    {
+        const string settings = "<table:calculation-settings table:use-regular-expressions=\"false\"/>";
+        using var input = SettingsInput(settings, "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
+        Assert.Equal("999", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "v")?.Value);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("<table:calculation-settings/><table:calculation-settings/>", "")]
+    [InlineData("<table:named-expressions/>", "<table:calculation-settings/>")]
+    [InlineData("", "<table:calculation-settings/>")]
+    public async Task DuplicateOrLateCalculationSettingsAreInvalid(string before, string after)
+    {
+        using var input = SettingsInput(before, after);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CriteriaRefundEveryAdmissionRefusalAndCancellation(bool cancel)
+        => await ConversionAdmissionAssertions.SweepAsync(fixture.CopyInput(), SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
+
+    [Fact]
+    public async Task FormulaStorageRemainsOwnedDuringOutstandingWorksheetIo()
+    {
+        using var input = new MemoryStream(fixture.CopyInput(), false);
+        using var backing = new MemoryStream();
+        using var output = new ZipPartGateStream(backing, "xl/worksheets/sheet1.xml");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var cancellation = new CancellationTokenSource();
+        var operation = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+        var held = budget.Current;
+        Assert.True(held > 0);
+        cancellation.Cancel();
+        Assert.False(operation.IsCompleted);
+        Assert.Equal(held, budget.Current);
+        output.Release.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation);
+        Assert.Equal(0, budget.Current);
+        Assert.False(output.Disposed);
+        Assert.True(input.CanRead);
+    }
+
+    private static MemoryStream Input(string source)
+        => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + source, "float", "999"), "");
+
+    private static MemoryStream SettingsInput(string before, string after)
+        => SpreadsheetStyleTests.Package("", "", before + "<table:table table:name=\"Criteria\"><table:table-row>"
+            + "<table:table-cell table:formula=\"of:=COUNTIF([.A1];1)\" office:value-type=\"float\" office:value=\"999\"/>"
+            + "</table:table-row></table:table>" + after);
+
+    private static async Task AssertFailure(string formula, UnsupportedContentHandling policy, ConversionFailure failure)
+    {
+        using var input = Input(formula);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(failure, error.Failure);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static void Inspect(byte[] bytes, Action<string> verify)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+        try
+        {
+            File.WriteAllBytes(path, bytes);
+            Assert.Empty(TargetValidation.Validate(path));
+            verify(path);
+        }
+        finally { File.Delete(path); }
+    }
+
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    {
+        zip.GetEntry(part)?.Delete();
+        using var stream = zip.CreateEntry(part).Open();
+        xml.Save(stream);
+    }
+}
+
+public sealed class SpreadsheetCriteriaFixture : IAsyncLifetime
+{
+    private byte[] input = [];
+    private byte[] output = [];
+    public byte[] CopyInput() => input.ToArray();
+    public byte[] CopyOutput() => output.ToArray();
+
+    public async Task InitializeAsync()
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".ods");
+        try
+        {
+            FixturePackaging.Create(Path.Combine(AppContext.BaseDirectory, "fixtures/features/criteria.ods.xml"), path);
+            input = await File.ReadAllBytesAsync(path);
+        }
+        finally { File.Delete(path); }
+        using var source = new MemoryStream(input, false);
+        using var result = await SpreadsheetFormulaTests.Convert(source);
+        output = result.ToArray();
+    }
+
+    public Task DisposeAsync() => Task.CompletedTask;
+}
