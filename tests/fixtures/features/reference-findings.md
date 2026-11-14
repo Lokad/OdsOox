@@ -1,0 +1,69 @@
+# Feature reference findings
+
+These observations concern the pinned Windows LibreOffice 26.8.2.2 studies, not universal behavior
+of office applications or fresh qualification of the current build. Original ODF sources and
+independent expectations remain authoritative. Full chronological notes are preserved in Git;
+raw local runs, failures, controls and renderings remain under `artifacts/conversion/`.
+The fixture [index](README.md) describes current intent and commands.
+
+## Spreadsheet observations
+
+| Area | Recorded reference differences and evidence limits |
+| --- | --- |
+| Numbers | The explicit currency glyph and ISO unit differ from the reference label; maximum decimals, scientific notation and quoted literals also differ. Native stored values/units remain separate from display evidence. |
+| Formulas | The reference changes a Boolean cache type, computes an absent cache and represents forced recalculation differently. A repeated-formula probe imports only the first occurrence; the native path repeats all authored formulas/caches. |
+| Hyperlinks | Numeric/formula links, titles and some rich linked text are omitted. Fragment/relative URI spellings also differ; representation changes require resolved-target checks before being called loss. |
+| Printing | Inherited master/default margins and automatic first-page behavior differ. Custom paper attributes pass the published XSD but fail SDK checks and are ignored by Excel; loss permission remains required. |
+| Views | Export retains only the last source view; native import/reexport retains the first native view and drops future preview zoom. Single-view controls recover active/frozen/scroll state, not universal UI fidelity. |
+| Printed stories | Named rich-span formatting, area/gap reservation and native reexport margins/scaling differ. A renderer prints an escape prefix despite valid retained ST_Xstring spelling. |
+| Pictures | The reference cannot import a valid percent-escaped-space member IRI. A compatible source variant changes that IRI, not output normalization. Native reexport rewrites names/alternative metadata, rounds geometry and rewrites resources. |
+| Notes | Source export loses an inline annotation. Native reexport changes empty authors/boxes and emits duplicate VML identities. Stored note boxes and comment-at-end printing disagree with rendered sizes/pages. |
+| Literal validation | Primary/reference retries and a no-validation control time out without output. This does not establish a validation-specific defect; reference equality and interactive behavior remain unavailable. |
+| Filters | Export uses native tables but loses selections/numeric bounds, changes wildcard/nonempty criteria and drops a hidden-button filter. Table representation itself can preserve named areas. Native and reference-generated import controls both time out. |
+| Conditional styles | Export loses default-bound rules, rounds a threshold and changes number/border formatting. Bounded-print renders differ despite independently checked native rule/base state. |
+| Literal lists | Reference export truncates a long choice, drops its following entry and changes dropdown state/caches. Its x12ac extension preserves punctuation choices in a dedicated audit; the base fallback splits a comma-containing item. The general reader’s unresolved extension alone is not proof of lost choices. |
+| Relative names | Native forced recalculation agrees with authored results. Source boundary cases return zero instead of an invalid reference; export replaces some negative-relative definitions with #REF! and changes caches. Equivalent sheet-local copies are not themselves loss; some relative A1 forms exceed the bounded reader grammar. |
+| Live validation sources | Export changes base-sheet lookup, dropdown suppression, message whitespace, some relative definitions, stored empties and caches. Controlled UNO validity/edit trials agree across source/native cases; these are in-memory audits, not Excel dropdown/entry UI evidence. Two-dimensional list UI remains consumer-specific. |
+
+The early-1900 numeric/calendar discontinuity affects native formula/validation dependencies even
+when coordinates and source-scalar records are correct. The converter explicitly rejects workbooks
+combining early typed dates with used value predicates or cell formulas until dependency translation
+exists. Prompt-only and unused rules do not trigger that guard. Conditional temporal picture changes
+also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
+
+## Text-document observations
+
+| Area | Recorded reference differences and evidence limits |
+| --- | --- |
+| Lists/headings | Sublist/continuation counters, affixed bullets, repeated-letter overflow and inferred list styles differ. Some repeated headings disappear; default-outline assignment can override actual heading numbering. Duplicate native numbering overrides prevent a complete reference label-intent result. |
+| Tables/cascade | Export loses repeated list text/inferred labels and changes cell fallback. Captions and extra paragraphs differ. The renderer can join adjacent distinct native tables and stretch their grids; adding a paragraph fixes that probe but changes source content and is not library output. |
+| Navigation | Export drops link occurrences/tooltips and expands an empty clickable extent onto adjacent text. Bookmark/fragment spelling differences are distinct from confirmed destination/extent loss. |
+| Pictures | Percent-escaped member IRIs fail import; a separate plain-name variant still loses one repeated picture. Geometry/resource rewrites and duplicate fallback drawing identities remain separate findings. |
+| Pages/stories | Page counts can agree while geometry, section/header selection, numbering, links and text layout differ. Carrier paragraphs are explicit native structure, never ordinary authored empty paragraphs. |
+| Notes | Source import/export shifts configured starts and loses an endnote table/cell. Native output keeps starts and content; citation, separator and endnote pagination differ. |
+| Page/reference fields | The renderer ignores an authored fixed cache; export also drops its lock. Repeated-letter formats differ. Duplicate note-reference ranges can be unclosed/empty despite passing SDK checks. |
+| Date/time fields | Source import mis-scopes a header picture into body/notes. Native rendering reparses locked French/ambiguous caches and mishandles some literal escapes; XML still retains caches, locks, language and instructions. Live timestamps vary with render time. |
+| Metadata | Source/reference loses a custom-date field display and mis-scopes a modification picture. Native properties/field caches remain distinct; keyword separators and page/text appearance differ. |
+| Variables | Native rendering truncates quoted/backslash SET literals; plain Unicode controls work. Complete instructions/values/caches remain in XML. Source rendering also misses a header sequence target. |
+| Tables of contents | Reference selectors/cache content can retain intent, but named index/title identities are lost. A native-to-ODF parser recovers outline bounds; this is not Word regeneration evidence. Source rendering times out, so visual comparison is unavailable. |
+
+The table-cascade export times out but leaves an inspectable DOCX. That file fails inherited
+font/cell/text/name intent and has an SDK alignment finding; its presence does not turn the failed
+run into a pass. No completed repeat is established for that study.
+
+## Schema and fidelity interpretation
+
+The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
+compatibility checking because the published grammar itself fails that compatibility layer.
+Invalid-value controls still fail the grammar/type checks.
+
+Whole SpreadsheetML XSD checks retain known xml:space/simple-ST_Xstring disagreements even when
+individual validation/filter/conditional/name components pass. Word reference SDK findings include
+logical alignment/Boolean spellings accepted by the base schemas. Validation-only handling of
+mc:Ignorable or XML-schema imports is recorded separately; production packages are not rewritten.
+
+No study here establishes universal raw/payload/normalized equality, pixel parity or future editor
+behavior. Reference repeat payloads can agree while ZIP bytes differ. Forced recalculation,
+in-memory validity, parser import/reexport, actual UI interaction and rendering are different
+evidence. Reader limitations, timed-out runs and unavailable visuals remain visible outcomes;
+none creates a metadata exception.
