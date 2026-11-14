@@ -63,10 +63,10 @@ function Build-Example([string] $directory, [string] $framework, [string] $mode,
         'allowed' { if ($exit -ne 0 -or $messages -notmatch '0 Warning\(s\)') { throw "Managed example failed: $log" } }
         'banned' {
             if ($exit -eq 0 -or -not (Test-Path -LiteralPath $sarif)) { throw "Banned APIs passed or have no compiler evidence: $log" }
-            $results = @((Get-Content -Raw -LiteralPath $sarif | ConvertFrom-Json).runs[0].results | Where-Object ruleId -eq 'RS0030')
+            $results = @((Get-Content -Raw -LiteralPath $sarif | ConvertFrom-Json).runs[0].results | Where-Object { $_.ruleId -eq 'RS0030' -and $_.level -eq 'error' })
             foreach ($case in $cases) {
                 $found = @($results | Where-Object { $_.locations[0].physicalLocation.artifactLocation.uri -match ('(^|/)' + [regex]::Escape($case.name) + '\.cs$') })
-                if ($found.Count -eq 0) { throw "Missing RS0030 for $($case.name) on $framework. See $sarif" }
+                if ($found.Count -eq 0) { throw "Missing error-level RS0030 for $($case.name) on $framework. See $sarif" }
             }
             $diagnosed = @($cases.name)
         }
