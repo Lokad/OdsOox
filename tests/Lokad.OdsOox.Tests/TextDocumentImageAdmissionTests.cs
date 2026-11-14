@@ -19,35 +19,7 @@ public sealed class TextDocumentImageAdmissionTests
             + TextDocumentTableEdgeTests.Table("<table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>before " + frame + " after</text:p></table:table-cell></table:table-row>");
         using var original = ImagePackage(body, InlineStyle, "", Png, "image/png");
         var source = original.ToArray();
-        using var baseline = new TrackingBudget(32 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(source);
-            using var output = new MemoryStream();
-            using var budget = new TrackingBudget(32 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel)
-            {
-                var target = point;
-                budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, new DiagnosticSink(), cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = point;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            }
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null;
-            input.Position = 0; output.SetLength(0);
-            await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray());
-            Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 32 * 1024 * 1024);
     }
 
     [Fact]
@@ -127,19 +99,15 @@ public sealed class TextDocumentImageAdmissionTests
         Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
     }
 
-    private sealed class ImageGateStream(Stream inner, TrackingBudget budget, bool metadata) : AsyncOnlyStream(inner, false)
+    private sealed class ImageGateStream(Stream inner, TrackingBudget budget, bool metadata) : GatedWriteStream(inner)
     {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool gated;
         private bool document;
         private long beforeDocument;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
+
+        protected override bool ShouldPause(ReadOnlyMemory<byte> buffer)
         {
             if (buffer.Span.IndexOf("word/document.xml"u8) >= 0) { document = true; beforeDocument = budget.Current; }
-            if (!gated && (metadata ? document && budget.Current >= beforeDocument + 384 * 1024 : buffer.Span.IndexOf("word/media/"u8) >= 0))
-            { gated = true; Entered.SetResult(); await Release.Task; }
-            await base.WriteAsync(buffer, CancellationToken.None);
+            return metadata ? document && budget.Current >= beforeDocument + 384 * 1024 : buffer.Span.IndexOf("word/media/"u8) >= 0;
         }
     }
 

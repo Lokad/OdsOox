@@ -1,4 +1,3 @@
-using System.Text;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -18,20 +17,8 @@ public sealed class SpreadsheetViewAdmissionTests
     [InlineData(true)]
     public async Task ViewParsingAndRetainedStateRefundEveryRefusalAndCancellation(bool cancel)
     {
-        using var original = Source(1); var source = original.ToArray(); using var expected = new MemoryStream(); using var baseline = new TrackingBudget(8 * 1024 * 1024);
-        await SpreadsheetConversionTests.Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            using var input = new MemoryStream(source); using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
-            if (cancel) { var point = request; budget.BeforeAdmission = () => { if (budget.Admissions == point) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = request; }
-            var operation = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation); }
-            else { var error = await Assert.ThrowsAsync<ConversionException>(() => operation); Assert.Equal(ConversionFailure.ResourceLimit, error.Failure); }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed); budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null; input.Position = 0; output.SetLength(0);
-            await SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        using var original = Source(1); var source = original.ToArray();
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, cancel, 8 * 1024 * 1024);
     }
 
     [Theory]
@@ -39,7 +26,7 @@ public sealed class SpreadsheetViewAdmissionTests
     [InlineData("xl/workbook.xml")]
     public async Task ViewStateStaysOwnedAcrossOutstandingWorksheetAndWorkbookIo(string part)
     {
-        using var input = Source(1); using var bytes = new MemoryStream(); using var output = new ViewGateStream(bytes, part); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        using var input = Source(1); using var bytes = new MemoryStream(); using var output = new ZipPartGateStream(bytes, part); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var operation = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024);
         cancellation.Cancel(); Assert.False(operation.IsCompleted); Assert.Equal(held, budget.Current); output.Release.SetResult();
@@ -72,19 +59,5 @@ public sealed class SpreadsheetViewAdmissionTests
             peaks.Add(budget.Peak); Assert.Equal(0, budget.Current);
         }
         Assert.InRange(peaks[1] - peaks[0], -65536, 65536);
-    }
-
-    private sealed class ViewGateStream(Stream inner, string part) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly byte[] marker = Encoding.UTF8.GetBytes(part);
-        private bool opened; private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (opened && !gated) { gated = true; Entered.SetResult(); await Release.Task; }
-            if (buffer.Span.IndexOf(marker) >= 0) { opened = true; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
     }
 }

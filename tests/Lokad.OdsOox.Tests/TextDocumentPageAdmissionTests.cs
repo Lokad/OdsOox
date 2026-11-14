@@ -17,32 +17,7 @@ public sealed class TextDocumentPageAdmissionTests
     {
         using var original = Package(Body, BreakStyles, PageStyles);
         var source = original.ToArray();
-        using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(source); using var output = new MemoryStream();
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel)
-            {
-                var target = point;
-                budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, new DiagnosticSink(), cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = point;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null;
-            input.Position = 0; output.SetLength(0);
-            await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Fact]
@@ -78,7 +53,7 @@ public sealed class TextDocumentPageAdmissionTests
     public async Task LayoutOwnersRemainLiveUntilHeldOutputAndCancellationFinish()
     {
         using var input = Package(Body, BreakStyles, PageStyles);
-        using var backing = new MemoryStream(); using var output = new LayoutGateStream(backing);
+        using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "word/styles.xml", PartWritePoint.Header);
         using var budget = new TrackingBudget(16 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
@@ -89,20 +64,6 @@ public sealed class TextDocumentPageAdmissionTests
         Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
     }
 
-    private sealed class LayoutGateStream(Stream inner) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (!gated && buffer.Span.IndexOf("word/styles.xml"u8) >= 0)
-            {
-                gated = true; Entered.SetResult(); await Release.Task;
-            }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
-    }
 
     [Fact]
     public async Task ConcurrentAsyncOnlyLayoutConversionsShareAllowanceAndMatchOrdinaryStreams()

@@ -139,24 +139,11 @@ public sealed class SpreadsheetConversionTests
     [Fact]
     public async Task EveryAdmissionCanRefuseAndTheSameRootCanBeReused()
     {
-        using var baseline = new TrackingBudget(long.MaxValue);
         var document = string.Concat(Enumerable.Range(1, 10).Select(i => $"<table:table table:name=\"Sheet{i}\"><table:table-row><table:table-cell office:value-type=\"string\"><text:p>{new string('z', 20000)}</text:p></table:table-cell></table:table-row></table:table>"));
         using var initial = Package(document);
         var bytes = initial.ToArray();
-        await Convert(new MemoryStream(bytes), new MemoryStream(), baseline, new DiagnosticSink(), CancellationToken.None);
-        Assert.True(baseline.Admissions > 20);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            using var budget = new TrackingBudget(long.MaxValue) { RefuseAt = request };
-            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(new MemoryStream(bytes), new MemoryStream(), budget, new DiagnosticSink(), CancellationToken.None));
-            Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            Assert.Equal(ConversionDiagnosticCode.MemoryRefused, error.Diagnostic.Code);
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue;
-            await Convert(new MemoryStream(bytes), new MemoryStream(), budget, new DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(0, budget.Current);
-        }
+        var admissions = await ConversionAdmissionAssertions.SweepAsync(bytes, Convert, false, long.MaxValue);
+        Assert.True(admissions > 20);
     }
 
     [Theory]

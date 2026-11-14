@@ -25,36 +25,8 @@ public sealed class SpreadsheetStyleAdmissionTests
         var table = "<table:table table:name=\"Admission\"><table:table-row><table:table-cell table:style-name=\"S39\" office:value-type=\"string\"><text:p>"
             + rich + nested + "</text:p></table:table-cell></table:table-row></table:table>";
         using var input = SpreadsheetStyleTests.Package(definitions.ToString(), automatic, table);
-        using var expected = new MemoryStream();
-        using var baseline = new TrackingBudget(64 * 1024 * 1024);
-        await SpreadsheetConversionTests.Convert(input, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        Assert.True(baseline.Admissions > 25);
-        Assert.Equal(0, baseline.Current);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            input.Position = 0;
-            using var cancellation = new CancellationTokenSource();
-            using var budget = new TrackingBudget(64 * 1024 * 1024);
-            if (cancel) { budget.BeforeAdmission = () => { if (budget.Admissions == request) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = request; }
-            using var partial = new MemoryStream();
-            var conversion = SpreadsheetConversionTests.Convert(input, partial, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); }
-            else
-            {
-                var error = await Assert.ThrowsAsync<ConversionException>(() => conversion);
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            }
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-            budget.BeforeAdmission = null;
-            budget.RefuseAt = int.MaxValue;
-            input.Position = 0;
-            using var actual = new MemoryStream();
-            await SpreadsheetConversionTests.Convert(input, actual, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            Assert.Equal(0, budget.Current);
-        }
+        var admissions = await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, cancel, 64 * 1024 * 1024);
+        Assert.True(admissions > 25);
     }
 
     [Fact]

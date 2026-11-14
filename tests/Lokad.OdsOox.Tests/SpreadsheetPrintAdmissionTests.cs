@@ -1,4 +1,3 @@
-using System.Text;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -12,19 +11,8 @@ public sealed class SpreadsheetPrintAdmissionTests
     [InlineData(true)]
     public async Task PrintDefinitionsAndAreasRefundEveryRefusalAndCancellation(bool cancel)
     {
-        using var original = Source(); var source = original.ToArray(); using var expected = new MemoryStream(); using var baseline = new TrackingBudget(8 * 1024 * 1024);
-        await SpreadsheetConversionTests.Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            using var input = new MemoryStream(source); using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
-            if (cancel) { var point = request; budget.BeforeAdmission = () => { if (budget.Admissions == point) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = request; }
-            var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); }
-            else { var error = await Assert.ThrowsAsync<ConversionException>(() => conversion); Assert.Equal(ConversionFailure.ResourceLimit, error.Failure); }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed); budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null; input.Position = 0; output.SetLength(0);
-            await SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None); Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        using var original = Source(); var source = original.ToArray();
+        await ConversionAdmissionAssertions.SweepAsync(source, SpreadsheetConversionTests.Convert, cancel, 8 * 1024 * 1024);
     }
 
     [Theory]
@@ -32,26 +20,13 @@ public sealed class SpreadsheetPrintAdmissionTests
     [InlineData("xl/worksheets/sheet1.xml")]
     public async Task PrintStateRemainsOwnedUntilOutstandingPartIoCompletes(string part)
     {
-        using var input = Source(); using var backing = new MemoryStream(); using var output = new PrintGateStream(backing, part); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        using var input = Source(); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, part); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024);
         cancellation.Cancel(); Assert.False(conversion.IsCompleted); Assert.Equal(held, budget.Current); output.Release.SetResult();
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
     }
 
-    private sealed class PrintGateStream(Stream inner, string part) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly byte[] marker = Encoding.UTF8.GetBytes(part);
-        private bool opened; private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (opened && !gated) { gated = true; Entered.SetResult(); await Release.Task; }
-            if (buffer.Span.IndexOf(marker) >= 0) { opened = true; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
-    }
 
     [Fact]
     public async Task ConcurrentAsyncPrintConversionsShareTheBorrowedAllowanceAndMatchBytes()

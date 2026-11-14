@@ -1,5 +1,4 @@
 using System.IO.Compression;
-using System.Text;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
 namespace Lokad.OdsOox.Tests;
@@ -15,39 +14,7 @@ public sealed class TextDocumentListAdmissionTests
         var items = string.Concat(Enumerable.Range(0, 20).Select(index => "<text:list-item text:start-value=\"" + (index * 3 + 1) + "\"><text:p text:style-name=\"P\">x</text:p></text:list-item>"));
         using var original = Package("<text:list xml:id=\"a\">" + items + "</text:list><text:list text:style-name=\"N\" text:continue-list=\"a\"><text:list-item><text:p>end</text:p></text:list-item></text:list>", automatic, "");
         var source = original.ToArray();
-        using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(source);
-            using var output = new MemoryStream();
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            var sink = new SpreadsheetConversionTests.DiagnosticSink();
-            if (cancel)
-            {
-                var target = point;
-                budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, sink, cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = point;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, sink, CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-                Assert.Equal(ConversionDiagnosticCode.MemoryRefused, error.Diagnostic.Code);
-            }
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue;
-            budget.BeforeAdmission = null;
-            input.Position = 0;
-            output.SetLength(0);
-            await Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray());
-            Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Fact]
@@ -75,7 +42,7 @@ public sealed class TextDocumentListAdmissionTests
         var definitions = string.Concat(Enumerable.Range(0, 100).Select(i => "<text:list-style style:name=\"N" + i + "\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"/></text:list-style>"));
         using var input = Package("<text:list text:style-name=\"N0\"><text:list-item><text:p>x</text:p></text:list-item></text:list>", definitions, "");
         using var backing = new MemoryStream();
-        using var output = new NumberingGateStream(backing);
+        using var output = new ZipPartGateStream(backing, "word/numbering.xml", PartWritePoint.Header);
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
@@ -89,22 +56,5 @@ public sealed class TextDocumentListAdmissionTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion);
         Assert.Equal(0, budget.Current);
         Assert.False(output.Disposed);
-    }
-
-    internal sealed class NumberingGateStream(Stream inner) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (!gated && buffer.Span.IndexOf("word/numbering.xml"u8) >= 0)
-            {
-                gated = true;
-                Entered.SetResult();
-                await Release.Task;
-            }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
     }
 }

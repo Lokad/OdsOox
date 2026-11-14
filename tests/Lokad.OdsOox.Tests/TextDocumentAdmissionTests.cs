@@ -19,41 +19,7 @@ public sealed class TextDocumentAdmissionTests
             + string.Concat(Enumerable.Repeat("</text:span>", 256));
         using var original = Package("<text:p>" + nested + "</text:p>", styles.ToString(), "");
         var source = original.ToArray();
-        using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        var admissions = baseline.Admissions;
-        for (var index = 1; index <= admissions; index++)
-        {
-            using var input = new MemoryStream(source);
-            using var output = new MemoryStream();
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            var sink = new SpreadsheetConversionTests.DiagnosticSink();
-            if (cancel)
-            {
-                var target = index;
-                budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, sink, cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = index;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, sink, CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-                Assert.Equal(ConversionDiagnosticCode.MemoryRefused, Assert.Single(sink.Diagnostics).Code);
-            }
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue;
-            budget.BeforeAdmission = null;
-            input.Position = 0;
-            output.SetLength(0);
-            sink.Diagnostics.Clear();
-            await Convert(input, output, budget, sink, CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray());
-            Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Fact]

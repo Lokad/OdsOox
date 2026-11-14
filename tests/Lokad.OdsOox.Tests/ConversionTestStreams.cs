@@ -26,14 +26,14 @@ internal class AsyncOnlyStream(Stream inner, bool seekable) : Stream
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
 }
 
-internal sealed class FinalizationGateStream(Stream inner) : AsyncOnlyStream(inner, false)
+internal abstract class GatedWriteStream(Stream inner) : AsyncOnlyStream(inner, false)
 {
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private bool gated;
     public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
     {
-        if (!gated && buffer.Span.IndexOf(new byte[] { 0x50, 0x4b, 0x01, 0x02 }) >= 0)
+        if (!gated && ShouldPause(buffer))
         {
             gated = true;
             Entered.SetResult();
@@ -42,6 +42,13 @@ internal sealed class FinalizationGateStream(Stream inner) : AsyncOnlyStream(inn
         // Deliberately finish an outstanding buffer user even if cancellation was requested.
         await base.WriteAsync(buffer, CancellationToken.None);
     }
+
+    protected abstract bool ShouldPause(ReadOnlyMemory<byte> buffer);
+}
+
+internal sealed class FinalizationGateStream(Stream inner) : GatedWriteStream(inner)
+{
+    protected override bool ShouldPause(ReadOnlyMemory<byte> buffer) => buffer.Span.IndexOf("PK\u0001\u0002"u8) >= 0;
 }
 
 internal sealed class ParsingGateStream(Stream inner, long payloadOffset) : AsyncOnlyStream(inner, true)
@@ -105,24 +112,21 @@ internal sealed class ZipPartReadStream(byte[] source, string part) : AsyncOnlyS
     }
 }
 
-internal sealed class ZipPartGateStream(Stream inner, string part) : AsyncOnlyStream(inner, false)
+internal enum PartWritePoint { Header, AfterHeader }
+
+internal sealed class ZipPartGateStream(Stream inner, string part, PartWritePoint point) : GatedWriteStream(inner)
 {
-    public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-    public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
     private readonly byte[] marker = System.Text.Encoding.UTF8.GetBytes(part);
     private bool opened;
-    private bool gated;
 
-    public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
+    public ZipPartGateStream(Stream inner, string part) : this(inner, part, PartWritePoint.AfterHeader) { }
+
+    protected override bool ShouldPause(ReadOnlyMemory<byte> buffer)
     {
-        if (opened && !gated)
-        {
-            gated = true;
-            Entered.SetResult();
-            await Release.Task;
-        }
-        if (buffer.Span.IndexOf(marker) >= 0) { opened = true; }
-        // Keep the borrowed buffer in use until released, even after cancellation.
-        await base.WriteAsync(buffer, CancellationToken.None);
+        var header = buffer.Span.IndexOf(marker) >= 0;
+        if (point == PartWritePoint.Header) { return header; }
+        if (opened) { return true; }
+        opened = header;
+        return false;
     }
 }

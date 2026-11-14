@@ -31,7 +31,7 @@ public sealed class TextDocumentFieldAdmissionTests
     [Fact]
     public async Task FieldSourceAndOutputBuffersStayOwnedUntilHeldIoFinishes()
     {
-        using var input = Source(); using var backing = new MemoryStream(); using var output = new FieldGateStream(backing);
+        using var input = Source(); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "word/header1.xml", PartWritePoint.Header);
         using var budget = new TrackingBudget(16 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024);
@@ -57,17 +57,6 @@ public sealed class TextDocumentFieldAdmissionTests
         await Task.WhenAll(tasks); Assert.Equal(0, budget.Current);
     }
 
-    private sealed class FieldGateStream(Stream inner) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (!gated && buffer.Span.IndexOf("word/header1.xml"u8) >= 0) { gated = true; Entered.SetResult(); await Release.Task; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
-    }
 
     [Theory]
     [InlineData("page-number")]

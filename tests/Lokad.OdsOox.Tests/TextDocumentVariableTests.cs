@@ -289,7 +289,7 @@ public sealed class TextDocumentVariableTests
     public async Task StaticValuesStayOwnedUntilSettingsIoCompletes(bool cancel)
     {
         using var input = Package(Declarations + "<text:p><text:user-field-get text:name=\"User\">Global</text:user-field-get></text:p>", "", "");
-        using var backing = new MemoryStream(); using var output = new SettingsGateStream(backing); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "word/settings.xml", PartWritePoint.AfterHeader); using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024);
         if (cancel) { cancellation.Cancel(); } Assert.False(conversion.IsCompleted); Assert.Equal(held, budget.Current);
@@ -298,18 +298,6 @@ public sealed class TextDocumentVariableTests
         Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
     }
 
-    private sealed class SettingsGateStream(Stream inner) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool settings; private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (settings && !gated) { gated = true; Entered.SetResult(); await Release.Task; }
-            if (buffer.Span.IndexOf("word/settings.xml"u8) >= 0) { settings = true; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
-    }
 
     [Fact]
     public async Task LargeGetterCachesStreamWithoutRetainingTheirText()

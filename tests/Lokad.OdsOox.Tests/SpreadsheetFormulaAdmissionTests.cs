@@ -90,28 +90,7 @@ public sealed class SpreadsheetFormulaAdmissionTests
         using var input = SpreadsheetStyleTests.Package("", "", "<table:named-expressions>" + definitions + "</table:named-expressions>"
             + "<table:table table:name=\"Formula\"><table:table-row><table:table-cell table:formula=\"of:=IF(TRUE();SUM([.A1:.C3]);Name_0)\" office:value-type=\"float\" office:value=\"9\" table:number-columns-repeated=\"40\"/></table:table-row></table:table>");
         var bytes = input.ToArray();
-        using var baseline = new TrackingBudget(long.MaxValue);
-        using var expected = new MemoryStream();
-        await SpreadsheetConversionTests.Convert(input, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            using var budget = new TrackingBudget(long.MaxValue) { RefuseAt = request };
-            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), budget,
-                new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
-            Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            Assert.Equal(0, budget.Current);
-            budget.RefuseAt = int.MaxValue;
-            using var retry = new MemoryStream();
-            await SpreadsheetConversionTests.Convert(new MemoryStream(bytes), retry, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), retry.ToArray());
-            using var cancellation = new CancellationTokenSource();
-            using var canceled = new TrackingBudget(long.MaxValue);
-            canceled.BeforeAdmission = () => { if (canceled.Admissions == request) { cancellation.Cancel(); } };
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), canceled,
-                new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token));
-            Assert.Equal(0, canceled.Current);
-        }
-        Assert.False(baseline.Disposed);
+        await ConversionAdmissionAssertions.SweepAsync(bytes, SpreadsheetConversionTests.Convert, long.MaxValue);
     }
 
     [Fact]

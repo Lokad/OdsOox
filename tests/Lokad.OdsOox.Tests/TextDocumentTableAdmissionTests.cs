@@ -16,38 +16,7 @@ public sealed class TextDocumentTableAdmissionTests
         using var original = Package(Table("<table:table-row table:number-rows-repeated=\"2\"><table:table-cell>" + Table("<table:table-row>" + Cell + "</table:table-row>") + "<text:p>" + text + "</text:p></table:table-cell></table:table-row>"),
             "<style:style style:family=\"table-cell\" style:name=\"C\"><style:text-properties fo:font-size=\"12pt\"/></style:style>", "");
         var source = original.ToArray();
-        using var baseline = new TrackingBudget(32 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(source);
-            using var output = new MemoryStream();
-            using var budget = new TrackingBudget(32 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel)
-            {
-                var target = point;
-                budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, new DiagnosticSink(), cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = point;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-                Assert.Equal(ConversionDiagnosticCode.MemoryRefused, error.Diagnostic.Code);
-            }
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-            budget.BeforeAdmission = null;
-            budget.RefuseAt = int.MaxValue;
-            input.Position = 0;
-            output.SetLength(0);
-            await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray());
-            Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 32 * 1024 * 1024);
     }
 
     [Fact]
@@ -113,7 +82,7 @@ public sealed class TextDocumentTableAdmissionTests
     {
         using var input = Package(Table("<table:table-row>" + Cell + "</table:table-row>"), "", "");
         using var backing = new MemoryStream();
-        using var output = new StylesGateStream(backing);
+        using var output = new ZipPartGateStream(backing, "word/styles.xml", PartWritePoint.Header);
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new DiagnosticSink(), cancellation.Token);
@@ -127,22 +96,5 @@ public sealed class TextDocumentTableAdmissionTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion);
         Assert.Equal(0, budget.Current);
         Assert.False(output.Disposed);
-    }
-
-    private sealed class StylesGateStream(Stream inner) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (!gated && buffer.Span.IndexOf("word/styles.xml"u8) >= 0)
-            {
-                gated = true;
-                Entered.SetResult();
-                await Release.Task;
-            }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
     }
 }

@@ -205,28 +205,7 @@ public sealed class SpreadsheetGeometryTests
         var tables = "<table:table table:name=\"Growth\"><table:table-column table:visibility=\"collapse\"/>" + rows + "</table:table>";
         using var initial = SpreadsheetConversionTests.Package(tables);
         var bytes = initial.ToArray();
-        using var baseline = new TrackingBudget(long.MaxValue);
-        await SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            using var budget = new TrackingBudget(long.MaxValue) { RefuseAt = request };
-            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), budget,
-                new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
-            Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            Assert.Equal(0, budget.Current);
-            budget.RefuseAt = int.MaxValue;
-            using var cancel = new CancellationTokenSource();
-            var cancelAt = budget.Admissions + request;
-            budget.BeforeAdmission = () => { if (budget.Admissions == cancelAt) { cancel.Cancel(); } };
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), budget,
-                new SpreadsheetConversionTests.DiagnosticSink(), cancel.Token));
-            Assert.Equal(0, budget.Current);
-            budget.BeforeAdmission = null;
-            await SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), budget,
-                new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(bytes, SpreadsheetConversionTests.Convert, long.MaxValue);
     }
 
     private static async Task WithOutput(string tables, Action<ZipArchive> verify)

@@ -57,26 +57,7 @@ public sealed class SpreadsheetHyperlinkAdmissionTests
         var cells = string.Concat(Enumerable.Range(0, 100).Select(i => SpreadsheetHyperlinkTests.Cell("https://example.invalid/" + i + "/" + new string('x', 600), "label" + i, "tooltip" + i).ToString(SaveOptions.DisableFormatting)));
         using var input = SpreadsheetHyperlinkTests.Package(cells);
         var bytes = input.ToArray();
-        using var baseline = new TrackingBudget(32 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await SpreadsheetConversionTests.Convert(input, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            using var budget = new TrackingBudget(32 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel) { budget.BeforeAdmission = () => { if (budget.Admissions == request) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = request; }
-            var conversion = SpreadsheetConversionTests.Convert(new MemoryStream(bytes), new MemoryStream(), budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); }
-            else { Assert.Equal(ConversionFailure.ResourceLimit, (await Assert.ThrowsAsync<ConversionException>(() => conversion)).Failure); }
-            Assert.Equal(0, budget.Current);
-            budget.BeforeAdmission = null; budget.RefuseAt = int.MaxValue;
-            using var retry = new MemoryStream();
-            await SpreadsheetConversionTests.Convert(new MemoryStream(bytes), retry, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), retry.ToArray());
-            Assert.Equal(0, budget.Current);
-            Assert.False(budget.Disposed);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(bytes, SpreadsheetConversionTests.Convert, cancel, 32 * 1024 * 1024);
     }
 
     [Fact]
@@ -180,18 +161,9 @@ public sealed class SpreadsheetHyperlinkAdmissionTests
         }
     }
 
-    private sealed class RelationshipGate(Stream inner) : AsyncOnlyStream(inner, false)
+    private sealed class RelationshipGate(Stream inner) : GatedWriteStream(inner)
     {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken cancellationToken)
-        {
-            if (!gated && buffer.Span.SequenceEqual("xl/worksheets/_rels/sheet1.xml.rels"u8))
-            {
-                gated = true; Entered.SetResult(); await Release.Task;
-            }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
+        protected override bool ShouldPause(ReadOnlyMemory<byte> buffer)
+            => buffer.Span.SequenceEqual("xl/worksheets/_rels/sheet1.xml.rels"u8);
     }
 }

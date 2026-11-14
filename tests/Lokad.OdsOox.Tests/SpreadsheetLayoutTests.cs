@@ -220,30 +220,8 @@ public sealed class SpreadsheetLayoutTests
             "<table:table-cell table:style-name=\"S" + index + "\" office:value-type=\"string\"><text:p>one<text:line-break/>two</text:p></table:table-cell>"))
             + "</table:table-row></table:table>";
         using var input = SpreadsheetStyleTests.Package("", definitions, table);
-        using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await SpreadsheetConversionTests.Convert(input, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        Assert.True(baseline.Admissions > 20);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            input.Position = 0;
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel) { budget.BeforeAdmission = () => { if (budget.Admissions == request) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = request; }
-            using var partial = new MemoryStream();
-            var task = SpreadsheetConversionTests.Convert(input, partial, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task); }
-            else { Assert.Equal(ConversionFailure.ResourceLimit, (await Assert.ThrowsAsync<ConversionException>(() => task)).Failure); }
-            Assert.Equal(0, budget.Current);
-            budget.BeforeAdmission = null;
-            budget.RefuseAt = int.MaxValue;
-            input.Position = 0;
-            using var actual = new MemoryStream();
-            await SpreadsheetConversionTests.Convert(input, actual, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), actual.ToArray());
-            Assert.Equal(0, budget.Current);
-        }
+        var admissions = await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, cancel, 16 * 1024 * 1024);
+        Assert.True(admissions > 20);
     }
 
     private static XDocument Read(ZipArchive zip, string path) => SpreadsheetConversionTests.ReadXml(zip, path);

@@ -19,33 +19,7 @@ public sealed class TextDocumentHeadingAdmissionTests
             + TextDocumentTableEdgeTests.Table("<table:table-row table:number-rows-repeated=\"2\"><table:table-cell>" + H(2, "repeat", "") + "</table:table-cell></table:table-row>"), "",
             "<office:styles>" + Outline + custom + "</office:styles>");
         var source = original.ToArray();
-        using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        using var expected = new MemoryStream();
-        await Convert(original, expected, baseline, new DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(source);
-            using var output = new MemoryStream();
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            if (cancel)
-            {
-                var target = point;
-                budget.BeforeAdmission = () => { if (budget.Admissions == target) { cancellation.Cancel(); } };
-                await Assert.ThrowsAnyAsync<OperationCanceledException>(() => Convert(input, output, budget, new DiagnosticSink(), cancellation.Token));
-            }
-            else
-            {
-                budget.RefuseAt = point;
-                var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None));
-                Assert.Equal(ConversionFailure.ResourceLimit, error.Failure);
-            }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed);
-            budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null;
-            input.Position = 0; output.SetLength(0);
-            await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Fact]
@@ -72,7 +46,7 @@ public sealed class TextDocumentHeadingAdmissionTests
     {
         using var input = Package(H(1, "title", "") + H(2, "child", ""), "", "<office:styles>" + Outline + "</office:styles>");
         using var backing = new MemoryStream();
-        using var output = new TextDocumentListAdmissionTests.NumberingGateStream(backing);
+        using var output = new ZipPartGateStream(backing, "word/numbering.xml", PartWritePoint.Header);
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         using var cancellation = new CancellationTokenSource();
         var conversion = Convert(input, output, budget, new DiagnosticSink(), cancellation.Token);

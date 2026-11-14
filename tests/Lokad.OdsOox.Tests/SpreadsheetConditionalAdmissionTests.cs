@@ -1,4 +1,3 @@
-using System.Text;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -21,21 +20,8 @@ public sealed class SpreadsheetConditionalAdmissionTests
     [InlineData(true)]
     public async Task EveryAdmissionRefundsAfterRefusalOrCancellationAndAllowsReuse(bool cancel)
     {
-        using var original = Source(3); var bytes = original.ToArray(); using var expected = new MemoryStream(); using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        await SpreadsheetConversionTests.Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(bytes); using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
-            if (cancel) { var at = point; budget.BeforeAdmission = () => { if (budget.Admissions == at) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = point; }
-            var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); }
-            else { var error = await Assert.ThrowsAsync<ConversionException>(() => conversion); Assert.Equal(ConversionFailure.ResourceLimit, error.Failure); }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed); budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null;
-            input.Position = 0; output.SetLength(0);
-            await SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        using var original = Source(3); var bytes = original.ToArray();
+        await ConversionAdmissionAssertions.SweepAsync(bytes, SpreadsheetConversionTests.Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Theory]
@@ -43,7 +29,7 @@ public sealed class SpreadsheetConditionalAdmissionTests
     [InlineData("xl/worksheets/sheet1.xml")]
     public async Task ConditionalPlansStayOwnedDuringHeldCanceledWrites(string part)
     {
-        using var input = Source(2); using var backing = new MemoryStream(); using var output = new Gate(backing, part);
+        using var input = Source(2); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, part);
         using var budget = new TrackingBudget(16 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 65536);
@@ -77,19 +63,5 @@ public sealed class SpreadsheetConditionalAdmissionTests
             peaks.Add(budget.Peak); Assert.Equal(0, budget.Current);
         }
         Assert.InRange(peaks[1] - peaks[0], -65536, 65536);
-    }
-
-    private sealed class Gate(Stream inner, string part) : AsyncOnlyStream(inner, false)
-    {
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        private readonly byte[] marker = Encoding.UTF8.GetBytes(part);
-        private bool opened; private bool gated;
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (opened && !gated) { gated = true; Entered.SetResult(); await Release.Task; }
-            if (buffer.Span.IndexOf(marker) >= 0) { opened = true; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
     }
 }

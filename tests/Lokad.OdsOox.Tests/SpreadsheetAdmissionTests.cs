@@ -132,22 +132,8 @@ public sealed class SpreadsheetAdmissionTests
     public async Task CancellationAtEveryAdmissionRefundsTheRootForAnotherConversion()
     {
         var tables = string.Concat(Enumerable.Range(0, 12).Select(i => "<table:table table:name=\"S" + i + "\"/>"));
-        using var baseline = new TrackingBudget(16 * 1024 * 1024);
         using var input = SpreadsheetConversionTests.Package(tables);
-        await SpreadsheetConversionTests.Convert(input, new MemoryStream(), baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var request = 1; request <= baseline.Admissions; request++)
-        {
-            input.Position = 0;
-            using var budget = new TrackingBudget(16 * 1024 * 1024);
-            using var cancellation = new CancellationTokenSource();
-            budget.BeforeAdmission = () => { if (budget.Admissions == request) { cancellation.Cancel(); } };
-            await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token));
-            Assert.Equal(0, budget.Current);
-            input.Position = 0;
-            budget.BeforeAdmission = null;
-            await SpreadsheetConversionTests.Convert(input, new MemoryStream(), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(0, budget.Current);
-        }
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, true, 16 * 1024 * 1024);
     }
 
     private static async Task<MemoryStream> MutatedPackage(string mutation)

@@ -1,11 +1,10 @@
-using System.Text;
 
 namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetListValidationAdmissionTests
 {
     private static MemoryStream Source() => SpreadsheetValidationTests.Source(
-        SpreadsheetListValidationTests.Rule(SpreadsheetListValidationTests.Condition("of:", ["One", "comma, entry", "_x0041_ 🧮"]), "", ""),
+        SpreadsheetListValidationTests.Rule(SpreadsheetListValidationTests.Condition("of:", ["One", "comma, entry", "_x0041_ ðŸ§®"]), "", ""),
         "<table:table-row table:number-rows-repeated=\"3\"><table:table-cell table:content-validation-name=\"Rule\" table:number-columns-repeated=\"4\" office:value-type=\"float\" office:value=\"99\" table:formula=\"of:=[$'_OdsOoxValidation'.$A$1]\"/></table:table-row>");
 
     [Theory]
@@ -13,21 +12,8 @@ public sealed class SpreadsheetListValidationAdmissionTests
     [InlineData(true)]
     public async Task ListParsingAndFinalSourcesRefundEveryRefusedOrCanceledAdmission(bool cancel)
     {
-        using var original = Source(); var bytes = original.ToArray(); using var expected = new MemoryStream(); using var baseline = new TrackingBudget(16 * 1024 * 1024);
-        await SpreadsheetConversionTests.Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        for (var point = 1; point <= baseline.Admissions; point++)
-        {
-            using var input = new MemoryStream(bytes); using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
-            if (cancel) { var at = point; budget.BeforeAdmission = () => { if (budget.Admissions == at) { cancellation.Cancel(); } }; }
-            else { budget.RefuseAt = point; }
-            var task = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
-            if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => task); }
-            else { var error = await Assert.ThrowsAsync<ConversionException>(() => task); Assert.Equal(ConversionFailure.ResourceLimit, error.Failure); }
-            Assert.Equal(0, budget.Current); Assert.False(budget.Disposed); budget.RefuseAt = int.MaxValue; budget.BeforeAdmission = null;
-            input.Position = 0; output.SetLength(0);
-            await SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-            Assert.Equal(expected.ToArray(), output.ToArray()); Assert.Equal(0, budget.Current);
-        }
+        using var original = Source(); var bytes = original.ToArray();
+        await ConversionAdmissionAssertions.SweepAsync(bytes, SpreadsheetConversionTests.Convert, cancel, 16 * 1024 * 1024);
     }
 
     [Theory]
@@ -35,7 +21,7 @@ public sealed class SpreadsheetListValidationAdmissionTests
     [InlineData("xl/workbook.xml")]
     public async Task ListValuesAndNamesStayOwnedThroughHeldCanceledFinalWrites(string part)
     {
-        using var input = Source(); using var backing = new MemoryStream(); using var output = new Gate(backing, part);
+        using var input = Source(); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, part);
         using var budget = new TrackingBudget(16 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var task = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024);
@@ -114,19 +100,5 @@ public sealed class SpreadsheetListValidationAdmissionTests
         await Assert.ThrowsAnyAsync<OperationCanceledException>(() => SpreadsheetConversionTests.Convert(input, output, budget,
             new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token));
         Assert.Equal(0, budget.Current); Assert.False(budget.Disposed);
-    }
-
-    private sealed class Gate(Stream inner, string part) : AsyncOnlyStream(inner, false)
-    {
-        private readonly byte[] marker = Encoding.UTF8.GetBytes(part);
-        private bool opened; private bool gated;
-        public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public TaskCompletionSource Release { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
-        public override async ValueTask WriteAsync(ReadOnlyMemory<byte> buffer, CancellationToken token)
-        {
-            if (opened && !gated) { gated = true; Entered.SetResult(); await Release.Task; }
-            if (buffer.Span.IndexOf(marker) >= 0) { opened = true; }
-            await base.WriteAsync(buffer, CancellationToken.None);
-        }
     }
 }
