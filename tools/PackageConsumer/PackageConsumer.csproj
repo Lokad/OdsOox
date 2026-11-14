@@ -27,6 +27,7 @@
     <None Include="conditional.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="list-validation.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="relative-names.ods" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="validation-sources.ods" CopyToOutputDirectory="PreserveNewest" />
     <None Include="paragraphs.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="lists.odt" CopyToOutputDirectory="PreserveNewest" />
     <None Include="tables.odt" CopyToOutputDirectory="PreserveNewest" />
