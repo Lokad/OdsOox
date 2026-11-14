@@ -2,14 +2,13 @@
 
 ## 0.1.0-dev — unreleased
 
-- Initial .NET 10/.NET 11 build, test, local NuGet and CI scaffolding.
-- Library-local cooperative memory contracts.
-- Original ODF 1.3 fixtures, pinned LibreOffice 26.8.2.2 reference evidence, package comparisons,
-  independent schema/content checks and selected rendered source/target evidence.
-- Initial governed ODS → XLSX stream conversion: typed cells, sparse repeats, explicit strict/
-  lossy diagnostics, deterministic output, ownership/cancellation/refusal tests and installed
-  package conversion. Source style/formula support and ODT → DOCX remain pending.
-- Rectangular merges with covered-cell values, repeated horizontal merges, hidden rows/columns
-  and contiguous print titles. Merge topology and new memory/cancellation boundaries are tested;
-  physical/page styles and visual parity remain pending.
-- Reference byte parity and broader fidelity qualification are pending.
+- Managed, dependency-free ODS → XLSX and ODT → DOCX converters for .NET 10 and .NET 11,
+  with borrowed streams, cooperative memory admission, cancellation and explicit loss diagnostics.
+- Spreadsheet support includes typed values, styles, rich text, formulas/scoped names,
+  merges, printing/views, PNG/JPEG pictures, notes, validation, filters and conditional styles.
+- Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
+  sections, headers/footers, notes, fields, properties, variables/sequences and tables of contents.
+- Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling
+  and isolated local-package verification cover the declared profiles.
+- Broader format coverage, reference package equality and visual parity remain incomplete.
+  See the support profiles linked from [README](README.md).

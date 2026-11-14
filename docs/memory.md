@@ -1,212 +1,77 @@
-# Cooperative memory ownership
+# Streams, diagnostics and memory ownership
 
-The host implements IMemoryBudget, IMemoryScope and IMemoryReservation in the Lokad.OdsOox
-namespace through a lightweight adapter. The library does not implement or import a host
-governor. The initial spreadsheet converter accounts for ZIP/index storage, XML lookahead/
-names, output XML buffers, sheet metadata and row storage. See the
-[spreadsheet ownership/admission profile](spreadsheets.md) for its current scope and limits.
-The [document profile](documents.md) describes the ODT style table, bounded paragraph buffers
-and nested span storage, table grids/merges, governed repeat snapshots and bookmark/relationship
-indexes, using the same
-borrowed contracts and package/XML infrastructure.
+Both converters take explicit options, a borrowed `IMemoryBudget`, a borrowed
+`IConversionDiagnosticSink` and a `CancellationToken`. Independent conversions share no mutable
+converter state. The caller must serialize access to any shared streams or diagnostic storage.
 
-Scopes share one root allowance and reserve nothing on creation. Reserve estimated live
-capacity before a major allocation; release the reservation when that storage is no longer
-owned. Count overlap during growth, retained capacity and substantial temporary copies.
-Use coarse conversion, part, table and buffer owners. Small objects and short-lived metadata
-can remain uninstrumented when minor in aggregate; roughly 20% unaccounted memory is an
-intentional design allowance, not a required measured coverage percentage.
+## Streams and outcomes
 
-Admission is immediate and thread-safe. Zero is valid; negative bytes throw
-ArgumentOutOfRangeException. Refusal returns false/null or leaves a resized reservation
-unchanged. Refusal fails the conversion with a distinct resource-limit error: do not wait,
-retry, spill, evict, change algorithms or switch to streaming in response. Streaming is an
-ordinary design choice made before execution, not a recovery policy after refused admission.
+Input is readable, seekable and positioned at zero. Non-seekable input fails with
+`UnsupportedInput` before reading or reserving storage; staging is not implemented.
+Output is writable and initially empty. A seekable output has position and length zero;
+a non-seekable output starts at a fresh destination. Input and output are distinct streams.
 
-The supplied budget is borrowed. Dispose only owned scopes/reservations. Scope disposal is
-idempotent and non-throwing, refunds the subtree and invalidates descendants. Reservation Bytes
-becomes zero after disposal of itself or an ancestor; further admission/resizing throws
-ObjectDisposedException. Serialize disposal with subtree operations, and resizing with disposal.
-Disposal refunds accounting; it does not cancel work, dispose buffers or establish I/O completion.
+Both streams remain open; input position changes. Completion includes every part, the ZIP
+central directory and output flushing. Output is not transactional: discard it after failure
+or cancellation. Caller-owned storage, including output `MemoryStream` growth, belongs to the host.
 
-Await all borrowers, writes and cleanup before releasing storage. Cancellation requests stopping;
-it is not proof a buffer is unused. Cancellation, refused admission, malformed input and actual
-OutOfMemoryException are distinct outcomes. A failed allocation refunds its unused admission.
-Returned diagnostics or results need an owner that survives the execution, established before
-allocation. No reparenting, transfer-to-GC mechanism or reference-graph accounting is required.
+| Outcome | Result |
+| --- | --- |
+| Invalid arguments | Standard argument exceptions |
+| Invalid ZIP/XML, identities or values | `ConversionException` with `InvalidInput` |
+| Unsupported capability/version/encryption or format bound | `ConversionException` with `UnsupportedInput` |
+| Unsupported content in strict mode | `ConversionException` with `UnsupportedContent` |
+| Permitted omission in lossy mode | Warning; conversion may continue |
+| Refused admission | `ConversionException` with `ResourceLimit`; diagnostic `MemoryRefused` |
+| Cancellation | `OperationCanceledException` |
+| Caller stream failure | Original `IOException` family |
+| Actual allocation failure | `OutOfMemoryException` |
 
-Conversion owns its internal tables, XML/ZIP buffers and copied data. Caller streams and their
-existing storage remain caller-owned; do not double-charge them. A caller-owned MemoryStream may
-grow during output and the host governs that storage. Document this boundary; a streaming API
-does not by itself govern the caller's sink. Charges retained by pooling/caching remain live.
+The sink receives an error before a conversion exception. Diagnostics contain bounded messages,
+stable codes and source part/sheet/cell locations where available. ODT diagnostics have no sheet
+or cell coordinates. The sink owns retained messages; a sink exception stops conversion.
 
-No instruction fuel, processed-byte quota or cumulative allocation limit belongs in this API.
-Cooperative cancellation handles stopping. File-format bounds and checked arithmetic remain
-correctness requirements. A refusal or canceled operation can leave partial output; callers
-discard that output. Scope cleanup must allow a later conversion to use the shared allowance.
+## Host adapter contract
 
-Embedded image payloads in both document families stream through shared, fixed admitted scratch
-before content XML is opened.
-Encoded-container metadata uses bounded state; pixels are never decoded or allocated. Retained
-asset identities and each live drawing/alternative-text frame have separate coarse reservations.
-A deferred frame remains charged until its awaited write and disposal finish, including during
-cancellation; source image length and repeated placement count are not cumulative allowances.
+Implement `IMemoryBudget`, `IMemoryScope` and `IMemoryReservation` from the library namespace.
+The library supplies contracts, not a host governor. The development package consumer contains
+an unbounded example adapter; it is not production admission control.
 
-Spreadsheet picture frames use temporary metadata/attribute scratch and a coarse sheet owner
-for actual placements, source metadata and used media identities. Repeated cells share media
-bytes and metadata but receive separate native drawing IDs and coordinates. Capacity admission
-covers list/hash growth and copy overlap. Ordinary rows retain no drawing history. Pictures and
-their references stay owned through awaited drawing and relationship writes; the package media
-index remains owned through content-type output. No encoded raster is decoded into pixels.
+- Scopes share a root allowance and reserve nothing on creation. Admission is immediate and
+  thread-safe. Zero is valid; negative byte counts throw `ArgumentOutOfRangeException`.
+- Refusal returns false/null, or leaves an existing reservation unchanged. Conversion fails
+  immediately: no waiting, retrying, spilling, eviction or algorithm switch follows refusal.
+- Dispose only conversion-owned scopes/reservations. Scope disposal is idempotent, non-throwing,
+  refunds the subtree and invalidates descendants. `Bytes` becomes zero after reservation or
+  ancestor disposal; further admission/resizing throws `ObjectDisposedException`.
+- Serialize subtree disposal with operations, and reservation resizing with disposal. Do not
+  mutate/dispose a conversion’s resources or ancestor scopes while it runs.
+- Disposal refunds accounting; it does not cancel work or prove a buffer is unused. Await all
+  borrowers, I/O and cleanup before releasing storage. Refund unused admission if allocation fails.
 
-Spreadsheet cell notes use one retained sheet owner for actual bodies, rich runs, authors,
-bindings and repeated placements. A temporary ordinary text buffer supplies the existing bounded
-ODF whitespace/span parser; the sheet admits retained values before that scratch is released.
-Author builders admit growth and copy overlap. Repeated placements share bodies and font runs.
-The owner survives awaited comment, VML and relationship writes, including cancellation during
-outstanding I/O. Ordinary rows retain no processed note history.
+## What the library admits
 
-Headings reuse the native list-pattern/instance owners, with nine document counter slots and a
-coarse cache of selected formats. Sequential headings reuse their pattern and numbering instance;
-restarts/format changes may retain additional native segments. Heading state remains owned through
-numbering-part I/O. No reservation or cumulative quota is attached to a processed paragraph.
+Reserve estimates before major allocations. Include retained capacity, growth overlap and
+substantial temporary copies. Coarse owners cover these live working sets:
 
-Document page/master/section style tables and actual layout boundaries use coarse retained
-owners. Column builders admit growth and retained-copy overlap before releasing scratch.
-A streaming source pass plans boundaries without retaining document text or every paragraph.
-Sequential ordinary paragraphs reuse that state. Nested section frames retain admitted capacity
-and yield across recursive boundaries; all output I/O completes before their owners are refunded.
+| Owner | Storage and lifetime |
+| --- | --- |
+| Conversion/package | ZIP indexes, styles/fonts, names, media identities and output-part metadata through final serialization |
+| XML part | Input lookahead/name tables and output buffers; grown reader capacity remains charged until disposal |
+| Spreadsheet row/sheet | Current cell text/runs; sheet geometry, links, pictures, notes and control ranges through their awaited writes |
+| Document content | Bounded paragraph buffers, span/section/table frames and admitted repeat snapshots through replay |
+| Document indexes/plans | Numbering, bookmarks, layouts, stories, notes, fields/properties/variables and TOC positions through their final use |
+| Images | Fixed encoded-byte copy/validation scratch and retained placement metadata; no decoded pixel buffer |
 
-Header/footer definitions retain only source positions, identities and layout metadata. A later
-streaming styles.xml pass uses the ordinary content writer; it does not snapshot complete stories.
-Part-local hyperlink/image sets have coarse retained reservations. Input XML and output part
-buffers remain owned across every awaited story write, including cancellation. A large header
-paragraph does not accumulate live text storage or consume a cumulative processing allowance.
+Ordinary processed rows/paragraphs do not accumulate history. Retained definitions, distinct
+identities, actual bindings and required numbering/layout segments remain live as needed.
+Repeated content can share bodies or replay admitted source snapshots; each native occurrence
+keeps its required identity. Pooling/caching does not end ownership while capacity is retained.
 
-Notes retain source positions, native IDs, custom marks and numbering settings under one coarse
-owner. Ordinary bodies stream in later content.xml passes. Expanded repeated notes replay one
-admitted snapshot at a time, including original list/note positions; growth accounts for overlap.
-Note-local relationships share the existing retained navigation owner. All XML and output I/O
-finishes before those owners are refunded, including cancellation during a held note-part write.
+These are simultaneous storage estimates, not exact RAM or total allocation measurements.
+Small objects can remain uninstrumented when minor in aggregate; roughly 20% unaccounted memory
+is a design allowance, not a measured coverage guarantee. No fuel counter, processed-byte quota
+or cumulative allocation limit belongs in this API. Format bounds and checked arithmetic still apply.
 
-Page/cross-reference field caches stream through the existing bounded paragraph buffer; complete
-display strings are not retained. Note-source/required-target indexes share the navigation owner,
-and deterministic target sorting admits temporary storage before allocation. Native instructions
-contain only mapped operators/switches and bounded prepared bookmark names. Source XML, field
-result buffers and indexes remain owned across awaited writes and are refunded after completion.
-
-Temporal data styles share one coarse retained owner for scoped names, compiled date/time
-pictures and language/color metadata. Per-style scratch admits component/literal builders and
-copy overlap before growth. Instructions are written from retained strings without concatenating
-a full temporary copy. Field caches continue to stream through the bounded paragraph buffer.
-All style and XML storage remains owned through awaited body/story I/O and cancellation cleanup;
-processed fields and cached characters do not consume a cumulative allowance.
-
-Spreadsheet print stories retain bounded native command strings under the print-definition
-owner. Per-story scratch owns the builder, temporary font commands and live nested span frames;
-growth admits frame/copy overlap before allocation. Raw source characters stream in admitted
-XML chunks. Sequential empty spans and whitespace do not retain processed history. The 255-character
-native bound is a file-format limit, not a cumulative processing quota. Print definitions remain
-owned through all awaited worksheet output and cancellation cleanup.
-
-Document metadata has one conversion-local retained owner for property names/values, native
-custom-property identities, keyword members and compiled field instructions. Per-property
-scratch admits builder/copy overlap before allocation; keywords retain individual members and
-write the native delimiter without repeated concatenation. Repeated fields reuse prepared
-names/instructions, so processed occurrences do not accumulate reservations. Metadata value
-storage scales with actual retained metadata; ordinary body caches continue to stream. Property
-values and output buffers remain owned through awaited property-part writes and cancellation.
-
-Variable declarations, static user values and named sequence destinations share one retained
-conversion-local owner. Temporary decoding and native-name preparation admit builder/copy and
-index overlap before allocation. Simple assignments replace one current name per declaration;
-generated occurrence names use a monotonic identity counter without retaining every processed
-assignment. This counter is identity state, not a processing allowance. Cached gets and explicit-
-value setter displays stream; only a setter whose literal value is its character content needs
-an admitted temporary string. All retained values and field/output buffers stay owned through
-awaited settings/story I/O, including cancellation, and are refunded after completion.
-Repeated row/cell snapshots admit formula-prefix scratch before copying inherited namespace
-bindings used in attribute values; scratch remains owned until the namespace write finishes.
-
-Spreadsheet print definitions and prepared master-page layouts have one coarse retained owner.
-Property parsing admits attribute-derived scratch before splitting options or preparing dimensions.
-Print-area parsing admits token/builder/copy overlap and retains completed expressions in the
-sheet index before releasing scratch. These owners remain live through worksheet and workbook
-writes, including cancellation during held I/O. Sequential ordinary rows reuse the layout;
-processed rows and cells do not accumulate print reservations.
-
-Spreadsheet view settings use one retained owner for workbook views, sheet-name indexes and
-bounded scalar metadata. Scalar text admits builder/growth/copy overlap before allocation;
-retained sheet names and active-sheet identities are admitted before scratch is released.
-The index survives worksheet and workbook output, including cancellation during outstanding
-I/O. Views are matched once per sheet; sequential ordinary rows reuse the same state.
-
-Spreadsheet validation definitions retain literal operands, messages and identities under one
-conversion owner. Bounded parsing/message scratch admits temporary text and retained-copy
-overlap before release. Each sheet retains only actual binding rectangles and a joining index;
-ordinary rows and adjacent repeated validations do not accumulate processed history. Growth
-admits list/dictionary capacity and copy overlap. Definitions and bindings survive all awaited
-worksheet writes, including held I/O after cancellation, before reservations are refunded.
-
-Literal validation lists use that definition owner for decoded strings, entry arrays and actual
-helper range plans. Two-pass parsing admits retained storage and decoding/copy overlap before
-allocation. Repeated bindings borrow the same list; helper data and native names stay owned
-through awaited final worksheet/workbook writes. Helper-like worksheet identities referenced by
-formulas, names and hyperlinks have a distinct-name index under the sheet owner. This prevents
-an auxiliary sheet from binding an originally missing target. Capacity and string overlap are
-admitted; repeated references retain no processed-cell history. No extra source pass or live
-package-reader reopening is needed.
-
-Live validation sources reuse the formula owner's bounded parser/reference scratch. The
-validation owner retains only actual source expressions, native alias identities and lookup
-bases, admitting strings, list growth and copy overlap before retention. Source cells remain
-in their original streamed worksheets. The existing sheet-name owner indexes native scopes;
-distinct required bases stay under the formula owner and are checked before literal helpers
-are added. Aliases survive awaited worksheet/workbook I/O and cancellation cleanup alongside
-the ordinary validation definitions and bindings.
-
-Source areas with an omitted validation base retain their bounded authored text until the first
-source worksheet is known. They compile once through the same admitted reference scratch, without
-an extra source pass. The retained compiled expression is admitted before releasing the authored
-area; the validation owner's capacity remains live through awaited native-name output.
-
-Spreadsheet database ranges use a conversion-local planning owner for actual range identities,
-compiled criteria and sheet matching. One preliminary XML pass skips table bodies without
-retaining rows. An iterative predicate builder admits authored terms/set entries, logical frames
-and merge/copy overlap, then releases that temporary graph after the retained plan is admitted.
-Omitted criteria do not remain charged through worksheet I/O. Retained string capacity includes
-wildcard and ST_Xstring escape scratch/copies. Plans survive awaited worksheet and workbook-name
-writes, including outstanding I/O after cancellation; processed rows do not accumulate history.
-
-Spreadsheet named references share the formula owner's admitted token/frame/output scratch and
-retained definitions. Generated native references remain bounded by target formula limits;
-growth and retained-copy overlap are included in the coarse reservation. Required base-sheet
-identities have a distinct-name index admitted before insertion and are validated against source
-worksheets before validation helpers are prepared. Repeated base text retains one identity.
-Definitions and indexes survive awaited final workbook I/O, including cancellation during an
-outstanding write; the borrowed root remains available for later or concurrent conversions.
-
-Document TOCs retain only actual index identities, compact native instructions and two saved
-paragraph endpoints under a conversion-local owner. The preliminary pass runs only when the
-content/style scan found an index. Its iterative frames admit capacity before growth. Saved
-titles/entries stream through the ordinary paragraph writer, with no retained paragraph history.
-Plans and source/output buffers remain owned across awaited I/O and cancellation cleanup.
-
-Spreadsheet conditional styles retain source identities, ordered literal rules and shared
-differential formats under one conversion-local owner. Source bindings retain declared properties
-and conditional identity separately from native formats, so equal standalone XFs cannot erase
-different predicates or turn absent properties into explicit resets. Effective-format combinations
-share the ordinary style owner. Sheet owners retain actual binding rectangles, joining indexes
-and reusable row plans for predicates whose formatting depends on the fixed column bases.
-Consecutive rows reuse those ranges and plans; ordinary base-independent predicates need no plan.
-Explicit cells and row/column defaults use native priorities without constructing a worksheet
-grid. Attribute parsing admits temporary/copy overlap before retaining operands. Definitions
-and formats survive awaited style-part I/O; sheet bindings and plans survive their awaited rule
-output. Held style/worksheet writes, cancellation and refusal checks include both owners.
-
-Document table-cell property combinations share the existing table-style owner. Cache keys
-borrow immutable declared parent patches already retained by that owner; they do not copy XML
-attribute names into a per-cell history. Row/column declarations borrow those same patches
-instead of retaining attribute strings after parsing. Actual combinations admit result copies and index
-growth/overlap before allocation. Repeated/implicit cells and subsequent rows reuse those
-combinations. The owner remains live through all awaited document/style/story writes.
+See the [spreadsheet](spreadsheets.md) and [document](documents.md) profiles for representation
+limits. Cleanup must permit the same borrowed allowance to serve a later conversion.
