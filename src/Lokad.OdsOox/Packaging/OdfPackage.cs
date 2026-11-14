@@ -173,9 +173,9 @@ internal sealed class OdfPackage
 
     public static void CheckVersion(string? version, ConversionContext context)
     {
-        if (version is not ("1.2" or "1.3"))
+        if (version is not ("1.2" or "1.3" or "1.4"))
         {
-            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedVersion, "Only ODF 1.2 and 1.3 are supported.");
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedVersion, "Only ODF 1.2, 1.3 and 1.4 are supported.");
         }
     }
 

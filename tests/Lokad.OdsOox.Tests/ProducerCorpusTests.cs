@@ -85,7 +85,7 @@ public sealed class ProducerCorpusTests
             Assert.True(result.BorrowedStreamsLeftOpen);
             Assert.True(result.MemoryRefunded);
             Assert.Equal(entry.GetProperty("sha256").GetString()?.ToUpperInvariant(), result.InputSha256);
-            if (entry.GetProperty("odfVersion").GetString() == "1.3" && policy == UnsupportedContentHandling.AllowLossy)
+            if (policy == UnsupportedContentHandling.AllowLossy)
             {
                 Assert.True(result.ConversionSucceeded);
                 Assert.True(result.Qualified);
@@ -107,21 +107,11 @@ public sealed class ProducerCorpusTests
             Assert.Null(result.TargetValidationErrors);
             Assert.Null(result.ContentDifferences);
             var failure = Assert.Single(result.Diagnostics, diagnostic => diagnostic.Severity == ConversionDiagnosticSeverity.Error);
-            if (entry.GetProperty("odfVersion").GetString() == "1.4")
-            {
-                Assert.Equal(nameof(ConversionFailure.UnsupportedInput), result.Failure);
-                Assert.Equal(ConversionDiagnosticCode.UnsupportedVersion, failure.Code);
-                Assert.Equal("META-INF/manifest.xml", failure.Part);
-                Assert.Single(result.Diagnostics);
-            }
-            else
-            {
-                Assert.Equal(UnsupportedContentHandling.Strict, policy);
-                Assert.Equal(nameof(ConversionFailure.UnsupportedContent), result.Failure);
-                Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, failure.Code);
-                Assert.Equal("manifest.rdf", failure.Part);
-                Assert.Single(result.Diagnostics);
-            }
+            Assert.Equal(UnsupportedContentHandling.Strict, policy);
+            Assert.Equal(nameof(ConversionFailure.UnsupportedContent), result.Failure);
+            Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, failure.Code);
+            Assert.Equal("manifest.rdf", failure.Part);
+            Assert.Single(result.Diagnostics);
         }
         finally { File.Delete(target); }
     }

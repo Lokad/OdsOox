@@ -6,7 +6,7 @@ for usage and the shared [stream, failure and ownership contract](memory.md).
 
 ## Packages and values
 
-Inputs declare ODF 1.2/1.3 and use single-disk ZIP32, UTF-8 part names and stored/deflate
+Inputs declare ODF 1.2/1.3/1.4 and use single-disk ZIP32, UTF-8 part names and stored/deflate
 compression. The first entry is the uncompressed ODS mimetype without a local extra field;
 it agrees with the manifest. The reader validates identities, paths, local/central headers,
 manifest references and consumed-part CRCs. DTDs/external XML resolution are disabled.
@@ -33,8 +33,8 @@ unrepresentable names and case-insensitive duplicates fail rather than being ren
 | Hidden rows/columns | Preserved, including blank hidden rows and compact column ranges |
 
 Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 code units per cell/note text.
-Repeat arithmetic is checked before loops. Unknown scalar types and unmapped temporal domains
-fail under both policies.
+Repeat arithmetic is checked before loops. Unknown scalar types, the native ODF 1.4 `error` type
+and unmapped temporal domains fail under both policies.
 
 Paragraph raw tabs/CR/LF become spaces; raw space runs collapse across spans and lose leading/
 trailing spaces. Explicit `text:s`, tabs and breaks retain significance; NBSP remains unchanged.

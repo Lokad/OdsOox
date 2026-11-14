@@ -2,9 +2,11 @@
 
 Call `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`, a host budget,
 diagnostic sink and cancellation token. Both converters share the
-[stream, failure and ownership contract](memory.md). Inputs use ODF 1.2/1.3 ZIP32 packages
+[stream, failure and ownership contract](memory.md). Inputs use ODF 1.2/1.3/1.4 ZIP32 packages
 with matching mimetype/manifest identities, safe XML and checked paths/CRCs. Encryption,
 ZIP64 and non-seekable input fail. The runtime does not require an office application.
+ODF 1.4 uses the same feature profile; background fills, custom list-label templates and relative
+tab-stop positions remain outside it.
 
 ## Text, styles and navigation
 

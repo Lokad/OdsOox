@@ -41,7 +41,7 @@ and no ambient locale or clock. Test repeated and concurrent conversion. Measure
 compressed bytes separately from uncompressed payload equality.
 
 LibreOffice is a reference, not authority to reproduce a confirmed defect. Resolve disagreements
-against the original document, [ODF](https://docs.oasis-open.org/office/OpenDocument/v1.3/),
+against the original document, [ODF](https://docs.oasis-open.org/office/OpenDocument/v1.4/os/),
 [ECMA-376](https://ecma-international.org/publications-and-standards/standards/ecma-376/)
 and independent expectations. Keep the raw mismatch and its explanation. Missing reference,
 render or editor evidence is unavailable evidence. A failed process remains failed even if it
