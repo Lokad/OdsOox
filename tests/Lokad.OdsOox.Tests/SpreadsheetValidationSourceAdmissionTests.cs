@@ -11,9 +11,24 @@ public sealed class SpreadsheetValidationSourceAdmissionTests
     [InlineData(true, "MissingChoice")]
     [InlineData(false, "[$Other.A1:.A3]")]
     [InlineData(true, "[$Other.A1:.A3]")]
-    public async Task SourceCompilationAndAliasWritingRefundEveryRefusedOrCanceledAdmission(bool cancel, string expression)
+    public Task SourceCompilationAndAliasWritingRefundEveryRefusedOrCanceledAdmission(bool cancel, string expression)
+        => CheckAdmissions(cancel, expression, false, true);
+
+    [Theory]
+    [InlineData(false, "[$Other.A1:.A3]", false)]
+    [InlineData(true, "[$Other.A1:.A3]", false)]
+    [InlineData(false, "[.B2:.C4]", false)]
+    [InlineData(true, "[.B2:.C4]", false)]
+    [InlineData(false, "[$Other.A1:.A3]", true)]
+    [InlineData(true, "[$Other.A1:.A3]", true)]
+    [InlineData(false, "[.B2:.C4]", true)]
+    [InlineData(true, "[.B2:.C4]", true)]
+    public Task DeferredSourceCompilationRefundsEveryRefusedOrCanceledAdmission(bool cancel, string expression, bool bound)
+        => CheckAdmissions(cancel, expression, true, bound);
+
+    private static async Task CheckAdmissions(bool cancel, string expression, bool omittedBase, bool bound)
     {
-        using var original = SpreadsheetValidationSourceTests.Source(expression); var bytes = original.ToArray(); using var expected = new MemoryStream(); using var baseline = new TrackingBudget(32 * 1024 * 1024);
+        using var original = omittedBase ? SpreadsheetValidationSourceTests.SourceWithoutBase(expression, bound) : SpreadsheetValidationSourceTests.Source(expression); var bytes = original.ToArray(); using var expected = new MemoryStream(); using var baseline = new TrackingBudget(32 * 1024 * 1024);
         await SpreadsheetConversionTests.Convert(original, expected, baseline, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
         for (var point = 1; point <= baseline.Admissions; point++)
         {
@@ -31,9 +46,14 @@ public sealed class SpreadsheetValidationSourceAdmissionTests
     }
 
     [Fact]
-    public async Task LiveSourceAliasesStayOwnedThroughHeldCanceledWorkbookWrites()
+    public Task LiveSourceAliasesStayOwnedThroughHeldCanceledWorkbookWrites() => CheckHeldWrite(false);
+
+    [Fact]
+    public Task DeferredSourceAliasesStayOwnedThroughHeldCanceledWorkbookWrites() => CheckHeldWrite(true);
+
+    private static async Task CheckHeldWrite(bool omittedBase)
     {
-        using var input = SpreadsheetValidationSourceTests.Source("[$Other.$A$1:.$A$3]"); using var backing = new MemoryStream(); using var output = new WorkbookGate(backing);
+        using var input = Source("[$Other.$A$1:.$A$3]", omittedBase); using var backing = new MemoryStream(); using var output = new WorkbookGate(backing);
         using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var task = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await Task.WhenAny(output.Entered.Task, task).WaitAsync(TimeSpan.FromSeconds(30)); if (task.IsCompleted) { await task; }
@@ -43,9 +63,14 @@ public sealed class SpreadsheetValidationSourceAdmissionTests
     }
 
     [Fact]
-    public async Task ConcurrentAsyncOnlySourceListsRefundTheSharedBudget()
+    public Task ConcurrentAsyncOnlySourceListsRefundTheSharedBudget() => CheckConcurrent(false);
+
+    [Fact]
+    public Task ConcurrentDeferredAsyncOnlySourceListsRefundTheSharedBudget() => CheckConcurrent(true);
+
+    private static async Task CheckConcurrent(bool omittedBase)
     {
-        using var original = SpreadsheetValidationSourceTests.Source("[$Other.$A$1:.$A$3]"); var bytes = original.ToArray(); using var expected = await SpreadsheetFormulaTests.Convert(original); using var budget = new TrackingBudget(64 * 1024 * 1024);
+        using var original = Source("[$Other.$A$1:.$A$3]", omittedBase); var bytes = original.ToArray(); using var expected = await SpreadsheetFormulaTests.Convert(original); using var budget = new TrackingBudget(64 * 1024 * 1024);
         var inputs = Enumerable.Range(0, 2).Select(_ => new ParsingGateStream(new MemoryStream(bytes), 0)).ToArray();
         var tasks = inputs.Select(async input =>
         {
@@ -56,6 +81,9 @@ public sealed class SpreadsheetValidationSourceAdmissionTests
         await Task.WhenAll(inputs.Select(i => i.Entered.Task)).WaitAsync(TimeSpan.FromSeconds(30));
         foreach (var input in inputs) { input.Release.SetResult(); } await Task.WhenAll(tasks); Assert.Equal(0, budget.Current);
     }
+
+    private static MemoryStream Source(string expression, bool omittedBase)
+        => omittedBase ? SpreadsheetValidationSourceTests.SourceWithoutBase(expression) : SpreadsheetValidationSourceTests.Source(expression);
 
     private sealed class WorkbookGate(Stream inner) : AsyncOnlyStream(inner, false)
     {

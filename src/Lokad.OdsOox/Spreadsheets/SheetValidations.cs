@@ -16,7 +16,7 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
     {
         if (name is null) { return; }
         var rule = definitions.Resolve(name);
-        if (rule.Condition is null)
+        if (rule.Condition is null || rule.Condition.List is ReferencedValidationList { Expression: null })
         { context.Unsupported("The cell's content-validation rule is outside the supported validation profile and its binding is omitted."); return; }
         definitions.UseNativeValues(rule.Condition);
         if (rule.Condition.List is { } list) { list.Used = true; }

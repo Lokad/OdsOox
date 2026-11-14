@@ -20,6 +20,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
     public ValidationRule Resolve(string name)
     {
         if (!rules.TryGetValue(name, out var rule)) { context.Invalid("A cell names an undefined content validation."); }
+        CompleteReferences();
         return rule;
     }
 

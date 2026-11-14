@@ -21,10 +21,7 @@ internal sealed partial class OpenFormula
         if (first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
         { return range ? first.Address + ":" + last.Address : first.Address; }
         if (baseAddress is null)
-        {
-            if (validationRange) { return UnsupportedReference("Relative validation areas without an explicit base-cell address have no implemented mapping."); }
-            context.Invalid("A relative named expression/range requires a base-cell address.");
-        }
+        { context.Invalid("A relative named expression/range requires a base-cell address."); }
         if (nameBase is null)
         {
             var parsed = Endpoint(baseAddress);

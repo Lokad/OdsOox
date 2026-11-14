@@ -2,9 +2,10 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
-internal sealed class ReferencedValidationList(string name, string expression, string? basis, bool scoped) : ValidationListSource(name)
+internal sealed class ReferencedValidationList(string name, string? expression, string? basis, bool scoped) : ValidationListSource(name)
 {
-    public string Expression { get; } = expression;
+    public string? Expression { get; set; } = expression;
+    public string? PendingArea { get; set; }
     public string? Basis { get; } = basis;
     public bool Scoped { get; } = scoped;
 }
@@ -12,6 +13,7 @@ internal sealed class ReferencedValidationList(string name, string expression, s
 internal sealed partial class SpreadsheetValidations
 {
     private readonly List<ReferencedValidationList> references = [];
+    private bool referencesPrepared;
 
     private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis)
     {
@@ -19,7 +21,7 @@ internal sealed partial class SpreadsheetValidations
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         var body = source[..^1].Trim();
         var named = body.Length <= 255 && OpenFormula.IsName(body.ToString());
-        string? expression; string? baseSheet = null;
+        string? expression; string? baseSheet = null; string? pending = null;
         if (named)
         {
             if (!formulas.TryValidationBase(basis, out baseSheet)) { return null; }
@@ -29,19 +31,47 @@ internal sealed partial class SpreadsheetValidations
         {
             if (body.Length < 2 || body[0] != '[' || body[^1] != ']' || body[1..^1].IndexOfAny('[', ']') >= 0) { return Unsupported(); }
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
-            expression = formulas.CompileValidationRange(body.ToString(), basis);
+            if (basis is null) { pending = body.ToString(); expression = null; }
+            else { expression = formulas.CompileValidationRange(body.ToString(), basis); }
         }
-        if (expression is null) { return null; }
+        if (expression is null && pending is null) { return null; }
         // Dotted native helper identities are outside the supported source name grammar.
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
-        Retain(name.Length + (long)expression.Length + (baseSheet?.Length ?? 0));
-        var reference = new ReferencedValidationList(name, expression, baseSheet, named); references.Add(reference);
+        Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0));
+        var reference = new ReferencedValidationList(name, expression, baseSheet, named) { PendingArea = pending }; references.Add(reference);
         return new("list", "between", null, null, reference);
 
         ValidationCondition? Unsupported()
         {
             context.Unsupported("Only literal choices, defined names and validation source areas are mapped; this list rule is omitted."); return null;
         }
+    }
+
+    public void CompleteReferences()
+    {
+        if (referencesPrepared) { return; }
+        referencesPrepared = true;
+        if (!references.Any(n => n.PendingArea is not null)) { return; }
+        if (workbook.Names.Count == 0) { context.Invalid("A validation source requires a source worksheet."); }
+        // ODF's omitted base is A1 on the first source sheet. Wait until that
+        // identity is known, then use the ordinary reference compiler once.
+        var basis = "$'" + workbook.Names[0].Replace("'", "''", StringComparison.Ordinal) + "'.$A$1";
+        var sheet = context.Sheet; var cell = context.Cell;
+        try
+        {
+            context.Sheet = null; context.Cell = null;
+            foreach (var reference in references)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (reference.PendingArea is not { } area) { continue; }
+                var expression = formulas.CompileValidationRange(area, basis);
+                if (expression is not null) { Retain(expression.Length); }
+                reference.Expression = expression; reference.PendingArea = null;
+                // The compiled copy is admitted before releasing its authored area.
+                characters = checked(characters - area.Length);
+            }
+        }
+        finally { context.Sheet = sheet; context.Cell = cell; }
     }
 
     public string ListFormula(ValidationListSource source)
@@ -67,6 +97,8 @@ internal sealed partial class SpreadsheetValidations
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (!reference.Used) { continue; }
+            var expression = reference.Expression;
+            if (expression is null) { context.Invalid("A bound validation source was not compiled."); }
             int? scope = null;
             if (reference.Scoped)
             {
@@ -75,14 +107,14 @@ internal sealed partial class SpreadsheetValidations
                 if (index < 0) { context.Invalid("A validation's base worksheet does not exist."); }
                 scope = index;
             }
-            yield return new(reference.Name, scope, reference.Expression);
+            yield return new(reference.Name, scope, expression);
         }
     }
 }
 
 internal sealed partial class OpenFormula
 {
-    public string? TranslateValidationRange(string source, string? basis)
+    public string? TranslateValidationRange(string source, string basis)
     {
         validationRange = true;
         try { return Translate(source, Namespace, 0, true, basis)?.Expression; }

@@ -877,3 +877,20 @@ controls do not invent a value dependency.
 The guard is workbook-wide and does not evaluate whether a particular criterion avoids the
 date cells. Raw counterexamples remain under `artifacts/assessment/m3-validation-calendar-v1/`;
 ordinary live-source qualification and this corrected boundary stay separately recorded.
+
+### Omitted validation bases
+
+`validation-default-base.ods.xml` is an original MIT ODF 1.3 workbook with two source sheets,
+two scoped `Choice` names and seven list bindings, all on the second sheet. None of its rule
+definitions specifies a base. The first sheet, `Choices O'Brien`, determines the default A1
+origin and name-lookup scope. Unqualified and first-sheet-relative source references still follow
+the binding's caller sheet; fixed cross-sheet references retain the quoted original target.
+The fixture includes a two-dimensional area, a relative whole-column source, text versus numeric
+choices, empty strings and deliberately stale formula caches.
+
+The existing independent live-source reader checks every authored source area and name dependency,
+the complete original cell intent and the worksheet order. Valid-schema changes to caller/relative
+sources, offsets, lookup scope, caches and empty strings must fail. Deferred compilation uses the
+same bounded reference parser once the first sheet is known, without reopening the package or
+snapshotting source choices. Used and unused source areas have bounds/refusal/cancellation controls;
+their aliases remain owned through held native-name output and concurrent borrowed-budget use.

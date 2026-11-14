@@ -907,6 +907,41 @@ using (var zip = new ZipArchive(validationSourcesOutput, ZipArchiveMode.Read, tr
 }
 Console.WriteLine($"ODS -> XLSX: live validation areas, base-sheet name lookup, relative caller references, two-dimensional lists and original cells/caches verified; {validationSourcesOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
 
+using var validationDefaultInput = File.OpenRead(Path.Combine(AppContext.BaseDirectory, "validation-default-base.ods"));
+using var validationDefaultOutput = new MemoryStream();
+await SpreadsheetConverter.ConvertAsync(validationDefaultInput, validationDefaultOutput, new(UnsupportedContentHandling.Strict), memory, new RejectDiagnostics(), CancellationToken.None);
+if (!validationDefaultInput.CanRead || !validationDefaultOutput.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed) { throw new InvalidDataException("Installed default-base validation ownership failed."); }
+using (var zip = new ZipArchive(validationDefaultOutput, ZipArchiveMode.Read, true))
+{
+    XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing default-base validation part.")).Open(); return XDocument.Load(stream); }
+    var book = Read("xl/workbook.xml"); var names = book.Descendants(s + "definedName").ToArray(); var sheet = Read("xl/worksheets/sheet2.xml");
+    var rules = sheet.Descendants(s + "dataValidation").ToArray(); var cells = sheet.Descendants(s + "c").ToDictionary(n => (string?)n.Attribute("r") ?? "");
+    if (!book.Descendants(s + "sheet").Select(n => (string?)n.Attribute("name")).SequenceEqual(new[] { "Choices O'Brien", "Entry" })
+        || names.Length != 9 || names.Count(n => (string?)n.Attribute("hidden") == "1") != 7 || rules.Length != 7
+        || Read("xl/worksheets/sheet1.xml").Descendants(s + "dataValidation").Any())
+    { throw new InvalidDataException("Installed default-base sheet order, aliases or bindings differ."); }
+    const string start = "INDEX($A$1:$XFD$1048576,IF(ROW($A1)+1>1048576,1048577,ROW($A1)+1),IF(COLUMN(A$1)+1>16384,16385,COLUMN(A$1)+1))";
+    const string end = "INDEX($A$1:$XFD$1048576,IF(ROW($A1)+3>1048576,1048577,ROW($A1)+3),IF(COLUMN(A$1)+1>16384,16385,COLUMN(A$1)+1))";
+    const string rectangleEnd = "INDEX($A$1:$XFD$1048576,IF(ROW($A1)+3>1048576,1048577,ROW($A1)+3),IF(COLUMN(A$1)+2>16384,16385,COLUMN(A$1)+2))";
+    const string column = "INDEX($A$1:$XFD$1048576,0,IF(COLUMN(A$1)+1>16384,16385,COLUMN(A$1)+1))";
+    var expected = new Dictionary<string, string> { ["D3"] = start + ":" + end, ["D4"] = (start + ":" + end).Replace("INDEX(", "INDEX('Choices O''Brien'!", StringComparison.Ordinal),
+        ["F4"] = start + ":" + rectangleEnd, ["F5"] = start + ":" + end, ["D6"] = "$B$2:$B$4", ["D7"] = "Choice", ["D8"] = column + ":" + column };
+    foreach (var pair in expected)
+    {
+        var rule = rules.Single(n => (string?)n.Attribute("sqref") == pair.Key); var formula = rule.Element(s + "formula1")?.Value ?? "";
+        var alias = names.Single(n => (string?)n.Attribute("name") == formula[(formula.LastIndexOf('!') + 1)..]);
+        if (alias.Value != pair.Value || (string?)alias.Attribute("hidden") != "1" || (string?)rule.Attribute("allowBlank") != "0"
+            || pair.Key == "D7" && ((string?)alias.Attribute("localSheetId") != "0" || !formula.StartsWith("'Choices O''Brien'!", StringComparison.Ordinal)))
+        { throw new InvalidDataException("Installed omitted-base coordinates or first-sheet name lookup differ."); }
+    }
+    if (cells["J2"].Element(s + "f")?.Value != "SUM(B4:B4)" || cells["J2"].Element(s + "v")?.Value != "99"
+        || (string?)cells["J1"].Attribute("t") != "inlineStr" || cells["J1"].Descendants(s + "t").Single().Value != ""
+        || cells["J3"].Element(s + "f")?.Value != "\"Keep Case _x005F_x0041_\"")
+    { throw new InvalidDataException("Installed omitted-base original data or formula caches differ."); }
+}
+Console.WriteLine($"ODS -> XLSX: omitted validation bases, later-sheet caller coordinates, first-sheet name lookup and original caches verified; {validationDefaultOutput.Length} finalized bytes; live reservations = {memory.LiveBytes}.");
+
 sealed class RejectDiagnostics : IConversionDiagnosticSink
 {
     public void Report(ConversionDiagnostic diagnostic) => throw new InvalidDataException(diagnostic.Message);

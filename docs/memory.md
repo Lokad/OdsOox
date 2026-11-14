@@ -165,6 +165,11 @@ distinct required bases stay under the formula owner and are checked before lite
 are added. Aliases survive awaited worksheet/workbook I/O and cancellation cleanup alongside
 the ordinary validation definitions and bindings.
 
+Source areas with an omitted validation base retain their bounded authored text until the first
+source worksheet is known. They compile once through the same admitted reference scratch, without
+an extra source pass. The retained compiled expression is admitted before releasing the authored
+area; the validation owner's capacity remains live through awaited native-name output.
+
 Spreadsheet database ranges use a conversion-local planning owner for actual range identities,
 compiled criteria and sheet matching. One preliminary XML pass skips table bodies without
 retaining rows. An iterative predicate builder admits authored terms/set entries, logical frames

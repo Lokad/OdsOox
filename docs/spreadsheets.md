@@ -557,8 +557,10 @@ auxiliary sheets or native names. These are native format limits, not processed-
 A list can instead reference one bracketed source area or one supported defined-name identifier.
 Fixed, caller-sheet and cross-sheet areas retain their source cells through native names; no
 replacement choice grid is created. Rectangles, horizontal/vertical ranges and whole-row/column
-areas are retained. Relative axes use the named-reference mapping and require an explicit
-single-cell base on an existing source sheet. Relative worksheet displacement and areas spanning
+areas are retained. Relative axes use the named-reference mapping. An omitted base is A1 on
+the first source sheet; a specified base must identify one cell on an existing source sheet.
+Unqualified areas still follow the validated cell's sheet, including when its binding is on a
+later sheet. Relative worksheet displacement and areas spanning
 worksheets remain unsupported. Generated references count toward the native formula limits.
 
 For a named operand, the validation's base sheet determines name lookup; an omitted base uses
@@ -581,8 +583,8 @@ policy; they are never truncated.
 
 Sorted list presentation requires a further collation mapping. Strict conversion fails;
 explicit loss permission retains every entry in authored order and diagnoses the unsorted
-presentation. Date/time conditions, general list-source expressions, relative areas without an
-explicit base, formula or cell-reference comparison operands, custom predicates and other
+presentation. Date/time conditions, general list-source expressions,
+formula or cell-reference comparison operands, custom predicates and other
 condition grammars remain unsupported. Strict conversion fails;
 explicit loss permission omits the rule and diagnoses each bound cell record at its source
 location. Rich message styles, links, macros and other unmapped content also require diagnosed
@@ -615,6 +617,12 @@ original content fail. Equivalent helper names, reference-form INDEX, split/dupl
 and moved live parts pass. Pinned Calc validity auditing agrees on twelve controlled source/native
 cases and observes source edits changing membership. This is in-memory auditing, not interactive
 entry, dropdown UI or Excel qualification; two-dimensional list acceptance is consumer-specific.
+
+`validation-default-base.ods.xml` checks seven rules whose bases are omitted, with every binding
+on the second sheet. Its quoted first-sheet identity, relative/caller/cross-sheet rectangles,
+whole-column source and shadowed source name distinguish the default origin from the caller's
+sheet and coordinates. Original empty strings, formula text and stale caches remain independent
+intent. Used and unused deferred definitions have bounds, admission and cancellation controls.
 
 ## Database ranges and filters
 

@@ -316,6 +316,9 @@ Live-list qualification checks source coordinates and original name dependencies
 of current cell values. A copied choice range is not equivalent to a live reference. Resolve
 name lookup from the validation's authored base, then check caller-relative coordinates at the
 binding. Cover unresolved identities, helpers, scalar names and each equivalent local copy.
+An omitted area base uses first-sheet A1; independent coordinate expectations must cover a first
+binding on a later sheet and a quoted first-sheet identity. Check actual converter output against
+source membership separately from manually authored native hypotheses.
 Schema-valid source/scope, cache, message, binding and duplicate-rule mutations must fail intent.
 Pinned Calc `showInvalid()` auditing supplies separate membership evidence: twelve controlled
 source/native cases agree across 976 trials, and 36 source edits change membership. Shared

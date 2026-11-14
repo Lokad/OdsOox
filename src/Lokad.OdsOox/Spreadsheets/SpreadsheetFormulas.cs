@@ -17,9 +17,9 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
     public bool HasCells { get; private set; }
 
-    public string? CompileValidationRange(string source, string? basis)
+    public string? CompileValidationRange(string source, string basis)
     {
-        Admit();
+        if (!TryValidationBase(basis, out _)) { return null; }
         var expression = compiler.TranslateValidationRange(source, basis);
         if (expression is not null && compiler.RelativeBaseSheet is { } sheet) { RequireBase(sheet); }
         return expression;

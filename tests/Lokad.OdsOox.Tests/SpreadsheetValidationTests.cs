@@ -131,7 +131,7 @@ public sealed class SpreadsheetValidationTests
     }
 
     [Theory]
-    [InlineData("of:cell-content-is-in-list([.A1:.A2])")]
+    [InlineData("of:cell-content-is-in-list([Other.A1:.A2])")]
     [InlineData("of:cell-content-is-date() and cell-content() > 0")]
     [InlineData("of:cell-content-is-time() and cell-content() < 1")]
     [InlineData("of:is-true-formula([.A1]>0)")]

@@ -145,6 +145,8 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     internal static MemoryStream Source(string expression) => Source(expression, "");
+    internal static MemoryStream SourceWithoutBase(string expression) => SourceWithoutBase(expression, true);
+    internal static MemoryStream SourceWithoutBase(string expression, bool bound) => Source(expression, "", bound, null);
     private static MemoryStream Source(string expression, string definitions) => Source(expression, definitions, true);
     private static MemoryStream Source(string expression, string definitions, bool bound)
         => Source(expression, definitions, bound, "$Entry.$D$4");
