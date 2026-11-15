@@ -1,0 +1,23 @@
+{
+  "documents": {
+    "character-spacing": {
+      "paragraphs": ["AVATAR To.", "AVATAR To.", "AVATAR To.", "AVATAR To.", "AVATAR To.", "AVATAR To.", "Base AV Off AV On To Off VA Base To", "AV 漢字 שלום"],
+      "runFormatting": [
+        {"text": "AVATAR To.", "paragraph": 0, "kerning": true, "characterSpacing": 0, "size": 72},
+        {"text": "AVATAR To.", "paragraph": 1, "kerning": false, "characterSpacing": 0, "size": 72},
+        {"text": "AVATAR To.", "paragraph": 2, "kerning": true, "characterSpacing": 40, "size": 72},
+        {"text": "AVATAR To.", "paragraph": 3, "kerning": true, "characterSpacing": 40, "size": 72},
+        {"text": "AVATAR To.", "paragraph": 4, "kerning": false, "characterSpacing": 0, "size": 72},
+        {"text": "AVATAR To.", "paragraph": 5, "kerning": true, "characterSpacing": -10, "size": 72},
+        {"text": "Base AV", "paragraph": 6, "kerning": true, "characterSpacing": 0, "size": 72},
+        {"text": "Off AV", "paragraph": 6, "kerning": false, "characterSpacing": 20, "size": 72},
+        {"text": "On To", "paragraph": 6, "kerning": true, "characterSpacing": 0, "size": 72},
+        {"text": "Off VA", "paragraph": 6, "kerning": false, "characterSpacing": 20, "size": 72},
+        {"text": "Base To", "paragraph": 6, "kerning": true, "characterSpacing": 0, "size": 72},
+        {"text": "AV", "paragraph": 7, "size": 72, "kerning": false, "characterSpacing": 10},
+        {"text": "漢字", "paragraph": 7, "size": 48, "kerning": false, "characterSpacing": 10},
+        {"text": "שלום", "paragraph": 7, "complexSize": 36, "kerning": false, "characterSpacing": 10}
+      ]
+    }
+  }
+}

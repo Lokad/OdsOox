@@ -25,6 +25,22 @@ public static class RunFormattingExpectations
                 CheckSize("size", resolver.Size(run)); CheckSize("complexSize", resolver.ComplexSize(run));
                 CheckFlag("bold", resolver.Bold(run)); CheckFlag("italic", resolver.Italic(run));
                 CheckFlag("complexBold", resolver.ComplexBold(run)); CheckFlag("complexItalic", resolver.ComplexItalic(run));
+                if (item.TryGetProperty("characterSpacing", out var spacing)
+                    && (!int.TryParse(resolver.CharacterSpacing(run), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var units) || units != spacing.GetInt32()))
+                { errors.Add("Run formatting differs: characterSpacing"); }
+                if (item.TryGetProperty("kerning", out var kerning))
+                {
+                    var threshold = resolver.KerningThreshold(run);
+                    var enabled = false;
+                    if (threshold is not null)
+                    {
+                        if (!int.TryParse(threshold, NumberStyles.None, CultureInfo.InvariantCulture, out var minimum)
+                            || !int.TryParse(resolver.Size(run), NumberStyles.None, CultureInfo.InvariantCulture, out var size))
+                        { errors.Add("A native kerning threshold or font size is invalid."); continue; }
+                        enabled = size >= minimum;
+                    }
+                    CheckFlag("kerning", enabled);
+                }
             }
             void CheckSize(string property, string? value)
             {

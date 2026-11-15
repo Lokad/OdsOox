@@ -407,6 +407,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
+        if (format.CharacterSpacing is { } spacing) { await Value(writer, "spacing", Invariant(spacing)).ConfigureAwait(false); }
+        // ODF uses a Boolean; native kerning is a size threshold. Every admitted font
+        // is 1–1638 pt, so 1 pt enables it and 1638.5 pt disables it without relying
+        // on the reader-specific interpretation of a zero threshold.
+        if (format.Kerning is { } kerning) { await Value(writer, "kern", kerning ? "2" : "3277").ConfigureAwait(false); }
         if (baseline != 0) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
         if (format.Size is { } size) { await Value(writer, "sz", Invariant(size.HalfPoints)).ConfigureAwait(false); }
         if (format.ComplexSize is { } complexSize) { await Value(writer, "szCs", Invariant(complexSize.HalfPoints)).ConfigureAwait(false); }

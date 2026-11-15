@@ -100,6 +100,13 @@ equivalent numeric/word Boolean spellings. The raw mixed-policy and normal-openi
 differences remain. A strict opening-punctuation control matches embedded fonts, exact glyphs and
 unmasked 96 dpi pixels; it does not qualify hanging punctuation or other readers' character lists.
 
+Character-spacing controls retain native size-threshold kerning and physical added spacing. On,
+expanded and contracted controls match embedded fonts, exact glyphs and unmasked 96 dpi pixels.
+Pinned Writer enables every nonzero threshold, so off rendering differs. A zero-threshold mutation
+renders like source-off in that reader but fails the independent effective-threshold intent;
+this comparison artifact is unqualified. Native thresholds preserve both Boolean states throughout
+the supported font-size range; general shaping and future font-size edits remain unqualified.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

@@ -510,5 +510,12 @@
     "source": "tests/fixtures/features/east-asian-line-breaks.odt.xml",
     "expectations": "tests/fixtures/features/east-asian-line-breaks-expectations.json",
     "intents": ["east-asian-line-breaks"]
+  },
+  {
+    "name": "character-spacing",
+    "family": "odt",
+    "source": "tests/fixtures/features/character-spacing.odt.xml",
+    "expectations": "tests/fixtures/features/character-spacing-expectations.json",
+    "intents": ["character-spacing"]
   }
 ]

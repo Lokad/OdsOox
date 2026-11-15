@@ -17,6 +17,8 @@ internal sealed record WordRunFormat
     public bool? AsianItalic { get; init; }
     public bool? ComplexItalic { get; init; }
     public bool? Strike { get; init; }
+    public bool? Kerning { get; init; }
+    public int? CharacterSpacing { get; init; }
     public string? Color { get; init; }
     public TextLanguage LatinLanguage { get; init; }
     public TextLanguage AsianLanguage { get; init; }
@@ -54,6 +56,7 @@ internal sealed record WordRunFormat
         Size = child.Size ?? Size, AsianSize = child.AsianSize ?? AsianSize, ComplexSize = child.ComplexSize ?? ComplexSize,
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
+        Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType

@@ -174,6 +174,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Style && name == "font-style-complex") { format = format with { ComplexItalic = FontStyle(value) }; }
             else if (ns == Style && name == "font-weight-asian") { format = format with { AsianBold = FontWeight(value) }; }
             else if (ns == Style && name == "font-style-asian") { format = format with { AsianItalic = FontStyle(value) }; }
+            else if (ns == Style && name == "letter-kerning")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                if (token is not ("true" or "false")) { context.Invalid("The character pair-kerning policy is not an ODF boolean."); }
+                format = format with { Kerning = token is "true" };
+            }
+            else if (ns == Fo && name == "letter-spacing") { format = format with { CharacterSpacing = ReadCharacterSpacing(value) }; }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
@@ -421,6 +428,19 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         var scaled = number * scale;
         return scaled;
+    }
+
+    private int? ReadCharacterSpacing(string value)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        if (token is "normal") { return 0; }
+        if (token.Length < 3 || OdfLexical.LengthUnit(token) == OdfLengthUnit.Unknown && !token.EndsWith("px", StringComparison.Ordinal)
+            || OdfLexical.SignedDecimal(token[..^2], context.CancellationToken) != DecimalSyntax.Valid)
+        { context.Invalid("Character spacing is not a physical length or normal."); }
+        var units = Length(token.ToString(), 20, true);
+        if (units is < -31680 or > 31680)
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Character spacing exceeds the native Word range of minus to plus 22 inches."); }
+        return units;
     }
 
     private bool? Choice(string value, string enabled, string disabled)

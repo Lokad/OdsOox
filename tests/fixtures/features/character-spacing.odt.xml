@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Wide"><style:text-properties fo:letter-spacing="-0.5pt" style:letter-kerning="true"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="Start">AVATAR To.</text:p>
+    <text:p text:style-name="Off">AVATAR To.</text:p>
+    <text:p text:style-name="Wide">AVATAR To.</text:p>
+    <text:p text:style-name="Inherited">AVATAR To.</text:p>
+    <text:p text:style-name="Reset">AVATAR To.</text:p>
+    <text:p text:style-name="Automatic">AVATAR To.</text:p>
+    <text:p>Base AV<text:span text:style-name="CharOff"> Off AV<text:span text:style-name="CharOn"> On To</text:span> Off VA</text:span> Base To</text:p>
+    <text:p text:style-name="Mixed">AV 漢字 שלום</text:p>
+  </office:text></office:body>
+</office:document-content>

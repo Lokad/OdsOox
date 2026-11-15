@@ -116,6 +116,13 @@ relative expressions.
 Numeric weights 400/700 mean normal/bold in all three channels. Invalid enum values fail. Other
 numeric weights, oblique faces and fallback font lists require diagnosed loss; a fallback list
 retains its first family in lossy mode.
+
+Pair kerning (`style:letter-kerning`) and physical letter spacing (`fo:letter-spacing`) inherit
+independently across text styles and spans; `normal` resets added spacing to zero. Spacing rounds
+to twips within ±22 inches; pixel lengths require diagnosed loss. Kerning maps to a native size
+threshold that preserves on/off across the supported 1–1638 pt range. This flattens the Boolean
+policy rather than promising arbitrary future font-size edits. Pinned Writer treats every nonzero
+native kerning threshold as enabled, so off retention does not establish identical rendering there.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 

@@ -69,6 +69,7 @@ Names below use the suffix `.odt.xml`.
 | layout-settings | Printer-dependent layout, spacing compatibility and top-gutter policy; separate `layout-settings-expectations.json` |
 | custom-tabs | Effective inherited/replaced/reset stops, alignments, leaders, indent origins and default interval; separate `custom-tabs-expectations.json` |
 | east-asian-line-breaks | Independent strict line-breaking and hanging-punctuation flags, default/named inheritance and resets; separate `east-asian-line-breaks-expectations.json` |
+| character-spacing | Effective size-dependent kerning, physical spacing, nested resets and script-size selection; separate `character-spacing-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
