@@ -4,12 +4,13 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -101,11 +102,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
         }
-        if (pages.Stories.Even || notes.Any || variables.HasUserValues)
+        if (HasSettings)
         {
             await WritePartAsync("word/settings.xml", async writer =>
             {
                 await Start(writer, "settings").ConfigureAwait(false);
+                await settings.WriteViewAsync(writer).ConfigureAwait(false);
                 if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
                 foreach (var endnote in new[] { false, true })
                 {
@@ -120,6 +122,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
+                await settings.WriteCompatibilityAsync(writer).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
@@ -131,7 +134,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
-            if (pages.Stories.Even || notes.Any || variables.HasUserValues) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
+            if (HasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
             if (notes.Endnotes) { await RelationshipAsync(writer, "endnotes", "endnotes", "endnotes.xml").ConfigureAwait(false); }
             if (pages.Stories.Any)
@@ -197,7 +200,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await StoryType("header0.xml", "header").ConfigureAwait(false); await StoryType("footer0.xml", "footer").ConfigureAwait(false);
                 foreach (var story in pages.Stories.Parts) { await StoryType(story.Part, story.Footer ? "footer" : "header").ConfigureAwait(false); }
             }
-            if (pages.Stories.Even || notes.Any || variables.HasUserValues) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
+            if (HasSettings) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);

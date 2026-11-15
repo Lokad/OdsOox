@@ -73,6 +73,14 @@ public sealed class ProducerCorpusTests
             XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
             var title = content.Descendants(style + "style").Single(item => (string?)item.Attribute(style + "name") == (string?)paragraphs[0].Attribute(Text + "style-name"));
             Assert.Equal("bold", (string?)title.Element(style + "text-properties")?.Attribute(fo + "font-weight"));
+            XNamespace config = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
+            var settings = Read(zip, "settings.xml").Descendants(config + "config-item").ToArray();
+            foreach (var (flagName, value) in new[] { ("InBrowseMode", "false"), ("LoadReadonly", "false"), ("AddExternalLeading", "true"), ("MsWordUlTrailSpace", "false"), ("DoNotJustifyLinesWithManualBreak", "false"), ("AdjustTableLineHeightsToGridHeight", "true") })
+            {
+                var flag = Assert.Single(settings, item => (string?)item.Attribute(config + "name") == flagName);
+                Assert.Equal("boolean", (string?)flag.Attribute(config + "type"));
+                Assert.Equal(value, flag.Value);
+            }
         }
         var metadata = Read(zip, "meta.xml");
         XNamespace dc = "http://purl.org/dc/elements/1.1/";

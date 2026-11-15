@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "settings": {
+      "paragraphs": ["Settings 世界\nmanual break", "Unchanged body."],
+      "documentSettings": {
+        "view": "web",
+        "readOnlyRecommended": true,
+        "externalLeading": false,
+        "underlineTrailingSpace": true,
+        "justifyManualBreak": false,
+        "tableLineHeightsUseGrid": false
+      }
+    }
+  }
+}

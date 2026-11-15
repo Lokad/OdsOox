@@ -298,6 +298,7 @@ public static class ContentExpectations
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
             var document = ReadXml("word/document.xml");
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
+            if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
             if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("fields", out _)) { errors.AddRange(FieldExpectations.Check(packagePath, intent)); }

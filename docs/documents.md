@@ -8,6 +8,24 @@ ZIP64 and non-seekable input fail. The runtime does not require an office applic
 ODF 1.4 uses the same feature profile; background fills, custom list-label templates and relative
 tab-stop positions remain outside it.
 
+## Document settings
+
+Optional `settings.xml` maps these Boolean settings in OpenOffice's expanded view/configuration
+sets to one linked native DOCX settings part:
+
+| Source setting | Native behavior |
+| --- | --- |
+| `InBrowseMode` | Web or print view |
+| `LoadReadonly` | Recommend opening read-only; no enforced protection or password is invented |
+| `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |
+| `MsWordUlTrailSpace` | Underline trailing spaces |
+| `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
+| `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
+
+Missing flags invent no source policy. Duplicate/malformed mapped flags fail; other settings
+require diagnosed omission. Notes, headers and static variables share the same settings part.
+Native settings retention does not certify identical editor view selection or rendered layout.
+
 ## Text, styles and navigation
 
 Ordered paragraphs, authored empties, Unicode and nested spans survive. Raw XML whitespace

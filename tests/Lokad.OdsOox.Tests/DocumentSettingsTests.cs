@@ -1,0 +1,385 @@
+using System.Buffers.Binary;
+using System.IO.Compression;
+using System.Text;
+using System.Text.Json;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentSettingsTests
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+    private static readonly XNamespace C = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
+    private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/settings-expectations.json");
+
+    [Fact]
+    public async Task AuthoredSettingsRetainIndependentBodyAndBehaviorIntent()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
+        await Inspect(fixture.Output, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "settings")));
+    }
+
+    public static IEnumerable<object[]> Flags()
+    {
+        foreach (var name in new[] { "InBrowseMode", "LoadReadonly", "AddExternalLeading", "MsWordUlTrailSpace", "DoNotJustifyLinesWithManualBreak", "AdjustTableLineHeightsToGridHeight" })
+        {
+            yield return [name, false];
+            yield return [name, true];
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(Flags))]
+    public async Task EachNativeFlagPreservesItsValueWithoutInventingOtherSourceSettings(string name, bool value)
+    {
+        using var input = Source(Group(name == "InBrowseMode" ? "view-settings" : "configuration-settings", Item(name, "boolean", value ? "true" : "false")));
+        var bytes = await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        await Inspect(bytes, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+            var (element, attribute, expected) = name switch
+            {
+                "InBrowseMode" => ("view", "val", value ? "web" : "print"),
+                "LoadReadonly" => ("writeProtection", "recommended", value ? "1" : "0"),
+                "AddExternalLeading" => ("noLeading", "val", value ? "0" : "1"),
+                "MsWordUlTrailSpace" => ("ulTrailSpace", "val", value ? "1" : "0"),
+                "DoNotJustifyLinesWithManualBreak" => ("doNotExpandShiftReturn", "val", value ? "1" : "0"),
+                _ => ("adjustLineHeightInTable", "val", value ? "1" : "0")
+            };
+            var implicitFalse = !value && name is "MsWordUlTrailSpace" or "DoNotJustifyLinesWithManualBreak";
+            if (implicitFalse) { Assert.Empty(settings.Descendants(W + element)); }
+            else { Assert.Equal(expected, (string?)Assert.Single(settings.Descendants(W + element)).Attribute(W + attribute)); }
+            Assert.Equal(name is "InBrowseMode" or "LoadReadonly" ? 1 : implicitFalse ? 1 : 2, settings.Root?.Descendants().Count());
+            Assert.Empty(settings.Descendants(W + "documentProtection"));
+            Assert.Equal("keep 世界", TextDocumentConversionTests.Text(TextDocumentConversionTests.Read(zip, "word/document.xml").Root ?? throw new InvalidDataException()));
+        });
+    }
+
+    [Theory]
+    [InlineData("MsWordUlTrailSpace", "ulTrailSpace", "underlineTrailingSpace", false)]
+    [InlineData("DoNotJustifyLinesWithManualBreak", "doNotExpandShiftReturn", "justifyManualBreak", true)]
+    public async Task FalseSwitchesUseNativeDefaultsAndTheIndependentReaderAlsoAcceptsExplicitFalse(string sourceName, string nativeName, string propertyName, bool expected)
+    {
+        using var input = Source(Group("configuration-settings", Item(sourceName, "boolean", "false")));
+        var output = await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        var intent = JsonSerializer.SerializeToElement(new Dictionary<string, bool> { [propertyName] = expected });
+        await Inspect(output, path => Assert.Empty(DocumentSettingExpectations.Check(path, intent)));
+        using var bytes = Copy(output);
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+            settings.Root?.Element(W + "compat")?.Add(new XElement(W + nativeName, new XAttribute(W + "val", "0")));
+            Write(zip, "word/settings.xml", settings);
+        }
+        await Inspect(bytes.ToArray(), path => Assert.Empty(DocumentSettingExpectations.Check(path, intent)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ExpandedSetNamesAndEquivalentBooleanLexicalFormsKeepIdenticalOutput(bool defaultNamespace)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "settings.xml", xml =>
+        {
+            foreach (var set in xml.Descendants(C + "config-item-set"))
+            {
+                var local = ((string?)set.Attribute(C + "name") ?? "").Split(':')[1];
+                set.SetAttributeValue(C + "name", defaultNamespace ? local : "  renamed:" + local + "  ");
+                set.SetAttributeValue(defaultNamespace ? "xmlns" : XNamespace.Xmlns + "renamed", "http://openoffice.org/2004/office");
+            }
+            foreach (var item in xml.Descendants(C + "config-item")) { item.Value = item.Value == "true" ? " 1 " : " 0 "; }
+        });
+        Assert.Equal(fixture.Output, await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+    }
+
+    [Theory]
+    [InlineData("duplicate")]
+    [InlineData("configuration-set")]
+    [InlineData("view-set")]
+    [InlineData("settings")]
+    [InlineData("missing-settings")]
+    [InlineData("root")]
+    [InlineData("type")]
+    [InlineData("value")]
+    [InlineData("empty")]
+    [InlineData("child")]
+    [InlineData("media")]
+    [InlineData("version")]
+    [InlineData("truncated")]
+    [InlineData("dtd")]
+    public async Task InvalidMappedSettingsFailUnderEitherPolicy(string change)
+    {
+        using var input = Source(Group("configuration-settings", Item("LoadReadonly", "boolean", "true")) + Group("view-settings", ""));
+        if (change is "truncated" or "dtd")
+        {
+            using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
+            {
+                var raw = TextDocumentConversionTests.Read(zip, "settings.xml").ToString();
+                zip.GetEntry("settings.xml")?.Delete();
+                using var writer = new StreamWriter(zip.CreateEntry("settings.xml").Open());
+                writer.Write(change == "truncated" ? raw[..^10] : "<!DOCTYPE o:document-settings SYSTEM 'https://invalid.example/settings.dtd'>" + raw);
+            }
+            input.Position = 0;
+        }
+        else if (change == "media")
+        {
+            Change(input, "META-INF/manifest.xml", xml => xml.Descendants().Single(node => node.Attributes().Any(a => a.Name.LocalName == "full-path" && a.Value == "settings.xml"))
+                .SetAttributeValue(XName.Get("media-type", "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"), "application/octet-stream"));
+        }
+        else
+        {
+            Change(input, "settings.xml", xml =>
+            {
+                var root = xml.Root ?? throw new InvalidDataException();
+                var item = xml.Descendants(C + "config-item").Single();
+                var configuration = item.Parent ?? throw new InvalidDataException();
+                switch (change)
+                {
+                    case "duplicate": configuration.Add(new XElement(item)); break;
+                    case "configuration-set": configuration.Parent?.Add(new XElement(configuration)); break;
+                    case "view-set": configuration.Parent?.Add(new XElement(C + "config-item-set", new XAttribute(C + "name", "app:view-settings"))); break;
+                    case "settings": root.Add(new XElement(root.Elements().Single())); break;
+                    case "missing-settings": root.RemoveNodes(); break;
+                    case "root": root.Name = root.Name.Namespace + "document-content"; break;
+                    case "type": item.SetAttributeValue(C + "type", "string"); break;
+                    case "value": item.Value = "True"; break;
+                    case "empty": item.RemoveNodes(); break;
+                    case "child": item.Add(new XElement(C + "config-item", "true")); break;
+                    case "version": root.SetAttributeValue(root.Name.Namespace + "version", "1.5"); break;
+                }
+            });
+        }
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(change == "version" ? ConversionFailure.UnsupportedInput : ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal(change == "media" ? "META-INF/manifest.xml" : "settings.xml", error.Diagnostic.Part);
+        }
+    }
+
+    [Theory]
+    [InlineData("unknown")]
+    [InlineData("foreign")]
+    [InlineData("wrong-group")]
+    [InlineData("nested")]
+    public async Task UnmappedSettingsRemainDiagnosedAndCannotAcquireNativeMeaningFromTheirNames(string kind)
+    {
+        var unknown = Group("configuration-settings", Item("PrintHiddenText", "boolean", "true"));
+        if (kind == "foreign") { unknown = Group("configuration-settings", Item("LoadReadonly", "boolean", "true")).Replace("app:configuration-settings", "bad:configuration-settings", StringComparison.Ordinal).Replace("<c:config-item-set", "<c:config-item-set xmlns:bad=\"urn:foreign\"", StringComparison.Ordinal); }
+        if (kind == "wrong-group") { unknown = Group("view-settings", Item("LoadReadonly", "boolean", "true")); }
+        if (kind == "nested") { unknown = Group("view-settings", "<c:config-item-map-indexed c:name=\"Unknown\"><c:config-item-map-entry>" + Item("InBrowseMode", "boolean", "true") + "</c:config-item-map-entry></c:config-item-map-indexed>"); }
+        using var input = Source(unknown);
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("settings.xml", strict.Diagnostic.Part);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Null(zip.GetEntry("word/settings.xml"));
+    }
+
+    [Fact]
+    public async Task OneOmissionWarningDoesNotHideLaterMappedFlagsOrInventASettingsPartForAnEmptyDocument()
+    {
+        using var input = Source(Group("configuration-settings", Item("Unknown", "string", "unmapped") + Item("LoadReadonly", "boolean", "true") + Item("UnknownAgain", "int", "2")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Single(sink.Diagnostics);
+        using (var zip = new ZipArchive(new MemoryStream(output))) { Assert.Equal("1", (string?)TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "writeProtection").Single().Attribute(W + "recommended")); }
+        using var empty = Source("");
+        using var absent = TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "");
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(absent), await Convert(empty, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+    }
+
+    [Theory]
+    [InlineData("view")]
+    [InlineData("readOnlyRecommended")]
+    [InlineData("externalLeading")]
+    [InlineData("underlineTrailingSpace")]
+    [InlineData("justifyManualBreak")]
+    [InlineData("tableLineHeightsUseGrid")]
+    [InlineData("missing")]
+    [InlineData("live-settings")]
+    [InlineData("equivalent-settings")]
+    [InlineData("equivalent-onoff")]
+    public async Task IndependentIntentFollowsTheLiveSettingsAndAcceptsEquivalentRepresentations(string mutation)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
+        using var bytes = Copy(fixture.Output);
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+            var nodes = new Dictionary<string, (string Element, string Attribute)>
+            {
+                ["view"] = ("view", "val"), ["readOnlyRecommended"] = ("writeProtection", "recommended"),
+                ["externalLeading"] = ("noLeading", "val"), ["underlineTrailingSpace"] = ("ulTrailSpace", "val"),
+                ["justifyManualBreak"] = ("doNotExpandShiftReturn", "val"), ["tableLineHeightsUseGrid"] = ("adjustLineHeightInTable", "val")
+            };
+            if (mutation == "missing") { settings.Root?.RemoveNodes(); }
+            else if (mutation == "equivalent-onoff")
+            {
+                foreach (var node in settings.Descendants().Where(node => node.Name != W + "view"))
+                {
+                    foreach (var attr in node.Attributes().Where(attr => attr.Name.Namespace == W).ToArray())
+                    { if (attr.Value == "1") { if (attr.Name.LocalName == "val") { attr.Remove(); } else { attr.Value = "true"; } } else if (attr.Value == "0") { attr.Value = "off"; } }
+                }
+            }
+            else if (mutation != "equivalent-settings")
+            {
+                var (element, attribute) = nodes[mutation == "live-settings" ? "view" : mutation];
+                var node = settings.Descendants(W + element).Single();
+                node.SetAttributeValue(W + attribute, element == "view" ? "print" : (string?)node.Attribute(W + attribute) == "1" ? "0" : "1");
+            }
+            if (mutation is "live-settings" or "equivalent-settings")
+            {
+                XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
+                var links = TextDocumentConversionTests.Read(zip, "word/_rels/document.xml.rels");
+                links.Descendants(rel + "Relationship").Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/settings", StringComparison.Ordinal) == true).SetAttributeValue("Target", "current-settings.xml");
+                Write(zip, "word/_rels/document.xml.rels", links);
+                var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml");
+                var original = types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/settings.xml") ?? throw new InvalidDataException();
+                var extra = new XElement(original); extra.SetAttributeValue("PartName", "/word/current-settings.xml"); types.Root?.Add(extra);
+                Write(zip, "[Content_Types].xml", types);
+                Write(zip, "word/current-settings.xml", settings);
+            }
+            else { Write(zip, "word/settings.xml", settings); }
+        }
+        await Inspect(bytes.ToArray(), path =>
+        {
+            var differences = ContentExpectations.CheckNative(path, Expectations, "settings");
+            if (mutation.StartsWith("equivalent", StringComparison.Ordinal)) { Assert.Empty(differences); }
+            else { Assert.NotEmpty(differences); }
+        });
+    }
+
+    [Theory]
+    [InlineData("notes.odt.xml")]
+    [InlineData("headers.odt.xml")]
+    [InlineData("variables.odt.xml")]
+    public async Task NewFlagsShareOneSettingsPartWithExistingNotesHeadersAndStaticVariables(string fixtureName)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(fixtureName);
+        using var input = Copy(fixture.Input);
+        AddSettings(input, Group("configuration-settings", Item("LoadReadonly", "boolean", "true")));
+        var output = await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        await Inspect(output, path =>
+        {
+            Assert.Empty(ContentExpectations.CheckNative(path, Path.Combine(AppContext.BaseDirectory, "fixtures/expectations.json"), fixtureName.Split('.')[0]));
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Single(zip.Entries, entry => entry.FullName == "word/settings.xml");
+            Assert.Single(TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "writeProtection"));
+        });
+    }
+
+    [Fact]
+    public async Task SettingsAreReadOnceAndCorruptCrcNeverQualifies()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
+        using var input = new ZipPartReadStream(fixture.Input, "settings.xml");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        await TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        Assert.Equal(1, input.PartReads);
+        var raw = fixture.Input.ToArray();
+        var central = raw.AsSpan().LastIndexOf(Encoding.UTF8.GetBytes("settings.xml")) - 46;
+        Assert.Equal(0x02014b50u, BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(central)));
+        var local = checked((int)BinaryPrimitives.ReadUInt32LittleEndian(raw.AsSpan(central + 42)));
+        raw[central + 16] ^= 1; raw[local + 14] ^= 1;
+        using var invalid = Copy(raw);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(invalid, UnsupportedContentHandling.AllowLossy, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionDiagnosticCode.InvalidPackage, error.Diagnostic.Code);
+    }
+
+    [Fact]
+    public async Task SettingsAdmissionAndCancellationRefundTheBorrowedRootForReplay()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+    }
+
+    [Fact]
+    public async Task OutstandingSettingsWritesKeepTheirAdmissionUntilReleased()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
+        using var input = Copy(fixture.Input);
+        using var backing = new MemoryStream();
+        using var output = new ZipPartGateStream(backing, "word/settings.xml");
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var cancellation = new CancellationTokenSource();
+        var operation = TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        try
+        {
+            await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var held = budget.Current;
+            Assert.True(held > 1024 * 1024);
+            cancellation.Cancel();
+            Assert.False(operation.IsCompleted);
+            Assert.Equal(held, budget.Current);
+        }
+        finally
+        {
+            output.Release.TrySetResult();
+            try { await operation; } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation);
+        Assert.Equal(0, budget.Current);
+        Assert.False(output.Disposed);
+        input.Position = 0;
+        using var replay = new MemoryStream();
+        await TextDocumentConversionTests.Convert(input, replay, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        Assert.Equal(fixture.Output, replay.ToArray());
+    }
+
+    private static MemoryStream Source(string groups)
+    {
+        var input = TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "");
+        AddSettings(input, groups);
+        return input;
+    }
+    internal static void AddSettings(MemoryStream input, string groups)
+    {
+        using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
+        {
+            var settings = XDocument.Parse("<o:document-settings xmlns:o=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:c=\"" + C + "\" xmlns:app=\"http://openoffice.org/2004/office\" o:version=\"1.3\"><o:settings>" + groups + "</o:settings></o:document-settings>");
+            Write(zip, "settings.xml", settings);
+            var manifest = TextDocumentConversionTests.Read(zip, "META-INF/manifest.xml");
+            XNamespace m = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+            if (!manifest.Descendants(m + "file-entry").Any(node => (string?)node.Attribute(m + "full-path") == "settings.xml"))
+            { manifest.Root?.Add(new XElement(m + "file-entry", new XAttribute(m + "full-path", "settings.xml"), new XAttribute(m + "media-type", "text/xml"))); }
+            Write(zip, "META-INF/manifest.xml", manifest);
+        }
+        input.Position = 0;
+    }
+    private static string Group(string name, string properties) => "<c:config-item-set c:name=\"app:" + name + "\">" + properties + "</c:config-item-set>";
+    private static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
+    private static async Task<byte[]> Convert(MemoryStream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
+    {
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        try { await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); return output.ToArray(); }
+        finally { Assert.Equal(0, budget.Current); Assert.True(input.CanRead && output.CanWrite); }
+    }
+    private static MemoryStream Copy(byte[] bytes) { var input = new MemoryStream(); input.Write(bytes); input.Position = 0; return input; }
+    private static void Change(MemoryStream input, string part, Action<XDocument> change)
+    {
+        using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true)) { var xml = TextDocumentConversionTests.Read(zip, part); change(xml); Write(zip, part, xml); }
+        input.Position = 0;
+    }
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    {
+        zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream);
+    }
+    private static async Task Inspect(byte[] bytes, Action<string> inspect)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
+        try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); inspect(path); }
+        finally { File.Delete(path); }
+    }
+}

@@ -137,7 +137,7 @@ internal sealed class OdfPackage
                 if (name == "content.xml" && media != "text/xml") { context.Invalid("The content part must be declared as XML."); }
                 if (name == "meta.xml" && media != "text/xml") { context.Invalid("The metadata part must be declared as XML."); }
                 if (name == "manifest.rdf" && media != "application/rdf+xml") { context.Invalid("The RDF metadata manifest must be declared as application/rdf+xml."); }
-                if (mime == SpreadsheetMime && name == "settings.xml" && media != "text/xml") { context.Invalid("The spreadsheet settings part must be declared as XML."); }
+                if (name == "settings.xml" && media != "text/xml") { context.Invalid("The settings part must be declared as XML."); }
             }
             else if (xml.Is(Manifest, "encryption-data"))
             {
@@ -175,8 +175,7 @@ internal sealed class OdfPackage
                 await Rdf.ReadAsync(this, budget, context).ConfigureAwait(false);
                 continue;
             }
-            if (name is not ("content.xml" or "styles.xml" or "meta.xml")
-                && !(mime == SpreadsheetMime && name == "settings.xml") && identities[name].Media is null)
+            if (name is not ("content.xml" or "styles.xml" or "meta.xml" or "settings.xml") && identities[name].Media is null)
             {
                 context.Part = name;
                 context.Unsupported("This package part will not be preserved by the implemented profile.");

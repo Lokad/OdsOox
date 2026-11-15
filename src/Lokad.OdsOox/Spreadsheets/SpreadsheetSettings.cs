@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Text;
 using System.Xml;
 
 namespace Lokad.OdsOox;
@@ -8,7 +7,7 @@ namespace Lokad.OdsOox;
 // Retained state scales with views and named sheet settings, never processed rows.
 internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContext context) : IDisposable
 {
-    private const string Config = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
+    private const string Config = OdfSettings.Config;
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly List<WorkbookView> views = [];
     private readonly HashSet<string> configurationSeen = new(StringComparer.Ordinal);
@@ -42,7 +41,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                 if (settings) { context.Invalid("Spreadsheet settings are duplicated."); } settings = true;
                 xml.CheckAttributes(); groups[depth] = Group.Settings;
             }
-            else if (parent == Group.Settings && xml.Is(Config, "config-item-set") && IsSettingsSet(r, "configuration-settings"))
+            else if (parent == Group.Settings && xml.Is(Config, "config-item-set") && OdfSettings.IsSet(r, "configuration-settings", budget, context))
             {
                 if (configurationSet) { context.Invalid("The spreadsheet configuration settings set is duplicated."); }
                 configurationSet = true;
@@ -52,7 +51,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             {
                 await ReadConfigurationAsync(xml).ConfigureAwait(false);
             }
-            else if (parent == Group.Settings && xml.Is(Config, "config-item-set") && IsSettingsSet(r, "view-settings"))
+            else if (parent == Group.Settings && xml.Is(Config, "config-item-set") && OdfSettings.IsSet(r, "view-settings", budget, context))
             {
                 if (viewSet) { context.Invalid("The spreadsheet view settings set is duplicated."); } viewSet = true;
                 xml.CheckAttributes((Config, "name")); groups[depth] = Group.ViewSet;
@@ -121,7 +120,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (!configurationSeen.Add(name)) { context.Invalid("A spreadsheet configuration property is duplicated."); }
         if (xml.Reader.GetAttribute("type", Config) != "boolean") { context.Invalid("A spreadsheet configuration flag requires the boolean scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
-        using var text = await ReadScalarAsync(xml).ConfigureAwait(false);
+        using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
         if (!OdfLexical.TryBoolean(text.Value.AsSpan().Trim(), out var value)) { context.Invalid("A spreadsheet configuration flag is invalid."); }
         if (name == "AutoCalculate") { AutomaticCalculation = value; return; }
         defaults ??= new();
@@ -174,7 +173,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (!properties.Seen.Add(name)) { context.Invalid("A spreadsheet view property is duplicated."); }
         if (type != expected) { context.Invalid("A spreadsheet view property has the wrong declared scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
-        using var text = await ReadScalarAsync(xml).ConfigureAwait(false);
+        using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
         var value = text.Value;
         var scalar = value.AsSpan().Trim(); var number = 0; var flag = false;
         if (expected is "int" or "short")
@@ -219,35 +218,6 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                 }
                 break;
         }
-    }
-
-    private async Task<ScalarValue> ReadScalarAsync(XmlPart xml)
-    {
-        var scratch = context.Reserve(budget, 65536);
-        try
-        {
-            var text = new StringBuilder();
-            if (!xml.Reader.IsEmptyElement)
-            {
-                var depth = xml.Reader.Depth;
-                while (await xml.ReadAsync().ConfigureAwait(false))
-                {
-                    if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                    if (xml.Reader.NodeType == XmlNodeType.Element) { context.Invalid("A scalar spreadsheet setting contains an element."); }
-                    if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
-                    {
-                        int count;
-                        while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                        {
-                            context.Grow(scratch, checked(65536 + (text.Length + (long)count) * 16));
-                            text.Append(xml.TextChunk(count));
-                        }
-                    }
-                }
-            }
-            return new(text.ToString(), scratch);
-        }
-        catch { scratch.Dispose(); throw; }
     }
 
     public void Match(string name, int index)
@@ -313,23 +283,9 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (value >= bound) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A view coordinate exceeds native worksheet bounds."); } return value;
     }
     private int Mode(int value) { if (value > 2) { context.Invalid("A view split mode is invalid."); } return value; }
-    private bool IsSettingsSet(XmlReader reader, string localName)
-    {
-        var name = reader.GetAttribute("name", Config); if (name is null) { return false; }
-        var text = name.AsSpan().Trim(); var colon = text.IndexOf(':');
-        if (colon == 0 || !(colon < 0 ? text : text[(colon + 1)..]).SequenceEqual(localName)) { return false; }
-        var prefix = colon < 0 ? default : text[..colon];
-        using var scratch = context.Reserve(budget, checked(4096 + prefix.Length * 4L));
-        return reader.LookupNamespace(prefix.ToString()) == "http://openoffice.org/2004/office";
-    }
     private T Current<T>(T? value) where T : class { if (value is null) { context.Invalid("A spreadsheet view has no enclosing definition."); } return value; }
     private void Retain(int characters) { bytes = checked(bytes + 16384 + characters * 8L); context.Grow(retained, bytes); }
     public void Dispose() => retained.Dispose();
-    private sealed class ScalarValue(string value, IMemoryReservation reservation) : IDisposable
-    {
-        public string Value { get; } = value;
-        public void Dispose() => reservation.Dispose();
-    }
     private enum Group { None, Document, Settings, Configuration, ViewSet, Views, View, Tables, Table }
 }
 

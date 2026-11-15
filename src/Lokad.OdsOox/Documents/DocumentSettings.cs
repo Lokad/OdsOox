@@ -1,0 +1,119 @@
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+// Fixed document flags; unknown application preferences retain their loss diagnostic.
+internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext context)
+{
+    private const string Config = OdfSettings.Config;
+    private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
+    private Property seen;
+    public bool Any => seen != Property.None;
+
+    public async Task ReadAsync(OdfPackage package)
+    {
+        if (!package.Contains("settings.xml")) { return; }
+        await using var stream = await package.OpenPartAsync("settings.xml").ConfigureAwait(false);
+        await using var xml = new XmlPart(stream, budget, context);
+        var groups = new Group[3];
+        var root = false; var settings = false; var view = false; var configuration = false; var loss = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in document settings."); }
+            if (reader.NodeType != XmlNodeType.Element) { continue; }
+            var depth = reader.Depth;
+            var parent = depth > 0 && depth <= groups.Length ? groups[depth - 1] : Group.None;
+            if (depth == 0)
+            {
+                if (root || !xml.Is(OdfPackage.Office, "document-settings")) { context.Invalid("The settings XML root is invalid."); }
+                root = true; OdfPackage.CheckVersion(reader.GetAttribute("version", OdfPackage.Office), context);
+                xml.CheckAttributes((OdfPackage.Office, "version")); groups[0] = Group.Document;
+            }
+            else if (parent == Group.Document && xml.Is(OdfPackage.Office, "settings"))
+            {
+                if (settings) { context.Invalid("Document settings are duplicated."); }
+                settings = true; xml.CheckAttributes(); groups[depth] = Group.Settings;
+            }
+            else if (parent == Group.Settings && xml.Is(Config, "config-item-set")
+                && OdfSettings.IsSet(reader, "view-settings", budget, context))
+            {
+                if (view) { context.Invalid("The document view settings set is duplicated."); }
+                view = true; xml.CheckAttributes((Config, "name")); groups[depth] = Group.View;
+            }
+            else if (parent == Group.Settings && xml.Is(Config, "config-item-set")
+                && OdfSettings.IsSet(reader, "configuration-settings", budget, context))
+            {
+                if (configuration) { context.Invalid("The document configuration settings set is duplicated."); }
+                configuration = true; xml.CheckAttributes((Config, "name")); groups[depth] = Group.Configuration;
+            }
+            else
+            {
+                var property = xml.Is(Config, "config-item") ? (parent, reader.GetAttribute("name", Config)) switch
+                {
+                    (Group.View, "InBrowseMode") => Property.Browse,
+                    (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
+                    (Group.Configuration, "AddExternalLeading") => Property.ExternalLeading,
+                    (Group.Configuration, "MsWordUlTrailSpace") => Property.UnderlineTrailingSpace,
+                    (Group.Configuration, "DoNotJustifyLinesWithManualBreak") => Property.ManualBreak,
+                    (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
+                    _ => Property.None
+                } : Property.None;
+                if (property == Property.None)
+                {
+                    if (!loss)
+                    {
+                        context.Unsupported("Unmapped text-document settings are omitted; supported view, edit recommendation and compatibility flags are preserved.");
+                        loss = true;
+                    }
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    continue;
+                }
+                if ((seen & property) != 0) { context.Invalid("A document settings property is duplicated."); }
+                seen |= property;
+                if (reader.GetAttribute("type", Config) != "boolean") { context.Invalid("A document settings flag requires the boolean scalar type."); }
+                xml.CheckAttributes((Config, "name"), (Config, "type"));
+                using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+                if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(), out var value)) { context.Invalid("A document settings flag is invalid."); }
+                switch (property)
+                {
+                    case Property.Browse: browse = value; break;
+                    case Property.ReadOnly: readOnly = value; break;
+                    case Property.ExternalLeading: externalLeading = value; break;
+                    case Property.UnderlineTrailingSpace: underlineTrailingSpace = value; break;
+                    case Property.ManualBreak: manualBreak = value; break;
+                    case Property.TableGridHeight: tableGridHeight = value; break;
+                }
+            }
+        }
+        if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
+    }
+
+    public async Task WriteViewAsync(XmlWriter writer)
+    {
+        if (readOnly is { } recommended)
+        {
+            await DocxWriter.Start(writer, "writeProtection").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "recommended", recommended ? "1" : "0").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }
+    }
+
+    public async Task WriteCompatibilityAsync(XmlWriter writer)
+    {
+        if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null) { return; }
+        await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
+        if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
+        // Both switches default to false. Absence also avoids readers that enable them on presence.
+        if (underlineTrailingSpace == true) { await Flag("ulTrailSpace", true).ConfigureAwait(false); }
+        if (manualBreak == true) { await Flag("doNotExpandShiftReturn", true).ConfigureAwait(false); }
+        if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        Task Flag(string name, bool value) => DocxWriter.Value(writer, name, value ? "1" : "0");
+    }
+
+    private enum Group { None, Document, Settings, View, Configuration }
+    [Flags]
+    private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32 }
+}

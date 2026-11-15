@@ -1,0 +1,62 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+public static class DocumentSettingExpectations
+{
+    public static IReadOnlyList<string> Check(string path, JsonElement intent)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var errors = new List<string>();
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
+        if (main is null) { return errors; }
+        var part = DocumentPackage.RelatedPart(zip, main, "settings", errors, true);
+        if (part is null) { return errors; }
+        using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open();
+        var root = XDocument.Load(stream).Root;
+        if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
+        foreach (var property in intent.EnumerateObject())
+        {
+            if (property.Name == "view")
+            {
+                var node = Single(root, "view");
+                if (((string?)node?.Attribute(w + "val") ?? "none") != property.Value.GetString()) { errors.Add("Document view mode differs."); }
+                continue;
+            }
+            var actual = property.Name switch
+            {
+                "readOnlyRecommended" => Flag(Single(root, "writeProtection"), "recommended", false),
+                "externalLeading" => !Flag(Compatibility("noLeading"), "val", false),
+                "underlineTrailingSpace" => Flag(Compatibility("ulTrailSpace"), "val", false),
+                "justifyManualBreak" => !Flag(Compatibility("doNotExpandShiftReturn"), "val", false),
+                "tableLineHeightsUseGrid" => Flag(Compatibility("adjustLineHeightInTable"), "val", false),
+                _ => throw new InvalidDataException("Unknown document settings expectation: " + property.Name)
+            };
+            if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }
+        }
+        return errors;
+
+        XElement? Single(XElement parent, string name)
+        {
+            var found = parent.Elements(w + name).ToArray();
+            if (found.Length > 1) { errors.Add("A document settings element is duplicated: " + name); }
+            return found.FirstOrDefault();
+        }
+        XElement? Compatibility(string name)
+        {
+            var compat = Single(root, "compat");
+            return compat is null ? null : Single(compat, name);
+        }
+        bool Flag(XElement? node, string attribute, bool absent)
+        {
+            if (node is null) { return absent; }
+            var value = (string?)node.Attribute(w + attribute);
+            if (value is not (null or "1" or "true" or "on" or "0" or "false" or "off")) { errors.Add("A document settings flag is invalid."); }
+            // Missing val means enabled for OnOffType; the recommended attribute defaults to false.
+            return value is "1" or "true" or "on" || value is null && attribute == "val";
+        }
+    }
+}

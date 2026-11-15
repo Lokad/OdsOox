@@ -375,5 +375,14 @@
     "source": "tests/fixtures/features/inventory.odt.xml",
     "expectations": "tests/fixtures/features/inventory-expectations.json",
     "intents": ["inventory"]
+  },
+  {
+    "name": "document-settings",
+    "family": "odt",
+    "source": "tests/fixtures/features/settings.odt.xml",
+    "expectations": "tests/fixtures/features/settings-expectations.json",
+    "intents": [
+      "settings"
+    ]
   }
 ]

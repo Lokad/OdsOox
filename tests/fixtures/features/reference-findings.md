@@ -37,6 +37,7 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 | Area | Recorded reference differences and evidence limits |
 | --- | --- |
+| Document settings | Source/actual-target imports agree on read-only recommendation and four compatibility flags for both polarities. Omitting two false switches avoids the reference enabling them merely on element presence; explicit-false failures remain recorded. The reference ignores native web-view selection while retaining the source web view. These are import/property checks, without Word UI or layout parity. |
 | Lists/headings | Sublist/continuation counters, affixed bullets, repeated-letter overflow and inferred list styles differ. Some repeated headings disappear; default-outline assignment can override actual heading numbering. Duplicate native numbering overrides prevent a complete reference label-intent result. |
 | Tables/cascade | Export loses repeated list text/inferred labels and changes cell fallback. Captions and extra paragraphs differ. The renderer can join adjacent distinct native tables and stretch their grids; adding a paragraph fixes that probe but changes source content and is not library output. |
 | Navigation | Export drops link occurrences/tooltips and expands an empty clickable extent onto adjacent text. Bookmark/fragment spelling differences are distinct from confirmed destination/extent loss. |

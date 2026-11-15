@@ -43,6 +43,8 @@ public static class TextDocumentConverter
         _ = context.Reserve(scope, 1024 * 1024);
         using var source = new BorrowedStream(input, cancellationToken, false);
         var package = await OdfPackage.OpenAsync(source, OdfPackage.TextMime, scope, context).ConfigureAwait(false);
+        var settings = new DocumentSettings(scope, context);
+        await settings.ReadAsync(package).ConfigureAwait(false);
         using var properties = new DocumentProperties(scope, context);
         await properties.ReadAsync(package).ConfigureAwait(false);
         using var styles = new TextStyles(scope, context);
@@ -58,7 +60,7 @@ public static class TextDocumentConverter
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
             await images.WritePartsAsync(archive, "word").ConfigureAwait(false);
-            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Variables, images, links, properties, package.Rdf, scope, context);
+            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Variables, images, links, properties, package.Rdf, settings, scope, context);
             await writer.WriteDocumentAsync(reader).ConfigureAwait(false);
             await writer.WriteStoriesAsync(reader).ConfigureAwait(false);
             await writer.WriteNotesAsync(reader).ConfigureAwait(false);

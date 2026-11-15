@@ -16,6 +16,7 @@ public sealed class OdfVersionTests
     [InlineData("metadata.odt.xml", "expectations.json", "metadata")]
     [InlineData("views.ods.xml", "features/expectations.json", "views")]
     [InlineData("print-headers.ods.xml", "features/expectations.json", "print-headers")]
+    [InlineData("settings.odt.xml", "features/settings-expectations.json", "settings")]
     public async Task Odf14KeepsTheExistingNativeContentPropertiesStylesAndSettings(string name, string expectations, string intent)
     {
         var baseline = await FeatureFixtureSource.CreateAsync(name);
@@ -44,6 +45,7 @@ public sealed class OdfVersionTests
             }
         }
         yield return [false, "settings.xml"];
+        yield return [true, "settings.xml"];
     }
 
     [Theory]
@@ -153,6 +155,7 @@ public sealed class OdfVersionTests
     {
         using var source = document ? TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "<office:styles/>")
             : SpreadsheetViewTests.Input(SpreadsheetViewTests.Settings(""), 1, "<office:styles/>");
+        if (document) { DocumentSettingsTests.AddSettings(source, ""); }
         MetadataTestPackages.WithMetadata(source, "<dc:title>keep</dc:title>");
         return Versioned(source.ToArray());
     }

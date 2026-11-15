@@ -9,7 +9,8 @@ Default saves declare ODF 1.4; a separate pair selects ODF 1.3 Extended in the p
 [corpus.json](corpus.json) pins original ZIP hashes, every entry, producer identity, save options
 and read-only producer readback. No metadata, settings, RDF, extensions, thumbnail or default
 style is removed. [expectations.json](expectations.json) independently specifies all 13 cells,
-three formulas/caches, calculation/display policies, paragraph text, bold title and authored properties.
+three formulas/caches, calculation/display policies, paragraph text, bold title, six Writer settings
+and authored properties.
 
 ## Current acceptance
 
@@ -23,7 +24,9 @@ three formulas/caches, calculation/display policies, paragraph text, bold title 
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
 properties and pass target validation. Their warnings report omitted settings, style/layout
 properties and the unsupported outline definition; this is bounded content retention, not full fidelity.
-Calc's automatic calculation and five document display defaults have native mappings.
+Calc's automatic calculation and five document display defaults have native mappings. Writer retains
+its print view, read-only recommendation and four mapped compatibility flags; other settings remain
+diagnosed exclusions.
 The five original RDF inventory statements survive in linked source metadata with live native
 document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML

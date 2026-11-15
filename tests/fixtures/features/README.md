@@ -51,6 +51,7 @@ Names below use the suffix `.odt.xml`.
 | temporal | Scoped date/time pictures, language/color, fixed/live caches and escaping |
 | metadata | Property types/precision, author roles, statistics and independent bound-field caches |
 | inventory | Original RDF inventory terms, native document/styles bindings and styled paragraph text; separate `inventory-expectations.json` |
+| settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
 
