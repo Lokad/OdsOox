@@ -7,8 +7,6 @@ namespace Lokad.OdsOox.Tests;
 public sealed class DeclaredBoundaryFixtureTests
 {
     [Theory]
-    [InlineData("ods-sheet-protection", "ods")]
-    [InlineData("ods-cell-protection", "ods")]
     [InlineData("ods-vector-shape", "ods")]
     [InlineData("ods-vector-media", "ods")]
     [InlineData("ods-external-object", "ods")]

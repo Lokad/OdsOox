@@ -99,7 +99,7 @@ remain. Blank intersections materialize only when combined formatting differs fr
 | Physical lengths | pt, pc, in, cm, mm; row height ≤409 pt; column width ≤255 native units |
 
 Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
-Padding, protection, script/language/fallback-font effects and other properties are unsupported.
+Padding, script/language/fallback-font effects and other properties are unsupported.
 Rich numeric/boolean display text requires loss permission; its typed cache survives. Nested spans
 inherit/reset font properties against the effective cell font. Underline type/style inherit separately.
 
@@ -108,6 +108,18 @@ sizing flag without a cached height uses 15 pt. Column widths use 96-DPI Arial 1
 a 7-pixel maximum digit width and 1/256-character quantization. Other Normal fonts require diagnosed
 approximation; automatic/relative sizing is unsupported. The fallback style is
 Arial 10, General; supported source defaults override it. Native consumers handle fitting and layout.
+
+### Protection
+
+Password-free protected sheets retain the default editing restrictions and permit selection of
+locked and unlocked cells. Cell styles preserve locked/unlocked and hidden/visible formulas,
+including inheritance, resets, row/column defaults and blank cells. These flags take effect when
+the sheet is protected; formula results remain visible.
+
+Password verifiers and extended permission options require loss permission. Lossy conversion
+retains sheet protection without its password requirement. Whole-cell hiding also requires loss
+permission: the cell stays locked with its formula hidden, but displayed content remains visible.
+Conditional protection changes are unsupported. Protection is an editing policy, not encryption.
 
 ### Conditional styles
 
@@ -308,7 +320,7 @@ Core/application/custom values and saved statistics survive independently of cel
 
 ## Limits and evidence
 
-Sheet/cell protection, broader drawing/chart/object content and unknown
+Broader drawing/chart/object content and unknown
 parts/extensions remain unsupported. `AllowLossy` reports omitted properties/subtrees/parts;
 formula caches and supported surrounding content survive where described. It cannot make every
 unsupported feature useful. Invalid merges/input, encryption, unsupported versions/scalar domains

@@ -5,7 +5,8 @@
 - Managed, dependency-free ODS → XLSX and ODT → DOCX converters for .NET 10 and .NET 11,
   with borrowed streams, cooperative memory admission, cancellation and explicit loss diagnostics.
 - Spreadsheet support includes typed values, styles, rich text, formulas/scoped names,
-  merges, printing/views, PNG/JPEG pictures, notes, validation, filters, conditional styles and properties.
+  merges, printing/views, password-free protection, PNG/JPEG pictures, notes, validation, filters,
+  conditional styles and properties.
 - Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
   sections, headers/footers, notes, fields, properties, variables/sequences and tables of contents.
 - Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling

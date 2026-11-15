@@ -100,3 +100,7 @@ independent cell data. Annotation dates/initials and richer behavior have separa
 controls; the positive source does not claim their native preservation. The source audit is
 under `artifacts/conversion/m3-comments/final/source-schema.json`. Reference export/import
 findings and rendered pages are separate evidence.
+
+The password-free spreadsheet protection feature content, common styles and manifest pass ODF
+1.3 RNG (Jing -i). Its row-default protection on blank cells follows ODF §19.619; the reference
+import/export precedence disagreement remains a separate semantic finding.

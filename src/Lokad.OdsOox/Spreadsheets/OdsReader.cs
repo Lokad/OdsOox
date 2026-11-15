@@ -97,11 +97,13 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     if (enabled is "false" or "0") { context.Unsupported("Excluding a visible worksheet from workbook printing has no native mapping; the sheet remains printable."); }
                 }
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
-                xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"));
+                var protection = SheetProtection.Read(xml, context);
+                xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"),
+                    (Table, "protected"), (Table, "protection-key"), (Table, "protection-key-digest-algorithm"));
                 using var bindings = new SheetValidations(validations, budget, context);
                 var filter = filters.Match(sheets.Names[index - 1]);
                 await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter,
-                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter)).ConfigureAwait(false);
+                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter, protection)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -139,7 +141,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection)
     {
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
@@ -264,6 +266,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         geometry.Complete(rowNumber - 1);
         if (!rowsStarted) { await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
         await output.WriteEndElementAsync().ConfigureAwait(false);
+        await protection.WriteAsync(output).ConfigureAwait(false);
         if (filter is not null) { await filter.WriteAsync(output).ConfigureAwait(false); }
         await writer.WriteMergesAsync(output, geometry.Merges).ConfigureAwait(false);
         await conditions.WriteAsync(output).ConfigureAwait(false);

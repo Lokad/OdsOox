@@ -151,6 +151,8 @@ public static class ContentExpectations
             if (!internalStyles) { return; }
             var styles = ReadXml(Uri.UnescapeDataString(new Uri(workbookUri, (string?)styleLinks[0].Attribute("Target") ?? "").AbsolutePath.TrimStart('/')));
             var xfs = styles.Root?.Element(s + "cellXfs")?.Elements().ToArray() ?? [];
+            if (intent.TryGetProperty("sheetProtection", out var protection))
+            { errors.AddRange(ProtectionExpectations.Sheet(worksheet, protection.GetBoolean())); }
             var native = nativeContract && intent.TryGetProperty("native", out var nativeIntent) ? nativeIntent : default;
             if (native.ValueKind == JsonValueKind.Object && native.TryGetProperty("automaticRowHeights", out var automatic) && automatic.GetBoolean())
             { Require(!worksheet.Descendants(s + "row").Any(row => BooleanAttribute(row, "customHeight")), "Automatic row sizing became fixed."); }
@@ -168,6 +170,8 @@ public static class ContentExpectations
                 var nativeCell = native.ValueKind == JsonValueKind.Object && native.TryGetProperty("cells", out var nativeCells)
                     && nativeCells.TryGetProperty(address, out var nativeCellIntent) ? nativeCellIntent : default;
                 cells.TryGetValue(address, out var cell);
+                if (spec.TryGetProperty("protection", out var cellProtection))
+                { errors.AddRange(ProtectionExpectations.Cell(styles, worksheet, cell, cellProtection, address)); }
                 var kind = (string?)cell?.Attribute("t");
                 var value = cell?.Element(s + "v")?.Value ?? "";
                 XElement? text = kind == "inlineStr" ? cell?.Element(s + "is") : cell;

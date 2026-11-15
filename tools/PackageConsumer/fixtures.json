@@ -538,5 +538,16 @@
     "source": "tests/fixtures/features/punctuation-settings.odt.xml",
     "expectations": "tests/fixtures/features/punctuation-settings-expectations.json",
     "intents": ["punctuation-settings"]
+  },
+  {
+    "name": "protection",
+    "family": "ods",
+    "source": "tests/fixtures/features/protection.ods.xml",
+    "expectations": "tests/fixtures/features/protection-expectations.json",
+    "intents": [
+      "protected",
+      "unprotected",
+      "explicit-false"
+    ]
   }
 ]

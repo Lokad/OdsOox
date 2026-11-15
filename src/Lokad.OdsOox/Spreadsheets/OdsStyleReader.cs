@@ -184,6 +184,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     }
                     else if (ns == Fo && name == "wrap-option") { patch = patch with { Wrap = Choice(value, "wrap", "no-wrap") }; }
                     else if (ns == Style && name == "shrink-to-fit") { patch = patch with { Shrink = Boolean(value) }; }
+                    else if (ns == Style && name == "cell-protect") { patch = patch with { Protection = CellProtection.Read(value, context) }; }
                     else if (ns == Style && name == "rotation-angle")
                     {
                         if (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var angle) || angle < 0 || angle > 359) { context.Invalid("The cell rotation is invalid."); }

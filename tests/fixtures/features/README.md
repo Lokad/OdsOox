@@ -18,6 +18,7 @@ Names below use the suffix `.ods.xml`.
 | hyperlinks | External/internal targets, exact linked text/fonts, relative package escapes and repeated bindings |
 | print | Inherited paper/margins/scaling, areas/titles, scope and cells excluded from printing |
 | views | Multiple views, active/selected sheets/cells, scrolling, frozen origins, zoom and display flags |
+| protection | Password-free sheets, independent lock/formula hiding, inherited resets and row/column/blank-cell bindings; separate `protection-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | fonts | Five family hints with original cell/style bindings; separate `font-expectations.json` |
 | inventory | Original RDF inventory terms, native document/styles bindings, typed cells and styles; separate `inventory-expectations.json` |
@@ -78,8 +79,9 @@ Names below use the suffix `.odt.xml`.
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
 
 `conformant/` contains variants distinguished from historical compatibility inputs by the
-[source-schema audit](../SOURCE-SCHEMA.md). `boundaries/` contains unsupported-feature inputs;
-their strict failures/lossy warnings prove exclusion handling, not feature support.
+[source-schema audit](../SOURCE-SCHEMA.md). `boundaries/` contains historical exclusion inputs.
+Sheet/cell protection cases are now strict positive controls; remaining strict failures/lossy
+warnings prove exclusion handling.
 
 ## Run a fixture
 

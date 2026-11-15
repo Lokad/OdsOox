@@ -11,7 +11,7 @@ internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic
 internal sealed record BorderSide(string Style, string? Color);
 internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
 internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
-internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat);
+internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, CellProtection Protection, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat);
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
 internal sealed record FontPatch
@@ -52,6 +52,7 @@ internal sealed record StylePatch
     public bool? Shrink { get; init; }
     public int? Rotation { get; init; }
     public int? Indent { get; init; }
+    public CellProtection? Protection { get; init; }
     public double? Height { get; init; }
     public double? Width { get; init; }
     public bool? Optimal { get; init; }
@@ -68,6 +69,7 @@ internal sealed record StylePatch
         Horizontal = child.Horizontal ?? Horizontal, Vertical = child.Vertical ?? Vertical,
         Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
         Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
+        Protection = child.Protection ?? Protection,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical
@@ -350,7 +352,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom));
         var alignment = new AlignmentSpec(patch.Horizontal ?? "general", patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
-        return InternFormat(new(font, fill, border, alignment, basis, patch.Wrap == false,
+        return InternFormat(new(font, fill, border, alignment, patch.Protection ?? CellProtection.Default, basis, patch.Wrap == false,
             patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null));
     }
 
@@ -435,6 +437,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     public DifferentialFormat ConditionalFormat(int basis, StylePatch patch)
     {
         var original = formats.Values[basis]; var alignment = original.Alignment; var border = borders.Values[original.Border];
+        if (patch.Protection is { } protection && protection != original.Protection)
+        { context.Unsupported("Conditional cell protection changes have no qualified XLSX mapping and are omitted."); }
         var sourceFont = fonts.Values[original.Font];
         var targetFont = Font(sourceFont, patch.Font);
         var font = patch.Font;

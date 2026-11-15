@@ -170,6 +170,8 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
 
         async Task Format(CellFormat format, bool cell)
         {
+            var protection = format.Protection != CellProtection.Default
+                || cell && styles.Formats[styles.NamedStyles[format.BaseStyle].Format].Protection != CellProtection.Default;
             await writer.WriteStartElementAsync(null, "xf", Main).ConfigureAwait(false);
             await Attribute(writer, "numFmtId", Invariant(format.NumberFormat?.Id ?? 0)).ConfigureAwait(false);
             await Attribute(writer, "fontId", Invariant(format.Font)).ConfigureAwait(false);
@@ -183,6 +185,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
                 await Attribute(writer, "applyBorder", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyAlignment", "1").ConfigureAwait(false);
                 await Attribute(writer, "applyNumberFormat", "1").ConfigureAwait(false);
+                if (protection) { await Attribute(writer, "applyProtection", "1").ConfigureAwait(false); }
             }
             var alignment = format.Alignment;
             await writer.WriteStartElementAsync(null, "alignment", Main).ConfigureAwait(false);
@@ -193,6 +196,13 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
             await Attribute(writer, "textRotation", Invariant(alignment.Rotation)).ConfigureAwait(false);
             await Attribute(writer, "indent", Invariant(alignment.Indent)).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (protection)
+            {
+                await writer.WriteStartElementAsync(null, "protection", Main).ConfigureAwait(false);
+                await Attribute(writer, "locked", format.Protection.Locked ? "1" : "0").ConfigureAwait(false);
+                await Attribute(writer, "hidden", format.Protection.FormulaHidden ? "1" : "0").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
     }

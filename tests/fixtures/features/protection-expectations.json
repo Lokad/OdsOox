@@ -1,0 +1,395 @@
+{
+  "license": "MIT; original project-authored protection intent. No password or whole-cell hiding support is inferred.",
+  "spreadsheets": {
+    "protected": {
+      "sheet": "Protected",
+      "sheetCount": 3,
+      "sheetProtection": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "10",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "20",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "C1": {
+          "type": "number",
+          "value": "30",
+          "formula": "A1+B1",
+          "protection": {
+            "locked": false,
+            "formulaHidden": true
+          }
+        },
+        "D1": {
+          "type": "number",
+          "value": "30",
+          "formula": "A1+B1",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "E1": {
+          "type": "number",
+          "value": "40",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "H1": {
+          "type": "number",
+          "value": "46341",
+          "format": "yyyy-mm-dd",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A2": {
+          "type": "number",
+          "value": "5",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A3": {
+          "type": "number",
+          "value": "5",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "F1": {
+          "type": "string",
+          "value": "Editable 世界",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "I1": {
+          "type": "string",
+          "value": "first\nsecond",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "G1": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B2": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "B3": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "A4": {
+          "type": "string",
+          "value": "column default",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "B4": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      }
+    },
+    "unprotected": {
+      "sheet": "Unprotected",
+      "sheetCount": 3,
+      "sheetProtection": false,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "10",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "20",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "C1": {
+          "type": "number",
+          "value": "30",
+          "formula": "A1+B1",
+          "protection": {
+            "locked": false,
+            "formulaHidden": true
+          }
+        },
+        "D1": {
+          "type": "number",
+          "value": "30",
+          "formula": "A1+B1",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "E1": {
+          "type": "number",
+          "value": "40",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "H1": {
+          "type": "number",
+          "value": "46341",
+          "format": "yyyy-mm-dd",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A2": {
+          "type": "number",
+          "value": "5",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A3": {
+          "type": "number",
+          "value": "5",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "F1": {
+          "type": "string",
+          "value": "Editable 世界",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "I1": {
+          "type": "string",
+          "value": "first\nsecond",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "G1": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B2": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "B3": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "A4": {
+          "type": "string",
+          "value": "column default",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "B4": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      }
+    },
+    "explicit-false": {
+      "sheet": "ExplicitFalse",
+      "sheetCount": 3,
+      "sheetProtection": false,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "10",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "20",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "C1": {
+          "type": "number",
+          "value": "30",
+          "formula": "A1+B1",
+          "protection": {
+            "locked": false,
+            "formulaHidden": true
+          }
+        },
+        "D1": {
+          "type": "number",
+          "value": "30",
+          "formula": "A1+B1",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "E1": {
+          "type": "number",
+          "value": "40",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "H1": {
+          "type": "number",
+          "value": "46341",
+          "format": "yyyy-mm-dd",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A2": {
+          "type": "number",
+          "value": "5",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A3": {
+          "type": "number",
+          "value": "5",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "F1": {
+          "type": "string",
+          "value": "Editable 世界",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "I1": {
+          "type": "string",
+          "value": "first\nsecond",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "G1": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B2": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "B3": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "A4": {
+          "type": "string",
+          "value": "column default",
+          "protection": {
+            "locked": true,
+            "formulaHidden": false
+          }
+        },
+        "B4": {
+          "type": "blank",
+          "value": "",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      }
+    }
+  }
+}

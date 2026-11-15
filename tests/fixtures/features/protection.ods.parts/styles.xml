@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:styles>
+    <style:style style:name="Unlocked" style:family="table-cell"><style:table-cell-properties style:cell-protect="none"/></style:style>
+    <style:style style:name="HiddenFormula" style:family="table-cell"><style:table-cell-properties style:cell-protect="formula-hidden"/></style:style>
+    <style:style style:name="LockedHidden" style:family="table-cell"><style:table-cell-properties style:cell-protect="protected formula-hidden"/></style:style>
+  </office:styles>
+</office:document-styles>
