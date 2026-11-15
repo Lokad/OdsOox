@@ -517,5 +517,12 @@
     "source": "tests/fixtures/features/character-spacing.odt.xml",
     "expectations": "tests/fixtures/features/character-spacing-expectations.json",
     "intents": ["character-spacing"]
+  },
+  {
+    "name": "text-position",
+    "family": "odt",
+    "source": "tests/fixtures/features/text-position.odt.xml",
+    "expectations": "tests/fixtures/features/text-position-expectations.json",
+    "intents": ["text-position"]
   }
 ]

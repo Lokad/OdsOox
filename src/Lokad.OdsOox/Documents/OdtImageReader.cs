@@ -147,7 +147,7 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
                     _ => UnsupportedShift()
                 };
                 baseline = (int)decimal.Round(shift / 6350m, 0, MidpointRounding.AwayFromZero);
-                if (baseline is < -31680 or > 31680) { Limit(); }
+                baseline = DocxWriter.ValidateBaseline(baseline, context);
             }
             else
             {

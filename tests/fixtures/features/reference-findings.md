@@ -107,6 +107,16 @@ renders like source-off in that reader but fails the independent effective-thres
 this comparison artifact is unqualified. Native thresholds preserve both Boolean states throughout
 the supported font-size range; general shaping and future font-size edits remain unqualified.
 
+Text-position controls preserve automatic super/subscript and explicit shifts/heights. Nine of eleven
+isolated source/actual-target pairs have identical unmasked 96 dpi pixels; four have exact glyph
+origins. Numeric placement retains about 0.05 pt coordinate differences. Embedded font programs
+partition glyphs differently; raw hashes remain unequal, while actual ASCII glyph outlines/advances
+agree. Explicit-height automatic placement uses a converter-chosen baseline; source/target differences
+remain. Writer clamps heights above 100% and its export simplifies named custom positions/heights;
+the converter instead retains authored explicit sizes. Note anchors retain baseline/subscript on
+import, but Writer drops physical shifts on native note references; explicit citation height also
+differs in the overlapping-parent control. These checks do not establish general editor parity.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

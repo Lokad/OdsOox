@@ -34,6 +34,8 @@ internal sealed class NativeRunProperties(XDocument styles)
     public string? ComplexSize(XElement run) => Scalar(run, "szCs", "val");
     public string? KerningThreshold(XElement run) => Scalar(run, "kern", "val");
     public string CharacterSpacing(XElement run) => Scalar(run, "spacing", "val") ?? "0";
+    public string BaselinePosition(XElement run) => Scalar(run, "position", "val") ?? "0";
+    public string VerticalAlignment(XElement run) => Scalar(run, "vertAlign", "val") ?? "baseline";
     public string? Font(XElement run) => Font(run, "ascii");
     public string? Font(XElement run, string attribute)
     {

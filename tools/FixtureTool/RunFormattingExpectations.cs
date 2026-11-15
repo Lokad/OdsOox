@@ -25,6 +25,11 @@ public static class RunFormattingExpectations
                 CheckSize("size", resolver.Size(run)); CheckSize("complexSize", resolver.ComplexSize(run));
                 CheckFlag("bold", resolver.Bold(run)); CheckFlag("italic", resolver.Italic(run));
                 CheckFlag("complexBold", resolver.ComplexBold(run)); CheckFlag("complexItalic", resolver.ComplexItalic(run));
+                if (item.TryGetProperty("baselinePosition", out var baseline)
+                    && (!int.TryParse(resolver.BaselinePosition(run), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var offset) || offset != baseline.GetInt32()))
+                { errors.Add("Run formatting differs: baselinePosition"); }
+                if (item.TryGetProperty("verticalAlignment", out var alignment) && resolver.VerticalAlignment(run) != alignment.GetString())
+                { errors.Add("Run formatting differs: verticalAlignment"); }
                 if (item.TryGetProperty("characterSpacing", out var spacing)
                     && (!int.TryParse(resolver.CharacterSpacing(run), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var units) || units != spacing.GetInt32()))
                 { errors.Add("Run formatting differs: characterSpacing"); }

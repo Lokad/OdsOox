@@ -181,6 +181,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 format = format with { Kerning = token is "true" };
             }
             else if (ns == Fo && name == "letter-spacing") { format = format with { CharacterSpacing = ReadCharacterSpacing(value) }; }
+            else if (ns == Style && name == "text-position")
+            { format = format with { Position = OdtTextPosition.Parse(value, context) }; styles.UseTextPosition(); }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }

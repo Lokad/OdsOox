@@ -353,7 +353,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.HasAsianFormatting, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, links, budget, context);
         if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
@@ -560,7 +560,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.HasAsianFormatting, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, links, budget, context);
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         if (index is not null) { await paragraph.BeginIndexAsync(index).ConfigureAwait(false); }
         await paragraph.FinishAsync().ConfigureAwait(false);
@@ -711,7 +711,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task WriteNoteCarrierAsync(XmlWriter writer)
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.HasAsianFormatting, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, links, budget, context);
         await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);

@@ -19,6 +19,7 @@ internal sealed record WordRunFormat
     public bool? Strike { get; init; }
     public bool? Kerning { get; init; }
     public int? CharacterSpacing { get; init; }
+    public OdtTextPosition? Position { get; init; }
     public string? Color { get; init; }
     public TextLanguage LatinLanguage { get; init; }
     public TextLanguage AsianLanguage { get; init; }
@@ -34,21 +35,33 @@ internal sealed record WordRunFormat
     public bool HasAsianFormatting => AsianSize is not null || AsianBold is not null || AsianItalic is not null;
     public bool NeedsAsianFormatting => (AsianSize ?? Size)?.HalfPoints != Size?.HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
     public WordRunFormat ForAsian() => this with { Size = AsianSize ?? Size, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic };
+    public bool NeedsComplexPosition => Position is { UsesFontBasis: true } && (ComplexSize ?? Size)?.Value != Size?.Value;
+    public WordRunFormat ForComplexPosition() => this with { Size = ComplexSize ?? Size };
+    // A relative character-style placement cannot be compiled before its use-site
+    // font is known. Every actual run emits the resolved placement directly.
+    public WordRunFormat ForStyle() => Size is null && Position is { NeedsFont: true } ? this with { Position = null } : this;
     public WordRunFormat ForLabel(string text, ConversionContext context)
     {
-        if (!NeedsAsianFormatting) { return this; }
-        var previous = TextScript.Latin; var latin = false; var asian = false;
+        if (!NeedsAsianFormatting && !NeedsComplexPosition) { return this; }
+        var previous = TextScript.Latin; var latin = false; var asian = false; var complex = false;
         foreach (var rune in text.EnumerateRunes())
         {
             context.CancellationToken.ThrowIfCancellationRequested(); previous = OdtTextScript.Advance(rune, previous);
-            latin |= previous == TextScript.Latin; asian |= previous == TextScript.Asian;
+            latin |= previous == TextScript.Latin; asian |= previous == TextScript.Asian; complex |= previous == TextScript.Complex;
         }
-        if (latin && asian)
+        if (NeedsAsianFormatting && latin && asian)
         {
             context.Unsupported("Different East Asian and Latin metrics within one native label require loss permission; Latin metrics are retained.");
             return this;
         }
-        return asian ? ForAsian() : this;
+        if (Position is { UsesFontBasis: true } && complex
+            && ((latin && (ComplexSize ?? Size)?.Value != Size?.Value)
+                || (asian && (ComplexSize ?? Size)?.Value != (AsianSize ?? Size)?.Value)))
+        {
+            context.Unsupported("Different script-relative baseline offsets within one native label require loss permission; the Latin offset is retained.");
+            return this;
+        }
+        return asian ? ForAsian() : complex && NeedsComplexPosition ? ForComplexPosition() : this;
     }
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
@@ -57,6 +70,7 @@ internal sealed record WordRunFormat
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
+        Position = child.Position ?? Position,
         Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
@@ -191,6 +205,9 @@ internal sealed class TextStyles : IDisposable
     public bool HasLayoutControls { get; private set; }
     public bool HasAsianFormatting { get; private set; }
     public void UseAsianFormatting() => HasAsianFormatting = true;
+    private bool hasTextPosition;
+    public bool NeedsScriptTracking => HasAsianFormatting || hasTextPosition;
+    public void UseTextPosition() => hasTextPosition = true;
     public bool HasContextualSpacing { get; private set; }
     public void UseContextualSpacing() => HasContextualSpacing = true;
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;

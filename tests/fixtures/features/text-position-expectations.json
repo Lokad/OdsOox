@@ -1,0 +1,25 @@
+{
+  "documents": {
+    "text-position": {
+      "paragraphs": ["HxO", "HxO", "HxO", "HxO", "HxO", "HunvO", "HxO", "HxO", "HxO", "HxO", "A漢אB"],
+      "runFormatting": [
+        { "text": "x", "paragraph": 0, "size": 40, "verticalAlignment": "superscript", "baselinePosition": 0 },
+        { "text": "x", "paragraph": 1, "size": 40, "verticalAlignment": "subscript", "baselinePosition": 0 },
+        { "text": "x", "paragraph": 2, "size": 20, "verticalAlignment": "baseline", "baselinePosition": 10 },
+        { "text": "x", "paragraph": 3, "size": 20, "verticalAlignment": "baseline", "baselinePosition": -10 },
+        { "text": "x", "paragraph": 4, "size": 20, "verticalAlignment": "baseline", "baselinePosition": 10 },
+        { "text": "u", "paragraph": 5, "size": 20, "verticalAlignment": "baseline", "baselinePosition": 10 },
+        { "text": "n", "paragraph": 5, "size": 40, "verticalAlignment": "baseline", "baselinePosition": 0 },
+        { "text": "v", "paragraph": 5, "size": 20, "verticalAlignment": "baseline", "baselinePosition": 10 },
+        { "text": "x", "paragraph": 6, "size": 20, "verticalAlignment": "baseline", "baselinePosition": 0 },
+        { "text": "x", "paragraph": 7, "size": 40, "verticalAlignment": "baseline", "baselinePosition": -10 },
+        { "text": "x", "paragraph": 8, "size": 20, "verticalAlignment": "baseline", "baselinePosition": 13 },
+        { "text": "x", "paragraph": 9, "size": 60, "verticalAlignment": "baseline", "baselinePosition": -3 },
+        { "text": "A", "paragraph": 10, "size": 20, "baselinePosition": 10 },
+        { "text": "漢", "paragraph": 10, "size": 16, "baselinePosition": 8 },
+        { "text": "א", "paragraph": 10, "complexSize": 12, "baselinePosition": 6 },
+        { "text": "B", "paragraph": 10, "size": 20, "baselinePosition": 10 }
+      ]
+    }
+  }
+}

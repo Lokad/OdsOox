@@ -58,6 +58,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Formatting | Supported subset |
 | --- | --- |
 | Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
+| Run placement | Superscript/subscript, percentage offsets, relative heights and baseline resets |
 | Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, mixed-script autospace, keep controls and paired widow/orphan limits |
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
@@ -123,6 +124,20 @@ to twips within ±22 inches; pixel lengths require diagnosed loss. Kerning maps 
 threshold that preserves on/off across the supported 1–1638 pt range. This flattens the Boolean
 policy rather than promising arbitrary future font-size edits. Pinned Writer treats every nonzero
 native kerning threshold as enabled, so off retention does not establish identical rendering there.
+
+`style:text-position` inherits as one position/height group. Bare `super`/`sub` uses native automatic
+alignment and reader-chosen height. Numeric positions use the current script's unscaled font height;
+an omitted height chooses 58% for nonzero placement, 100% at baseline. With an explicit height and
+automatic direction, conversion chooses a 33% rise or 8% drop. Offsets and scaled sizes round once
+to half-points, within ±22 inches and 1–1638 pt respectively. Invalid groups fail; unrepresentable
+offsets/heights fail with `FormatLimit`.
+
+Relative character-style placement is compiled at each use, where the actual font is known.
+Unbound style definitions cannot retain an editable relative placement expression. Selected script
+runs preserve their current metrics; inactive script properties and future edits can differ.
+Size-dependent numbering placement without a bound font, or different offsets within one mixed-script
+label, needs diagnosed loss. Automatic placement, custom heights and reader-dependent font metrics
+do not certify identical rendered baselines across applications.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 
@@ -226,6 +241,7 @@ Names/title/description, inherited mirrors and whole-picture hyperlinks survive.
 get distinct IDs. First-physical-page frames before body blocks attach to the first paragraph;
 a leading table/picture-only body needs a one-twip carrier. Other standalone/later-page frames
 require pagination support and are unsupported.
+Inline image and text baseline shifts compose under the same ±22-inch compatibility bound.
 
 Other media/base64/external sources, image text, frame objects, crop/rotation/effects, conditional
 mirrors and dynamic wrap are unsupported. Missing dimensions need diagnosed intrinsic-size/aspect
@@ -263,8 +279,9 @@ in stories require loss permission. Automatic next-master changes selecting diff
 unsupported. Extents/minima must leave positive content/body height.
 
 Body footnotes/endnotes become native references and separate parts using the ordinary content
-path. Citation/body/default styles, custom marks, supported numbering formats, starts, continuous
-numbering and footnote page restarts survive. Custom marks do not advance automatic counters.
+path. Custom marks, supported numbering formats, starts, continuous numbering and footnote page
+restarts survive. Reference/body citation-style selections are currently interchanged; differing
+citation styles can change formatting. Custom marks do not advance automatic counters.
 Defaults are decimal footnotes/lower-Roman endnotes starting at one; placement is page-bottom/
 document-end. Each repeated note gets a new native body/ID. Cross-story links remain possible.
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices

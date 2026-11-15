@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="paragraph">
+      <style:paragraph-properties fo:line-height="48pt"/>
+      <style:text-properties fo:font-family="Arial" fo:font-size="20pt" style:font-family-asian="Arial" style:font-size-asian="20pt" style:font-family-complex="Arial" style:font-size-complex="20pt" fo:language="en" fo:country="US"/>
+    </style:default-style>
+    <style:style style:name="Start" style:family="paragraph" style:master-page-name="Page"/>
+    <style:style style:name="Super" style:family="text"><style:text-properties style:text-position="super"/></style:style>
+    <style:style style:name="Sub" style:family="text"><style:text-properties style:text-position="sub"/></style:style>
+    <style:style style:name="Up" style:family="text"><style:text-properties style:text-position="25% 50%"/></style:style>
+    <style:style style:name="Down" style:family="text"><style:text-properties style:text-position="-25% 50%"/></style:style>
+    <style:style style:name="Inherited" style:family="text" style:parent-style-name="Up"/>
+    <style:style style:name="Reset" style:family="text" style:parent-style-name="Up"><style:text-properties style:text-position="0% 100%"/></style:style>
+    <style:style style:name="Shrink" style:family="text"><style:text-properties style:text-position="0% 50%"/></style:style>
+    <style:style style:name="SizedSuper" style:family="text"><style:text-properties style:text-position="super 50%"/></style:style>
+    <style:style style:name="LargerSub" style:family="text"><style:text-properties style:text-position="sub 150%"/></style:style>
+    <style:style style:name="Mixed" style:family="text"><style:text-properties style:text-position="25% 50%" fo:font-size="20pt" style:font-size-asian="16pt" style:font-size-complex="12pt"/></style:style>
+  </office:styles>
+  <office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in"/></style:page-layout></office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+</office:document-styles>

@@ -10,6 +10,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+    internal const int MaximumBaselineHalfPoints = 3168;
     private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
@@ -67,7 +68,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Start(writer, "styles").ConfigureAwait(false);
             await Start(writer, "docDefaults").ConfigureAwait(false);
             await Start(writer, "rPrDefault").ConfigureAwait(false);
-            await WriteRunPropertiesAsync(writer, styles.Default.Run, null).ConfigureAwait(false);
+            await WriteRunPropertiesAsync(writer, styles.Default.Run, null, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
             await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null, null, styles.RelativeTabs, context).ConfigureAwait(false);
@@ -91,7 +92,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     await WriteNextStyleAsync(styles.NextParagraphStyle(definition)).ConfigureAwait(false);
                     await WriteParagraphPropertiesAsync(writer, null, paragraph, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
                 }
-                await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, definition.Key.Paragraph ? format.Run : format.Run.ForStyle(), null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
                 if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
@@ -124,7 +125,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", name).ConfigureAwait(false);
                 await WriteNextStyleAsync(next).ConfigureAwait(false);
                 await WriteParagraphPropertiesAsync(writer, null, paragraph with { ContextualSpacing = true }, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
-                await WriteRunPropertiesAsync(writer, font, null).ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, font, null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
 
@@ -134,7 +135,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "type", "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", AsianStyleId(id)).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
-                await WriteRunPropertiesAsync(writer, format.ForAsian(), null).ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, format.ForAsian().ForStyle(), null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
@@ -373,19 +374,38 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null).ConfigureAwait(false); }
+        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, context).ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style)
-        => await WriteRunPropertiesAsync(writer, format, style, 0).ConfigureAwait(false);
+    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, ConversionContext context)
+        => await WriteRunPropertiesAsync(writer, format, style, 0, false, context).ConfigureAwait(false);
 
-    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline)
-        => await WriteRunPropertiesAsync(writer, format, style, baseline, false).ConfigureAwait(false);
-
-    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript)
+    public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, ConversionContext context)
     {
+        baseline = ValidateBaseline(baseline, context);
+        var size = format.Size;
+        var complexSize = format.ComplexSize;
+        string? vertical = superscript ? "superscript" : null;
+        var explicitPosition = format.Position is not null;
+        if (format.Position is { } position)
+        {
+            if (position.Automatic) { vertical = position.Alignment; }
+            else if (!position.NeedsFont) { vertical = "baseline"; }
+            else if (size is { } basis)
+            {
+                baseline = ValidateBaseline((long)baseline + position.ResolveOffset(basis, context), context);
+                size = position.ResolveHeight(basis, context);
+                complexSize = complexSize is { } complex ? position.ResolveHeight(complex, context) : null;
+                vertical = "baseline";
+            }
+            else
+            {
+                context.Unsupported("Explicit text position or height without a bound font size has no native mapping; inherited placement and size are retained.");
+                explicitPosition = false;
+            }
+        }
         await Start(writer, "rPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
         if (format.Font is not null || format.AsianFont is not null || format.ComplexFont is not null)
@@ -412,15 +432,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         // is 1–1638 pt, so 1 pt enables it and 1638.5 pt disables it without relying
         // on the reader-specific interpretation of a zero threshold.
         if (format.Kerning is { } kerning) { await Value(writer, "kern", kerning ? "2" : "3277").ConfigureAwait(false); }
-        if (baseline != 0) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
-        if (format.Size is { } size) { await Value(writer, "sz", Invariant(size.HalfPoints)).ConfigureAwait(false); }
-        if (format.ComplexSize is { } complexSize) { await Value(writer, "szCs", Invariant(complexSize.HalfPoints)).ConfigureAwait(false); }
+        if (baseline != 0 || explicitPosition) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
+        if (size is { } latinHeight) { await Value(writer, "sz", Invariant(latinHeight.HalfPoints)).ConfigureAwait(false); }
+        if (complexSize is { } complexHeight) { await Value(writer, "szCs", Invariant(complexHeight.HalfPoints)).ConfigureAwait(false); }
         if (format.UnderlineEnabled is not null || format.UnderlineType is not null)
         {
             var underline = format.UnderlineEnabled == false || format.UnderlineType == "none" ? "none" : format.UnderlineType ?? "single";
             await Value(writer, "u", underline).ConfigureAwait(false);
         }
-        if (superscript) { await Value(writer, "vertAlign", "superscript").ConfigureAwait(false); }
+        if (vertical is not null) { await Value(writer, "vertAlign", vertical).ConfigureAwait(false); }
         if (format.LatinLanguage.Value is not null || format.AsianLanguage.Value is not null || format.ComplexLanguage.Value is not null)
         {
             await Start(writer, "lang").ConfigureAwait(false);
@@ -433,6 +453,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static Task Start(XmlWriter writer, string element) => writer.WriteStartElementAsync("w", element, Main);
+    public static int ValidateBaseline(long halfPoints, ConversionContext context)
+    {
+        if (halfPoints is < -MaximumBaselineHalfPoints or > MaximumBaselineHalfPoints)
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The run baseline offset exceeds the 22-inch compatibility profile."); }
+        return (int)halfPoints;
+    }
     public static string AsianStyleId(string? id) => id is null ? "ADefault" : "A" + id;
     public static string ContextualStyleId(string? id) => id is null ? "CDefault" : "C" + id;
     public static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);

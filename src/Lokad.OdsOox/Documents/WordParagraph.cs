@@ -302,7 +302,7 @@ internal sealed class WordParagraph : IDisposable
         if (buffer.Length == 0 || bufferedFont is null) { return; }
         await SwitchLinkAsync(bufferedLink).ConfigureAwait(false);
         var text = buffer.ToString();
-        if (!bufferedFont.NeedsAsianFormatting)
+        if (!bufferedFont.NeedsAsianFormatting && !bufferedFont.NeedsComplexPosition)
         {
             if (trackScripts) { foreach (var rune in text.EnumerateRunes()) { textScript = OdtTextScript.Advance(rune, textScript); } }
             await RunAsync(text, bufferedFont, bufferedStyle).ConfigureAwait(false);
@@ -310,26 +310,30 @@ internal sealed class WordParagraph : IDisposable
         else
         {
             // The paragraph owner covers this bounded snapshot, one substring and the
-            // selected format through each awaited write; source text never accumulates.
+            // selected formats through each awaited write; source text never accumulates.
             var asianFont = bufferedFont.ForAsian(); var asianId = DocxWriter.AsianStyleId(bufferedStyle);
+            var complexFont = bufferedFont.NeedsComplexPosition ? bufferedFont.ForComplexPosition() : bufferedFont;
             var start = 0;
             while (start < text.Length)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var end = Segment(start, out var asian);
-                await RunAsync(start == 0 && end == text.Length ? text : text[start..end], asian ? asianFont : bufferedFont, asian ? asianId : bufferedStyle).ConfigureAwait(false);
+                var end = Segment(start, out var script);
+                var selected = script == TextScript.Asian ? asianFont : script == TextScript.Complex ? complexFont : bufferedFont;
+                await RunAsync(start == 0 && end == text.Length ? text : text[start..end], selected, script == TextScript.Asian ? asianId : bufferedStyle).ConfigureAwait(false);
                 start = end;
             }
-            int Segment(int start, out bool asian)
+            int Segment(int start, out TextScript selectedScript)
             {
-                var end = start; asian = false;
+                var end = start; selectedScript = TextScript.Latin;
                 while (end < text.Length)
                 {
                     if (Rune.DecodeFromUtf16(text.AsSpan(end), out var rune, out var consumed) != OperationStatus.Done)
                     { context.Invalid("A text run contains an incomplete Unicode scalar."); }
-                    var script = OdtTextScript.Advance(rune, textScript); var selected = script == TextScript.Asian;
-                    if (end == start) { asian = selected; }
-                    else if (selected != asian) { break; }
+                    var script = OdtTextScript.Advance(rune, textScript);
+                    var selected = script == TextScript.Asian && bufferedFont.NeedsAsianFormatting ? TextScript.Asian
+                        : script == TextScript.Complex && bufferedFont.NeedsComplexPosition ? TextScript.Complex : TextScript.Latin;
+                    if (end == start) { selectedScript = selected; }
+                    else if (selected != selectedScript) { break; }
                     textScript = script; end += consumed;
                 }
                 return end;
@@ -414,7 +418,7 @@ internal sealed class WordParagraph : IDisposable
     private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript)
     {
         value.ValidateLanguages(context);
-        return DocxWriter.WriteRunPropertiesAsync(writer, value, id, baseline, superscript);
+        return DocxWriter.WriteRunPropertiesAsync(writer, value, id, baseline, superscript, context);
     }
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }
