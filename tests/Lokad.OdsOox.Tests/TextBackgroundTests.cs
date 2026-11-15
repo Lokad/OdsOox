@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.DocumentOutputAssertions;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -171,10 +172,4 @@ public sealed class TextBackgroundTests
     private static MemoryStream Source(string attributes, bool paragraph) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>",
         "<style:style style:name=\"P\" style:family=\"paragraph\"><style:" + (paragraph ? "paragraph" : "text") + "-properties " + attributes + "/></style:style>", "");
 
-    internal static async Task Inspect(byte[] bytes, Action<string> inspect)
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
-        try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); inspect(path); }
-        finally { File.Delete(path); }
-    }
 }

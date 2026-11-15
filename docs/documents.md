@@ -71,7 +71,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 
 | Formatting | Supported subset |
 | --- | --- |
-| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
+| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB/automatic color, solid single/double underline, solid strike/removal |
 | Run placement | Superscript/subscript, percentage offsets, relative heights and baseline resets |
 | Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, mixed-script autospace, keep controls and paired widow/orphan limits |
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
@@ -154,6 +154,13 @@ label, needs diagnosed loss. Automatic placement, custom heights and reader-depe
 do not certify identical rendered baselines across applications.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
+
+`style:use-window-font-color="true"` selects native automatic text color; `false` restores the
+separately inherited `fo:color`, with black as the unbound default. Changing RGB alone leaves an
+inherited automatic selector active. This applies to spans, paragraphs, cells, notes, stories and
+labels. Light/dark thresholds and the actual window foreground depend on the reader/system.
+Pinned Writer can discard a dormant parent RGB or treat a child RGB as disabling automatic color;
+equivalent explicit source controls retain the intended colors.
 
 Horizontal paragraph writing modes `lr-tb`/`lr` and `rl-tb`/`rl` map to native paragraph direction.
 Inheritance and explicit resets survive. `page` resets to the containing layout's LTR direction

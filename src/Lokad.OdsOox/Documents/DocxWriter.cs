@@ -436,7 +436,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.ComplexItalic is { } complexItalic) { await Value(writer, "iCs", complexItalic ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
-        if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
+        if (format.AutomaticColor == true) { await Value(writer, "color", "auto").ConfigureAwait(false); }
+        else if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
+        else if (format.AutomaticColor == false) { await Value(writer, "color", "000000").ConfigureAwait(false); }
         if (format.CharacterSpacing is { } spacing) { await Value(writer, "spacing", Invariant(spacing)).ConfigureAwait(false); }
         // ODF uses a Boolean; native kerning is a size threshold. Every admitted font
         // is 1–1638 pt, so 1 pt enables it and 1638.5 pt disables it without relying

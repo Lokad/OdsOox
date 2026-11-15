@@ -37,6 +37,16 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Automatic text color preserves a selector separately from its inherited RGB value. Pinned Writer
+source import can discard that dormant RGB when a child disables the selector, or interpret a new
+RGB as disabling an inherited selector. Equivalent explicit sources recover the intended colors and
+produce byte-identical native output. Light/dark and fixed-color controls match unmasked pixels.
+Actual cell-background edits retain black/white adaptive text and fixed red, with exact source/target
+glyphs and pixels. Legacy paragraph-background setters can report a changed value while paint stays
+unchanged; they cannot alone qualify an edit. Leading-table source controls also retain a 0.7874-inch
+margin where the target uses the authored one-inch first master; an explicit initial page assignment
+aligns those controls. The original margin and color differences remain separate.
+
 Text/paragraph background controls retain exact fonts, glyphs and unmasked pixels for solid colors,
 inheritance, common-style resets and the mixed five-page fixture, including transparent text over a
 colored cell. An automatic paragraph's transparent reset instead retains the parent's paint in the

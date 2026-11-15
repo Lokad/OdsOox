@@ -620,6 +620,13 @@
     "intents": ["text-backgrounds", "text-background-content"]
   },
   {
+    "name": "automatic-text-color",
+    "family": "odt",
+    "source": "tests/fixtures/features/automatic-text-color.odt.xml",
+    "expectations": "tests/fixtures/features/automatic-text-color-expectations.json",
+    "intents": ["automatic-color", "automatic-color-content"]
+  },
+  {
     "name": "link-updates",
     "family": "ods",
     "source": "tests/fixtures/features/link-updates.ods.xml",

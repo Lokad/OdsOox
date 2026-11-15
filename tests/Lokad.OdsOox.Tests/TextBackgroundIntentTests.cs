@@ -67,7 +67,7 @@ public sealed class TextBackgroundIntentTests(TextBackgroundIntentFixture fixtur
             document.Descendants(W + "p").First().Descendants(W + "shd").Remove(); Write(zip, "word/document.xml", document);
         }
         NativeDocumentMutation.Redirect(bytes, original, active, kind); var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-backgrounds-expectations.json");
-        await TextBackgroundTests.Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "text-backgrounds")));
+        await DocumentOutputAssertions.Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "text-backgrounds")));
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
         {
             var document = TextDocumentConversionTests.Read(zip, "word/" + active);
@@ -75,7 +75,7 @@ public sealed class TextBackgroundIntentTests(TextBackgroundIntentFixture fixtur
                 : document.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Base").Element(W + "rPr");
             properties?.Element(W + "shd")?.SetAttributeValue(W + "fill", "FF0000"); Write(zip, "word/" + active, document);
         }
-        await TextBackgroundTests.Inspect(bytes.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "text-backgrounds")); Assert.Empty(ContentExpectations.Check(path, expected, "text-background-content")); });
+        await DocumentOutputAssertions.Inspect(bytes.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "text-backgrounds")); Assert.Empty(ContentExpectations.Check(path, expected, "text-background-content")); });
     }
 
     private static void Write(ZipArchive zip, string part, XDocument document) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); document.Save(stream); }

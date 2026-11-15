@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Column" style:family="table-column"><style:table-column-properties style:column-width="6.5in"/></style:style>
+    <style:style style:name="Table" style:family="table"><style:table-properties style:width="6.5in" table:align="left"/></style:style>
+    <style:style style:name="Cell" style:family="table-cell"><style:table-cell-properties fo:background-color="#000000"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="First">Automatic light</text:p>
+    <text:p text:style-name="Dark">Automatic dark</text:p>
+    <text:p text:style-name="Fixed">Fixed red</text:p>
+    <text:p text:style-name="Green">Fixed green</text:p>
+    <text:p text:style-name="Changed">Still automatic</text:p>
+    <text:p text:style-name="Base">Outer auto<text:span text:style-name="Off"> Fixed first<text:span text:style-name="On"> Auto again</text:span> Fixed again</text:span> Outer again</text:p>
+    <text:p text:style-name="Base"><text:span text:style-name="ColorOnly">Auto over green<text:span text:style-name="Off"> Saved green</text:span></text:span></text:p>
+    <table:table table:name="Grid" table:style-name="Table"><table:table-column table:style-name="Column"/><table:table-row><table:table-cell table:style-name="Cell"><text:p text:style-name="CellAuto">Automatic cell</text:p></table:table-cell></table:table-row></table:table>
+  </office:text></office:body>
+</office:document-content>

@@ -188,6 +188,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
                 format = format with { Color = rgb };
             }
+            else if (ns == Style && name == "use-window-font-color")
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var automatic)) { context.Invalid("The automatic text color flag is not an ODF boolean."); }
+                format = format with { AutomaticColor = automatic };
+            }
             else if (ns == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
             else if (ns == Style && name == "text-underline-style") { format = format with { UnderlineEnabled = Choice(value, "solid", "none") }; }
             else if (ns == Style && name == "text-underline-type")

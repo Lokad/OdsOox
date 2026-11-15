@@ -1,0 +1,24 @@
+{
+  "license": "MIT; independent automatic-color policy, dormant RGB and text intent.",
+  "documents": {
+    "automatic-color": {
+      "paragraphs": ["Automatic light", "Automatic dark", "Fixed red", "Fixed green", "Still automatic", "Outer auto Fixed first Auto again Fixed again Outer again", "Auto over green Saved green", "Automatic cell"],
+      "runFormatting": [
+        {"text": "Automatic light", "color": "auto"}, {"text": "Automatic dark", "color": "auto"},
+        {"text": "Fixed red", "color": "AA0000"}, {"text": "Fixed green", "color": "00FF00"},
+        {"text": "Still automatic", "color": "auto"}, {"text": "Outer auto", "color": "auto"},
+        {"text": "Fixed first", "color": "AA0000"}, {"text": "Auto again", "color": "auto"},
+        {"text": "Fixed again", "color": "AA0000"}, {"text": "Outer again", "color": "auto"},
+        {"text": "Auto over green", "color": "auto"}, {"text": "Saved green", "color": "006600"},
+        {"text": "Automatic cell", "color": "auto"}
+      ],
+      "paragraphFormatting": [
+        {"index": 0, "background": "FFFFFF"}, {"index": 1, "background": "000000"},
+        {"index": 2, "background": "000000"}, {"index": 3, "background": "000000"},
+        {"index": 4, "background": "FFFFFF"}, {"index": 5, "background": "FFFFFF"},
+        {"index": 6, "background": "FFFFFF"}, {"index": 7, "background": "transparent"}
+      ]
+    },
+    "automatic-color-content": {"paragraphs": ["Automatic light", "Automatic dark", "Fixed red", "Fixed green", "Still automatic", "Outer auto Fixed first Auto again Fixed again Outer again", "Auto over green Saved green", "Automatic cell"]}
+  }
+}

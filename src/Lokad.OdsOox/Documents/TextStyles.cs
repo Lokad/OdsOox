@@ -24,6 +24,7 @@ internal sealed record WordRunFormat
     public int? CharacterSpacing { get; init; }
     public OdtTextPosition? Position { get; init; }
     public string? Color { get; init; }
+    public bool? AutomaticColor { get; init; }
     public WordBackground? Background { get; init; }
     public TextLanguage LatinLanguage { get; init; }
     public TextLanguage AsianLanguage { get; init; }
@@ -75,7 +76,8 @@ internal sealed record WordRunFormat
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position,
-        Color = child.Color ?? Color, Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
+        Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,
+        Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
     };

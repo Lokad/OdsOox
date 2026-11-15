@@ -29,7 +29,17 @@ internal sealed class NativeRunProperties(XDocument styles)
         { foreach (var style in Chain(root).Reverse()) { if (style.Element(W + "rPr")?.Element(W + name) is { } toggle && Enabled(toggle)) { result = !result; } } }
         return result;
     }
-    public string? Color(XElement run) => Scalar(run, "color", "val");
+    public string? Color(XElement run)
+    {
+        foreach (var properties in Layers(run))
+        {
+            if (properties?.Element(W + "color") is not { } color) { continue; }
+            // A theme reference selects the active color even when a stale val remains.
+            if (color.Attribute(W + "themeColor") is not null) { return null; }
+            return (string?)color.Attribute(W + "val") ?? "auto";
+        }
+        return "auto";
+    }
     public string Background(XElement run)
     {
         var layers = Layers(run).ToArray();
