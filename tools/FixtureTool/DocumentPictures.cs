@@ -16,6 +16,7 @@ public sealed record ImagePlacement
     public string? Description { get; init; }
     public long Width { get; init; }
     public long Height { get; init; }
+    public decimal Opacity { get; init; } = 100000;
     public string Media { get; init; } = "";
     public string Sha256 { get; init; } = "";
     public string HorizontalReference { get; init; } = "";
@@ -39,10 +40,20 @@ public sealed record ImagePlacement
 public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, IReadOnlyList<PicturePart> Parts, IReadOnlyList<string> Errors)
 {
     public static DocumentPictures Read(string path)
-        => Read(path, "word/document.xml");
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var errors = new List<string>();
+        var part = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
+        return part is null ? new([], [], errors) : Read(zip, part, errors);
+    }
     public static DocumentPictures Read(string path, string documentPart)
     {
         using var zip = ZipFile.OpenRead(path);
+        return Read(zip, documentPart, []);
+    }
+
+    private static DocumentPictures Read(ZipArchive zip, string documentPart, List<string> errors)
+    {
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         XNamespace wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
         XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
@@ -53,7 +64,6 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         var relationships = (zip.GetEntry(relationshipPart) is null ? new XDocument() : ReadPart(relationshipPart)).Descendants(rel + "Relationship").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
         var types = ReadPart("[Content_Types].xml").Descendants(ct + "Override").ToDictionary(e => (string?)e.Attribute("PartName") ?? "", e => (string?)e.Attribute("ContentType") ?? "");
         var defaults = ReadPart("[Content_Types].xml").Descendants(ct + "Default").ToDictionary(e => (string?)e.Attribute("Extension") ?? "", e => (string?)e.Attribute("ContentType") ?? "");
-        var errors = new List<string>();
         var parts = new Dictionary<string, PicturePart>();
         foreach (var relationship in relationships.Values.Where(e => (string?)e.Attribute("Type") == r.NamespaceName + "/image"))
         {
@@ -100,6 +110,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                     Paragraph = paragraph, Offset = offset, Inline = inline, Name = (string?)properties?.Attribute("name") ?? "",
                     Title = (string?)properties?.Attribute("title"), Description = (string?)properties?.Attribute("descr"),
                     Width = (long?)extent?.Attribute("cx") ?? 0, Height = (long?)extent?.Attribute("cy") ?? 0, Media = image.Media, Sha256 = image.Sha256,
+                    Opacity = NativeImageOpacity.Read(element.Descendants(a + "blip").SingleOrDefault(), errors),
                     HorizontalReference = (string?)frame.Element(wp + "positionH")?.Attribute("relativeFrom") ?? "",
                     HorizontalPosition = frame.Element(wp + "positionH")?.Elements().FirstOrDefault()?.Value ?? "",
                     VerticalReference = (string?)frame.Element(wp + "positionV")?.Attribute("relativeFrom") ?? "",

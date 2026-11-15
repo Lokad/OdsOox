@@ -376,7 +376,7 @@ public static class ContentExpectations
                 foreach (var error in pictures.Errors) { Require(false, error); }
                 var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
                 var images = imageIntent.EnumerateArray().Select(item => JsonSerializer.Deserialize<ImagePlacement>(item.GetRawText(), options));
-                Require(pictures.Placements.SequenceEqual(images), "Image payload, position, geometry, metadata or click target differs.");
+                Require(pictures.Placements.SequenceEqual(images), "Image payload, opacity, position, geometry, metadata or click target differs.");
                 var parts = intent.GetProperty("imageParts").EnumerateArray().Select(item => JsonSerializer.Deserialize<PicturePart>(item.GetRawText(), options));
                 Require(pictures.Parts.OrderBy(p => p.Sha256, StringComparer.Ordinal).ThenBy(p => p.Media, StringComparer.Ordinal)
                     .SequenceEqual(parts.OrderBy(p => p?.Sha256, StringComparer.Ordinal).ThenBy(p => p?.Media, StringComparer.Ordinal)), "Preserved image-part payloads/types differ.");

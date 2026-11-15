@@ -34,6 +34,7 @@ internal static class XlsxPictureWriter
         await Start("blipFill").ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "blip", A).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync("r", "embed", R, picture.Image.Relationship).ConfigureAwait(false);
+        await ImageOpacity.WriteAsync(writer, picture.Opacity).ConfigureAwait(false);
         await End().ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "stretch", A).ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "fillRect", A).ConfigureAwait(false);

@@ -6,7 +6,7 @@ internal readonly record struct PictureMarker(int Column, int Row, long X, long 
     public bool AbsoluteRow { get; init; }
 }
 internal sealed record SpreadsheetPicture(PackageImage Image, string Name, string? Title, string? Description,
-    PictureMarker? Start, PictureMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical);
+    PictureMarker? Start, PictureMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical, int Opacity);
 internal readonly record struct PicturePlacement(uint Id, SpreadsheetPicture Picture, PictureMarker? Start, PictureMarker? End);
 
 // Retains actual drawing placements and shared source metadata, not ordinary worksheet rows.

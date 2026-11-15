@@ -40,6 +40,7 @@ Names below use the suffix `.ods.xml`.
 | inventory | Original RDF inventory terms, native document/styles bindings, typed cells and styles; separate `inventory-expectations.json` |
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
+| image-opacity | Inherited/default/fractional opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | comments | Note authors/text/fonts, empty/repeated attachments, VML geometry and visibility |
 | validation | Literal numeric/text-length rules, prompts/actions, repeated blank bindings and unchanged invalid data |
 | temporal-validation | Date/time literal bounds, all comparisons, unchanged fractional dates/multi-day durations and native epoch; separate `temporal-validation-expectations.json` |
@@ -65,6 +66,7 @@ Names below use the suffix `.odt.xml`.
 | table-cascade | Per-property cell/row/column/default lookup, empty declarations and explicit resets |
 | document-links | Exact clickable extents, resolved destinations, bookmark ranges/remapping and repeated identities |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
+| image-opacity | Default/named/automatic opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | headings | Actual outline levels, numbering/counters, keep flags and distinct style-assignment metadata |
 | pages | Master/page assignments, geometry, breaks, columns/restoration, numbering and region links |
 | headers | Story variants/clearing, scoped styles, lists/pictures and part-local relationships |

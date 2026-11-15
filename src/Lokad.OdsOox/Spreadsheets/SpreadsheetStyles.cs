@@ -40,6 +40,7 @@ internal sealed record StylePatch
     public PrintStart? PrintStart { get; init; }
     public bool? PictureFlipHorizontal { get; init; }
     public bool? PictureFlipVertical { get; init; }
+    public int? PictureOpacity { get; init; }
 
     public StylePatch Overlay(StylePatch child) => new()
     {
@@ -52,7 +53,8 @@ internal sealed record StylePatch
         Protection = child.Protection ?? Protection,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
-        PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical
+        PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
+        PictureOpacity = child.PictureOpacity ?? PictureOpacity
     };
 }
 

@@ -79,6 +79,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 { value = value with { FlipHorizontal = text.Contains("horizontal", StringComparison.Ordinal), FlipVertical = text.Contains("vertical", StringComparison.Ordinal) }; }
                 else { Unsupported(); }
             }
+            else if (ns == Draw && name == "image-opacity") { value = value with { ImageOpacity = ImageOpacity.Read(reader.Value, context) }; }
             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
             {
                 var length = properties.Length(text, 12700, false);

@@ -263,6 +263,20 @@
     ]
   },
   {
+    "name": "document-image-opacity",
+    "family": "odt",
+    "source": "tests/fixtures/features/image-opacity.odt.xml",
+    "expectations": "tests/fixtures/features/image-opacity-expectations.json",
+    "intents": ["image-opacity"]
+  },
+  {
+    "name": "spreadsheet-image-opacity",
+    "family": "ods",
+    "source": "tests/fixtures/features/image-opacity.ods.xml",
+    "expectations": "tests/fixtures/features/image-opacity-expectations.json",
+    "intents": ["image-opacity"]
+  },
+  {
     "name": "headings",
     "family": "odt",
     "source": "tests/fixtures/features/headings.odt.xml",

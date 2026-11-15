@@ -11,7 +11,7 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class SpreadsheetPictures
 {
     private sealed record Picture(string Name, string? Title, string? Description, string Anchor, string ImageSha256,
-        bool FlipHorizontal, bool FlipVertical, long[] Start, long[] End, long[] Position, long[] Extent);
+        bool FlipHorizontal, bool FlipVertical, decimal Opacity, long[] Start, long[] End, long[] Position, long[] Extent);
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
@@ -51,7 +51,7 @@ public static class SpreadsheetPictures
                 var position = anchor.Element(x + "pos") ?? transform?.Element(a + "off");
                 using var stream = (zip.GetEntry(imagePart) ?? throw new InvalidDataException("Missing picture bytes.")).Open();
                 actual.Add(new((string?)props?.Attribute("name") ?? "", (string?)props?.Attribute("title"), (string?)props?.Attribute("descr"), mode,
-                    Convert.ToHexString(SHA256.HashData(stream)), Flag(transform, "flipH"), Flag(transform, "flipV"),
+                    Convert.ToHexString(SHA256.HashData(stream)), Flag(transform, "flipH"), Flag(transform, "flipV"), NativeImageOpacity.Read(blip, errors),
                     Marker(anchor.Element(x + "from")), Marker(anchor.Element(x + "to")), Pair(position, "x", "y"), Pair(extent, "cx", "cy")));
             }
             var wanted = spec.GetProperty("placements").EnumerateArray().ToArray();
@@ -64,6 +64,7 @@ public static class SpreadsheetPictures
                 Require(p.Anchor == e.GetProperty("anchor").GetString(), "Picture move/resize policy differs.");
                 Require(p.ImageSha256 == e.GetProperty("imageSha256").GetString(), "A picture is bound to different media bytes.");
                 Require(p.FlipHorizontal == e.GetProperty("flipHorizontal").GetBoolean() && p.FlipVertical == e.GetProperty("flipVertical").GetBoolean(), "Picture mirroring differs.");
+                Require(p.Opacity == (e.TryGetProperty("opacity", out var opacity) ? opacity.GetDecimal() : 100000), "Picture opacity differs.");
                 foreach (var (property, value) in new[] { ("start", p.Start), ("end", p.End), ("position", p.Position), ("extent", p.Extent) })
                 { if (e.TryGetProperty(property, out var numbers)) { Require(value.SequenceEqual(numbers.EnumerateArray().Select(n => n.GetInt64())), "Picture geometry differs: " + property); } }
             }

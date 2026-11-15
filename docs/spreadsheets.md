@@ -264,7 +264,9 @@ one-cell or explicit two-cell anchors. Repeats receive distinct IDs/translated c
 absolute endpoint axes. Explicit endpoints override extents; source stacking order breaks ties.
 Physical lengths map to bounded integer EMUs. Fixed dimensions are required strictly; lossy intrinsic
 size/aspect fallback is diagnosed. Names/title/description and inherited mirrors survive.
-External images, SVG/vector/group/chart/object content, cropping, transforms, effects and picture
+Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
+The native multiplier preserves encoded pixel alpha, media bytes and geometry.
+External images, SVG/vector/group/chart/object content, cropping, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or invalid PNG/JPEG containers fail.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,

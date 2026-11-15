@@ -113,7 +113,7 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
         pictures.Add(new(image, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
-            style.PictureFlipHorizontal == true, style.PictureFlipVertical == true), columns, rows);
+            style.PictureFlipHorizontal == true, style.PictureFlipVertical == true, style.PictureOpacity ?? 100000), columns, rows);
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
         long? Measure(string value, bool negative)

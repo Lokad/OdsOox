@@ -274,8 +274,10 @@ get distinct IDs. First-physical-page frames before body blocks attach to the fi
 a leading table/picture-only body needs a one-twip carrier. Other standalone/later-page frames
 require pagination support and are unsupported.
 Inline image and text baseline shifts compose under the same ±22-inch compatibility bound.
+Image opacity supports 0–100% in increments of 0.001%, with inherited values and explicit opaque
+resets. It multiplies existing pixel alpha through a native effect; media bytes and geometry survive.
 
-Other media/base64/external sources, image text, frame objects, crop/rotation/effects, conditional
+Other media/base64/external sources, image text, frame objects, crop/rotation/other effects, conditional
 mirrors and dynamic wrap are unsupported. Missing dimensions need diagnosed intrinsic-size/aspect
 fallback using PNG/JFIF density or 96 dpi. EXIF orientation/color management and layout equivalence
 are unqualified. Missing package members and malformed containers fail.

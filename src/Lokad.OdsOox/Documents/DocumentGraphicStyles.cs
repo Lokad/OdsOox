@@ -12,6 +12,7 @@ internal sealed record GraphicFormat
     public bool? FlowWithText { get; init; }
     public bool? FlipHorizontal { get; init; }
     public bool? FlipVertical { get; init; }
+    public int? ImageOpacity { get; init; }
     public int? Left { get; init; }
     public int? Right { get; init; }
     public int? Top { get; init; }
@@ -22,6 +23,7 @@ internal sealed record GraphicFormat
         Vertical = child.Vertical ?? Vertical, VerticalRelative = child.VerticalRelative ?? VerticalRelative, Wrap = child.Wrap ?? Wrap,
         Behind = child.Behind ?? Behind, FlowWithText = child.FlowWithText ?? FlowWithText,
         FlipHorizontal = child.FlipHorizontal ?? FlipHorizontal, FlipVertical = child.FlipVertical ?? FlipVertical,
+        ImageOpacity = child.ImageOpacity ?? ImageOpacity,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom
     };
 }
