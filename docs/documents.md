@@ -26,13 +26,19 @@ sets to one linked native DOCX settings part:
 | `GutterAtTop` | Place a gutter at the top; no gutter width is invented |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
+| `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
+| `CharacterCompressionType` | 0: none; 1: punctuation; 2: punctuation and Japanese Kana |
 
-The flags are Boolean; `PrinterIndependentLayout` is a string. `low-resolution` needs loss
+The flags are Boolean; `PrinterIndependentLayout` is a string and `CharacterCompressionType` a
+short integer. Scalars accept XML whitespace. `low-resolution` needs loss
 permission: device-independent layout survives, but its virtual-printer resolution has no native
 equivalent. `UseOldPrinterMetrics` is a separate legacy setting and remains unsupported.
 Missing settings invent no source policy. Duplicate/malformed mapped settings fail; other settings
 require diagnosed omission. Notes, headers and static variables share the same settings part.
 Native settings retention does not certify identical editor view selection or rendered layout.
+Punctuation permission leaves disabled run kerning disabled. Compression and kerning remain
+independent; eligible characters and font effects depend on the reader. Pinned Writer ignores both
+native typography settings, so nonzero compression can render differently there.
 
 ## Text, styles and navigation
 

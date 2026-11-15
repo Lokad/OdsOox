@@ -531,5 +531,12 @@
     "source": "tests/fixtures/features/note-styles.odt.xml",
     "expectations": "tests/fixtures/features/note-styles-expectations.json",
     "intents": ["note-styles"]
+  },
+  {
+    "name": "punctuation-settings",
+    "family": "odt",
+    "source": "tests/fixtures/features/punctuation-settings.odt.xml",
+    "expectations": "tests/fixtures/features/punctuation-settings-expectations.json",
+    "intents": ["punctuation-settings"]
   }
 ]

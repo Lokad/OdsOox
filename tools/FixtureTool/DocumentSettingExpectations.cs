@@ -20,6 +20,15 @@ public static class DocumentSettingExpectations
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "characterCompression")
+            {
+                var node = Single(root, "characterSpacingControl");
+                var value = node is null ? "doNotCompress" : (string?)node.Attribute(w + "val");
+                if (value is not ("doNotCompress" or "compressPunctuation" or "compressPunctuationAndJapaneseKana"))
+                { errors.Add("The native character compression value is invalid."); }
+                if (value != property.Value.GetString()) { errors.Add("Document character compression differs."); }
+                continue;
+            }
             if (property.Name == "defaultTabStop")
             {
                 var value = (string?)Single(root, "defaultTabStop")?.Attribute(w + "val") ?? "720";
@@ -44,6 +53,7 @@ public static class DocumentSettingExpectations
                 "addParagraphTableSpacing" => Flag(Compatibility("doNotUseHTMLParagraphAutoSpacing"), "val", false),
                 "usePrinterMetrics" => Flag(Compatibility("usePrinterMetrics"), "val", false),
                 "gutterAtTop" => Flag(Single(root, "gutterAtTop"), "val", false),
+                "punctuationKerning" => !Flag(Single(root, "noPunctuationKerning"), "val", false),
                 _ => throw new InvalidDataException("Unknown document settings expectation: " + property.Name)
             };
             if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }

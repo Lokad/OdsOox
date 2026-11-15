@@ -1,0 +1,37 @@
+{
+  "documents": {
+    "punctuation-settings": {
+      "paragraphs": [
+        "漢。漢、漢（漢）漢。「」『』漢。漢、漢（漢）漢。「」『』",
+        "カタカナ　ひらがな　ァィゥェォ　ッャュョ",
+        "AV, AV. 漢（漢） tail AV."
+      ],
+      "documentSettings": {
+        "characterCompression": "compressPunctuationAndJapaneseKana",
+        "punctuationKerning": false
+      },
+      "runFormatting": [
+        {
+          "text": "漢。漢、漢（漢）漢。「」『』漢。漢、漢（漢）漢。「」『』",
+          "paragraph": 0,
+          "kerning": true
+        },
+        {
+          "text": "AV, AV.",
+          "paragraph": 2,
+          "kerning": true
+        },
+        {
+          "text": "漢（漢）",
+          "paragraph": 2,
+          "kerning": false
+        },
+        {
+          "text": "tail AV.",
+          "paragraph": 2,
+          "kerning": true
+        }
+      ]
+    }
+  }
+}

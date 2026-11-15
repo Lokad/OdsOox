@@ -165,9 +165,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await WritePartAsync("word/settings.xml", async writer =>
             {
                 await Start(writer, "settings").ConfigureAwait(false);
-                await settings.WriteViewAsync(writer).ConfigureAwait(false);
+                await settings.WritePropertiesAsync(writer).ConfigureAwait(false);
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
+                await settings.WriteTypographyAsync(writer).ConfigureAwait(false);
                 foreach (var endnote in new[] { false, true })
                 {
                     if (endnote ? !notes.Endnotes : !notes.Footnotes) { continue; }

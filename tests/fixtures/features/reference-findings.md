@@ -107,6 +107,13 @@ renders like source-off in that reader but fails the independent effective-thres
 this comparison artifact is unqualified. Native thresholds preserve both Boolean states throughout
 the supported font-size range; general shaping and future font-size edits remain unqualified.
 
+Document typography retains three compression modes and punctuation-kerning permission independently
+of run kerning. The native settings agree with ECMA semantics and the pinned Word binary mapping;
+Writer's DOCX importer ignores both. Narrow justified controls distinguish all three source layouts.
+Both no-compression controls match embedded fonts, exact glyphs and unmasked 96 dpi pixels; nonzero
+compression differs. The punctuation toggle has no observed visual effect for this font/text, so
+these matches do not qualify its visual effect.
+
 Text-position controls preserve automatic super/subscript and explicit shifts/heights. Nine of eleven
 isolated source/actual-target pairs have identical unmasked 96 dpi pixels; four have exact glyph
 origins. Numeric placement retains about 0.05 pt coordinate differences. Embedded font programs

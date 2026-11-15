@@ -51,6 +51,7 @@ Names below use the suffix `.odt.xml`.
 | headers | Story variants/clearing, scoped styles, lists/pictures and part-local relationships |
 | notes | Footnote/endnote calls, starts/custom marks, bodies, rich content and local relationships |
 | note-styles | Distinct reference/citation styles, existing paragraph formatting, custom markers and live note/style/settings bindings; separate `note-styles-expectations.json` |
+| punctuation-settings | Independent compression/kerning policies, explicit run masks and live settings bindings; separate `punctuation-settings-expectations.json` |
 | fields | Page/count and bookmark/note references, exact caches, locks and attachment positions |
 | temporal | Scoped date/time pictures, language/color, fixed/live caches and escaping |
 | metadata | Property types/precision, author roles, statistics and independent bound-field caches |

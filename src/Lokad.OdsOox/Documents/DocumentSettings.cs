@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 
 namespace Lokad.OdsOox;
@@ -8,6 +9,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private const string Config = OdfSettings.Config;
     private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
     private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
+    private bool? punctuationKerning;
+    private string? characterCompression;
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
     public bool Any => (seen & ~Property.RelativeTabs) != Property.None;
@@ -64,6 +67,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
+                    (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
+                    (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -78,13 +83,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 }
                 if ((seen & property) != 0) { context.Invalid("A document settings property is duplicated."); }
                 seen |= property;
-                if (reader.GetAttribute("type", Config) != (property == Property.PrinterLayout ? "string" : "boolean"))
+                var type = property switch { Property.PrinterLayout => "string", Property.Compression => "short", _ => "boolean" };
+                if (reader.GetAttribute("type", Config) != type)
                 { context.Invalid("A document setting has the wrong scalar type."); }
                 xml.CheckAttributes((Config, "name"), (Config, "type"));
                 using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
                 if (property == Property.PrinterLayout)
                 {
-                    var mode = scalar.Value.AsSpan().Trim();
+                    var mode = scalar.Value.AsSpan().Trim(" \t\r\n");
                     if (mode.SequenceEqual("disabled")) { printerMetrics = true; }
                     else if (mode.SequenceEqual("high-resolution")) { printerMetrics = false; }
                     else if (mode.SequenceEqual("low-resolution"))
@@ -95,7 +101,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     else { context.Invalid("The printer-independent layout mode is invalid."); }
                     continue;
                 }
-                if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(), out var value)) { context.Invalid("A document settings flag is invalid."); }
+                if (property == Property.Compression)
+                {
+                    if (!short.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var mode) || mode is < 0 or > 2)
+                    { context.Invalid("The character compression mode must be 0, 1 or 2."); }
+                    characterCompression = mode switch { 0 => "doNotCompress", 1 => "compressPunctuation", _ => "compressPunctuationAndJapaneseKana" };
+                    continue;
+                }
+                if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(" \t\r\n"), out var value)) { context.Invalid("A document settings flag is invalid."); }
                 switch (property)
                 {
                     case Property.Browse: browse = value; break;
@@ -108,13 +121,14 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
+                    case Property.PunctuationKerning: punctuationKerning = value; break;
                 }
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
     }
 
-    public async Task WriteViewAsync(XmlWriter writer)
+    public async Task WritePropertiesAsync(XmlWriter writer)
     {
         if (readOnly is { } recommended)
         {
@@ -124,6 +138,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         }
         if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }
         if (gutterAtTop is { } top) { await DocxWriter.Value(writer, "gutterAtTop", top ? "1" : "0").ConfigureAwait(false); }
+    }
+
+    public async Task WriteTypographyAsync(XmlWriter writer)
+    {
+        if (punctuationKerning is { } kern) { await DocxWriter.Value(writer, "noPunctuationKerning", kern ? "0" : "1").ConfigureAwait(false); }
+        if (characterCompression is { } compression) { await DocxWriter.Value(writer, "characterSpacingControl", compression).ConfigureAwait(false); }
     }
 
     public async Task WriteCompatibilityAsync(XmlWriter writer)
@@ -147,5 +167,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
-        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024 }
+        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096 }
 }

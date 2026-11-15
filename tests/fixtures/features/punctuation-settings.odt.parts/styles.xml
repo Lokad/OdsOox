@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:style style:name="First" style:family="paragraph" style:master-page-name="Page"><style:paragraph-properties fo:line-height="24pt" fo:margin-right="4in" fo:text-align="justify" style:text-autospace="none"/><style:text-properties fo:font-family="'MS Gothic'" fo:font-size="12pt" style:font-family-asian="'MS Gothic'" style:font-size-asian="12pt" style:font-family-complex="'MS Gothic'" style:font-size-complex="12pt" style:letter-kerning="true" fo:language="en" fo:country="US" style:language-asian="ja" style:country-asian="JP"/></style:style>
+    <style:style style:name="On" style:family="paragraph"><style:paragraph-properties fo:line-height="24pt" fo:margin-right="4in" fo:text-align="justify" style:text-autospace="none"/><style:text-properties fo:font-family="'MS Gothic'" fo:font-size="12pt" style:font-family-asian="'MS Gothic'" style:font-size-asian="12pt" style:font-family-complex="'MS Gothic'" style:font-size-complex="12pt" style:letter-kerning="true" fo:language="en" fo:country="US" style:language-asian="ja" style:country-asian="JP"/></style:style>
+    <style:style style:name="Off" style:family="text"><style:text-properties style:letter-kerning="false"/></style:style>
+  </office:styles>
+  <office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in"/></style:page-layout></office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+</office:document-styles>

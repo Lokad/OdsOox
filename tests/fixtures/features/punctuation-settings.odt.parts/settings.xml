@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:c="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:app="http://openoffice.org/2004/office" office:version="1.3">
+  <office:settings><c:config-item-set c:name="app:configuration-settings">
+    <c:config-item c:name="CharacterCompressionType" c:type="short">2</c:config-item>
+    <c:config-item c:name="IsKernAsianPunctuation" c:type="boolean">false</c:config-item>
+  </c:config-item-set></office:settings>
+</office:document-settings>
