@@ -30,6 +30,7 @@ public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalInte
     [InlineData("border")]
     [InlineData("number-format")]
     [InlineData("base-style")]
+    [InlineData("base-protection")]
     [InlineData("formula")]
     [InlineData("cache")]
     [InlineData("text")]
@@ -63,6 +64,10 @@ public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalInte
                     case "border": format.Element(S + "border")?.Element(S + "left")?.Element(S + "color")?.SetAttributeValue("rgb", "FF112233"); break;
                     case "number-format": format.Element(S + "numFmt")?.SetAttributeValue("numFmtId", "0"); format.Element(S + "numFmt")?.SetAttributeValue("formatCode", "General"); break;
                     case "base-style": cells["A2"].SetAttributeValue("s", "0"); break;
+                    case "base-protection":
+                        foreach (var xf in styles.Root?.Element(S + "cellXfs")?.Elements() ?? [])
+                        { xf.SetAttributeValue("applyProtection", "1"); xf.Element(S + "protection")?.Remove(); xf.Add(new XElement(S + "protection", new XAttribute("locked", "0"), new XAttribute("hidden", "0"))); }
+                        break;
                     case "formula": cells["D2"].Element(S + "f")?.SetValue("3+5"); break;
                     case "cache": cells["D2"].Element(S + "v")?.SetValue("8"); break;
                     case "text": cells["A1"].Descendants(S + "t").Single().SetValue("lost"); break;

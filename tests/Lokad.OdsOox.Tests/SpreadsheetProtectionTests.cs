@@ -60,12 +60,20 @@ public sealed class SpreadsheetProtectionTests
     }
 
     [Fact]
-    public async Task ConditionalProtectionChangesRemainAnExplicitExclusion()
+    public async Task ConditionalProtectionRetainsItsBaseAndNativeOverride()
     {
         var styles = "<office:styles>" + Style("Unlocked", "", "none") + "</office:styles>";
         var automatic = "<office:automatic-styles><style:style style:name=\"Base\" style:family=\"table-cell\"><style:map style:condition=\"cell-content()&gt;1\" style:apply-style-name=\"Unlocked\"/></style:style></office:automatic-styles>";
         using var input = SpreadsheetStyleTests.Package(styles, automatic, "<table:table table:name=\"Sheet\" table:protected=\"true\"><table:table-column/><table:table-row><table:table-cell table:style-name=\"Base\" office:value-type=\"float\" office:value=\"42\"/></table:table-row></table:table>");
-        await RejectThenAllow(input, "Conditional cell protection", false);
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+        Assert.Empty(ProtectionExpectations.Sheet(sheet, true));
+        var formats = Read(zip, "xl/styles.xml"); var cell = sheet.Descendants(S + "c").Single();
+        Assert.Empty(ProtectionExpectations.Cell(formats, sheet, cell, Expected(true, false), "A1"));
+        var rule = sheet.Descendants(S + "cfRule").Single(); var differential = formats.Descendants(S + "dxf").ElementAt((int?)rule.Attribute("dxfId") ?? -1);
+        Assert.Equal("0", (string?)differential.Element(S + "protection")?.Attribute("locked"));
+        Assert.Equal("0", (string?)differential.Element(S + "protection")?.Attribute("hidden"));
+        Assert.Equal("42", cell.Element(S + "v")?.Value);
     }
 
     [Theory]

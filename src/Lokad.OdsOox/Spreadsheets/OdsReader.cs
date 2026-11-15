@@ -358,9 +358,17 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         if (currency is not null) { row.Retain(currency.Length); }
         var styleName = xml.Reader.GetAttribute("style-name", Table);
         CellStyleReference? style = styleName is null ? null : styles.CellStyle(styleName);
+        var directProtection = xml.Reader.GetAttribute("protected", Table);
+        if (directProtection is not null)
+        {
+            if (!OdfLexical.TryBoolean(directProtection.AsSpan().Trim(" \t\r\n"), out var protectedCell))
+            { context.Invalid("A direct cell protection flag is invalid."); }
+            if (protectedCell)
+            { context.Unsupported("Independent cell protection has no qualified XLSX mapping; sheet-conditional style protection is retained without the independent edit restriction."); }
+        }
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
-            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (CalcExtension, "value-type"));
+            (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (Table, "protected"), (CalcExtension, "value-type"));
         var text = new CellTextBuilder(row, context);
         var keepRuns = true;
         var paragraphs = 0;

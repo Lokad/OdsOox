@@ -583,5 +583,12 @@
     "source": "tests/fixtures/features/permissions.ods.xml",
     "expectations": "tests/fixtures/features/permissions-expectations.json",
     "intents": ["mixed", "inverse", "empty", "inactive", "default"]
+  },
+  {
+    "name": "conditional-protection",
+    "family": "ods",
+    "source": "tests/fixtures/features/conditional-protection.ods.xml",
+    "expectations": "tests/fixtures/features/conditional-protection-expectations.json",
+    "intents": ["protected", "open"]
   }
 ]

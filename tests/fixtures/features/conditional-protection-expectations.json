@@ -1,0 +1,590 @@
+{
+  "license": "MIT; original finite-partition conditional protection intent. Stored values and formulas are independent from formatting and protection policy.",
+  "spreadsheets": {
+    "protected": {
+      "sheet": "Protected",
+      "sheetCount": 2,
+      "sheetProtection": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "B1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "C1": {
+          "type": "number",
+          "value": "-1",
+          "formula": "A1"
+        },
+        "D1": {
+          "type": "number",
+          "value": "-1",
+          "formula": "A1"
+        },
+        "E1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "F1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "A2": {
+          "type": "number",
+          "value": "1"
+        },
+        "B2": {
+          "type": "number",
+          "value": "1"
+        },
+        "C2": {
+          "type": "number",
+          "value": "1",
+          "formula": "A2"
+        },
+        "D2": {
+          "type": "number",
+          "value": "1",
+          "formula": "A2"
+        },
+        "E2": {
+          "type": "number",
+          "value": "1"
+        },
+        "F2": {
+          "type": "number",
+          "value": "1"
+        },
+        "A3": {
+          "type": "number",
+          "value": "2"
+        },
+        "B3": {
+          "type": "number",
+          "value": "2"
+        },
+        "C3": {
+          "type": "number",
+          "value": "2",
+          "formula": "A3"
+        },
+        "D3": {
+          "type": "number",
+          "value": "2",
+          "formula": "A3"
+        },
+        "E3": {
+          "type": "number",
+          "value": "2"
+        },
+        "F3": {
+          "type": "number",
+          "value": "2"
+        },
+        "A4": {
+          "type": "number",
+          "value": "10"
+        },
+        "B4": {
+          "type": "number",
+          "value": "10"
+        },
+        "C4": {
+          "type": "number",
+          "value": "10",
+          "formula": "A4"
+        },
+        "D4": {
+          "type": "number",
+          "value": "10",
+          "formula": "A4"
+        },
+        "E4": {
+          "type": "number",
+          "value": "10"
+        },
+        "F4": {
+          "type": "number",
+          "value": "10"
+        }
+      },
+      "conditionalFormatting": {
+        "styles": {
+          "plain": {},
+          "unlocked": {
+            "locked": false
+          },
+          "lockedHidden": {
+            "formulaHidden": true
+          },
+          "unlockedHidden": {
+            "locked": false,
+            "formulaHidden": true
+          },
+          "editableBlue": {
+            "bold": true,
+            "color": "FF0000FF",
+            "locked": false
+          },
+          "protectedBlue": {
+            "bold": true,
+            "color": "FF0000FF"
+          },
+          "hiddenBlue": {
+            "bold": true,
+            "color": "FF0000FF",
+            "locked": false,
+            "formulaHidden": true
+          },
+          "lockedHiddenBlue": {
+            "bold": true,
+            "color": "FF0000FF",
+            "formulaHidden": true
+          }
+        },
+        "programs": {
+          "Unlock": [
+            {
+              "operator": "greaterThan",
+              "first": "1",
+              "format": "editableBlue"
+            }
+          ],
+          "Lock": [
+            {
+              "operator": "greaterThan",
+              "first": "1",
+              "format": "protectedBlue"
+            }
+          ],
+          "Hide": [
+            {
+              "operator": "greaterThan",
+              "first": "1",
+              "format": "hiddenBlue"
+            }
+          ],
+          "Reveal": [
+            {
+              "operator": "greaterThan",
+              "first": "1",
+              "format": "protectedBlue"
+            }
+          ],
+          "LockHidden": [
+            {
+              "operator": "greaterThan",
+              "first": "1",
+              "format": "lockedHiddenBlue"
+            }
+          ],
+          "Same": [
+            {
+              "operator": "greaterThan",
+              "first": "1",
+              "format": "protectedBlue"
+            }
+          ]
+        },
+        "sheets": [
+          {
+            "sheet": "Protected",
+            "cells": {
+              "A1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "B1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "C1": {
+                "type": "number",
+                "value": "-1",
+                "formula": "A1"
+              },
+              "D1": {
+                "type": "number",
+                "value": "-1",
+                "formula": "A1"
+              },
+              "E1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "F1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "A2": {
+                "type": "number",
+                "value": "1"
+              },
+              "B2": {
+                "type": "number",
+                "value": "1"
+              },
+              "C2": {
+                "type": "number",
+                "value": "1",
+                "formula": "A2"
+              },
+              "D2": {
+                "type": "number",
+                "value": "1",
+                "formula": "A2"
+              },
+              "E2": {
+                "type": "number",
+                "value": "1"
+              },
+              "F2": {
+                "type": "number",
+                "value": "1"
+              },
+              "A3": {
+                "type": "number",
+                "value": "2"
+              },
+              "B3": {
+                "type": "number",
+                "value": "2"
+              },
+              "C3": {
+                "type": "number",
+                "value": "2",
+                "formula": "A3"
+              },
+              "D3": {
+                "type": "number",
+                "value": "2",
+                "formula": "A3"
+              },
+              "E3": {
+                "type": "number",
+                "value": "2"
+              },
+              "F3": {
+                "type": "number",
+                "value": "2"
+              },
+              "A4": {
+                "type": "number",
+                "value": "10"
+              },
+              "B4": {
+                "type": "number",
+                "value": "10"
+              },
+              "C4": {
+                "type": "number",
+                "value": "10",
+                "formula": "A4"
+              },
+              "D4": {
+                "type": "number",
+                "value": "10",
+                "formula": "A4"
+              },
+              "E4": {
+                "type": "number",
+                "value": "10"
+              },
+              "F4": {
+                "type": "number",
+                "value": "10"
+              }
+            },
+            "regions": [
+              {
+                "range": "A1:A4",
+                "base": "plain",
+                "program": "Unlock"
+              },
+              {
+                "range": "B1:B4",
+                "base": "unlocked",
+                "program": "Lock"
+              },
+              {
+                "range": "C1:C4",
+                "base": "plain",
+                "program": "Hide"
+              },
+              {
+                "range": "D1:D4",
+                "base": "lockedHidden",
+                "program": "Reveal"
+              },
+              {
+                "range": "E1:E4",
+                "base": "unlockedHidden",
+                "program": "LockHidden"
+              },
+              {
+                "range": "F1:F4",
+                "base": "plain",
+                "program": "Same"
+              }
+            ]
+          },
+          {
+            "sheet": "Open",
+            "cells": {
+              "A1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "B1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "C1": {
+                "type": "number",
+                "value": "-1",
+                "formula": "A1"
+              },
+              "D1": {
+                "type": "number",
+                "value": "-1",
+                "formula": "A1"
+              },
+              "E1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "F1": {
+                "type": "number",
+                "value": "-1"
+              },
+              "A2": {
+                "type": "number",
+                "value": "1"
+              },
+              "B2": {
+                "type": "number",
+                "value": "1"
+              },
+              "C2": {
+                "type": "number",
+                "value": "1",
+                "formula": "A2"
+              },
+              "D2": {
+                "type": "number",
+                "value": "1",
+                "formula": "A2"
+              },
+              "E2": {
+                "type": "number",
+                "value": "1"
+              },
+              "F2": {
+                "type": "number",
+                "value": "1"
+              },
+              "A3": {
+                "type": "number",
+                "value": "2"
+              },
+              "B3": {
+                "type": "number",
+                "value": "2"
+              },
+              "C3": {
+                "type": "number",
+                "value": "2",
+                "formula": "A3"
+              },
+              "D3": {
+                "type": "number",
+                "value": "2",
+                "formula": "A3"
+              },
+              "E3": {
+                "type": "number",
+                "value": "2"
+              },
+              "F3": {
+                "type": "number",
+                "value": "2"
+              },
+              "A4": {
+                "type": "number",
+                "value": "10"
+              },
+              "B4": {
+                "type": "number",
+                "value": "10"
+              },
+              "C4": {
+                "type": "number",
+                "value": "10",
+                "formula": "A4"
+              },
+              "D4": {
+                "type": "number",
+                "value": "10",
+                "formula": "A4"
+              },
+              "E4": {
+                "type": "number",
+                "value": "10"
+              },
+              "F4": {
+                "type": "number",
+                "value": "10"
+              }
+            },
+            "regions": [
+              {
+                "range": "A1:A4",
+                "base": "plain",
+                "program": "Unlock"
+              },
+              {
+                "range": "B1:B4",
+                "base": "unlocked",
+                "program": "Lock"
+              },
+              {
+                "range": "C1:C4",
+                "base": "plain",
+                "program": "Hide"
+              },
+              {
+                "range": "D1:D4",
+                "base": "lockedHidden",
+                "program": "Reveal"
+              },
+              {
+                "range": "E1:E4",
+                "base": "unlockedHidden",
+                "program": "LockHidden"
+              },
+              {
+                "range": "F1:F4",
+                "base": "plain",
+                "program": "Same"
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "open": {
+      "sheet": "Open",
+      "sheetCount": 2,
+      "sheetProtection": false,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "B1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "C1": {
+          "type": "number",
+          "value": "-1",
+          "formula": "A1"
+        },
+        "D1": {
+          "type": "number",
+          "value": "-1",
+          "formula": "A1"
+        },
+        "E1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "F1": {
+          "type": "number",
+          "value": "-1"
+        },
+        "A2": {
+          "type": "number",
+          "value": "1"
+        },
+        "B2": {
+          "type": "number",
+          "value": "1"
+        },
+        "C2": {
+          "type": "number",
+          "value": "1",
+          "formula": "A2"
+        },
+        "D2": {
+          "type": "number",
+          "value": "1",
+          "formula": "A2"
+        },
+        "E2": {
+          "type": "number",
+          "value": "1"
+        },
+        "F2": {
+          "type": "number",
+          "value": "1"
+        },
+        "A3": {
+          "type": "number",
+          "value": "2"
+        },
+        "B3": {
+          "type": "number",
+          "value": "2"
+        },
+        "C3": {
+          "type": "number",
+          "value": "2",
+          "formula": "A3"
+        },
+        "D3": {
+          "type": "number",
+          "value": "2",
+          "formula": "A3"
+        },
+        "E3": {
+          "type": "number",
+          "value": "2"
+        },
+        "F3": {
+          "type": "number",
+          "value": "2"
+        },
+        "A4": {
+          "type": "number",
+          "value": "10"
+        },
+        "B4": {
+          "type": "number",
+          "value": "10"
+        },
+        "C4": {
+          "type": "number",
+          "value": "10",
+          "formula": "A4"
+        },
+        "D4": {
+          "type": "number",
+          "value": "10",
+          "formula": "A4"
+        },
+        "E4": {
+          "type": "number",
+          "value": "10"
+        },
+        "F4": {
+          "type": "number",
+          "value": "10"
+        }
+      }
+    }
+  }
+}

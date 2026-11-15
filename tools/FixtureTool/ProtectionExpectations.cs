@@ -57,13 +57,13 @@ public static class ProtectionExpectations
             var rowNumber = address[letters.Length..];
             var row = worksheet.Descendants(S + "row").SingleOrDefault(e => (string?)e.Attribute("r") == rowNumber);
             var col = worksheet.Root?.Element(S + "cols")?.Elements(S + "col").SingleOrDefault(e => Index(e, "min") <= column && column <= Index(e, "max"));
-            index = row?.Attribute("s") is not null && Flag(row, "customFormat", false) ? Index(row, "s") : Index(col, "style");
+            index = AppliedRowStyle(row) is not null ? Index(row, "s") : Index(col, "style");
         }
         if (index < 0 || index >= formats.Length) { errors.Add(address + ": cell protection format is missing."); return errors; }
         var format = formats[index];
         // An explicit false applyProtection selects the named base. If a format has
         // no protection child, only an explicit applyProtection reset uses defaults.
-        if (!Flag(format, "applyProtection", format.Element(S + "protection") is not null))
+        if (UsesParentProtection(format))
         {
             var bases = styles.Root?.Element(S + "cellStyleXfs")?.Elements(S + "xf").ToArray() ?? [];
             var basis = Index(format, "xfId");
@@ -75,6 +75,9 @@ public static class ProtectionExpectations
         if (Flag(protection, "hidden", false) != expected.GetProperty("formulaHidden").GetBoolean()) { errors.Add(address + ": formula visibility differs."); }
         return errors;
     }
+
+    internal static bool UsesParentProtection(XElement format) => !Flag(format, "applyProtection", format.Element(S + "protection") is not null);
+    internal static XAttribute? AppliedRowStyle(XElement? row) => row is not null && Flag(row, "customFormat", false) ? row.Attribute("s") : null;
 
     private static bool Flag(XElement? element, string name, bool fallback) => element?.Attribute(name) is not { } value ? fallback
         : value.Value is "true" or "1";

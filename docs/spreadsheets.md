@@ -115,6 +115,8 @@ By default, protected sheets retain the editing restrictions and permit selectio
 locked and unlocked cells. Cell styles preserve locked/unlocked and hidden/visible formulas,
 including inheritance, resets, row/column defaults and blank cells. These flags take effect when
 the sheet is protected; formula results remain visible.
+Supported conditional style maps preserve both protection flags, including resets against inherited
+cell/row/column bases. The fixed cell format remains the fallback when no condition matches.
 
 Calc's `loext:table-protection` preserves permissions to select locked/unlocked cells, insert or
 delete rows/columns, and use filters or pivot tables. Values are `true`/`false`, with XML whitespace
@@ -129,16 +131,19 @@ verifier, including zero and stored verifiers on unprotected sheets. No password
 Other algorithms (including ODF's default SHA-1), second digests and incompatible key shapes
 require loss permission; the warning states that the password requirement is omitted.
 
-Whole-cell hiding requires loss permission: the cell stays locked with its formula hidden, but
-displayed content remains visible. Conditional protection changes and direct cell `table:protected`
-attributes are unsupported. Protection is an editing policy, not encryption.
+An explicit cell `table:protected="false"` leaves style protection intact. `true` requests an
+independent edit restriction with no qualified native mapping; loss permission reports its omission.
+Malformed flags fail under either policy. Whole-cell hiding also requires loss permission: the cell
+stays locked with its formula hidden, but displayed content remains visible. A fixed hidden number
+format cannot reproduce content reappearing on unprotect. Protection is an editing policy, not encryption.
 
 ### Conditional styles
 
 Ordered table-cell maps support six numeric relational comparisons and between/not-between with
 literal XML decimals. Exact operand spelling/order survives. Targets are common named cell styles
 with inherited properties and declaring-part number formats. Differential formats retain font effect
-resets, RGB text/fill, supported borders and non-temporal pictures; unspecified values inherit the base.
+resets, RGB text/fill, supported borders, non-temporal pictures and cell protection; unspecified
+values inherit the base.
 
 Font face/size, alignment, thick/double border changes and temporal picture changes require loss
 permission; lossy mode retains supported formatting on the complete predicate. Checks use the

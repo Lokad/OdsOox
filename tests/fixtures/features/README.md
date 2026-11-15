@@ -20,6 +20,7 @@ Names below use the suffix `.ods.xml`.
 | views | Multiple views, active/selected sheets/cells, scrolling, frozen origins, zoom and display flags |
 | protection | Password-free sheets, independent lock/formula hiding, inherited resets and row/column/blank-cell bindings; separate `protection-expectations.json` |
 | permissions | Independent selection, insert/delete, filter/pivot policies, empty/absent/inactive defaults and cell/password composition; separate `permissions-expectations.json` |
+| conditional-protection | Lock/formula-hiding transitions, inherited resets, protection-only differential identities, protected/open sheets and inert direct flags; separate `conditional-protection-expectations.json` |
 | sheet-password | Legacy sheet verifiers, zero/inactive keys, cell flags and stale caches on four sheets; separate `sheet-password-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | file-sharing | Independent read-only recommendation and legacy modify-password verifier, both sheets and a stale formula cache; separate `file-sharing-expectations.json` |

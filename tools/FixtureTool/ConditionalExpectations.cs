@@ -77,7 +77,7 @@ public static class ConditionalExpectations
                     var address = Address(x, y); cells.TryGetValue(address, out var cell); rows.TryGetValue(y, out var row);
                     var column = columns.Where(n => Integer((string?)n.Attribute("min")) <= x && Integer((string?)n.Attribute("max")) >= x).ToArray();
                     Require(column.Length <= 1, "Conditional base columns overlap.");
-                    var id = Integer((string?)cell?.Attribute("s") ?? (string?)row?.Attribute("s") ?? (string?)column.FirstOrDefault()?.Attribute("style") ?? "0");
+                    var id = Integer((string?)cell?.Attribute("s") ?? (string?)ProtectionExpectations.AppliedRowStyle(row) ?? (string?)column.FirstOrDefault()?.Attribute("style") ?? "0");
                     Require(id >= 0 && id < formats.Length, "A conditional base format is invalid."); if (id < 0 || id >= formats.Length) { continue; }
                     var baseFormat = FixedFormat(formats[id]);
                     Require(Equal(baseFormat, expectedStyles[baseline]), "Conditional base formatting differs.");
@@ -159,6 +159,13 @@ public static class ConditionalExpectations
             result["numberFormat"] = NumberCode(number);
             if (parent?.Element(S + "alignment") is { } inherited) { ApplyComponent(result, inherited, false); }
             if (!IsFalse(xf, "applyAlignment") && xf.Element(S + "alignment") is { } alignment) { ApplyComponent(result, alignment, false); }
+            var protection = xf.Element(S + "protection");
+            if (ProtectionExpectations.UsesParentProtection(xf))
+            {
+                Require(parent is not null, "A conditional protection base is missing.");
+                protection = parent?.Element(S + "protection");
+            }
+            if (protection is not null) { ApplyComponent(result, protection, false); }
             return result;
         }
         Dictionary<string, string> Patch(XElement dxf, bool differential)
@@ -211,6 +218,11 @@ public static class ConditionalExpectations
                 { if (node.Attribute(name) is { } value) { result[name == "textRotation" ? "rotation" : name] = value.Value; } }
                 foreach (var (name, property) in new[] { ("wrapText", "wrap"), ("shrinkToFit", "shrink") })
                 { if (node.Attribute(name) is not null) { result[property] = Flag(node, name, false).ToString(); } }
+            }
+            else if (node.Name == S + "protection")
+            {
+                result["locked"] = Flag(node, "locked", true).ToString();
+                result["formulaHidden"] = Flag(node, "hidden", false).ToString();
             }
             else { Require(false, "An unqualified conditional format component is present."); }
         }
@@ -295,7 +307,9 @@ public static class ConditionalExpectations
         ["wrap"] = "False",
         ["shrink"] = "False",
         ["rotation"] = "0",
-        ["indent"] = "0"
+        ["indent"] = "0",
+        ["locked"] = "True",
+        ["formulaHidden"] = "False"
     };
     private static bool Equal(Dictionary<string, string> left, Dictionary<string, string> right) => left.Count == right.Count && left.All(p => right.TryGetValue(p.Key, out var value) && p.Value == value);
     private static bool IsFalse(XElement node, string name) => (string?)node.Attribute(name) is "0" or "false";

@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 internal sealed record CellCondition(string Operator, string First, string? Second);
 internal sealed record ConditionalRule(CellCondition Condition, int Format);
 internal sealed record DifferentialFormat(FontPatch Font, string? Fill, BorderSide? Left, BorderSide? Right,
-    BorderSide? Top, BorderSide? Bottom, NumberFormatSpec? NumberFormat);
+    BorderSide? Top, BorderSide? Bottom, NumberFormatSpec? NumberFormat, CellProtection? Protection);
 
 // A source style keeps its own ordered mapping identity even when its fixed XF is shared.
 internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context) : IDisposable

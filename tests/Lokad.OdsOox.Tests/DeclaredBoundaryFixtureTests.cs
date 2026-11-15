@@ -49,7 +49,6 @@ public sealed class DeclaredBoundaryFixtureTests
                         XNamespace s = SpreadsheetPrintTests.S; var doc = SpreadsheetFormulaTests.Read(zip, "xl/worksheets/sheet1.xml");
                         var cells = doc.Descendants(s + "c").ToDictionary(n => (string?)n.Attribute("r") ?? "");
                         Assert.Equal("Keep source cell", string.Concat(cells["A1"].Descendants(s + "t").Select(n => n.Value)));
-                        if (name == "ods-cell-protection") { Assert.Equal("Protected cell", string.Concat(cells["B1"].Descendants(s + "t").Select(n => n.Value))); }
                         if (name == "ods-external-function") { Assert.Equal("Cached external result", string.Concat(cells["B1"].Descendants(s + "t").Select(n => n.Value))); Assert.Empty(cells["B1"].Elements(s + "f")); }
                         if (name == "ods-date-validation") { Assert.Equal("99", cells["B1"].Element(s + "v")?.Value); Assert.Empty(doc.Descendants(s + "dataValidation")); }
                     }

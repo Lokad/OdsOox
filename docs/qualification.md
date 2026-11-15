@@ -41,8 +41,8 @@ In the source checkout, run `pwsh -File tools/verify-runtime-policy.ps1 -OutputD
 to check forbidden compilation examples and accepted managed code on both frameworks. CI retains
 the compiler diagnostics. The analyzer is private to the runtime build; development tools are excluded.
 
-The original MIT fixtures in `tests/fixtures/features/boundaries/` exercise strict rejection and
-lossy warnings for spreadsheet protection, vector/SVG/chart/object content, external formulas and
+The original MIT fixtures in `tests/fixtures/features/boundaries/` include admitted sheet/cell
+protection and strict rejection/lossy warnings for vector/SVG/chart/object content, external formulas and
 early-1900 date-validation bounds, and document protected/linked sections, user/database fields, equations and
 tracked changes. They also check retained surrounding content and target validity. Loss of an
 unsupported subtree’s cached text remains actual content loss.

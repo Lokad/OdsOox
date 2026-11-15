@@ -437,8 +437,6 @@ internal sealed class SpreadsheetStyles : IDisposable
     public DifferentialFormat ConditionalFormat(int basis, StylePatch patch)
     {
         var original = formats.Values[basis]; var alignment = original.Alignment; var border = borders.Values[original.Border];
-        if (patch.Protection is { } protection && protection != original.Protection)
-        { context.Unsupported("Conditional cell protection changes have no qualified XLSX mapping and are omitted."); }
         var sourceFont = fonts.Values[original.Font];
         var targetFont = Font(sourceFont, patch.Font);
         var font = patch.Font;
@@ -463,8 +461,9 @@ internal sealed class SpreadsheetStyles : IDisposable
             // checks still run. A DXF must not bypass those checks or rewrite source values.
             number = null;
         }
+        // Explicit protection remains an override even if a later edit changes the base format.
         return new(font, patch.Fill, Side(patch.Left, border.Left), Side(patch.Right, border.Right),
-            Side(patch.Top, border.Top), Side(patch.Bottom, border.Bottom), number);
+            Side(patch.Top, border.Top), Side(patch.Bottom, border.Bottom), number, patch.Protection);
 
         BorderSide? Side(BorderSide? target, BorderSide? original)
         {

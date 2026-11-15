@@ -151,6 +151,14 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
                 await ConditionalSide("bottom", format.Bottom).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (format.Protection is { } protection) { await Protection(protection).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        async Task Protection(CellProtection protection)
+        {
+            await writer.WriteStartElementAsync(null, "protection", Main).ConfigureAwait(false);
+            await Attribute(writer, "locked", protection.Locked ? "1" : "0").ConfigureAwait(false);
+            await Attribute(writer, "hidden", protection.FormulaHidden ? "1" : "0").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         async Task FontValue(string name, string value)
@@ -196,13 +204,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
             await Attribute(writer, "textRotation", Invariant(alignment.Rotation)).ConfigureAwait(false);
             await Attribute(writer, "indent", Invariant(alignment.Indent)).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
-            if (protection)
-            {
-                await writer.WriteStartElementAsync(null, "protection", Main).ConfigureAwait(false);
-                await Attribute(writer, "locked", format.Protection.Locked ? "1" : "0").ConfigureAwait(false);
-                await Attribute(writer, "hidden", format.Protection.FormulaHidden ? "1" : "0").ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-            }
+            if (protection) { await Protection(format.Protection).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
     }
