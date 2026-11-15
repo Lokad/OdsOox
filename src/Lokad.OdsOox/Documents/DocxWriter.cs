@@ -330,6 +330,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        // Containing layouts in this profile are LTR; keep that source reset
+        // distinct from explicit LTR throughout style inheritance.
+        if (format.Direction is { } direction) { await Value(writer, "bidi", direction == ParagraphDirection.RightToLeft ? "1" : "0").ConfigureAwait(false); }
         if (format.Before is not null || format.After is not null || format.LineSpacing is not null)
         {
             await Start(writer, "spacing").ConfigureAwait(false);
@@ -351,7 +354,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.ContextualSpacing is { } contextual) { await Value(writer, "contextualSpacing", contextual ? "1" : "0").ConfigureAwait(false); }
-        if (format.Alignment is { } alignment) { await Value(writer, "jc", alignment).ConfigureAwait(false); }
+        if (format.Alignment is { } alignment)
+        {
+            // Native left/right justification mirrors with bidi; explicit logical
+            // endpoints retain ODF's physical left/right alignment in RTL paragraphs.
+            if (format.Direction == ParagraphDirection.RightToLeft) { alignment = alignment switch { "left" => "end", "right" => "start", _ => alignment }; }
+            await Value(writer, "jc", alignment).ConfigureAwait(false);
+        }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
         if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null).ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }

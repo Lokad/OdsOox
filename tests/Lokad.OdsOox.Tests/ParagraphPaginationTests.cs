@@ -102,7 +102,7 @@ public sealed class ParagraphPaginationTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync("paragraph-pagination.odt.xml"); using var output = Copy(fixture.Output);
         Change(output, "word/document.xml", xml => xml.Descendants(W + "p").ElementAt(1).Descendants(W + "widowControl").Single().Remove());
-        Relocate(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "paragraph-pagination")));
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "paragraph-pagination")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Off").Descendants(W + "widowControl").Single().SetAttributeValue(W + "val", "1"));
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph widow control differs.", ContentExpectations.CheckNative(path, Expectations, "paragraph-pagination")));
     }
@@ -111,7 +111,7 @@ public sealed class ParagraphPaginationTests
     public async Task ARedirectedMainPartCannotBeReplacedByIntactCanonicalParagraphs()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("paragraph-pagination.odt.xml"); using var output = Copy(fixture.Output);
-        Relocate(output, "document.xml", "active-document.xml", "officeDocument");
+        NativeDocumentMutation.Redirect(output, "document.xml", "active-document.xml", "officeDocument");
         Change(output, "word/active-document.xml", xml => xml.Descendants(W + "p").ElementAt(1).Descendants(W + "widowControl").Single().SetAttributeValue(W + "val", "1"));
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph widow control differs.", ContentExpectations.CheckNative(path, Expectations, "paragraph-pagination")));
     }
@@ -160,16 +160,6 @@ public sealed class ParagraphPaginationTests
     private static MemoryStream Copy(byte[] bytes) { var stream = new MemoryStream(); stream.Write(bytes); stream.Position = 0; return stream; }
     private static void Change(MemoryStream stream, string part, Action<XDocument> change) { using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } stream.Position = 0; }
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
-    private static void Relocate(MemoryStream output, string original, string active, string kind)
-    {
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-        {
-            Write(zip, "word/" + active, Read(zip, "word/" + original));
-            if (kind == "officeDocument") { Write(zip, "word/_rels/" + active + ".rels", Read(zip, "word/_rels/" + original + ".rels")); }
-            var types = Read(zip, "[Content_Types].xml"); var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/" + original) ?? throw new InvalidDataException()); declaration.SetAttributeValue("PartName", "/word/" + active); types.Root?.Add(declaration); Write(zip, "[Content_Types].xml", types);
-        }
-        Change(output, kind == "officeDocument" ? "_rels/.rels" : "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true).SetAttributeValue("Target", kind == "officeDocument" ? "word/" + active : active));
-    }
     private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
     { using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); try { await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); return output.ToArray(); } finally { Assert.Equal(0, budget.Current); } }
     private static async Task Inspect(byte[] bytes, Action<string> check)

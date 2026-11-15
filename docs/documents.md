@@ -46,7 +46,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Formatting | Supported subset |
 | --- | --- |
 | Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
-| Paragraphs | Physical/logical alignment, before/after and contextual spacing, normal/proportional/fixed/minimum line heights, left/right and first-line/hanging indents, keep-next/keep-together, paired widow/orphan control |
+| Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, keep controls and paired widow/orphan limits |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
 Text language metadata maps Latin, East Asian and complex-script slots independently to native
@@ -79,6 +79,13 @@ numeric weights, oblique faces and fallback font lists require diagnosed loss; a
 retains its first family in lossy mode.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
+
+Horizontal paragraph writing modes `lr-tb`/`lr` and `rl-tb`/`rl` map to native paragraph direction.
+Inheritance and explicit resets survive. `page` resets to the containing layout's LTR direction
+within the supported page/section/cell profile; it does not inherit a parent paragraph's RTL value.
+Physical left/right alignment stays physical, while start/end follow direction. Vertical/sideways
+writing, automatic editing-time direction and RTL layout objects remain diagnosed exclusions.
+This does not impose a direction on each character run or certify general BiDi/editor parity.
 
 Widow/orphan limits inherit independently, with an implicit two-line default. A pair of two-line
 limits enables native widow control; both limits at zero or one disable it. Counts above two and

@@ -203,7 +203,24 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
-            if (reader.NamespaceURI == Style && name == "contextual-spacing")
+            if (reader.NamespaceURI == Style && name == "writing-mode")
+            {
+                var mode = value.AsSpan().Trim(" \t\r\n");
+                if (mode is "lr-tb" or "lr" or "page" or "rl-tb" or "rl")
+                {
+                    // 'page' resets to the containing layout instead of inheriting
+                    // a paragraph parent's explicit writing direction.
+                    format = format with { Direction = mode switch
+                    {
+                        "rl-tb" or "rl" => ParagraphDirection.RightToLeft,
+                        "page" => ParagraphDirection.ContainingLayout, _ => ParagraphDirection.LeftToRight
+                    } };
+                }
+                else if (mode is "tb-rl" or "tb" or "tb-lr" or "sideways-rl" or "sideways-lr")
+                { context.Unsupported("Vertical or sideways paragraph writing modes have no preservation mapping."); }
+                else { context.Invalid("The paragraph writing mode is invalid."); }
+            }
+            else if (reader.NamespaceURI == Style && name == "contextual-spacing")
             {
                 var token = value.AsSpan().Trim(" \t\r\n");
                 if (token is not ("true" or "false")) { context.Invalid("Paragraph contextual spacing is not an ODF boolean."); }

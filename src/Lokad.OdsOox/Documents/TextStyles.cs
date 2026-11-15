@@ -62,9 +62,11 @@ internal sealed record WordRunFormat
 
 internal enum WordLineSpacingRule { Auto, Exact, AtLeast }
 internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule);
+internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 
 internal sealed record WordParagraphFormat
 {
+    public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
     public byte? Orphans { get; init; }
@@ -83,6 +85,7 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
         Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,

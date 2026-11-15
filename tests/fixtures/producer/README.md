@@ -17,9 +17,9 @@ and authored properties.
 | Input | Strict | Lossy | Lossy warnings |
 | --- | --- | --- | ---: |
 | calc-default.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
-| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 68 |
+| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 67 |
 | calc-odf13.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
-| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 68 |
+| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 67 |
 
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
 properties and pass target validation. Their warnings report omitted settings, style/layout
@@ -35,6 +35,7 @@ still require diagnosed loss; native script segmentation does not preserve futur
 The declared paired two-line widow/orphan limits map to native paragraph widow control.
 Explicit contextual-spacing resets retain ordinary paragraph margins.
 The declared 115% paragraph style retains a proportional native rule.
+Horizontal paragraph direction retains an explicit native LTR flag.
 The five original RDF inventory statements survive in linked source metadata with live native
 document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML

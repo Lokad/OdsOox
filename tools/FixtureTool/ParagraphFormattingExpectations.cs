@@ -20,6 +20,17 @@ public static class ParagraphFormattingExpectations
             var index = expected.GetProperty("index").GetInt32();
             if (index < 0 || index >= paragraphs.Length) { errors.Add("An intended paragraph is missing."); continue; }
             CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
+            CheckFlag("bidi", "writing direction", false);
+            if (expected.TryGetProperty("alignment", out var alignment))
+            {
+                var flag = resolver.Find(paragraphs[index], "bidi");
+                var rtl = flag is not null && (string?)flag.Attribute(NativeParagraphProperties.W + "val") is not ("false" or "off" or "0");
+                var actual = (string?)resolver.Find(paragraphs[index], "jc")?.Attribute(NativeParagraphProperties.W + "val") ?? "left";
+                var desired = alignment.GetString();
+                actual = actual switch { "start" or "left" => rtl ? "right" : "left", "end" or "right" => rtl ? "left" : "right", _ => actual };
+                desired = desired switch { "start" => rtl ? "right" : "left", "end" => rtl ? "left" : "right", _ => desired };
+                if (actual != desired) { errors.Add("Paragraph alignment differs."); }
+            }
             if (expected.TryGetProperty("lineSpacing", out var line))
             {
                 var rule = resolver.Attribute(paragraphs[index], "lineRule", "spacing") ?? "auto";

@@ -454,5 +454,12 @@
     "source": "tests/fixtures/features/line-height.odt.xml",
     "expectations": "tests/fixtures/features/line-height-expectations.json",
     "intents": ["line-height"]
+  },
+  {
+    "name": "paragraph-direction",
+    "family": "odt",
+    "source": "tests/fixtures/features/paragraph-direction.odt.xml",
+    "expectations": "tests/fixtures/features/paragraph-direction-expectations.json",
+    "intents": ["paragraph-direction"]
   }
 ]

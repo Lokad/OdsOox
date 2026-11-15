@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "paragraph-direction": {
+      "paragraphs": ["Default ABC שלום 123", "Right ABC שלום 123", "Inherited ABC שלום 123", "Left ABC שלום 123", "Page ABC שלום 123", "Automatic ABC שלום 123"],
+      "paragraphFormatting": [
+        { "index": 0, "bidi": false },
+        { "index": 1, "bidi": true },
+        { "index": 2, "bidi": true },
+        { "index": 3, "bidi": false },
+        { "index": 4, "bidi": false },
+        { "index": 5, "bidi": true }
+      ]
+    }
+  }
+}

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:paragraph-properties style:writing-mode="lr-tb" fo:text-align="start"/><style:text-properties fo:font-family="Arial" fo:font-size="12pt" style:font-family-complex="Arial" style:font-size-complex="12pt"/></style:default-style>
+    <style:style style:name="Right" style:family="paragraph"><style:paragraph-properties style:writing-mode="rl-tb"/></style:style>
+    <style:style style:name="Inherited" style:family="paragraph" style:parent-style-name="Right"/>
+    <style:style style:name="Left" style:family="paragraph" style:parent-style-name="Right"><style:paragraph-properties style:writing-mode="lr-tb"/></style:style>
+    <style:style style:name="Page" style:family="paragraph" style:parent-style-name="Right"><style:paragraph-properties style:writing-mode="page"/></style:style>
+  </office:styles>
+</office:document-styles>

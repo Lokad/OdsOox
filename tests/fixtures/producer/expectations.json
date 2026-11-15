@@ -48,10 +48,10 @@
       "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
       "boldSubstring": "Purchase note",
       "paragraphFormatting": [
-        { "index": 0, "widowControl": true, "contextualSpacing": false, "lineSpacing": { "rule": "auto", "value": 240 } },
-        { "index": 1, "widowControl": true, "contextualSpacing": false, "lineSpacing": { "rule": "auto", "value": 240 } },
-        { "index": 2, "widowControl": true, "contextualSpacing": false, "lineSpacing": { "rule": "auto", "value": 240 } },
-        { "index": 3, "widowControl": true, "contextualSpacing": false, "lineSpacing": { "rule": "auto", "value": 240 } }
+        { "index": 0, "widowControl": true, "contextualSpacing": false, "bidi": false, "lineSpacing": { "rule": "auto", "value": 240 } },
+        { "index": 1, "widowControl": true, "contextualSpacing": false, "bidi": false, "lineSpacing": { "rule": "auto", "value": 240 } },
+        { "index": 2, "widowControl": true, "contextualSpacing": false, "bidi": false, "lineSpacing": { "rule": "auto", "value": 240 } },
+        { "index": 3, "widowControl": true, "contextualSpacing": false, "bidi": false, "lineSpacing": { "rule": "auto", "value": 240 } }
       ],
       "runFormatting": [
         { "text": "Purchase note", "complexSize": 24 },
