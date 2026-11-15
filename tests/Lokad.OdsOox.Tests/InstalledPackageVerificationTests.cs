@@ -47,6 +47,9 @@ public sealed class InstalledPackageVerificationTests(InstalledReceiptFixture fi
     [InlineData("semantic-output", "text/whitespace")]
     [InlineData("wrong-asset", "exact package asset")]
     [InlineData("no-ownership", "ownership")]
+    [InlineData("no-buffered-ownership", "buffered ownership")]
+    [InlineData("wrong-buffered-hash", "buffered output identity")]
+    [InlineData("wrong-buffered-length", "buffered output identity")]
     [InlineData("changed-catalog", "catalog copy")]
     [InlineData("changed-source", "source identity")]
     public void IncompleteStaleOrIncorrectEvidenceCannotQualify(string mutation, string expectedError)
@@ -80,6 +83,9 @@ public sealed class InstalledPackageVerificationTests(InstalledReceiptFixture fi
                 break;
             case "wrong-asset": run = run with { RuntimeAssemblySha256 = "wrong" }; break;
             case "no-ownership": run = run with { Fixtures = [first with { BorrowedOwnershipVerified = false }, .. run.Fixtures[1..]] }; break;
+            case "no-buffered-ownership": run = run with { Fixtures = [first with { BufferedOwnershipVerified = false }, .. run.Fixtures[1..]] }; break;
+            case "wrong-buffered-hash": run = run with { Fixtures = [first with { BufferedOutputSha256 = "wrong" }, .. run.Fixtures[1..]] }; break;
+            case "wrong-buffered-length": run = run with { Fixtures = [first with { BufferedOutputBytes = first.OutputBytes + 1 }, .. run.Fixtures[1..]] }; break;
             case "changed-catalog": File.AppendAllText(Path.Combine(copy.Installed, "fixtures.json"), " "); break;
             case "changed-source": File.WriteAllBytes(Path.Combine(copy.Repository, "input.ods"), [1, 2, 3]); break;
             default: throw new ArgumentException("Unknown mutation.", nameof(mutation));
@@ -232,7 +238,13 @@ public sealed class InstalledReceiptFixture : IAsyncLifetime
                 : new MemoryStream(await TextDocumentConversionTests.ConvertBytes(source));
             var destination = Path.Combine(output, entry.OutputName);
             File.WriteAllBytes(destination, bytes.ToArray());
-            exercised.Add(new(entry.Name, entry.Family, FixtureCatalog.Hash(input), FixtureCatalog.Hash(destination), bytes.Length, true));
+            using var forward = new AsyncOnlyStream(new MemoryStream(File.ReadAllBytes(input), false), false);
+            using var buffered = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+            if (entry.Family == "ods") { await SpreadsheetConverter.ConvertAsync(forward, buffered, new(UnsupportedContentHandling.Strict, NonSeekableInputHandling.Buffer), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None); }
+            else { await TextDocumentConverter.ConvertAsync(forward, buffered, new(UnsupportedContentHandling.Strict, NonSeekableInputHandling.Buffer), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None); }
+            Assert.Equal(bytes.ToArray(), buffered.ToArray()); Assert.Equal(0, budget.Current); Assert.False(forward.Disposed);
+            exercised.Add(new(entry.Name, entry.Family, FixtureCatalog.Hash(input), FixtureCatalog.Hash(destination), bytes.Length, true,
+                Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(buffered.ToArray())), buffered.Length, true));
         }
         FixtureCatalog.WriteJson(Path.Combine(output, "receipt.json"), new ConsumerRun(FixtureCatalog.Hash(catalog), target, assembly,
             FixtureCatalog.Hash(assembly), System.Diagnostics.FileVersionInfo.GetVersionInfo(assembly).ProductVersion ?? "", exercised.ToArray()));

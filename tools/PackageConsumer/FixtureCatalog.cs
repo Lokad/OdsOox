@@ -10,7 +10,8 @@ public sealed record PackageFixture(string Name, string Family, string Source, s
     [JsonIgnore] public string OutputName => Name + (Family == "ods" ? ".xlsx" : ".docx");
 }
 
-public sealed record ExercisedFixture(string Name, string Family, string InputSha256, string OutputSha256, long OutputBytes, bool BorrowedOwnershipVerified);
+public sealed record ExercisedFixture(string Name, string Family, string InputSha256, string OutputSha256, long OutputBytes, bool BorrowedOwnershipVerified,
+    string BufferedOutputSha256, long BufferedOutputBytes, bool BufferedOwnershipVerified);
 public sealed record ConsumerRun(string CatalogSha256, string Framework, string RuntimeAssembly, string RuntimeAssemblySha256,
     string RuntimeVersion, ExercisedFixture[] Fixtures);
 

@@ -18,7 +18,9 @@ A configured CI workflow is distinct from an executed run. Keep failed/interrupt
 
 `tools/PackageConsumer/fixtures.json` in the source checkout selects installed inputs, families and
 independent intents. Catalog, prepared, copied, exercised and output sets must agree on both
-frameworks. The consumer checks borrowed ownership; the development tool checks exact loaded package
+frameworks. Each input is converted directly and through admitted non-seekable buffering; hashes and
+lengths must agree, and both modes verify borrowed ownership. Equal bytes share one schema/semantic
+check. The development tool checks exact loaded package
 assets, target schemas and shared semantic expectations. Source/intent hashes, inputs, outputs and
 receipts remain under `artifacts/package-consumers/`, including failed runs. CI uploads this evidence.
 

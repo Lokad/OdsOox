@@ -32,9 +32,11 @@ await SpreadsheetConverter.ConvertAsync(
 For text documents, call `TextDocumentConverter.ConvertAsync` with
 `TextDocumentConversionOptions` and ODT/DOCX streams; the other arguments have the same contracts.
 
-Input must be readable, seekable and positioned at zero. Output must be writable and initially
-empty; non-seekable output is supported. Both streams remain open. Awaited completion includes
-ZIP finalization and flushing. Discard partial output after any failure or cancellation.
+Input must be readable and start at the document beginning; seekable input must be positioned at
+zero. To buffer non-seekable input under the borrowed budget, pass `NonSeekableInputHandling.Buffer`
+as the options constructor's second argument. The default is `Reject`; seekable input stays direct.
+Output must be writable and initially empty; non-seekable output is supported. Both streams remain
+open. Completion includes ZIP finalization and flushing. Discard partial output after failure or cancellation.
 
 `Strict` fails on unsupported content. `AllowLossy` permits documented omissions and reports
 warnings to the sink. Some unsupported ODT elements lose their entire subtree, including cached

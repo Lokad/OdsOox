@@ -14,16 +14,25 @@ public sealed class SpreadsheetConversionOptions
 {
     /// <summary>Creates options with an explicit policy for unsupported content.</summary>
     public SpreadsheetConversionOptions(UnsupportedContentHandling unsupportedContent)
+        : this(unsupportedContent, NonSeekableInputHandling.Reject) { }
+
+    /// <summary>Creates options with explicit unsupported-content and non-seekable input policies.</summary>
+    public SpreadsheetConversionOptions(UnsupportedContentHandling unsupportedContent, NonSeekableInputHandling nonSeekableInput)
     {
         if (!Enum.IsDefined(unsupportedContent))
         {
             throw new ArgumentOutOfRangeException(nameof(unsupportedContent));
         }
+        if (!Enum.IsDefined(nonSeekableInput)) { throw new ArgumentOutOfRangeException(nameof(nonSeekableInput)); }
         UnsupportedContent = unsupportedContent;
+        NonSeekableInput = nonSeekableInput;
     }
 
     /// <summary>Gets the policy for unsupported content.</summary>
     public UnsupportedContentHandling UnsupportedContent { get; }
+
+    /// <summary>Gets whether non-seekable input is rejected or buffered under the borrowed budget.</summary>
+    public NonSeekableInputHandling NonSeekableInput { get; }
 }
 
 /// <summary>The consequence of a conversion diagnostic.</summary>

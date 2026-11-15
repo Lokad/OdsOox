@@ -6,8 +6,12 @@ converter state. The caller must serialize access to any shared streams or diagn
 
 ## Streams and outcomes
 
-Input is readable, seekable and positioned at zero. Non-seekable input fails with
-`UnsupportedInput` before reading or reserving storage; staging is not implemented.
+Input is readable and starts at the document beginning. Seekable input must be positioned at zero.
+By default, non-seekable input fails with `UnsupportedInput` before reads or admission. Both option
+types accept an explicit `NonSeekableInputHandling.Buffer` second argument: the converter reads to
+EOF into owned, admitted segments and keeps them through finalization/cleanup. Seekable input uses
+the direct path under either policy. Buffering requires allowance for the whole source and working
+storage; refusal fails immediately. The caller supplies a fresh non-seekable source after failure.
 Output is writable and initially empty. A seekable output has position and length zero;
 a non-seekable output starts at a fresh destination. Input and output are distinct streams.
 
@@ -57,6 +61,7 @@ substantial temporary copies. Coarse owners cover these live working sets:
 | Owner | Storage and lifetime |
 | --- | --- |
 | Conversion/package | ZIP indexes, styles/font hints/language tags, settings/views in either family, source inventory, names, media identities and output-part metadata through final serialization |
+| Optional input buffering | Source segments, index capacity/growth overlap and pending reads through finalization/cleanup; caller streams remain borrowed |
 | XML part | Input lookahead/name tables and output buffers; grown reader capacity remains charged until disposal |
 | Spreadsheet row/sheet | Current cell text/runs; sheet geometry, links, pictures, notes and control ranges through their awaited writes |
 | Document content | Bounded paragraph buffers, span/section/table frames and admitted repeat snapshots through replay |

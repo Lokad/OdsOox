@@ -21,7 +21,7 @@ if (args is ["convert-ods" or "convert-odt", var sourcePath, var targetPath])
     await using var input = File.OpenRead(sourcePath);
     await using var output = new FileStream(targetPath, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, FileOptions.Asynchronous);
     using var memory = new ExampleMemoryScope();
-    await CatalogConsumer.ConvertAsync(args[0]["convert-".Length..], input, output, memory);
+    await CatalogConsumer.ConvertAsync(args[0]["convert-".Length..], input, output, memory, NonSeekableInputHandling.Reject);
     if (!input.CanRead || !output.CanWrite || memory.LiveBytes != 0 || memory.IsDisposed)
     {
         throw new InvalidOperationException("The installed converter did not honor borrowed ownership or cleanup.");

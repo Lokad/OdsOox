@@ -15,18 +15,20 @@ internal static class ConversionArguments
         if (ReferenceEquals(input, output)) { throw new ArgumentException("Input and output must be distinct streams.", nameof(output)); }
     }
 
-    public static void ValidatePositions(Stream input, Stream output, ConversionContext context)
+    public static bool ValidatePositions(Stream input, Stream output, NonSeekableInputHandling nonSeekableInput, ConversionContext context)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
-        if (!input.CanSeek)
+        var seekable = input.CanSeek;
+        if (!seekable && nonSeekableInput == NonSeekableInputHandling.Reject)
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.UnsupportedInput,
-                "Non-seekable input requires explicitly admitted staging, which is not yet implemented.");
+                "Non-seekable input requires explicitly enabled memory buffering.");
         }
-        if (input.Position != 0) { throw new ArgumentException("The input must be positioned at zero.", nameof(input)); }
+        if (seekable && input.Position != 0) { throw new ArgumentException("The input must be positioned at zero.", nameof(input)); }
         if (output.CanSeek && (output.Position != 0 || output.Length != 0))
         {
             throw new ArgumentException("The output must be initially empty and positioned at zero.", nameof(output));
         }
+        return seekable;
     }
 }

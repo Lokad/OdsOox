@@ -3,10 +3,10 @@ namespace Lokad.OdsOox;
 /// <summary>Converts ODS spreadsheets to XLSX workbooks using the documented support profile.</summary>
 public static class SpreadsheetConverter
 {
-    /// <summary>Converts one seekable ODS package into a finalized XLSX package.</summary>
-    /// <param name="input">Readable, seekable input positioned at zero. Its position changes.</param>
+    /// <summary>Converts one ODS package into a finalized XLSX package.</summary>
+    /// <param name="input">Readable input at the document beginning. Seekable input must be positioned at zero; non-seekable input requires explicit buffering. Its position changes.</param>
     /// <param name="output">Writable, initially empty output. Non-seekable output is supported.</param>
-    /// <param name="options">Explicit unsupported-content policy.</param>
+    /// <param name="options">Explicit unsupported-content and non-seekable input policies.</param>
     /// <param name="memoryBudget">Borrowed host allowance; only conversion-owned scopes are disposed.</param>
     /// <param name="diagnostics">Borrowed streaming diagnostic sink.</param>
     /// <param name="cancellationToken">Cooperative cancellation for parsing, writing and finalization.</param>
@@ -16,6 +16,8 @@ public static class SpreadsheetConverter
     /// buffer. Caller-owned stream storage, including output growth, is governed by the caller.
     /// Independent conversions share no mutable converter state. The caller must not concurrently
     /// mutate or dispose the streams, options, budget scopes or sink used by a conversion.
+    /// Enabled input buffering reads to EOF into admitted conversion-owned memory, retained through
+    /// finalization and cleanup. Seekable input takes the direct path under either input policy.
     /// </remarks>
     /// <exception cref="ConversionException">Invalid/unsupported input, unsupported content or refused admission.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
@@ -25,12 +27,13 @@ public static class SpreadsheetConverter
     {
         ConversionArguments.Validate(input, output, options, memoryBudget, diagnostics);
         var context = new ConversionContext(options.UnsupportedContent, diagnostics, cancellationToken);
-        ConversionArguments.ValidatePositions(input, output, context);
+        var seekable = ConversionArguments.ValidatePositions(input, output, options.NonSeekableInput, context);
         using var scope = memoryBudget.CreateScope();
         // Coarse allowance for framework ZIP/deflate buffers. Retained indexes, XML input
         // lookahead/name tables, output XML parts and row storage are separately admitted.
         _ = context.Reserve(scope, 1024 * 1024);
-        using var source = new BorrowedStream(input, cancellationToken, false);
+        using var buffered = seekable ? null : await BufferedInputStream.CreateAsync(input, scope, context).ConfigureAwait(false);
+        using var source = new BorrowedStream(buffered ?? input, cancellationToken, false);
         var package = await OdfPackage.OpenAsync(source, OdfPackage.SpreadsheetMime, scope, context).ConfigureAwait(false);
         using var properties = new DocumentProperties(scope, context);
         await properties.ReadAsync(package).ConfigureAwait(false);

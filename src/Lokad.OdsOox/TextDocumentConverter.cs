@@ -5,22 +5,31 @@ public sealed class TextDocumentConversionOptions
 {
     /// <summary>Creates options with an explicit policy for unsupported content.</summary>
     public TextDocumentConversionOptions(UnsupportedContentHandling unsupportedContent)
+        : this(unsupportedContent, NonSeekableInputHandling.Reject) { }
+
+    /// <summary>Creates options with explicit unsupported-content and non-seekable input policies.</summary>
+    public TextDocumentConversionOptions(UnsupportedContentHandling unsupportedContent, NonSeekableInputHandling nonSeekableInput)
     {
         if (!Enum.IsDefined(unsupportedContent)) { throw new ArgumentOutOfRangeException(nameof(unsupportedContent)); }
+        if (!Enum.IsDefined(nonSeekableInput)) { throw new ArgumentOutOfRangeException(nameof(nonSeekableInput)); }
         UnsupportedContent = unsupportedContent;
+        NonSeekableInput = nonSeekableInput;
     }
 
     /// <summary>Gets the policy for unsupported content.</summary>
     public UnsupportedContentHandling UnsupportedContent { get; }
+
+    /// <summary>Gets whether non-seekable input is rejected or buffered under the borrowed budget.</summary>
+    public NonSeekableInputHandling NonSeekableInput { get; }
 }
 
 /// <summary>Converts ODT text documents to DOCX using the documented support profile.</summary>
 public static class TextDocumentConverter
 {
-    /// <summary>Converts one seekable ODT package into a finalized DOCX package.</summary>
-    /// <param name="input">Readable, seekable input positioned at zero. Its position changes.</param>
+    /// <summary>Converts one ODT package into a finalized DOCX package.</summary>
+    /// <param name="input">Readable input at the document beginning. Seekable input must be positioned at zero; non-seekable input requires explicit buffering. Its position changes.</param>
     /// <param name="output">Writable, initially empty output. Non-seekable output is supported.</param>
-    /// <param name="options">Explicit unsupported-content policy.</param>
+    /// <param name="options">Explicit unsupported-content and non-seekable input policies.</param>
     /// <param name="memoryBudget">Borrowed host allowance; only conversion-owned scopes are disposed.</param>
     /// <param name="diagnostics">Borrowed streaming diagnostic sink.</param>
     /// <param name="cancellationToken">Cooperative cancellation through parsing, writing and finalization.</param>
@@ -29,6 +38,8 @@ public static class TextDocumentConverter
     /// Discard partial output on failure or cancellation. Caller-owned stream storage and output
     /// growth are governed by the caller. Independent conversions share no mutable converter state.
     /// The caller must not concurrently mutate or dispose resources used by a conversion.
+    /// Enabled input buffering reads to EOF into admitted conversion-owned memory, retained through
+    /// finalization and cleanup. Seekable input takes the direct path under either input policy.
     /// </remarks>
     /// <exception cref="ConversionException">Invalid/unsupported input, unsupported content or refused admission.</exception>
     /// <exception cref="OperationCanceledException">Cancellation was requested.</exception>
@@ -38,10 +49,11 @@ public static class TextDocumentConverter
     {
         ConversionArguments.Validate(input, output, options, memoryBudget, diagnostics);
         var context = new ConversionContext(options.UnsupportedContent, diagnostics, cancellationToken);
-        ConversionArguments.ValidatePositions(input, output, context);
+        var seekable = ConversionArguments.ValidatePositions(input, output, options.NonSeekableInput, context);
         using var scope = memoryBudget.CreateScope();
         _ = context.Reserve(scope, 1024 * 1024);
-        using var source = new BorrowedStream(input, cancellationToken, false);
+        using var buffered = seekable ? null : await BufferedInputStream.CreateAsync(input, scope, context).ConfigureAwait(false);
+        using var source = new BorrowedStream(buffered ?? input, cancellationToken, false);
         var package = await OdfPackage.OpenAsync(source, OdfPackage.TextMime, scope, context).ConfigureAwait(false);
         var settings = new DocumentSettings(scope, context);
         await settings.ReadAsync(package).ConfigureAwait(false);

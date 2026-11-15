@@ -94,6 +94,9 @@ public static class InstalledPackageVerification
             Require(outputMatches, fixture.Name + ": output identity differs.");
             if (!outputMatches) { continue; }
             Require(exercised.BorrowedOwnershipVerified, fixture.Name + ": borrowed ownership was not verified.");
+            Require(exercised.BufferedOwnershipVerified, fixture.Name + ": buffered ownership was not verified.");
+            Require(exercised.BufferedOutputSha256 == exercised.OutputSha256 && exercised.BufferedOutputBytes == exercised.OutputBytes,
+                fixture.Name + ": buffered output identity differs.");
             var structural = TargetValidation.Validate(output);
             foreach (var error in structural) { errors.Add(fixture.Name + ": " + error); }
             if (structural.Count != 0) { continue; }
