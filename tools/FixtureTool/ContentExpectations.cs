@@ -28,7 +28,8 @@ public static class ContentExpectations
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
-            CheckSpreadsheet(intent);
+            // A font-only intent keeps color/face checks independent from scalar content.
+            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _)) { CheckSpreadsheet(intent); }
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
@@ -166,7 +167,8 @@ public static class ContentExpectations
                 }
             }
             var cells = worksheet.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
-            var strings = zip.GetEntry("xl/sharedStrings.xml") is null ? [] : ReadXml("xl/sharedStrings.xml").Descendants(s + "si").ToArray();
+            var sharedPart = DocumentPackage.RelatedPart(zip, workbookPart, "sharedStrings", errors, false);
+            var strings = sharedPart is null ? [] : ReadXml(sharedPart).Descendants(s + "si").ToArray();
             var styleLinks = workbookRelationships.Where(link => (string?)link.Attribute("Type") == r.NamespaceName + "/styles").ToArray();
             Require(styleLinks.Length == 1, "The workbook styles relationship is missing or ambiguous.");
             if (styleLinks.Length != 1) { return; }

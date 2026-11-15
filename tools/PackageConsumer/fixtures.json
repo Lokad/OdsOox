@@ -632,5 +632,12 @@
     "source": "tests/fixtures/features/link-updates.ods.xml",
     "expectations": "tests/fixtures/features/link-updates-expectations.json",
     "intents": ["links", "other"]
+  },
+  {
+    "name": "spreadsheet-automatic-color",
+    "family": "ods",
+    "source": "tests/fixtures/features/spreadsheet-automatic-color.ods.xml",
+    "expectations": "tests/fixtures/features/spreadsheet-automatic-color-expectations.json",
+    "intents": ["colors", "content"]
   }
 ]

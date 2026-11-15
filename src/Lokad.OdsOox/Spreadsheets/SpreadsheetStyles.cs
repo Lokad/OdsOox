@@ -6,6 +6,7 @@ internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, s
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
 {
     public FontFamilyKind? Family { get; init; }
+    public bool? AutomaticColor { get; init; }
     public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
 }
 internal sealed record BorderSide(string Style, string? Color);
@@ -26,6 +27,7 @@ internal sealed record FontPatch
     public string? UnderlineType { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
+    public bool? AutomaticColor { get; init; }
 
     public FontPatch Overlay(FontPatch child) => new()
     {
@@ -34,7 +36,8 @@ internal sealed record FontPatch
         StylesDocument = child.Name is not null || child.Alias is not null ? child.StylesDocument : StylesDocument,
         Size = child.Size ?? Size, Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic,
         UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
-        Strike = child.Strike ?? Strike, Color = child.Color ?? Color
+        Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
+        AutomaticColor = child.AutomaticColor ?? AutomaticColor
     };
 }
 
@@ -383,7 +386,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (name is not null && family is null && original.Family is not null) { family = FontFamilyKind.None; }
         return new(name ?? original.Name, patch.Size ?? original.Size, patch.Bold ?? original.Bold,
             patch.Italic ?? original.Italic, patch.UnderlineStyle ?? original.UnderlineStyle, patch.UnderlineType ?? original.UnderlineType,
-            patch.Strike ?? original.Strike, patch.Color ?? original.Color) { Family = family };
+            patch.Strike ?? original.Strike, patch.Color ?? original.Color)
+        { Family = family, AutomaticColor = patch.AutomaticColor ?? original.AutomaticColor };
     }
 
     private (StyleKey Key, Definition Definition) Find(StyleFamily family, string name)
@@ -450,6 +454,8 @@ internal sealed class SpreadsheetStyles : IDisposable
             || patch.Indent is { } indent && indent != alignment.Indent)
         { context.Unsupported("Conditional alignment changes have no qualified Excel mapping and are omitted."); }
         font = font with { Name = null, Alias = null, Size = null, StylesDocument = false };
+        if (font.Color is not null || font.AutomaticColor is not null)
+        { font = font with { Color = targetFont.Color, AutomaticColor = targetFont.AutomaticColor }; }
         if (font.UnderlineStyle is not null || font.UnderlineType is not null)
         { font = font with { UnderlineStyle = targetFont.Underline == "none" ? "none" : "solid", UnderlineType = targetFont.Underline }; }
         NumberFormatSpec? number = patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null;

@@ -230,10 +230,7 @@ public static class ConditionalExpectations
             ?? (id switch { 0 => "General", 1 => "0", 2 => "0.00", _ => "unsupported:" + id.ToString(CultureInfo.InvariantCulture) });
         string Color(XElement node)
         {
-            if (node.Attribute("rgb") is { } value) { return value.Value.ToUpperInvariant(); }
-            if ((string?)node.Attribute("indexed") is "0" or "8") { return "FF000000"; }
-            if ((string?)node.Attribute("indexed") is "1" or "9") { return "FFFFFFFF"; }
-            if (Flag(node, "auto", false) || (string?)node.Attribute("indexed") == "64") { return "auto"; }
+            if (NativeSpreadsheetColor.Read(node, styles) is { } value) { return value; }
             Require(false, "A conditional color requires a qualified color binding."); return "unsupported";
         }
         void Require(bool condition, string description) { if (!condition) { errors.Add(description); } }

@@ -187,6 +187,8 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private void Format(FontSpec value)
     {
         if (emitted == value) { return; }
+        if (value.AutomaticColor == true)
+        { context.Unsupported("Automatic text color has no qualified header/footer command; a fixed color is used."); }
         if (value.Family is not (null or FontFamilyKind.None))
         { context.Unsupported("Font-family hints have no native header/footer font command; the explicit font name and printed text are retained."); }
         if (value.Name.Contains('"')) { context.Unsupported("A quoted font name cannot be encoded in a print font command; Arial is used."); value = value with { Name = "Arial" }; }

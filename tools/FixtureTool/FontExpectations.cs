@@ -63,6 +63,7 @@ public static class FontExpectations
             var formats = styles.Root?.Element(s + "cellXfs")?.Elements(s + "xf").ToArray() ?? [];
             var bases = styles.Root?.Element(s + "cellStyleXfs")?.Elements(s + "xf").ToArray() ?? [];
             var fonts = styles.Root?.Element(s + "fonts")?.Elements(s + "font").ToArray() ?? [];
+            XElement[]? sharedStrings = null;
             foreach (var item in expected.EnumerateArray())
             {
                 var cells = sheet.Descendants(s + "c").Where(cell => (string?)cell.Attribute("r") == item.GetProperty("cell").GetString()).ToArray();
@@ -74,10 +75,47 @@ public static class FontExpectations
                 if (format is null) { continue; }
                 var font = At(fonts, Index(format, "fontId"));
                 if (font is null) { continue; }
-                Require((string?)font.Element(s + "name")?.Attribute("val") == item.GetProperty("font").GetString(), "A cell's live font name differs.");
-                var family = Index(font.Element(s + "family"), "val") switch { 1 => "roman", 2 => "swiss", 3 => "modern", 4 => "script", 5 => "decorative", _ => "none" };
-                Require(family == item.GetProperty("family").GetString(), "A cell's live font family differs.");
+                if (item.TryGetProperty("font", out var name))
+                { Require(ContentExpectations.DecodeXstring((string?)font.Element(s + "name")?.Attribute("val") ?? "") == name.GetString(), "A cell's live font name differs."); }
+                if (item.TryGetProperty("family", out var wantedFamily))
+                {
+                    var family = Index(font.Element(s + "family"), "val") switch { 1 => "roman", 2 => "swiss", 3 => "modern", 4 => "script", 5 => "decorative", _ => "none" };
+                    Require(family == wantedFamily.GetString(), "A cell's live font family differs.");
+                }
+                if (item.TryGetProperty("color", out var wantedColor))
+                {
+                    var baseColor = font.Element(s + "color");
+                    if (!item.TryGetProperty("text", out var wantedText)) { Require(Color(baseColor) == wantedColor.GetString(), "A cell's live font color differs."); continue; }
+                    var body = cells[0].Element(s + "is");
+                    if ((string?)cells[0].Attribute("t") == "s")
+                    {
+                        if (sharedStrings is null)
+                        {
+                            var sharedPart = DocumentPackage.RelatedPart(zip, main, "sharedStrings", errors, true);
+                            if (sharedPart is null) { continue; }
+                            sharedStrings = Read(sharedPart).Root?.Elements(s + "si").ToArray() ?? [];
+                        }
+                        if (int.TryParse(cells[0].Element(s + "v")?.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var sharedId))
+                        { body = At(sharedStrings, sharedId); }
+                        else { Require(false, "A font shared-string index is invalid."); continue; }
+                    }
+                    Require(body is not null, "A font text selection has no native string body."); if (body is null) { continue; }
+                    var runs = body.Elements().Select(node => (Text: ContentExpectations.DecodeXstring(node.Name == s + "t" ? node.Value : node.Element(s + "t")?.Value ?? ""), Color: node.Name == s + "r" ? node.Element(s + "rPr")?.Element(s + "color") ?? baseColor : baseColor)).ToArray();
+                    var text = string.Concat(runs.Select(run => run.Text)); var selection = wantedText.GetString() ?? "";
+                    var start = text.IndexOf(selection, StringComparison.Ordinal);
+                    Require(selection.Length != 0 && start >= 0 && text.IndexOf(selection, start + 1, StringComparison.Ordinal) < 0, "A font text selection is missing or ambiguous.");
+                    if (selection.Length == 0 || start < 0) { continue; }
+                    var offset = 0;
+                    foreach (var run in runs)
+                    {
+                        if (offset < start + selection.Length && offset + run.Text.Length > start)
+                        { Require(Color(run.Color) == wantedColor.GetString(), "A selected rich run's live font color differs."); }
+                        offset += run.Text.Length;
+                    }
+                }
             }
+
+            string? Color(XElement? node) => node is null ? "auto" : NativeSpreadsheetColor.Read(node, styles);
         }
         return errors;
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }

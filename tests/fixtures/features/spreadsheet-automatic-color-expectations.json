@@ -1,0 +1,37 @@
+{
+  "license": "MIT; original automatic-color, inherited RGB and rich-run intent. Color policy and content are checked separately.",
+  "spreadsheets": {
+    "colors": {
+      "sheet": "Colors",
+      "fontFaces": [
+        {"cell": "A1", "color": "auto"},
+        {"cell": "A2", "color": "auto"},
+        {"cell": "A3", "color": "FFAA0000"},
+        {"cell": "A4", "color": "auto"},
+        {"cell": "A5", "color": "FFAA0000"},
+        {"cell": "A6", "color": "auto"},
+        {"cell": "A7", "text": "Automatic.", "color": "auto"},
+        {"cell": "A7", "text": "Fixed red.", "color": "FFAA0000"},
+        {"cell": "A7", "text": "Latent green.", "color": "auto"},
+        {"cell": "A7", "text": "Saved green.", "color": "FF006600"},
+        {"cell": "A7", "text": "Tail.", "color": "auto"},
+        {"cell": "A8", "color": "auto"},
+        {"cell": "A9", "color": "FF000000"}
+      ]
+    },
+    "content": {
+      "sheet": "Colors", "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "string", "value": "Automatic light."},
+        "A2": {"type": "string", "value": "Automatic dark."},
+        "A3": {"type": "string", "value": "Fixed red."},
+        "A4": {"type": "string", "value": "Inherited auto."},
+        "A5": {"type": "blank", "value": ""},
+        "A6": {"type": "number", "value": "42"},
+        "A7": {"type": "string", "value": "Automatic.Fixed red.Latent green.Saved green.Tail."},
+        "A8": {"type": "number", "value": "2", "formula": "1+1"},
+        "A9": {"type": "string", "value": "Explicit black."}
+      }
+    }
+  }
+}

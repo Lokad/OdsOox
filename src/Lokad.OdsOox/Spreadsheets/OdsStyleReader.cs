@@ -138,6 +138,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     else if (ns == Fo && name == "font-weight") { font = font with { Bold = Choice(value, "bold", "normal") }; }
                     else if (ns == Fo && name == "font-style") { font = font with { Italic = Choice(value, "italic", "normal") }; }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
+                    else if (ns == Style && name == "use-window-font-color") { font = font with { AutomaticColor = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
                     else if (ns == Style && name == "text-underline-style")
                     {
                         font = font with { UnderlineStyle = Choice(value, "solid", "none") ? "solid" : "none" };
@@ -249,7 +250,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         return name.ToString();
     }
 
-    private bool Boolean(string value)
+    private bool Boolean(ReadOnlySpan<char> value)
     {
         if (!OdfLexical.TryBoolean(value, out var result)) { context.Invalid("A style boolean is invalid."); }
         return result;

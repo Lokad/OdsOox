@@ -141,14 +141,14 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
         {
             await writer.WriteStartElementAsync(null, "dxf", Main).ConfigureAwait(false);
             var font = format.Font;
-            if (font.Bold is not null || font.Italic is not null || font.Strike is not null || font.Color is not null || font.UnderlineType is not null)
+            if (font.Bold is not null || font.Italic is not null || font.Strike is not null || font.Color is not null || font.AutomaticColor is not null || font.UnderlineType is not null)
             {
                 await writer.WriteStartElementAsync(null, "font", Main).ConfigureAwait(false);
                 if (font.Bold is { } bold) { await FontValue("b", bold ? "1" : "0").ConfigureAwait(false); }
                 if (font.Italic is { } italic) { await FontValue("i", italic ? "1" : "0").ConfigureAwait(false); }
                 if (font.Strike is { } strike) { await FontValue("strike", strike ? "1" : "0").ConfigureAwait(false); }
                 if (font.UnderlineType is { } underline) { await FontValue("u", underline).ConfigureAwait(false); }
-                if (font.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
+                await TextColor(writer, font.Color, font.AutomaticColor).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (format.NumberFormat is { } number)
@@ -242,7 +242,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
         await Value("strike", font.Strike ? "1" : "0").ConfigureAwait(false);
         await Value("u", font.Underline).ConfigureAwait(false);
         await Value("sz", font.Size.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
-        if (font.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
+        await TextColor(writer, font.Color, font.AutomaticColor).ConfigureAwait(false);
         await Value(run ? "rFont" : "name", XlsxWriter.EscapeName(font.Name)).ConfigureAwait(false);
         if (font.Family is { } family) { await Value("family", Invariant((int)family)).ConfigureAwait(false); }
 
@@ -252,6 +252,18 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
             await Attribute(writer, "val", value).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+    }
+
+    private static async Task TextColor(XmlWriter writer, string? color, bool? automatic)
+    {
+        if (automatic == true)
+        {
+            await writer.WriteStartElementAsync(null, "color", Main).ConfigureAwait(false);
+            await Attribute(writer, "auto", "1").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        else if (color is not null || automatic == false)
+        { await Color(writer, "color", color ?? "FF000000").ConfigureAwait(false); }
     }
 
     private static async Task Color(XmlWriter writer, string element, string value)

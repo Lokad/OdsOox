@@ -100,7 +100,7 @@ remain. Blank intersections materialize only when combined formatting differs fr
 
 | Property group | Supported subset / bounds |
 | --- | --- |
-| Fonts and rich spans | One family/alias, absolute 1–409 pt size, bold, italic, single/double underline, strike and RGB; family names ≤31 UTF-16 units |
+| Fonts and rich spans | One family/alias, absolute 1–409 pt size, bold, italic, single/double underline, strike and RGB/automatic color; family names ≤31 UTF-16 units |
 | Cell formatting | Solid RGB/transparent fill, four borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
 | Borders | Solid/dotted/dashed/double, 0.75/1.5/2.25 pt with 0.01-pt conversion tolerance; zero removes a line |
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
@@ -110,6 +110,12 @@ Border shorthands must supply width/style/RGB; other widths require a warning be
 Padding, script/language/fallback-font effects and other properties are unsupported.
 Rich numeric/boolean display text requires loss permission; its typed cache survives. Nested spans
 inherit/reset font properties against the effective cell font. Underline type/style inherit separately.
+
+`style:use-window-font-color` selects native automatic text color independently of `fo:color`.
+RGB continues to inherit while automatic color is active; an authored `false` restores that RGB,
+or black when none is bound. This applies to cell fonts, rich spans, notes and conditional colors.
+The flattened native styles do not retain dormant RGB for future style edits. Automatic color is
+system dependent; adaptive dark-background printing and general Excel behavior are unqualified.
 
 Row-height/optimal-sizing flags and cached heights map without measuring text. An explicit default
 sizing flag without a cached height uses 15 pt. Column widths use 96-DPI Arial 10 Normal metrics,
@@ -150,7 +156,7 @@ format cannot reproduce content reappearing on unprotect. Protection is an editi
 Ordered table-cell maps support six numeric relational comparisons and between/not-between with
 literal XML decimals. Exact operand spelling/order survives. Targets are common named cell styles
 with inherited properties and declaring-part number formats. Differential formats retain font effect
-resets, RGB text/fill, supported borders, non-temporal pictures and cell protection; unspecified
+resets, RGB/automatic text color, RGB fill, supported borders, non-temporal pictures and cell protection; unspecified
 values inherit the base.
 
 Font face/size, alignment, thick/double border changes and temporal picture changes require loss
@@ -320,7 +326,8 @@ Printed headers/footers retain left/center/right regions, multiline rich text an
 sheet/file fields with first/even variants. Missing variants inherit ordinary content; explicit
 empties stay empty. Fixed areas/gaps reserve margins. Rich text supports native font/effect/color
 commands; fractional sizes need rounding permission. Fixed/adjusted/unmapped fields retain diagnosed
-caches. Date/time pictures, images/tables, dynamic heights/spacing, borders/backgrounds and other
+caches. Automatic text color requires diagnosed fixed-color fallback. Date/time pictures,
+images/tables, dynamic heights/spacing, borders/backgrounds and other
 layout effects are unsupported. Empty header/footer background-image resets are accepted; image
 sources or image controls require diagnosed omission. Encoded stories must fit 255 UTF-16 units
 without truncation.
