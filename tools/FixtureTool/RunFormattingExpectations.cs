@@ -55,6 +55,8 @@ public static class RunFormattingExpectations
         }
         if (item.TryGetProperty("color", out var color) && !string.Equals(resolver.Color(run), color.GetString(), StringComparison.OrdinalIgnoreCase))
         { errors.Add("Run formatting differs: color"); }
+        if (item.TryGetProperty("background", out var background) && !string.Equals(resolver.Background(run), background.GetString(), StringComparison.OrdinalIgnoreCase))
+        { errors.Add("Run formatting differs: background"); }
         void CheckSize(string property, string? value)
         {
             if (item.TryGetProperty(property, out var expected) && (!int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var actual) || actual != expected.GetInt32()))

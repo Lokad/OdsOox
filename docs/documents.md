@@ -5,8 +5,8 @@ diagnostic sink and cancellation token. Both converters share the
 [stream, failure and ownership contract](memory.md). Inputs use ODF 1.2/1.3/1.4 ZIP32 packages
 with matching mimetype/manifest identities, safe XML and checked paths/CRCs. Encryption,
 ZIP64 fails; non-seekable input requires explicit admitted buffering. The runtime does not require an office application.
-ODF 1.4 uses the same feature profile; background fills and custom list-label templates remain
-outside it.
+ODF 1.4 uses the same feature profile. Page/section background fills and custom list-label
+templates remain outside it.
 
 ## Document settings
 
@@ -45,6 +45,14 @@ native typography settings, so nonzero compression can render differently there.
 Ordered paragraphs, authored empties, Unicode and nested spans survive. Raw XML whitespace
 collapses under ODF paragraph rules; explicit spaces, tabs and breaks remain significant.
 DOCX uses native text/tabs/breaks, without SpreadsheetML escape spelling.
+
+Text and paragraph `fo:background-color` retain solid RGB colors and explicit `transparent`
+resets through defaults, named parents, automatic styles and nested spans. Their layers remain
+separate from table-cell shading. Headers, notes and numbering labels use the same text mapping.
+Background images and `draw:fill` styles require diagnosed loss; an omitted paragraph image leaves
+its declared solid color. Pinned Writer can ignore an automatic paragraph's transparent reset over
+a colored parent; the equivalent common-style reset renders correctly. Native retention does not
+certify universal editor behavior.
 
 Paragraph/character styles resolve named parents within their family; automatic styles keep
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use

@@ -613,6 +613,13 @@
     "intents": ["errors", "other"]
   },
   {
+    "name": "text-backgrounds",
+    "family": "odt",
+    "source": "tests/fixtures/features/text-backgrounds.odt.xml",
+    "expectations": "tests/fixtures/features/text-backgrounds-expectations.json",
+    "intents": ["text-backgrounds", "text-background-content"]
+  },
+  {
     "name": "link-updates",
     "family": "ods",
     "source": "tests/fixtures/features/link-updates.ods.xml",

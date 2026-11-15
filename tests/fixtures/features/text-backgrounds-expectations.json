@@ -1,0 +1,26 @@
+{
+  "license": "MIT; original text/paragraph background intent, independent of the converter.",
+  "documents": {
+    "text-backgrounds": {
+      "paragraphs": ["Base run", "Inherited run", "Clear paragraph", "Automatic run", "Outer first Clear first Color again Clear again Outer again", "Cell clear"],
+      "runFormatting": [
+        {"text": "Base run", "background": "DDEEFF"},
+        {"text": "Inherited run", "background": "DDEEFF"},
+        {"text": "Clear paragraph", "background": "transparent"},
+        {"text": "Automatic run", "background": "BBDDFF"},
+        {"text": "Outer first", "background": "DDEEFF"},
+        {"text": "Clear first", "background": "transparent"},
+        {"text": "Color again", "background": "F08080"},
+        {"text": "Clear again", "background": "transparent"},
+        {"text": "Outer again", "background": "DDEEFF"},
+        {"text": "Cell clear", "background": "transparent"}
+      ],
+      "paragraphFormatting": [
+        {"index": 0, "background": "FFFFCC"}, {"index": 1, "background": "FFFFCC"},
+        {"index": 2, "background": "transparent"}, {"index": 3, "background": "CCFFCC"},
+        {"index": 4, "background": "FFFFCC"}, {"index": 5, "background": "transparent"}
+      ]
+    },
+    "text-background-content": {"paragraphs": ["Base run", "Inherited run", "Clear paragraph", "Automatic run", "Outer first Clear first Color again Clear again Outer again", "Cell clear"]}
+  }
+}

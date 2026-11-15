@@ -335,6 +335,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "numId", Invariant(number)).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
         if (format.ForbiddenLineBreaks is { } forbidden) { await Value(writer, "kinsoku", forbidden ? "1" : "0").ConfigureAwait(false); }
         if (format.HangingPunctuation is { } hanging) { await Value(writer, "overflowPunct", hanging ? "1" : "0").ConfigureAwait(false); }
@@ -377,6 +378,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
         if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, context).ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task BackgroundAsync(XmlWriter writer, WordBackground background)
+    {
+        await Start(writer, "shd").ConfigureAwait(false);
+        await Attribute(writer, "val", background.Color is null ? "nil" : "clear").ConfigureAwait(false);
+        if (background.Color is { } color) { await Attribute(writer, "fill", color).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -441,6 +450,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             var underline = format.UnderlineEnabled == false || format.UnderlineType == "none" ? "none" : format.UnderlineType ?? "single";
             await Value(writer, "u", underline).ConfigureAwait(false);
         }
+        if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         if (vertical is not null) { await Value(writer, "vertAlign", vertical).ConfigureAwait(false); }
         if (format.LatinLanguage.Value is not null || format.AsianLanguage.Value is not null || format.ComplexLanguage.Value is not null)
         {

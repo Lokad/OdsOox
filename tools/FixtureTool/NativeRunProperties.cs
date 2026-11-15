@@ -30,6 +30,13 @@ internal sealed class NativeRunProperties(XDocument styles)
         return result;
     }
     public string? Color(XElement run) => Scalar(run, "color", "val");
+    public string Background(XElement run)
+    {
+        var layers = Layers(run).ToArray();
+        var highlight = layers.Select(layer => layer?.Element(W + "highlight")).FirstOrDefault(value => value is not null);
+        if (highlight is not null && (string?)highlight.Attribute(W + "val") != "none") { return "unqualified"; }
+        return NativeShading.Background(layers.Select(layer => layer?.Element(W + "shd")).FirstOrDefault(value => value is not null));
+    }
     public string? Size(XElement run) => Scalar(run, "sz", "val");
     public string? ComplexSize(XElement run) => Scalar(run, "szCs", "val");
     public string? KerningThreshold(XElement run) => Scalar(run, "kern", "val");

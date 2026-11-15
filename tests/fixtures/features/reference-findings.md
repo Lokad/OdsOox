@@ -37,6 +37,16 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Text/paragraph background controls retain exact fonts, glyphs and unmasked pixels for solid colors,
+inheritance, common-style resets and the mixed five-page fixture, including transparent text over a
+colored cell. An automatic paragraph's transparent reset instead retains the parent's paint in the
+source import; the equivalent common-style reset agrees. Legacy paragraph-color API readback reports
+transparent even while the PDF paints a fill, so it cannot qualify paragraph backgrounds. Native
+solid foreground shading can equal clear background shading. A colored `nil` can still paint in the
+reference and remains outside the oracle for transparent resets; resets without a color are qualified.
+Raw PDF drawing operations differ in some controls whose pixels match. No normalization or general
+Word editor/visual parity follows.
+
 | Area | Recorded reference differences and evidence limits |
 | --- | --- |
 | Text languages | Source/actual-target character portions agree on complete Latin/East Asian/complex language tags, including script and variant tags. A country-only character style imports with an empty Latin locale, even when a character parent supplies the language; the explicit language/country control agrees. The converter resolves components by [ODF property inheritance](https://docs.oasis-open.org/office/OpenDocument/v1.4/os/part3-schema/OpenDocument-v1.4-os-part3-schema.html#element-style_style). Raw differences remain; proofing and rendered layout are unqualified. |

@@ -188,6 +188,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
                 format = format with { Color = rgb };
             }
+            else if (ns == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
             else if (ns == Style && name == "text-underline-style") { format = format with { UnderlineEnabled = Choice(value, "solid", "none") }; }
             else if (ns == Style && name == "text-underline-type")
             {
@@ -200,6 +201,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
         return (format, aliases);
+    }
+
+    private WordBackground BackgroundColor(string value)
+    {
+        if (value == "transparent") { return new(null); }
+        if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text or paragraph background color is invalid."); }
+        return new(rgb);
     }
 
     public async Task<WordParagraphFormat> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
@@ -238,7 +246,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 || reader.NamespaceURI == OdfPackage.Text && name == "relative-tab-stop-position") { continue; }
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
-            if (reader.NamespaceURI == Style && name == "text-autospace")
+            if (reader.NamespaceURI == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
+            else if (reader.NamespaceURI == Style && name == "text-autospace")
             {
                 var mode = value.AsSpan().Trim(" \t\r\n");
                 if (mode is not ("none" or "ideograph-alpha")) { context.Invalid("The paragraph text-autospace mode is invalid."); }

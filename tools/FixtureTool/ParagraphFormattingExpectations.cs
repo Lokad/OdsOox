@@ -19,6 +19,9 @@ public static class ParagraphFormattingExpectations
         {
             var index = expected.GetProperty("index").GetInt32();
             if (index < 0 || index >= paragraphs.Length) { errors.Add("An intended paragraph is missing."); continue; }
+            if (expected.TryGetProperty("background", out var background)
+                && !string.Equals(NativeShading.Background(resolver.Find(paragraphs[index], "shd")), background.GetString(), StringComparison.OrdinalIgnoreCase))
+            { errors.Add("Paragraph background differs."); }
             CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
             CheckFlag("bidi", "writing direction", false);
             CheckFlag("kinsoku", "East Asian line-breaking policy", true);

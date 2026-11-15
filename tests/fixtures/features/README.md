@@ -53,6 +53,7 @@ Names below use the suffix `.odt.xml`.
 | Source | Independent intent |
 | --- | --- |
 | lists | Labels/counters, nesting, restarts/continuation, style inference and exact paragraph text |
+| text-backgrounds | Separate paragraph/text colors, inheritance, transparent resets, nested spans and clear text over a colored cell; separate `text-backgrounds-expectations.json` |
 | tables | Grids, merges/coverage, repeats, rich content, adjacent/nested tables and lists |
 | table-cascade | Per-property cell/row/column/default lookup, empty declarations and explicit resets |
 | document-links | Exact clickable extents, resolved destinations, bookmark ranges/remapping and repeated identities |

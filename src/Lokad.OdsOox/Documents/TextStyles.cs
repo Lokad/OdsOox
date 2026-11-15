@@ -2,6 +2,9 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
+// A present value with no color explicitly clears inherited shading.
+internal readonly record struct WordBackground(string? Color);
+
 internal sealed record WordRunFormat
 {
     public string? Font { get; init; }
@@ -21,11 +24,12 @@ internal sealed record WordRunFormat
     public int? CharacterSpacing { get; init; }
     public OdtTextPosition? Position { get; init; }
     public string? Color { get; init; }
+    public WordBackground? Background { get; init; }
     public TextLanguage LatinLanguage { get; init; }
     public TextLanguage AsianLanguage { get; init; }
     public TextLanguage ComplexLanguage { get; init; }
     public long Characters => (long)(Font?.Length ?? 0) + (AsianFont?.Length ?? 0) + (ComplexFont?.Length ?? 0)
-        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters;
+        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters + (Background?.Color?.Length ?? 0);
     public void ValidateLanguages(ConversionContext context)
     { LatinLanguage.ValidateActive(context); AsianLanguage.ValidateActive(context); ComplexLanguage.ValidateActive(context); }
     public bool? Hidden { get; init; }
@@ -71,7 +75,7 @@ internal sealed record WordRunFormat
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position,
-        Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
+        Color = child.Color ?? Color, Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
     };
@@ -84,6 +88,7 @@ internal readonly record struct WordTabStop(int Position, string Alignment, stri
 
 internal sealed record WordParagraphFormat
 {
+    public WordBackground? Background { get; init; }
     public int LeadingIndent(WordListParagraph? list) => Left ?? list?.Layout.Left ?? 0;
     public IReadOnlyList<WordTabStop>? Tabs { get; init; }
     public bool? AutoSpace { get; init; }
@@ -108,6 +113,7 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        Background = child.Background ?? Background,
         Tabs = child.Tabs ?? Tabs,
         AutoSpace = child.AutoSpace ?? AutoSpace,
         ForbiddenLineBreaks = child.ForbiddenLineBreaks ?? ForbiddenLineBreaks,
@@ -239,7 +245,7 @@ internal sealed class TextStyles : IDisposable
 
     public void Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault)
     {
-        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
