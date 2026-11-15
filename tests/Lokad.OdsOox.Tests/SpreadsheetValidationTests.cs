@@ -134,7 +134,6 @@ public sealed class SpreadsheetValidationTests
     [InlineData("of:cell-content-is-in-list([Other.A1:.A2])")]
     [InlineData("of:cell-content-is-date() and cell-content() > 0")]
     [InlineData("of:is-true-formula([.A1]>0)")]
-    [InlineData("of:cell-content-is-whole-number() and cell-content() > [.A1]")]
     [InlineData("other:cell-content-text-length() < 10")]
     [InlineData("of:cell-content-is-whole-number() andcell-content() > 0")]
     [InlineData("of:cell-content-is-decimal-number() and cell-content() > 1e2")]

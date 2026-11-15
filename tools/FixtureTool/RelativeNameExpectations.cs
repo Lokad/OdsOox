@@ -73,7 +73,9 @@ public static class RelativeNameExpectations
         }
         Require(names.All(n => claimed.Contains(n) || auxiliaryNames.Contains((Name(n), Scope(n)))), "Unexpected native named-expression identities/scopes.");
         var calc = book.Root?.Element(s + "calcPr");
-        Require((string?)calc?.Attribute("calcMode") == "auto" && (string?)calc?.Attribute("fullCalcOnLoad") is "1" or "true", "Named workbook recalculation intent differs.");
+        if (profile.TryGetProperty("calculateOnLoad", out var calculate) && !calculate.GetBoolean())
+        { Require(calc is null, "A name-only workbook acquired calculation overrides."); }
+        else { Require((string?)calc?.Attribute("calcMode") == "auto" && (string?)calc?.Attribute("fullCalcOnLoad") is "1" or "true", "Named workbook recalculation intent differs."); }
         return errors;
 
         NameValue Evaluate(XElement definition, string caller, int row, int column, HashSet<XElement> active)

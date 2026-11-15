@@ -216,10 +216,10 @@ lossy mode keeps supported text and only the first note. No threaded identities/
 
 Validation definitions precede sheets and bind to filled, blank, repeated or covered cells.
 Whole/decimal/date/time/text-length rules support six comparisons and inclusive between/not-between
-with literal XML decimals. Date bounds must be at least serial 61 (1900-03-01), where the two date
-systems agree; time bounds retain numeric day fractions, including multi-day durations. Earlier
-date bounds and expression operands require diagnosed loss. The pre-March-1900 value/dependency
-guard also applies to these rules. A rule can instead be prompt-only. Plain help/error text,
+with literal XML decimals. Literal date bounds start at serial 61 (1900-03-01), where date systems
+agree; time bounds retain numeric day fractions, including multi-day durations. Earlier literal
+date bounds and general expressions require diagnosed loss. The pre-March-1900 value/dependency
+guard also applies. A rule can instead be prompt-only. Plain help/error text,
 allow-blank, visibility, stop/warning/information actions and dropdown flags retain source defaults.
 Allow-blank/input-visible/error-visible defaults are true/false/false.
 Existing values and caches, including invalid entries, never change.
@@ -235,11 +235,18 @@ omitted base is first-source-sheet A1; explicit bases identify an existing sheet
 areas follow the validated caller sheet. Name lookup uses the base sheet through a hidden local
 alias, while caller coordinates stay live. Undefined source names/sheets remain unresolved and
 cannot be captured by helpers. Invalid bases fail in either mode. Relative sheet displacement,
-cross-sheet areas, reference comparison operands and general predicates are unsupported.
+cross-sheet areas and general predicates are unsupported.
+
+Comparison bounds can use a bracketed single cell or supported defined name, independently on
+either side. They share the list-reference base, caller and name-lookup rules. Names retain their
+reference results; direct multi-cell operands and other expressions are excluded. Source cells and
+names remain live dependencies. Coercion/error handling and edits to name definitions have consumer
+limits; pinned Calc audits retain discrepancies separately from stored reference/coordinate checks.
 
 Sorted dropdown presentation needs diagnosed unsorted fallback. Other unsupported conditions omit
 the rule with warnings at bound records; rich messages/macros require diagnosed loss. Limits are
 32 UTF-16 units for titles, 255 for prompts/numeric operands and 224 for errors; no truncation.
+Reference/base and generated definition formulas are bounded by 8,192 UTF-16 units.
 Bindings join compact rectangles, including a blank full-grid rule without cell expansion.
 Missing/duplicate identities, invalid flags and late definitions fail.
 

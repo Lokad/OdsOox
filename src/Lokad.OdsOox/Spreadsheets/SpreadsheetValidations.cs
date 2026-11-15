@@ -3,12 +3,15 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record ValidationCondition(string Type, string Operator, string? First, string? Second, ValidationListSource? List);
+internal abstract record ValidationOperand;
+internal sealed record LiteralValidationOperand(string Value) : ValidationOperand;
+internal sealed record ReferencedValidationOperand(ValidationSource Source) : ValidationOperand;
+internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second);
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
 internal sealed record ValidationRule(ValidationCondition? Condition, bool AllowEmpty, ValidationMessage? Help, ValidationMessage? Error, bool ShowList);
 
-// Definitions precede tables in ODF. Native list references remain live; source cells
-// are not evaluated or snapshotted into a replacement list.
+// Definitions precede tables in ODF. Native references remain live; source cells
+// are not evaluated or snapshotted into replacement criteria or lists.
 internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formulas, SheetNames workbook, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private const string Table = OdfPackage.Table;
@@ -24,10 +27,17 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return rule;
     }
 
-    public void UseNativeValues(ValidationCondition condition)
+    public bool TryUseNativeValues(ValidationCondition condition)
     {
+        if (!Ready(condition.First) || !Ready(condition.Second)) { return false; }
         if (condition.Type != "none")
         { formulas.UseValidationValues(); }
+        Use(condition.First); Use(condition.Second);
+        return true;
+
+        static bool Ready(ValidationOperand? operand) => operand is not ReferencedValidationOperand { Source: ReferencedValidationSource { Expression: null } };
+        static void Use(ValidationOperand? operand)
+        { if (operand is ReferencedValidationOperand reference) { reference.Source.Used = true; } }
     }
 
     public async Task ReadAsync(XmlPart xml)
@@ -56,11 +66,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var source = reader.GetAttribute("condition", Table);
         var basis = reader.GetAttribute("base-cell-address", Table);
         using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0) + (basis?.Length ?? 0)) * 8));
-        var condition = Compile(source, reader);
+        var condition = Compile(source, basis, reader);
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
-        if (condition?.List is not null && displayList == "sort-ascending")
+        if (condition?.Type == "list" && displayList == "sort-ascending")
         { context.Unsupported("Sorted validation-list presentation is not mapped; original list order is retained."); }
         xml.CheckAttributes((Table, "name"), (Table, "condition"), (Table, "base-cell-address"),
             (Table, "allow-empty-cell"), (Table, "display-list"));
@@ -84,13 +94,14 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 { context.Invalid("Unexpected text outside a validation message."); }
             }
         }
-        Retain(name.Length + (long)(condition?.First?.Length ?? 0) + (condition?.Second?.Length ?? 0));
+        Retain(name.Length + (long)((condition?.First as LiteralValidationOperand)?.Value.Length ?? 0)
+            + ((condition?.Second as LiteralValidationOperand)?.Value.Length ?? 0));
         rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none"));
     }
 
-    private ValidationCondition? Compile(string? source, XmlReader reader)
+    private ValidationCondition? Compile(string? source, string? basis, XmlReader reader)
     {
-        if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null, null); }
+        if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null); }
         var expression = source.AsSpan().Trim();
         var colon = expression.IndexOf(':');
         var opening = expression.IndexOf('(');
@@ -99,7 +110,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             if (reader.LookupNamespace(expression[..colon].ToString()) != OpenFormula.Namespace) { return Unsupported(); }
             expression = expression[(colon + 1)..].Trim();
         }
-        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, reader.GetAttribute("base-cell-address", Table)); }
+        if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, basis); }
         var type = "textLength";
         if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
         else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
@@ -127,23 +138,54 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             else if (Take(ref expression, "=")) { op = "equal"; }
             else { return Unsupported(); }
             first = expression.Trim();
-            if (!Number(first, type)) { return Unsupported(); }
-            Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
-            return new(type, op, first.ToString(), null, null);
+            var value = Operand(first);
+            return value is null ? null : new(type, op, value, null);
         }
-        var comma = expression.IndexOf(',');
+        var comma = BoundsSeparator(expression);
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
-        if (!Number(first, type) || !Number(second, type)) { return Unsupported(); }
-        Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
-        Bound(second.Length, 255, "A validation operand exceeds the native formula bound.");
-        return new(type, op, first.ToString(), second.ToString(), null);
+        var lower = Operand(first); if (lower is null) { return null; }
+        var upper = Operand(second); if (upper is null) { return null; }
+        return new(type, op, lower, upper);
+
+        ValidationOperand? Operand(ReadOnlySpan<char> value)
+        {
+            if (Number(value, type))
+            {
+                Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
+                return new LiteralValidationOperand(value.ToString());
+            }
+            var reference = CompileReference(value, basis, true);
+            return reference is null ? null : new ReferencedValidationOperand(reference);
+        }
 
         ValidationCondition? Unsupported()
         {
-            context.Unsupported("Only mapped lists and whole-number, decimal, date, time or text-length validation with literal decimal comparisons or bounds are supported. Date bounds must be at least 61 (1900-03-01); this rule is omitted.");
+            context.Unsupported("Only mapped lists and whole-number, decimal, date, time or text-length validation with literal decimal or supported reference comparisons or bounds are mapped. Literal date bounds must be at least 61 (1900-03-01); this rule is omitted.");
             return null;
         }
+    }
+
+    private int BoundsSeparator(ReadOnlySpan<char> expression)
+    {
+        var separator = -1; var reference = false; var quoted = false;
+        for (var i = 0; i < expression.Length; i++)
+        {
+            if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
+            var value = expression[i];
+            if (reference && value == '\'')
+            {
+                if (quoted && i + 1 < expression.Length && expression[i + 1] == '\'') { i++; continue; }
+                quoted = !quoted;
+            }
+            else if (!quoted)
+            {
+                if (value == '[') { if (reference) { return -1; } reference = true; }
+                else if (value == ']') { if (!reference) { return -1; } reference = false; }
+                else if (value == ',' && !reference) { if (separator >= 0) { return -1; } separator = i; }
+            }
+        }
+        return reference || quoted ? -1 : separator;
     }
 
     private static bool Take(ref ReadOnlySpan<char> source, string token)

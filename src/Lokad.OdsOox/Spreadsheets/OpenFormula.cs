@@ -20,6 +20,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private string? baseAddress;
     private ReferenceEnd? nameBase;
     private bool validationRange;
+    private bool validationScalar;
     public bool MatchingEnabled { get; set; } = true;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 

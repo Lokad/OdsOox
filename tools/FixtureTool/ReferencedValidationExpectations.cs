@@ -5,7 +5,7 @@ using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
 
-// Development-only, bounded symbolic checks for the authored live-list fixture.
+// Development-only, bounded symbolic checks for live-list and comparison-bound fixtures.
 // Coordinates and original name dependencies are intent, even when copied cells
 // happen to contain the same choices. This reader never evaluates source cells.
 public static class ReferencedValidationExpectations
@@ -21,7 +21,9 @@ public static class ReferencedValidationExpectations
         var bookPart = Target("", roots[0]); var book = Read(bookPart); var links = Links(bookPart);
         var sheets = book.Root?.Element(s + "sheets")?.Elements(s + "sheet").ToArray() ?? [];
         var names = book.Root?.Element(s + "definedNames")?.Elements(s + "definedName").ToArray() ?? [];
-        var expected = intent.GetProperty("liveLists").EnumerateArray().ToArray();
+        var comparison = intent.TryGetProperty("liveBounds", out var boundsIntent);
+        var expected = (comparison ? boundsIntent : intent.GetProperty("liveLists")).EnumerateArray().ToArray();
+        ValidationExpectations.CheckDateSystem(book, intent, errors);
         var originals = intent.GetProperty("namedReferences").GetProperty("names").EnumerateArray().ToArray();
         var usedAuxiliary = new HashSet<XElement>(); var covered = new HashSet<(string Sheet, string Address)>();
         foreach (var sheet in sheets)
@@ -37,7 +39,7 @@ public static class ReferencedValidationExpectations
                 if (container.Attribute("count") is { } count) { Require(uint.TryParse(count.Value, out var n) && n == rules.Length, "Live-list declared rule count differs."); }
                 foreach (var rule in rules)
                 {
-                    Require((string?)rule.Attribute("type") == "list", "A live-list rule changed validation type.");
+                    if (!comparison) { Require((string?)rule.Attribute("type") == "list", "A live-list rule changed validation type."); }
                     var formula = rule.Elements(s + "formula1").ToArray(); Require(formula.Length == 1, "Live-list source formula differs.");
                     if (formula.Length != 1) { continue; }
                     var addresses = ((string?)rule.Attribute("sqref") ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
@@ -58,24 +60,44 @@ public static class ReferencedValidationExpectations
                                 if (matches.Length != 1) { Require(false, "An unexpected cell acquired list validation."); continue; }
                                 var spec = matches[0]; covered.Add((sheetName, cell));
                                 Require(Boolean(rule, "allowBlank", false) == spec.GetProperty("allowBlank").GetBoolean(), "Live-list empty-cell policy differs.");
-                                Require(!Boolean(rule, "showDropDown", false) == spec.GetProperty("showList").GetBoolean(), "Live-list dropdown suppression differs.");
+                                if (!comparison) { Require(!Boolean(rule, "showDropDown", false) == spec.GetProperty("showList").GetBoolean(), "Live-list dropdown suppression differs."); }
                                 Message(rule, spec.GetProperty("help"), false); Message(rule, spec.GetProperty("error"), true);
-                                var dependencies = new HashSet<XElement>(); var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                var value = Evaluate(ContentExpectations.DecodeXstring(formula[0].Value), sheetName, sheetName, row, column, [], dependencies, missing);
-                                if (spec.TryGetProperty("area", out var area))
+                                if (comparison)
                                 {
-                                    var bounds = area.GetProperty("bounds").EnumerateArray().Select(n => n.GetInt32()).ToArray();
-                                    Require(value.Area is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
-                                        && actual.Top == bounds[0] && actual.Left == bounds[1] && actual.Bottom == bounds[2] && actual.Right == bounds[3], "A validation source area/caller differs.");
+                                    Require((string?)rule.Attribute("type") == spec.GetProperty("type").GetString(), "Comparison validation type differs.");
+                                    Require(((string?)rule.Attribute("operator") ?? "between") == spec.GetProperty("operator").GetString(), "Comparison validation operator differs.");
+                                    Operand(formula[0], spec.GetProperty("first"));
+                                    var second = rule.Elements(s + "formula2").ToArray();
+                                    if (spec.TryGetProperty("second", out var upper))
+                                    { Require(second.Length == 1, "A comparison upper bound differs."); if (second.Length == 1) { Operand(second[0], upper); } }
+                                    else { Require(second.Length == 0, "A comparison acquired an upper bound."); }
                                 }
-                                else if (spec.TryGetProperty("number", out var number)) { Require(value.Number == number.GetInt64(), "A named scalar validation source differs."); }
-                                else if (spec.TryGetProperty("unresolved", out var unresolved) && unresolved.GetBoolean()) { Require(value.Error == "#NAME?", "An unresolved list source became bound."); }
-                                if (spec.TryGetProperty("dependency", out var dependency))
+                                else { Operand(formula[0], spec); }
+
+                                void Operand(XElement node, JsonElement wanted)
                                 {
-                                    var identity = dependency.GetProperty("name").GetString() ?? "";
-                                    var scope = dependency.TryGetProperty("scopeSheet", out var scopeSheet) ? SheetIndex(scopeSheet.GetString() ?? "") : (int?)null;
-                                    var selected = Select(identity, scope);
-                                    Require(selected.Length == 1 ? dependencies.Contains(selected[0]) : selected.Length == 0 && missing.Contains(identity), "A validation lost its original named-source dependency/scope.");
+                                    if (wanted.TryGetProperty("literal", out var literal))
+                                    {
+                                        Require(NumericLiterals.Canonical(node.Value, true) is { } actual && actual == NumericLiterals.Canonical(literal.GetString() ?? "", true), "A comparison literal differs."); return;
+                                    }
+                                    var dependencies = new HashSet<XElement>(); var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+                                    var value = Evaluate(ContentExpectations.DecodeXstring(node.Value), sheetName, sheetName, row, column, [], dependencies, missing);
+                                    if (wanted.TryGetProperty("area", out var area))
+                                    {
+                                        var bounds = area.GetProperty("bounds").EnumerateArray().Select(n => n.GetInt32()).ToArray();
+                                        Require(value.Area is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
+                                            && actual.Top == bounds[0] && actual.Left == bounds[1] && actual.Bottom == bounds[2] && actual.Right == bounds[3], "A validation source area/caller differs.");
+                                    }
+                                    else if (wanted.TryGetProperty("number", out var number)) { Require(value.Number == number.GetInt64(), "A named scalar validation source differs."); }
+                                    else if (wanted.TryGetProperty("unresolved", out var unresolved) && unresolved.GetBoolean()) { Require(value.Error == "#NAME?", "An unresolved validation source became bound."); }
+                                    else { throw new InvalidDataException("Missing authored validation operand intent."); }
+                                    if (wanted.TryGetProperty("dependency", out var dependency))
+                                    {
+                                        var identity = dependency.GetProperty("name").GetString() ?? "";
+                                        var scope = dependency.TryGetProperty("scopeSheet", out var scopeSheet) ? SheetIndex(scopeSheet.GetString() ?? "") : (int?)null;
+                                        var selected = Select(identity, scope);
+                                        Require(selected.Length == 1 ? dependencies.Contains(selected[0]) : selected.Length == 0 && missing.Contains(identity), "A validation lost its original named-source dependency/scope.");
+                                    }
                                 }
                             }
                         }

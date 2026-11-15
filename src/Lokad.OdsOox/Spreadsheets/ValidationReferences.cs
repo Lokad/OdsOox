@@ -2,17 +2,18 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
-internal sealed class ReferencedValidationList(string name, string? expression, string? basis, bool scoped) : ValidationListSource(name)
+internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, bool scalar) : ValidationSource(name)
 {
     public string? Expression { get; set; } = expression;
     public string? PendingArea { get; set; }
     public string? Basis { get; } = basis;
     public bool Scoped { get; } = scoped;
+    public bool Scalar { get; } = scalar;
 }
 
 internal sealed partial class SpreadsheetValidations
 {
-    private readonly List<ReferencedValidationList> references = [];
+    private readonly List<ReferencedValidationSource> references = [];
     private bool referencesPrepared;
 
     private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis)
@@ -20,30 +21,43 @@ internal sealed partial class SpreadsheetValidations
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!source.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         var body = source[..^1].Trim();
-        var named = body.Length <= 255 && OpenFormula.IsName(body.ToString());
+        var reference = CompileReference(body, basis, false);
+        return reference is null ? null : new("list", "between", new ReferencedValidationOperand(reference), null);
+
+        ValidationCondition? Unsupported()
+        {
+            context.Unsupported("Only literal choices, defined names and validation source areas are mapped; this list rule is omitted."); return null;
+        }
+    }
+
+    private ReferencedValidationSource? CompileReference(ReadOnlySpan<char> body, string? basis, bool scalar)
+    {
+        context.CancellationToken.ThrowIfCancellationRequested();
+        var identifier = body.Length is > 0 and <= 255 && body[0] != '[' ? body.ToString() : null;
+        var named = identifier is not null && OpenFormula.IsName(identifier);
         string? expression; string? baseSheet = null; string? pending = null;
         if (named)
         {
             if (!formulas.TryValidationBase(basis, out baseSheet)) { return null; }
-            expression = body.ToString();
+            expression = identifier;
         }
         else
         {
             if (body.Length < 2 || body[0] != '[' || body[^1] != ']' || body[1..^1].IndexOfAny('[', ']') >= 0) { return Unsupported(); }
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
             if (basis is null) { pending = body.ToString(); expression = null; }
-            else { expression = formulas.CompileValidationRange(body.ToString(), basis); }
+            else { expression = formulas.CompileValidationRange(body.ToString(), basis, scalar); }
         }
         if (expression is null && pending is null) { return null; }
         // Dotted native helper identities are outside the supported source name grammar.
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
         Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0));
-        var reference = new ReferencedValidationList(name, expression, baseSheet, named) { PendingArea = pending }; references.Add(reference);
-        return new("list", "between", null, null, reference);
+        var reference = new ReferencedValidationSource(name, expression, baseSheet, named, scalar) { PendingArea = pending }; references.Add(reference);
+        return reference;
 
-        ValidationCondition? Unsupported()
+        ReferencedValidationSource? Unsupported()
         {
-            context.Unsupported("Only literal choices, defined names and validation source areas are mapped; this list rule is omitted."); return null;
+            context.Unsupported("Only mapped literals, defined names and bracketed internal validation references are supported. Literal date bounds must be at least 61 (1900-03-01); this rule is omitted."); return null;
         }
     }
 
@@ -64,7 +78,7 @@ internal sealed partial class SpreadsheetValidations
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (reference.PendingArea is not { } area) { continue; }
-                var expression = formulas.CompileValidationRange(area, basis);
+                var expression = formulas.CompileValidationRange(area, basis, reference.Scalar);
                 if (expression is not null) { Retain(expression.Length); }
                 reference.Expression = expression; reference.PendingArea = null;
                 // The compiled copy is admitted before releasing its authored area.
@@ -74,9 +88,17 @@ internal sealed partial class SpreadsheetValidations
         finally { context.Sheet = sheet; context.Cell = cell; }
     }
 
-    public string ListFormula(ValidationListSource source)
+    public string OperandFormula(ValidationOperand operand)
+        => operand switch
+        {
+            LiteralValidationOperand literal => literal.Value,
+            ReferencedValidationOperand reference => SourceFormula(reference.Source),
+            _ => throw new InvalidOperationException("Unknown validation operand.")
+        };
+
+    private string SourceFormula(ValidationSource source)
     {
-        if (source is not ReferencedValidationList { Scoped: true } reference) { return source.Name; }
+        if (source is not ReferencedValidationSource { Scoped: true } reference) { return source.Name; }
         // ODF resolves the operand's name from the rule's base sheet, even when a
         // binding is on another sheet. A local alias retains that lookup namespace
         // without freezing the referenced name's caller-relative cell coordinates.
@@ -114,17 +136,20 @@ internal sealed partial class SpreadsheetValidations
 
 internal sealed partial class OpenFormula
 {
-    public string? TranslateValidationRange(string source, string basis)
+    public string? TranslateValidationRange(string source, string basis, bool scalar)
     {
         validationRange = true;
+        validationScalar = scalar;
         try { return Translate(source, Namespace, 0, true, basis)?.Expression; }
-        finally { validationRange = false; }
+        finally { validationRange = false; validationScalar = false; }
     }
 
     private bool SupportedValidationRange(ReferenceEnd first, ReferenceEnd last)
     {
+        if (validationScalar && (first.Shape != 0 || last.Shape != 0 || first.Column != last.Column || first.Row != last.Row))
+        { context.Unsupported("A bracketed comparison operand must identify one cell; area operands require a qualified scalar expression."); return false; }
         if (!string.Equals(first.Sheet, last.Sheet, StringComparison.OrdinalIgnoreCase))
-        { context.Unsupported("A validation source spanning worksheets is outside the implemented list-source profile; this rule is omitted."); return false; }
+        { context.Unsupported("A validation reference spanning worksheets is outside the implemented profile; this rule is omitted."); return false; }
         return true;
     }
 

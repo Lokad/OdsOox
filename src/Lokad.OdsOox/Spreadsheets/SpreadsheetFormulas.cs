@@ -19,10 +19,10 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
 
     public void DisableMatching() => compiler.MatchingEnabled = false;
 
-    public string? CompileValidationRange(string source, string basis)
+    public string? CompileValidationRange(string source, string basis, bool scalar)
     {
         if (!TryValidationBase(basis, out _)) { return null; }
-        var expression = compiler.TranslateValidationRange(source, basis);
+        var expression = compiler.TranslateValidationRange(source, basis, scalar);
         if (expression is not null && compiler.RelativeBaseSheet is { } sheet) { RequireBase(sheet); }
         return expression;
     }

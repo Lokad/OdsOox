@@ -3,13 +3,13 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal class ValidationListSource(string name)
+internal class ValidationSource(string name)
 {
     public string Name { get; } = name;
     public bool Used { get; set; }
 }
 
-internal sealed class LiteralValidationList(string name, string[] entries) : ValidationListSource(name)
+internal sealed class LiteralValidationList(string name, string[] entries) : ValidationSource(name)
 {
     public IReadOnlyList<string> Entries { get; } = entries;
     public int Sheet { get; set; }
@@ -54,7 +54,7 @@ internal sealed partial class SpreadsheetValidations
         // Neither declared nor previously undefined supported source names can be captured.
         var name = "_OdsOox.Validation" + (lists.Count + 1).ToString(CultureInfo.InvariantCulture);
         var list = new LiteralValidationList(name, entries); lists.Add(list);
-        return new("list", "between", null, null, list);
+        return new("list", "between", new ReferencedValidationOperand(list), null);
 
         ValidationCondition? Unsupported()
         {

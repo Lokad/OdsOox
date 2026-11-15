@@ -468,5 +468,12 @@
     "source": "tests/fixtures/features/temporal-validation.ods.xml",
     "expectations": "tests/fixtures/features/temporal-validation-expectations.json",
     "intents": ["temporal-validation"]
+  },
+  {
+    "name": "validation-operands",
+    "family": "ods",
+    "source": "tests/fixtures/features/validation-operands.ods.xml",
+    "expectations": "tests/fixtures/features/validation-operands-expectations.json",
+    "intents": ["validation-operands"]
   }
 ]
