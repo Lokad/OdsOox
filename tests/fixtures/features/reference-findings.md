@@ -113,9 +113,18 @@ origins. Numeric placement retains about 0.05 pt coordinate differences. Embedde
 partition glyphs differently; raw hashes remain unequal, while actual ASCII glyph outlines/advances
 agree. Explicit-height automatic placement uses a converter-chosen baseline; source/target differences
 remain. Writer clamps heights above 100% and its export simplifies named custom positions/heights;
-the converter instead retains authored explicit sizes. Note anchors retain baseline/subscript on
-import, but Writer drops physical shifts on native note references; explicit citation height also
-differs in the overlapping-parent control. These checks do not establish general editor parity.
+the converter instead retains authored explicit sizes. Note cursor properties report inherited
+baseline/subscript, while displayed markers can use a separate note style. Writer drops physical
+shifts on native note references; cursor readback alone does not prove marker appearance.
+These checks do not establish general editor parity.
+
+Note-style controls resolve reference/citation roles and existing body formatting independently.
+Writer applies insertion defaults to unstyled existing notes and substitutes built-in 10 pt styles
+when that default is removed; explicit paragraph styles retain their declared sizes. Combined
+footnote/endnote configurations and native marker display retain import/render differences. A sole
+footnote's red reference glyph agrees exactly in text/font/size/color/origin; whole pages differ.
+Native properties follow ODF's declared style roles and insertion-only default semantics. Future
+insertion associations and overlapping position/style precedence remain unqualified.
 
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.

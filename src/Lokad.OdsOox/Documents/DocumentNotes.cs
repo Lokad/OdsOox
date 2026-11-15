@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed record NoteSettings(string Format, int Start, string Restart, string? Citation, string? BodyCitation, string? Paragraph);
+internal sealed record NoteSettings(string Format, int Start, string Restart, string? ReferenceStyle, string? CitationStyle, string? CreationParagraphStyle);
 internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Position, string? Mark, bool SuppressIdentities);
 
 // Retains identities and numbering settings, never complete note bodies. Bodies are
@@ -46,7 +46,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         {
             if (config is null) { continue; }
             context.Part = "styles.xml";
-            styles.FindNamed(false, config.Citation); styles.FindNamed(false, config.BodyCitation); styles.FindNamed(true, config.Paragraph);
+            styles.FindNamed(false, config.ReferenceStyle); styles.FindNamed(false, config.CitationStyle); styles.FindNamed(true, config.CreationParagraphStyle);
         }
     }
 
@@ -76,11 +76,12 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
             if (sync is not ("false" or "0" or "true" or "1")) { context.Invalid("The note letter synchronization flag is invalid."); }
             if (sync is "true" or "1") { context.Unsupported("Synchronized note letter numbering has no qualified mapping and is omitted."); }
         }
+        // "body" means the document text flow, not the note body (ODF 19.773/19.774).
+        var reference = r.GetAttribute("citation-body-style-name", OdfPackage.Text);
         var citation = r.GetAttribute("citation-style-name", OdfPackage.Text);
-        var body = r.GetAttribute("citation-body-style-name", OdfPackage.Text);
         var paragraph = r.GetAttribute("default-style-name", OdfPackage.Text);
-        Admit(8192 + (citation?.Length ?? 0) * 8L + (body?.Length ?? 0) * 8L + (paragraph?.Length ?? 0) * 8L);
-        settings[slot] = new(native, start, restart == "page" ? "eachPage" : "continuous", citation, body, paragraph);
+        Admit(8192 + (reference?.Length ?? 0) * 8L + (citation?.Length ?? 0) * 8L + (paragraph?.Length ?? 0) * 8L);
+        settings[slot] = new(native, start, restart == "page" ? "eachPage" : "continuous", reference, citation, paragraph);
         xml.CheckAttributes((OdfPackage.Text, "note-class"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "start-numbering-at"), (OdfPackage.Text, "footnotes-position"),
             (OdfPackage.Text, "master-page-name"), (OdfPackage.Text, "citation-style-name"), (OdfPackage.Text, "citation-body-style-name"), (OdfPackage.Text, "default-style-name"),
             (OdtStyleReader.Style, "num-format"), (OdtStyleReader.Style, "num-prefix"), (OdtStyleReader.Style, "num-suffix"), (OdtStyleReader.Style, "num-letter-sync"));

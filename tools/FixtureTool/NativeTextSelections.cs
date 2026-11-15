@@ -7,9 +7,9 @@ namespace Lokad.OdsOox.FixtureTool;
 internal static class NativeTextSelections
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-    public static IReadOnlyList<XElement[]> Find(XDocument document, string text)
+    public static IReadOnlyList<XElement[]> Find(XContainer document, string text)
         => Find(document, text, null);
-    public static IReadOnlyList<XElement[]> Find(XDocument document, string text, int? paragraphIndex)
+    public static IReadOnlyList<XElement[]> Find(XContainer document, string text, int? paragraphIndex)
     {
         if (text.Length == 0) { throw new InvalidDataException("A text selection must be nonempty."); }
         var matches = new List<XElement[]>();

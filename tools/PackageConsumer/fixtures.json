@@ -524,5 +524,12 @@
     "source": "tests/fixtures/features/text-position.odt.xml",
     "expectations": "tests/fixtures/features/text-position-expectations.json",
     "intents": ["text-position"]
+  },
+  {
+    "name": "note-styles",
+    "family": "odt",
+    "source": "tests/fixtures/features/note-styles.odt.xml",
+    "expectations": "tests/fixtures/features/note-styles-expectations.json",
+    "intents": ["note-styles"]
   }
 ]

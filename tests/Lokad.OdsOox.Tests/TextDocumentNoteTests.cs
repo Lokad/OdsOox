@@ -84,7 +84,7 @@ public sealed class TextDocumentNoteTests
         const string automatic = "<style:style style:name=\"C\" style:family=\"text\"><style:text-properties fo:color=\"#FF0000\"/></style:style>";
         const string named = "<office:styles><style:style style:name=\"C\" style:family=\"text\"><style:text-properties fo:color=\"#0000FF\"/></style:style><text:notes-configuration text:note-class=\"footnote\" text:citation-style-name=\"C\"/></office:styles><office:automatic-styles>" + automatic + "</office:automatic-styles>";
         using var input = Package("<text:p>call" + Note("footnote", "1", "<text:p>body</text:p>", "") + "</text:p>", automatic, named);
-        await Inspect(await ConvertBytes(input), path => { using var zip = ZipFile.OpenRead(path); Assert.Equal("0000FF", (string?)Read(zip, "word/document.xml").Descendants(W + "footnoteReference").Single().Parent?.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")); });
+        await Inspect(await ConvertBytes(input), path => { using var zip = ZipFile.OpenRead(path); Assert.Equal("0000FF", (string?)Read(zip, "word/footnotes.xml").Descendants(W + "footnoteRef").Single().Parent?.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val")); });
     }
 
     [Fact]
@@ -140,7 +140,7 @@ public sealed class TextDocumentNoteTests
             using var zip = ZipFile.OpenRead(path); var properties = Read(zip, "word/settings.xml").Descendants(W + "footnotePr").Single();
             Assert.Equal("upperLetter", (string?)properties.Element(W + "numFmt")?.Attribute(W + "val")); Assert.Equal("4", (string?)properties.Element(W + "numStart")?.Attribute(W + "val")); Assert.Equal("eachPage", (string?)properties.Element(W + "numRestart")?.Attribute(W + "val"));
             var body = Read(zip, "word/footnotes.xml"); var styled = body.Descendants(W + "t").Single(t => t.Value == "styled").Parent;
-            Assert.Equal("1", (string?)styled?.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val"));
+            Assert.Equal("0", (string?)styled?.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val"));
             Assert.Equal("FF0000", (string?)Read(zip, "word/document.xml").Descendants(W + "footnoteReference").Single().Parent?.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val"));
         });
     }

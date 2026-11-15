@@ -1,0 +1,237 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+using static Lokad.OdsOox.Tests.TextDocumentNoteTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class NoteStyleTests
+{
+    private const string Definitions = "<style:default-style style:family=\"paragraph\"><style:text-properties fo:font-size=\"20pt\" fo:color=\"#000000\" fo:font-weight=\"normal\" fo:font-style=\"normal\"/></style:default-style>"
+        + "<style:style style:name=\"Reference\" style:family=\"text\"><style:text-properties fo:color=\"#CC0000\"/></style:style>"
+        + "<style:style style:name=\"Citation\" style:family=\"text\"><style:text-properties fo:color=\"#0000CC\"/></style:style>"
+        + "<style:style style:name=\"Create\" style:family=\"paragraph\"><style:text-properties fo:font-size=\"32pt\" fo:font-weight=\"bold\"/></style:style>"
+        + "<style:style style:name=\"Body\" style:family=\"paragraph\"><style:text-properties fo:font-size=\"14pt\"/></style:style>";
+
+    [Theory]
+    [InlineData("footnote")]
+    [InlineData("endnote")]
+    public async Task DistinctReferenceAndCitationStylesKeepTheirSourceRoles(string kind)
+    {
+        var bytes = await Convert(kind, "text:citation-body-style-name=\"Reference\" text:citation-style-name=\"Citation\"", "<text:p>body</text:p>");
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Equal("CC0000", Color(Read(zip, "word/document.xml").Descendants(W + (kind + "Reference")).Single().Parent));
+        Assert.Equal("0000CC", Color(Read(zip, "word/" + kind + "s.xml").Descendants(W + (kind + "Ref")).Single().Parent));
+    }
+
+    [Theory]
+    [InlineData("footnote", true)]
+    [InlineData("footnote", false)]
+    [InlineData("endnote", true)]
+    [InlineData("endnote", false)]
+    public async Task OneConfiguredSlotDoesNotStyleTheOtherMarker(string kind, bool reference)
+    {
+        var bytes = await Convert(kind, reference ? "text:citation-body-style-name=\"Reference\"" : "text:citation-style-name=\"Citation\"", "<text:p>body</text:p>");
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Equal(reference ? "CC0000" : "000000", Color(Read(zip, "word/document.xml").Descendants(W + (kind + "Reference")).Single().Parent));
+        Assert.Equal(reference ? "000000" : "0000CC", Color(Read(zip, "word/" + kind + "s.xml").Descendants(W + (kind + "Ref")).Single().Parent));
+    }
+
+    [Theory]
+    [InlineData("footnote", false)]
+    [InlineData("footnote", true)]
+    [InlineData("endnote", false)]
+    [InlineData("endnote", true)]
+    public async Task CreationDefaultDoesNotRestyleExistingNoteParagraphs(string kind, bool explicitStyle)
+    {
+        var bytes = await Convert(kind, "text:default-style-name=\"Create\"", "<text:p" + (explicitStyle ? " text:style-name=\"Body\"" : "") + ">existing</text:p>");
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var run = Read(zip, "word/" + kind + "s.xml").Descendants(W + "t").Single(text => text.Value == "existing").Parent;
+        Assert.Equal(explicitStyle ? "28" : "40", (string?)run?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val"));
+        Assert.Equal("0", (string?)run?.Element(W + "rPr")?.Element(W + "b")?.Attribute(W + "val"));
+    }
+
+    [Theory]
+    [InlineData("footnote", "")]
+    [InlineData("endnote", "")]
+    [InlineData("footnote", "<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>")]
+    [InlineData("endnote", "<table:table><table:table-column/><table:table-row><table:table-cell><text:p>cell</text:p></table:table-cell></table:table-row></table:table>")]
+    public async Task EmptyAndTableFirstBodiesUseTheCitationStyleOnTheirCarrier(string kind, string body)
+    {
+        var bytes = await Convert(kind, "text:citation-body-style-name=\"Reference\" text:citation-style-name=\"Citation\" text:default-style-name=\"Create\"", body);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var note = Read(zip, "word/" + kind + "s.xml").Descendants(W + kind).Single(note => note.Attribute(W + "type") is null);
+        Assert.Equal("0000CC", Color(note.Descendants(W + (kind + "Ref")).Single().Parent));
+        Assert.Equal(W + "p", note.Elements().First().Name);
+        if (body.Length != 0)
+        { Assert.Equal("40", (string?)note.Descendants(W + "t").Single(text => text.Value == "cell").Parent?.Element(W + "rPr")?.Element(W + "sz")?.Attribute(W + "val")); }
+    }
+
+    [Fact]
+    public async Task StyledNotesAdmitReleaseAndReplayTheSameOdf14Source()
+    {
+        var source = await FeatureFixtureSource.CreateAsync("note-styles.odt.xml");
+        await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024);
+        using var input = OdfVersionTests.Versioned(source.Input);
+        Assert.Equal(source.Output, await ConvertBytes(input));
+    }
+
+    private static async Task<byte[]> Convert(string kind, string configuration, string body)
+    {
+        using var input = Package("<text:p>call" + Note(kind, "1", body, "") + "</text:p>", "",
+            "<office:styles>" + Definitions + "<text:notes-configuration text:note-class=\"" + kind + "\" " + configuration + "/></office:styles>");
+        return await ConvertBytes(input);
+    }
+    private static string? Color(XElement? run) => (string?)run?.Element(W + "rPr")?.Element(W + "color")?.Attribute(W + "val");
+}
+
+public sealed class NoteBindingFixture() : SemanticFeatureFixture("notes.odt.xml", "expectations.json", ["notes"]) { }
+
+public sealed class NoteBindingTests(NoteBindingFixture fixture) : IClassFixture<NoteBindingFixture>
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+
+    [Theory]
+    [InlineData("officeDocument", "document.xml", "live-note-document.xml")]
+    [InlineData("settings", "settings.xml", "live-note-settings.xml")]
+    [InlineData("styles", "styles.xml", "live-note-styles.xml")]
+    public async Task OriginalNoteIntentFollowsLivePartsWithCanonicalCopiesStillIntact(string kind, string original, string active)
+    {
+        using var bytes = new MemoryStream(); bytes.Write(fixture.CopyOutput()); bytes.Position = 0;
+        if (kind == "styles")
+        {
+            using var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true);
+            var xml = TextDocumentConversionTests.Read(zip, "word/footnotes.xml");
+            xml.Descendants(W + "t").Single(t => t.Value == "bold").Parent?.Element(W + "rPr")?.Elements().Where(e => e.Name != W + "rStyle").Remove();
+            Write(zip, "word/footnotes.xml", xml);
+        }
+        NativeDocumentMutation.Redirect(bytes, original, active, kind);
+        var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/expectations.json");
+        await TextDocumentHeadingTests.Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "notes")));
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = TextDocumentConversionTests.Read(zip, "word/" + active);
+            if (kind == "officeDocument")
+            {
+                var refs = xml.Descendants(W + "footnoteReference").Where(r => r.Attribute(W + "customMarkFollows") is null).ToArray();
+                var first = (string?)refs[0].Attribute(W + "id"); refs[0].SetAttributeValue(W + "id", (string?)refs[1].Attribute(W + "id")); refs[1].SetAttributeValue(W + "id", first);
+            }
+            else if (kind == "settings") { xml.Descendants(W + "footnotePr").Single().Element(W + "numStart")?.SetAttributeValue(W + "val", "7"); }
+            else { xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Strong").Element(W + "rPr")?.Element(W + "b")?.SetAttributeValue(W + "val", "0"); }
+            Write(zip, "word/" + active, xml);
+        }
+        await TextDocumentHeadingTests.Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, expected, "notes")));
+    }
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+}
+
+public sealed class NoteStyleFixture() : SemanticFeatureFixture("note-styles.odt.xml", "features/note-styles-expectations.json", ["note-styles"]) { }
+
+public sealed class NoteStyleIntentTests(NoteStyleFixture fixture) : IClassFixture<NoteStyleFixture>
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+
+    [Fact]
+    public async Task IndependentNoteFormattingChecksBothMarkerRolesAndExistingBodyStyles()
+    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "note-styles"))); }
+
+    [Theory]
+    [InlineData("reference-color")]
+    [InlineData("citation-color")]
+    [InlineData("body-size")]
+    [InlineData("reference-alignment")]
+    [InlineData("citation-alignment")]
+    [InlineData("attachment")]
+    public async Task SchemaValidMarkerBodyAndAttachmentChangesFailIntent(string mutation)
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var main = mutation.StartsWith("reference", StringComparison.Ordinal) || mutation == "attachment";
+                var part = main ? "word/document.xml" : "word/footnotes.xml";
+                var xml = Read(zip, part);
+                if (mutation == "attachment")
+                {
+                    var references = xml.Descendants(W + "footnoteReference").ToArray();
+                    references[0].SetAttributeValue(W + "id", (string?)references[1].Attribute(W + "id"));
+                }
+                else
+                {
+                    var run = mutation == "body-size" ? xml.Descendants(W + "t").Single(t => t.Value == "plain foot").Parent
+                        : xml.Descendants(W + (main ? "footnoteReference" : "footnoteRef")).First().Parent;
+                    var property = mutation == "body-size" ? "sz" : mutation.EndsWith("color", StringComparison.Ordinal) ? "color" : "vertAlign";
+                    run?.Element(W + "rPr")?.Element(W + property)?.SetAttributeValue(W + "val", mutation == "body-size" ? "64" : property == "color" ? "008800" : "baseline");
+                }
+                Write(zip, part, xml);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.NotEmpty(ContentExpectations.Check(path, expected, "note-styles"));
+        });
+    }
+
+    [Theory]
+    [InlineData("officeDocument", "document.xml", "active-document.xml")]
+    [InlineData("styles", "styles.xml", "active-styles.xml")]
+    [InlineData("footnotes", "footnotes.xml", "active-footnotes.xml")]
+    [InlineData("endnotes", "endnotes.xml", "active-endnotes.xml")]
+    [InlineData("settings", "settings.xml", "active-settings.xml")]
+    public async Task IntactCanonicalPartsCannotHideChangedLiveNoteBindings(string kind, string original, string active)
+    {
+        using var bytes = new MemoryStream(); bytes.Write(fixture.CopyOutput()); bytes.Position = 0;
+        if (kind == "styles")
+        {
+            using var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true);
+            var main = Read(zip, "word/document.xml");
+            main.Descendants(W + "footnoteReference").First().Parent?.Element(W + "rPr")?.Elements().Where(e => e.Name != W + "rStyle").Remove();
+            Write(zip, "word/document.xml", main);
+        }
+        NativeDocumentMutation.Redirect(bytes, original, active, kind);
+        var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/note-styles-expectations.json");
+        await TextDocumentHeadingTests.Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "note-styles")));
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = Read(zip, "word/" + active);
+            if (kind == "officeDocument") { xml.Descendants(W + "footnoteReference").First().Parent?.Element(W + "rPr")?.Element(W + "color")?.SetAttributeValue(W + "val", "008800"); }
+            else if (kind == "styles") { xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Reference").Element(W + "rPr")?.Element(W + "color")?.SetAttributeValue(W + "val", "008800"); }
+            else if (kind == "settings") { xml.Descendants(W + "footnotePr").Single().Element(W + "numStart")?.SetAttributeValue(W + "val", "7"); }
+            else { xml.Descendants(W + "t").First(t => t.Value == (kind == "footnotes" ? "plain foot" : "styled end")).Value = "altered"; }
+            Write(zip, "word/" + active, xml);
+        }
+        await TextDocumentHeadingTests.Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, expected, "note-styles")));
+    }
+
+    [Theory]
+    [InlineData("word/footnotes.xml")]
+    [InlineData("word/endnotes.xml")]
+    public async Task PendingNoteWritesRetainAdmissionThroughCancellationAndReplay(string part)
+    {
+        var source = await FeatureFixtureSource.CreateAsync("note-styles.odt.xml");
+        using var input = new MemoryStream(source.Input);
+        using var backing = new MemoryStream();
+        using var output = new ZipPartGateStream(backing, part);
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        using var cancellation = new CancellationTokenSource();
+        var conversion = TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        await Task.WhenAny(conversion, output.Entered.Task).WaitAsync(TimeSpan.FromSeconds(30));
+        if (conversion.IsCompleted) { await conversion; }
+        var held = budget.Current;
+        Assert.True(held > 0);
+        cancellation.Cancel();
+        Assert.False(conversion.IsCompleted);
+        Assert.Equal(held, budget.Current);
+        output.Release.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion);
+        Assert.Equal(0, budget.Current);
+        input.Position = 0;
+        using var replay = new MemoryStream();
+        await TextDocumentConversionTests.Convert(input, replay, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        Assert.Equal(fixture.CopyOutput(), replay.ToArray());
+        Assert.Equal(0, budget.Current);
+    }
+    private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+}

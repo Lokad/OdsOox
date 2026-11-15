@@ -325,9 +325,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var indexStart = !stylesDocument && noteBody is null && cellDepth == 0 ? indexes.Start(xml.Position) : null;
         var indexEnd = !stylesDocument && noteBody is null && cellDepth == 0 ? indexes.End(xml.Position) : null;
         var sourceStyle = xml.Reader.GetAttribute("style-name", OdfPackage.Text);
-        var definition = sourceStyle is null && noteBody is { } currentNote
-            ? styles.FindNamed(true, Notes.Settings(currentNote.Endnote).Paragraph)
-            : styles.Find(true, sourceStyle, stylesDocument);
+        // A note's default-style-name is an insertion default, not formatting for
+        // existing paragraphs (ODF 19.800). Resolve their own style normally.
+        var definition = styles.Find(true, sourceStyle, stylesDocument);
         var format = styles.ParagraphFormat(definition, inherited);
         var end = cellDepth == 0 && !stylesDocument ? layouts.EndAt(xml.Position, false) : null;
         var columnBreak = cellDepth == 0 && !stylesDocument && layouts.ColumnBreakAt(xml.Position);
@@ -514,9 +514,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             var target = links.NoteBookmark(xml, suppressIdentities);
             var note = await Notes.ReadAsync(xml, suppressIdentities).ConfigureAwait(false);
-            var citation = styles.FindNamed(false, Notes.Settings(note.Endnote).Citation);
+            var reference = styles.FindNamed(false, Notes.Settings(note.Endnote).ReferenceStyle);
             if (target is not null) { await paragraph.BookmarkAsync(target, false).ConfigureAwait(false); }
-            await paragraph.NoteAsync(note, citation is null ? new() : styles.Format(citation).Run, citation?.Id, false).ConfigureAwait(false);
+            await paragraph.NoteAsync(note, reference is null ? new() : styles.Format(reference).Run, reference?.Id, false).ConfigureAwait(false);
             if (target is not null) { await paragraph.BookmarkAsync(target, true).ConfigureAwait(false); }
         }
     }
@@ -720,7 +720,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task WriteNoteMarkerAsync(WordParagraph paragraph)
     {
         if (noteBody is not { } note) { return; }
-        var citation = styles.FindNamed(false, Notes.Settings(note.Endnote).BodyCitation);
+        var citation = styles.FindNamed(false, Notes.Settings(note.Endnote).CitationStyle);
         await paragraph.NoteAsync(note, citation is null ? new() : styles.Format(citation).Run, citation?.Id, true).ConfigureAwait(false);
         noteMarkerPending = false;
     }

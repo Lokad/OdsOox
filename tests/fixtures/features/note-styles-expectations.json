@@ -1,0 +1,146 @@
+{
+  "documents": {
+    "note-styles": {
+      "paragraphs": [
+        "Foot call after.",
+        "End call after.",
+        "Custom foot* after.",
+        "Custom end† after."
+      ],
+      "notes": [
+        {
+          "kind": "footnote",
+          "paragraph": 0,
+          "offset": 9,
+          "paragraphs": [
+            "plain foot"
+          ],
+          "referenceFormatting": {
+            "color": "CC0000",
+            "size": 32,
+            "bold": true,
+            "italic": false,
+            "verticalAlignment": "superscript"
+          },
+          "citationFormatting": {
+            "color": "0000CC",
+            "size": 24,
+            "bold": false,
+            "italic": true,
+            "verticalAlignment": "subscript"
+          },
+          "bodyFormatting": [
+            {
+              "text": "plain foot",
+              "size": 40,
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "kind": "endnote",
+          "paragraph": 1,
+          "offset": 8,
+          "paragraphs": [
+            "styled end"
+          ],
+          "referenceFormatting": {
+            "color": "CC0000",
+            "size": 32,
+            "bold": true,
+            "italic": false,
+            "verticalAlignment": "superscript"
+          },
+          "citationFormatting": {
+            "color": "0000CC",
+            "size": 24,
+            "bold": false,
+            "italic": true,
+            "verticalAlignment": "subscript"
+          },
+          "bodyFormatting": [
+            {
+              "text": "styled end",
+              "size": 28,
+              "bold": false,
+              "italic": false
+            }
+          ]
+        },
+        {
+          "kind": "footnote",
+          "paragraph": 2,
+          "offset": 11,
+          "paragraphs": [
+            "*custom foot"
+          ],
+          "referenceFormatting": {
+            "color": "CC0000",
+            "size": 32,
+            "bold": true,
+            "italic": false,
+            "verticalAlignment": "superscript"
+          },
+          "citationFormatting": {
+            "color": "0000CC",
+            "size": 24,
+            "bold": false,
+            "italic": true,
+            "verticalAlignment": "subscript"
+          },
+          "bodyFormatting": [
+            {
+              "text": "custom foot",
+              "size": 28,
+              "bold": false,
+              "italic": false
+            }
+          ],
+          "mark": "*"
+        },
+        {
+          "kind": "endnote",
+          "paragraph": 3,
+          "offset": 10,
+          "paragraphs": [
+            "†plain end"
+          ],
+          "referenceFormatting": {
+            "color": "CC0000",
+            "size": 32,
+            "bold": true,
+            "italic": false,
+            "verticalAlignment": "superscript"
+          },
+          "citationFormatting": {
+            "color": "0000CC",
+            "size": 24,
+            "bold": false,
+            "italic": true,
+            "verticalAlignment": "subscript"
+          },
+          "bodyFormatting": [
+            {
+              "text": "plain end",
+              "size": 40,
+              "bold": false,
+              "italic": false
+            }
+          ],
+          "mark": "†"
+        }
+      ],
+      "footnoteSettings": {
+        "format": "decimal",
+        "start": 1,
+        "restart": "continuous"
+      },
+      "endnoteSettings": {
+        "format": "lowerRoman",
+        "start": 1,
+        "restart": "continuous"
+      }
+    }
+  }
+}

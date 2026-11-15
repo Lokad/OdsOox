@@ -280,8 +280,11 @@ unsupported. Extents/minima must leave positive content/body height.
 
 Body footnotes/endnotes become native references and separate parts using the ordinary content
 path. Custom marks, supported numbering formats, starts, continuous numbering and footnote page
-restarts survive. Reference/body citation-style selections are currently interchanged; differing
-citation styles can change formatting. Custom marks do not advance automatic counters.
+restarts survive. `text:citation-body-style-name` styles the reference in the document;
+`text:citation-style-name` styles the citation inside the note. Existing note paragraphs use their
+own styles and ordinary inheritance. `text:default-style-name` is an insertion default and does
+not restyle them; the association for creating new notes is not mapped.
+Custom marks do not advance automatic counters.
 Defaults are decimal footnotes/lower-Roman endnotes starting at one; placement is page-bottom/
 document-end. Each repeated note gets a new native body/ID. Cross-story links remain possible.
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices
