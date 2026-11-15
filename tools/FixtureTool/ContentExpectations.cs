@@ -351,8 +351,24 @@ public static class ContentExpectations
                 var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
                 if (stylePart is null) { return; }
                 var properties = new NativeRunProperties(ReadXml(stylePart));
-                Require(document.Descendants(w + "r").Any(run => string.Concat(run.Descendants(w + "t").Select(t => t.Value)) == bold.GetString()
-                    && properties.Bold(run)), "Bold document run differs.");
+                Require(document.Descendants(w + "p").Any(ContainsBoldText), "Bold document run differs.");
+
+                bool ContainsBoldText(XElement paragraph)
+                {
+                    var text = new StringBuilder();
+                    foreach (var run in paragraph.Descendants(w + "r"))
+                    {
+                        var value = string.Concat(run.Descendants(w + "t").Select(node => node.Value));
+                        if (value.Length == 0) { continue; }
+                        if (properties.Bold(run)) { text.Append(value); }
+                        else
+                        {
+                            if (text.ToString().Contains(bold.GetString() ?? "", StringComparison.Ordinal)) { return true; }
+                            text.Clear();
+                        }
+                    }
+                    return text.ToString().Contains(bold.GetString() ?? "", StringComparison.Ordinal);
+                }
             }
             if (intent.TryGetProperty("numberedItems", out var numbered))
             {

@@ -101,6 +101,14 @@ public sealed class TextDocumentIndexIntentTests(TextDocumentIndexIntentFixture 
                 MakeLive(zip, doc);
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "indexes"));
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var live = Read(zip, "word/live.xml");
+                live.Descendants(W + "t").Single(node => node.Value == "details").Parent?.Element(W + "rPr")?.Element(W + "b")?.SetAttributeValue(W + "val", "0");
+                Replace(zip, "word/live.xml", live);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Contains("Bold document run differs.", ContentExpectations.Check(path, expectations, "indexes"));
         });
     }
 
