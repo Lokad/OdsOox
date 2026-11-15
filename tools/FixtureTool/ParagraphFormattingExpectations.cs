@@ -20,6 +20,14 @@ public static class ParagraphFormattingExpectations
             var index = expected.GetProperty("index").GetInt32();
             if (index < 0 || index >= paragraphs.Length) { errors.Add("An intended paragraph is missing."); continue; }
             CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
+            if (expected.TryGetProperty("lineSpacing", out var line))
+            {
+                var rule = resolver.Attribute(paragraphs[index], "lineRule", "spacing") ?? "auto";
+                if (rule != line.GetProperty("rule").GetString()
+                    || !int.TryParse(resolver.Attribute(paragraphs[index], "line", "spacing") ?? "240", System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out var units) || units != line.GetProperty("value").GetInt32())
+                { errors.Add("Paragraph line spacing differs."); }
+            }
             foreach (var name in new[] { "before", "after" })
             {
                 if (expected.TryGetProperty(name, out var spacing)

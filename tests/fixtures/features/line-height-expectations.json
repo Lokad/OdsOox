@@ -1,0 +1,16 @@
+{
+  "documents": {
+    "line-height": {
+      "paragraphs": ["Default normal", "Fixed height", "Inherited fixed", "Minimum replaces fixed", "Automatic proportion", "Reset normal", "Proportional height"],
+      "paragraphFormatting": [
+        { "index": 0, "before": 40, "after": 60, "lineSpacing": { "rule": "auto", "value": 240 } },
+        { "index": 1, "before": 40, "after": 60, "lineSpacing": { "rule": "exact", "value": 480 } },
+        { "index": 2, "before": 40, "after": 60, "lineSpacing": { "rule": "exact", "value": 480 } },
+        { "index": 3, "before": 40, "after": 60, "lineSpacing": { "rule": "atLeast", "value": 360 } },
+        { "index": 4, "before": 40, "after": 60, "lineSpacing": { "rule": "auto", "value": 360 } },
+        { "index": 5, "before": 40, "after": 60, "lineSpacing": { "rule": "auto", "value": 240 } },
+        { "index": 6, "before": 40, "after": 60, "lineSpacing": { "rule": "auto", "value": 276 } }
+      ]
+    }
+  }
+}

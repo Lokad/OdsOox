@@ -447,5 +447,12 @@
     "source": "tests/fixtures/features/contextual-spacing.odt.xml",
     "expectations": "tests/fixtures/features/contextual-spacing-expectations.json",
     "intents": ["contextual-spacing"]
+  },
+  {
+    "name": "line-height",
+    "family": "odt",
+    "source": "tests/fixtures/features/line-height.odt.xml",
+    "expectations": "tests/fixtures/features/line-height-expectations.json",
+    "intents": ["line-height"]
   }
 ]

@@ -192,7 +192,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
 
     public WordParagraphFormat ReadParagraph(XmlPart xml)
     {
-        var format = new WordParagraphFormat();
+        var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader) };
         var before = false; var after = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
         do
@@ -201,6 +201,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
             var name = reader.LocalName;
             var value = reader.Value;
+            if (reader.NamespaceURI == Fo && name == "line-height"
+                || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
             if (reader.NamespaceURI == Style && name == "contextual-spacing")
             {
                 var token = value.AsSpan().Trim(" \t\r\n");
@@ -251,6 +253,52 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         return format;
+    }
+
+    private WordLineSpacing? ReadLineSpacing(XmlReader reader)
+    {
+        // These declarations describe one inherited property. Local fo:line-height
+        // takes precedence over either secondary declaration, independent of order.
+        var height = reader.GetAttribute("line-height", Fo);
+        var minimum = reader.GetAttribute("line-height-at-least", Style);
+        var extra = reader.GetAttribute("line-spacing", Style);
+        if (height is not null)
+        {
+            var token = height.AsSpan().Trim(" \t\r\n");
+            if (token is "normal") { return new(240, WordLineSpacingRule.Auto); }
+            if (token.EndsWith("%", StringComparison.Ordinal))
+            {
+                var number = token[..^1];
+                if (number.StartsWith("+", StringComparison.Ordinal) || OdfLexical.SignedDecimal(number, context.CancellationToken) != DecimalSyntax.Valid)
+                { context.Invalid("A paragraph line-height percentage is invalid."); }
+                if (!decimal.TryParse(number, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var percent)
+                    || percent <= 0 || percent > int.MaxValue / 2.4m)
+                { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The line-height percentage is outside positive native line units."); }
+                return Positive(decimal.Round(percent * 2.4m, 0, MidpointRounding.AwayFromZero), WordLineSpacingRule.Auto);
+            }
+            return Physical(token, WordLineSpacingRule.Exact);
+        }
+        if (minimum is not null)
+        {
+            if (extra is not null) { context.Unsupported("Concurrent minimum height and extra line spacing have no qualified precedence; minimum height is retained."); }
+            return Physical(minimum.AsSpan().Trim(" \t\r\n"), WordLineSpacingRule.AtLeast);
+        }
+        if (extra is not null) { context.Unsupported("Extra inter-line spacing has no native font-independent mapping; inherited line height is retained."); }
+        return null;
+
+        WordLineSpacing? Physical(ReadOnlySpan<char> value, WordLineSpacingRule rule)
+        {
+            if (value.Length < 3 || value.StartsWith("+", StringComparison.Ordinal) || OdfLexical.SignedDecimal(value[..^2], context.CancellationToken) != DecimalSyntax.Valid)
+            { context.Invalid("A paragraph line height is not a physical length."); }
+            if (OdfLexical.LengthUnit(value) == OdfLengthUnit.Unknown && !value.EndsWith("px", StringComparison.Ordinal))
+            { context.Invalid("A paragraph line height uses an invalid ODF length unit."); }
+            return Length(value, 20, false) is { } units ? Positive(units, rule) : null;
+        }
+        WordLineSpacing Positive(decimal value, WordLineSpacingRule rule)
+        {
+            if (value < 1) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The line height rounds below one positive native unit."); }
+            return new((int)value, rule);
+        }
     }
 
     private byte? PaginationLines(string value)

@@ -46,7 +46,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Formatting | Supported subset |
 | --- | --- |
 | Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
-| Paragraphs | Physical/logical alignment, before/after and contextual spacing, left/right and first-line/hanging indents, keep-next/keep-together, paired widow/orphan control |
+| Paragraphs | Physical/logical alignment, before/after and contextual spacing, normal/proportional/fixed/minimum line heights, left/right and first-line/hanging indents, keep-next/keep-together, paired widow/orphan control |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
 Text language metadata maps Latin, East Asian and complex-script slots independently to native
@@ -89,6 +89,14 @@ Contextual spacing ignores adjoining margins only when both paragraphs enable it
 paragraph style. Automatic styles compare by their named parent. Native style groups preserve this
 two-sided rule; automatic run and paragraph-mark formatting stays direct. Conditional styles remain
 unsupported. Authored margins are retained; general pagination and future editing remain unqualified.
+
+Line height inherits as one property across normal, proportional, fixed and minimum modes. A local
+`fo:line-height` overrides minimum height and extra leading. Percentages round to 1/240 of a native
+line; fixed/minimum physical heights round to twips. Values must fit positive native units;
+nonpositive or rounded-zero heights fail with `FormatLimit`. Pixel lengths, extra leading alone
+and concurrent minimum/extra declarations require diagnosed loss. Native proportional line metrics
+and baseline placement remain reader-dependent; bounded render checks do not establish general
+font, clipping or editor parity.
 
 Run hyperlinks retain text, formatting, tabs/breaks, target boundaries, tooltip/frame metadata
 and supported on-request/new/replace behavior. Equal external destinations share relationships;

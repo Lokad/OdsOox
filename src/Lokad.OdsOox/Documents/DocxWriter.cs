@@ -330,11 +330,16 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        if (format.Before is not null || format.After is not null)
+        if (format.Before is not null || format.After is not null || format.LineSpacing is not null)
         {
             await Start(writer, "spacing").ConfigureAwait(false);
             if (format.Before is { } before) { await Attribute(writer, "before", Invariant(before)).ConfigureAwait(false); }
             if (format.After is { } after) { await Attribute(writer, "after", Invariant(after)).ConfigureAwait(false); }
+            if (format.LineSpacing is { } line)
+            {
+                await Attribute(writer, "line", Invariant(line.Value)).ConfigureAwait(false);
+                await Attribute(writer, "lineRule", line.Rule switch { WordLineSpacingRule.Auto => "auto", WordLineSpacingRule.Exact => "exact", _ => "atLeast" }).ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.Left is not null || format.Right is not null || format.FirstLine is not null)

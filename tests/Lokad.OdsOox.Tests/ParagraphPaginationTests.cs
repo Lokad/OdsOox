@@ -87,14 +87,6 @@ public sealed class ParagraphPaginationTests
         }
     }
 
-    [Fact]
-    public async Task OtherParagraphLayoutDoesNotDisappearBehindTheMappedCounts()
-    {
-        using var input = Package("2", "2"); Change(input, "styles.xml", xml => xml.Descendants(Style + "paragraph-properties").Single().SetAttributeValue(Fo + "line-height", "115%"));
-        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink())); Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        input.Position = 0; var sink = new SpreadsheetConversionTests.DiagnosticSink(); var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink); Assert.Single(sink.Diagnostics); await Inspect(output, _ => { });
-    }
-
     [Theory]
     [InlineData(0, "0")]
     [InlineData(1, "1")]

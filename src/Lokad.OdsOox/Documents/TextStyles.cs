@@ -60,8 +60,12 @@ internal sealed record WordRunFormat
     };
 }
 
+internal enum WordLineSpacingRule { Auto, Exact, AtLeast }
+internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule);
+
 internal sealed record WordParagraphFormat
 {
+    public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
     public byte? Orphans { get; init; }
     public byte? Widows { get; init; }
@@ -79,6 +83,7 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
         Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,
         Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,

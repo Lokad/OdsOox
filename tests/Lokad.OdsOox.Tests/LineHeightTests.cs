@@ -1,0 +1,184 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class LineHeightTests
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+    private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/line-height-expectations.json");
+
+    [Fact]
+    public async Task DefaultsCommonParentsAutomaticOverridesAndNormalResetsMeetIndependentIntent()
+    { var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); await Inspect(fixture.Output, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "line-height"))); }
+
+    [Theory]
+    [InlineData("normal", "auto", "240")]
+    [InlineData("100%", "auto", "240")]
+    [InlineData("115%", "auto", "276")]
+    [InlineData("150%", "auto", "360")]
+    [InlineData("115.25%", "auto", "277")]
+    [InlineData("24pt", "exact", "480")]
+    [InlineData("1in", "exact", "1440")]
+    [InlineData("2.54cm", "exact", "1440")]
+    [InlineData("25.4mm", "exact", "1440")]
+    [InlineData("2pc", "exact", "480")]
+    [InlineData("12.025pt", "exact", "241")]
+    public async Task SourceModesAndUnitsMapWithoutConflatingRules(string value, string rule, string units)
+    {
+        using var input = Package("fo:line-height=\"" + value + "\""); var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var spacing = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
+        Assert.Equal(rule, (string?)spacing.Attribute(W + "lineRule")); Assert.Equal(units, (string?)spacing.Attribute(W + "line"));
+    }
+
+    [Theory]
+    [InlineData("18pt", "360")]
+    [InlineData("0.5in", "720")]
+    [InlineData("12.025pt", "241")]
+    public async Task MinimumHeightUsesPhysicalUnitsInsteadOfProportionalOrExactSpacing(string value, string units)
+    {
+        using var input = Package("style:line-height-at-least=\"" + value + "\""); var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var spacing = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
+        Assert.Equal("atLeast", (string?)spacing.Attribute(W + "lineRule")); Assert.Equal(units, (string?)spacing.Attribute(W + "line"));
+    }
+
+    [Fact]
+    public async Task TheFormer115PercentPaginationExclusionPreservesBothControls()
+    {
+        using var input = Package("fo:orphans=\"2\" fo:widows=\"2\"");
+        Change(input, "styles.xml", xml => xml.Descendants(XName.Get("paragraph-properties", "urn:oasis:names:tc:opendocument:xmlns:style:1.0")).Single().SetAttributeValue(XName.Get("line-height", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"), "115%"));
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var document = Read(zip, "word/document.xml");
+        Assert.Equal("1", (string?)Assert.Single(document.Descendants(W + "widowControl")).Attribute(W + "val")); Assert.Equal("276", (string?)Assert.Single(document.Descendants(W + "spacing")).Attribute(W + "line"));
+    }
+
+    [Theory]
+    [InlineData("normal", "auto", "240")]
+    [InlineData("150%", "auto", "360")]
+    [InlineData("24pt", "exact", "480")]
+    public async Task LocalPrimaryDeclarationOverridesSecondaryDeclarationsInEitherAttributeOrder(string height, string rule, string units)
+    {
+        var first = "fo:line-height=\"" + height + "\""; const string rest = "style:line-height-at-least=\"30pt\" style:line-spacing=\"6pt\"";
+        using var a = Package(first + " " + rest); using var b = Package(rest + " " + first); var output = await TextDocumentConversionTests.ConvertBytes(a);
+        Assert.Equal(output, await TextDocumentConversionTests.ConvertBytes(b)); await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output)); var spacing = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "spacing"));
+        Assert.Equal(rule, (string?)spacing.Attribute(W + "lineRule")); Assert.Equal(units, (string?)spacing.Attribute(W + "line"));
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("NORMAL")]
+    [InlineData("1e2%")]
+    [InlineData("+100%")]
+    [InlineData("115%%")]
+    [InlineData("2em")]
+    [InlineData("-1pt")]
+    [InlineData("12.0.5pt")]
+    [InlineData("+12pt")]
+    public async Task MalformedPrimaryValuesFailUnderEitherLossPolicy(string value)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        { using var input = Package("fo:line-height=\"" + value + "\""); var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink())); Assert.Equal(ConversionFailure.InvalidInput, error.Failure); }
+    }
+
+    [Theory]
+    [InlineData("fo:line-height=\"0%\"")]
+    [InlineData("fo:line-height=\"-10%\"")]
+    [InlineData("fo:line-height=\"0.1%\"")]
+    [InlineData("fo:line-height=\"0pt\"")]
+    [InlineData("fo:line-height=\"0.001pt\"")]
+    [InlineData("style:line-height-at-least=\"0pt\"")]
+    [InlineData("fo:line-height=\"99999999999999999999999999999999999%\"")]
+    [InlineData("fo:line-height=\"1000000000%\"")]
+    [InlineData("fo:line-height=\"2147483648pt\"")]
+    public async Task UnrepresentableOrUnqualifiedUnitsFailWithoutClamping(string attributes)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        { using var input = Package(attributes); var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink())); Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure); Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code); }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task PixelLengthsAndExtraLeadingKeepExplicitLossBoundaries(bool minimum)
+    {
+        foreach (var attributes in new[] { (minimum ? "style:line-height-at-least" : "fo:line-height") + "=\"24px\"", minimum ? "style:line-height-at-least=\"24pt\" style:line-spacing=\"6pt\"" : "style:line-spacing=\"6pt\"" })
+        {
+            using var input = Package(attributes); var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink())); Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            input.Position = 0; var sink = new SpreadsheetConversionTests.DiagnosticSink(); var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink); Assert.Single(sink.Diagnostics); await Inspect(output, _ => { });
+        }
+    }
+
+    [Theory]
+    [InlineData("line", "481")]
+    [InlineData("lineRule", "atLeast")]
+    public async Task SchemaValidChangesToEitherNativeComponentFailIntent(string attribute, string value)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output);
+        Change(output, "word/document.xml", xml => xml.Descendants(W + "p").ElementAt(1).Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + attribute, value));
+        await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
+    }
+
+    [Fact]
+    public async Task AttributeInheritanceFollowsTheActiveStylePartWhileCanonicalPartsStayIntact()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output);
+        Change(output, "word/document.xml", xml => xml.Descendants(W + "p").ElementAt(1).Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "line")?.Remove());
+        Relocate(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "line-height")));
+        Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(x => (string?)x.Element(W + "name")?.Attribute(W + "val") == "Fixed").Descendants(W + "spacing").Single().SetAttributeValue(W + "line", "481"));
+        await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
+    }
+
+    [Fact]
+    public async Task ActiveMainPartMutationsCannotBeHiddenByCanonicalParagraphs()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var output = Copy(fixture.Output); Relocate(output, "document.xml", "active-document.xml", "officeDocument");
+        Change(output, "word/active-document.xml", xml => xml.Descendants(W + "p").ElementAt(3).Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "lineRule", "exact"));
+        await Inspect(output.ToArray(), path => Assert.Contains("Paragraph line spacing differs.", ContentExpectations.CheckNative(path, Expectations, "line-height")));
+    }
+
+    [Fact]
+    public async Task StoryCellNoteAndListParagraphsUseTheSameMinimumHeight()
+    {
+        using var input = TextDocumentConversionTests.Package("<table:table><table:table-column/><table:table-row><table:table-cell><text:p text:style-name=\"P\">cell<text:note text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name=\"P\">note</text:p></text:note-body></text:note></text:p></table:table-cell></table:table-row></table:table><text:list><text:list-item><text:p text:style-name=\"P\">list</text:p></text:list-item></text:list>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties style:line-height-at-least=\"24pt\"/></style:style></office:styles><office:automatic-styles><style:page-layout style:name=\"Layout\"><style:page-layout-properties fo:page-width=\"8.5in\" fo:page-height=\"11in\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Page\" style:page-layout-name=\"Layout\"><style:header><text:p text:style-name=\"P\">header</text:p></style:header></style:master-page></office:master-styles>");
+        var output = await TextDocumentConversionTests.ConvertBytes(input); await Inspect(output, _ => { }); using var zip = new ZipArchive(new MemoryStream(output));
+        foreach (var (part, text) in new[] { ("word/document.xml", "list"), ("word/header1.xml", "header"), ("word/footnotes.xml", "note") })
+        { var paragraph = Assert.Single(Read(zip, part).Descendants(W + "p"), p => TextDocumentConversionTests.Text(p) == text); var spacing = paragraph.Element(W + "pPr")?.Element(W + "spacing"); Assert.Equal("480", (string?)spacing?.Attribute(W + "line")); Assert.Equal("atLeast", (string?)spacing?.Attribute(W + "lineRule")); }
+        var cell = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "tc")).Element(W + "p")?.Element(W + "pPr")?.Element(W + "spacing");
+        Assert.Equal("480", (string?)cell?.Attribute(W + "line")); Assert.Equal("atLeast", (string?)cell?.Attribute(W + "lineRule"));
+    }
+
+    [Fact]
+    public async Task PendingStyleOutputRetainsAdmissionThroughCancellationAndReplay()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); using var input = Copy(fixture.Input); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "word/styles.xml"); using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        var operation = TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        try { await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 0); cancellation.Cancel(); Assert.False(operation.IsCompleted); Assert.Equal(held, budget.Current); }
+        finally { output.Release.TrySetResult(); try { await operation; } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { } }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation); Assert.Equal(0, budget.Current); input.Position = 0; using var replay = new MemoryStream(); await TextDocumentConversionTests.Convert(input, replay, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None); Assert.Equal(fixture.Output, replay.ToArray());
+    }
+
+    [Fact]
+    public async Task AdmissionAndCancellationAcrossLineHeightResolutionRefundTheRoot()
+    { var fixture = await FeatureFixtureSource.CreateAsync("line-height.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+
+    private static MemoryStream Package(string attributes) => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", "", "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties " + attributes + "/></style:style></office:styles>");
+    private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
+    private static MemoryStream Copy(byte[] bytes) { var stream = new MemoryStream(); stream.Write(bytes); stream.Position = 0; return stream; }
+    private static void Change(MemoryStream stream, string part, Action<XDocument> change) { using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } stream.Position = 0; }
+    private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+    private static void Relocate(MemoryStream output, string original, string active, string kind)
+    {
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
+        {
+            Write(zip, "word/" + active, Read(zip, "word/" + original));
+            if (kind == "officeDocument") { Write(zip, "word/_rels/" + active + ".rels", Read(zip, "word/_rels/" + original + ".rels")); }
+            var types = Read(zip, "[Content_Types].xml"); var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/" + original) ?? throw new InvalidDataException()); declaration.SetAttributeValue("PartName", "/word/" + active); types.Root?.Add(declaration); Write(zip, "[Content_Types].xml", types);
+        }
+        Change(output, kind == "officeDocument" ? "_rels/.rels" : "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true).SetAttributeValue("Target", kind == "officeDocument" ? "word/" + active : active));
+    }
+    private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
+    { using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); try { await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); return output.ToArray(); } finally { Assert.Equal(0, budget.Current); } }
+    private static async Task Inspect(byte[] bytes, Action<string> check)
+    { var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx"); try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); check(path); } finally { File.Delete(path); } }
+}
