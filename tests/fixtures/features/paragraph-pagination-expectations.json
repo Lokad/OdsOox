@@ -1,0 +1,13 @@
+{
+  "documents": {
+    "paragraph-pagination": {
+      "paragraphs": ["Default on", "Disabled", "Inherited off", "Restored on"],
+      "paragraphFormatting": [
+        { "index": 0, "widowControl": true },
+        { "index": 1, "widowControl": false },
+        { "index": 2, "widowControl": false },
+        { "index": 3, "widowControl": true }
+      ]
+    }
+  }
+}

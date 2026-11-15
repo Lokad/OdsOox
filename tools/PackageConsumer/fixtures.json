@@ -433,5 +433,12 @@
     "source": "tests/fixtures/features/relative-font-sizes.odt.xml",
     "expectations": "tests/fixtures/features/relative-font-size-expectations.json",
     "intents": ["relative-font-sizes"]
+  },
+  {
+    "name": "paragraph-pagination",
+    "family": "odt",
+    "source": "tests/fixtures/features/paragraph-pagination.odt.xml",
+    "expectations": "tests/fixtures/features/paragraph-pagination-expectations.json",
+    "intents": ["paragraph-pagination"]
   }
 ]

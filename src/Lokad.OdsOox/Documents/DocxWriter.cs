@@ -62,19 +62,21 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         await WritePartAsync("word/styles.xml", async writer =>
         {
+            var sourcePart = context.Part; context.Part = styles.DefaultSourcePart;
             await Start(writer, "styles").ConfigureAwait(false);
             await Start(writer, "docDefaults").ConfigureAwait(false);
             await Start(writer, "rPrDefault").ConfigureAwait(false);
             await WriteRunPropertiesAsync(writer, styles.Default.Run, null).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
-            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null).ConfigureAwait(false);
+            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
+                context.Part = definition.Part;
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", definition.Key.Paragraph ? "paragraph" : "character").ConfigureAwait(false);
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
@@ -83,7 +85,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (definition.Key.Paragraph)
                 {
                     var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
-                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null).ConfigureAwait(false);
+                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null, context).ConfigureAwait(false);
                 }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -99,6 +101,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            context.Part = sourcePart;
 
             async Task AsianStyleAsync(string? id, string name, WordRunFormat format)
             {
@@ -284,18 +287,19 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         links.SelectPart("document");
     }
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, null).ConfigureAwait(false);
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, ConversionContext context)
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, null, context).ConfigureAwait(false);
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, markFont, null).ConfigureAwait(false);
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont, ConversionContext context)
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, markFont, null, context).ConfigureAwait(false);
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont, Func<XmlWriter, Task>? ending)
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont, Func<XmlWriter, Task>? ending, ConversionContext context)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
         if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
         if (format.KeepLines is { } keepLines) { await Value(writer, "keepLines", keepLines ? "1" : "0").ConfigureAwait(false); }
+        if (format.PaginationControl(context) is { } pagination) { await Value(writer, "widowControl", pagination ? "1" : "0").ConfigureAwait(false); }
         if (list?.NumberingId is { } number)
         {
             await Start(writer, "numPr").ConfigureAwait(false);

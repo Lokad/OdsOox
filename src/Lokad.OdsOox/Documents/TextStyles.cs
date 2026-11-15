@@ -62,6 +62,8 @@ internal sealed record WordRunFormat
 
 internal sealed record WordParagraphFormat
 {
+    public byte? Orphans { get; init; }
+    public byte? Widows { get; init; }
     public int? OutlineLevel { get; init; }
     public bool? KeepNext { get; init; }
     public bool? KeepLines { get; init; }
@@ -76,11 +78,23 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,
         Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
         Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine,
         OutlineLevel = child.OutlineLevel ?? OutlineLevel, KeepNext = child.KeepNext ?? KeepNext, KeepLines = child.KeepLines ?? KeepLines,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter, PageNumber = child.PageNumber ?? PageNumber
     };
+
+    public bool? PaginationControl(ConversionContext context)
+    {
+        if (Orphans is null && Widows is null) { return null; }
+        // XSL/ODF defaults are two lines. DOCX exposes one paired switch, so
+        // independent one-sided constraints cannot be represented by this flag.
+        var first = (Orphans ?? 2) == 2; var last = (Widows ?? 2) == 2;
+        if (first == last) { return first; }
+        context.Unsupported("Independent widow and orphan limits have no single native flag; inherited native control is retained.");
+        return null;
+    }
 }
 
 internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Paragraph)
@@ -137,6 +151,7 @@ internal sealed class TextStyles : IDisposable
     public bool HasAsianFormatting { get; private set; }
     public void UseAsianFormatting() => HasAsianFormatting = true;
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
+    public string DefaultSourcePart => defaults.TryGetValue(true, out var value) ? value.Part : "styles.xml";
     private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);
     public WordRunFormat TextDefault => defaults.TryGetValue(false, out var value) ? Initial.Run.Overlay(Resolve(value).Run) : Initial.Run;

@@ -96,6 +96,8 @@ public sealed class ProducerCorpusTests
             var textProperties = sourceStyles.Descendants(fontStyle + "default-style").Single(node => (string?)node.Attribute(fontStyle + "family") == "paragraph").Element(fontStyle + "text-properties");
             Assert.Equal("12pt", (string?)textProperties?.Attribute(fontStyle + "font-size-complex"));
             Assert.Equal("10.5pt", (string?)textProperties?.Attribute(fontStyle + "font-size-asian"));
+            var pagination = sourceStyles.Descendants(fontStyle + "default-style").Single(node => (string?)node.Attribute(fontStyle + "family") == "paragraph").Element(fontStyle + "paragraph-properties");
+            Assert.Equal("2", (string?)pagination?.Attribute(fo + "orphans")); Assert.Equal("2", (string?)pagination?.Attribute(fo + "widows"));
             XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
             foreach (var (property, alias, family) in new[] { ("font-name-asian", "NSimSun", "NSimSun"), ("font-name-complex", "Lucida Sans1", "'Lucida Sans'") })
             {

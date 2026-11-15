@@ -58,6 +58,7 @@ Names below use the suffix `.odt.xml`.
 | complex-formatting | Independent Latin/complex sizes, bold/slant, inherited resets and numeric weight aliases; separate `complex-formatting-expectations.json` |
 | asian-formatting | Script-selected sizes, bold/slant, nested resets, supplementary CJK and text intent across native run splits; separate `asian-formatting-expectations.json` |
 | relative-font-sizes | Named-parent percentages/offsets, three script sizes and nested restoration; separate `relative-font-size-expectations.json` |
+| paragraph-pagination | Paired widow/orphan limits, inheritance/resets and live paragraph-style intent; separate `paragraph-pagination-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |

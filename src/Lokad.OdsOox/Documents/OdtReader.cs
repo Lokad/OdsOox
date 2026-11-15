@@ -315,7 +315,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph.Overlay(cell.Paragraph), null,
-            styles.Default.Run.Overlay(cell.Run)).ConfigureAwait(false);
+            styles.Default.Run.Overlay(cell.Run), context).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -334,7 +334,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list,
             inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)),
-            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, context)).ConfigureAwait(false);
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, context), context).ConfigureAwait(false);
         if (columnBreak)
         {
             await DocxWriter.Start(writer, "r").ConfigureAwait(false);

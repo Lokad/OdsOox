@@ -201,7 +201,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
             var name = reader.LocalName;
             var value = reader.Value;
-            if (reader.NamespaceURI == Fo && name == "text-align")
+            if (reader.NamespaceURI == Fo && name is "orphans" or "widows")
+            {
+                var lines = PaginationLines(value);
+                format = name == "orphans" ? format with { Orphans = lines } : format with { Widows = lines };
+            }
+            else if (reader.NamespaceURI == Fo && name == "text-align")
             {
                 if (value is "left" or "center" or "right" or "justify" or "start" or "end")
                 {
@@ -238,6 +243,26 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         return format;
+    }
+
+    private byte? PaginationLines(string value)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        var negative = token.StartsWith("-", StringComparison.Ordinal);
+        if (token.StartsWith("+", StringComparison.Ordinal) || negative) { token = token[1..]; }
+        if (token.Length == 0) { context.Invalid("A widow or orphan limit is not a non-negative integer."); }
+        var lines = 0;
+        for (var index = 0; index < token.Length; index++)
+        {
+            if ((index & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
+            if (!char.IsAsciiDigit(token[index])) { context.Invalid("A widow or orphan limit is not a non-negative integer."); }
+            // Three denotes every value above the paired native two-line limit;
+            // huge source integers need no unbounded integer storage.
+            lines = Math.Min(3, lines * 10 + token[index] - '0');
+        }
+        if (negative && lines != 0) { context.Invalid("A widow or orphan limit is negative."); }
+        if (lines > 2) { context.Unsupported("Widow or orphan limits above two lines have no native mapping."); return null; }
+        return (byte)lines;
     }
 
     public WordParagraphFormat Flow(WordParagraphFormat format, string name, string value)
