@@ -9,6 +9,8 @@
   conditional styles and properties.
 - Workbook settings preserve independent read-only recommendations and compatible legacy
   password-to-modify verifiers, with explicit loss diagnostics for other verifier forms.
+- Embedded workbook windows retain aligned cell ranges on the first active sheet; partial crops
+  and unspecified geometry require explicit loss permission.
 - Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
   sections, headers/footers, notes, fields, properties, variables/sequences and tables of contents.
 - Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling

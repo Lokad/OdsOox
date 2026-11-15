@@ -559,5 +559,15 @@
       "file-sharing",
       "file-sharing-other"
     ]
+  },
+  {
+    "name": "viewport",
+    "family": "ods",
+    "source": "tests/fixtures/features/viewport.ods.xml",
+    "expectations": "tests/fixtures/features/viewport-expectations.json",
+    "intents": [
+      "viewport",
+      "viewport-other"
+    ]
   }
 ]

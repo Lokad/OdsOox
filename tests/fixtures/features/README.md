@@ -21,6 +21,7 @@ Names below use the suffix `.ods.xml`.
 | protection | Password-free sheets, independent lock/formula hiding, inherited resets and row/column/blank-cell bindings; separate `protection-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | file-sharing | Independent read-only recommendation and legacy modify-password verifier, both sheets and a stale formula cache; separate `file-sharing-expectations.json` |
+| viewport | Embedded cell window, first-view sheet binding, nonuniform geometry and original cells outside the window; separate `viewport-expectations.json` |
 | fonts | Five family hints with original cell/style bindings; separate `font-expectations.json` |
 | inventory | Original RDF inventory terms, native document/styles bindings, typed cells and styles; separate `inventory-expectations.json` |
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |

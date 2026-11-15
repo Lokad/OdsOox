@@ -18,6 +18,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public bool? AutomaticCalculation { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
+    public SpreadsheetViewport Viewport { get; } = new(context);
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -62,6 +63,10 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             {
                 if (indexed) { context.Invalid("The spreadsheet view list is duplicated."); } indexed = true;
                 xml.CheckAttributes((Config, "name")); groups[depth] = Group.Views;
+            }
+            else if (parent == Group.ViewSet && xml.Is(Config, "config-item") && SpreadsheetViewport.IsProperty(r.GetAttribute("name", Config)))
+            {
+                await Viewport.ReadAsync(xml, budget).ConfigureAwait(false);
             }
             else if (parent == Group.Views && xml.Is(Config, "config-item-map-entry"))
             {
@@ -249,6 +254,12 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             if (view.Active == name) { view.ActiveIndex = index - 1; view.ActiveMatched = true; }
             if (view.Tables.TryGetValue(name, out var table)) { table.Matched = true; }
         }
+    }
+    public SpreadsheetViewport? BeginViewport(string name, int index, SpreadsheetStyles styles)
+    {
+        if (!Viewport.HasArea || (views.Count != 0 && views[0].Active is { } active ? name != active : index != 1)) { return null; }
+        Viewport.Begin(styles);
+        return Viewport;
     }
     public void ValidateZeros(bool printZeros)
     {

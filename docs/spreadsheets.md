@@ -320,6 +320,14 @@ verifier, so the converter writes `Unknown` when the source supplies no such ide
 user information is consulted. Other verifier forms require explicit loss permission; the
 recommendation survives their omission. These editing controls do not encrypt cell contents.
 
+Calc's `VisibleAreaLeft/Top/Width/Height` settings map the workbook's own cell window when it is
+embedded elsewhere. The first view selects its sheet. Resolution uses twip-rounded physical
+widths and cached heights on declared rows/columns, including repeated blank spans and hidden
+dimensions; undeclared geometry is not guessed. Missing or zero dimensions keep the native default.
+Partial-cell crops require loss permission before snapping to whole cells. Negative/mirrored or
+unknown geometry requires diagnosed omission; rectangles beyond the worksheet bounds fail. This
+preserves native window metadata, not universal embedded rendering or support for embedded content.
+
 ## Properties
 
 Optional `meta.xml` follows the shared [document-property mappings and limits](properties.md).

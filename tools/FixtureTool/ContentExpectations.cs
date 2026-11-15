@@ -88,6 +88,24 @@ public static class ContentExpectations
             if (intent.TryGetProperty("fileSharing", out var sharing))
             { errors.AddRange(FileSharingExpectations.Check(workbook, sharing)); }
             var sheets = workbook.Descendants(s + "sheet").ToArray();
+            if (intent.TryGetProperty("embeddedViewport", out var viewport))
+            {
+                var nodes = workbook.Root?.Elements(s + "oleSize").ToArray() ?? [];
+                Require(nodes.Length == 1, "The embedded viewport range is missing or duplicated.");
+                var reference = (string?)nodes.FirstOrDefault()?.Attribute("ref") ?? "";
+                if (!System.Text.RegularExpressions.Regex.IsMatch(reference, @"^\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6}(?::\$?[A-Za-z]{1,3}\$?[1-9][0-9]{0,6})?$"))
+                { Require(false, "The embedded viewport reference is invalid."); }
+                else
+                {
+                    var addresses = reference.ToUpperInvariant().Replace("$", "", StringComparison.Ordinal).Split(':');
+                    var first = Position(addresses[0]); var last = Position(addresses[^1]);
+                    Require(first == Position(viewport.GetProperty("first").GetString() ?? "")
+                        && last == Position(viewport.GetProperty("last").GetString() ?? ""), "The embedded viewport cells differ.");
+                }
+                var active = (int?)workbook.Root?.Element(s + "bookViews")?.Elements(s + "workbookView").FirstOrDefault()?.Attribute("activeTab") ?? 0;
+                Require(active >= 0 && active < sheets.Length && (string?)sheets[active].Attribute("name") == viewport.GetProperty("sheet").GetString(),
+                    "The embedded viewport is bound to another active worksheet.");
+            }
             Require(sheets.Length == (intent.TryGetProperty("sheetCount", out var count) ? count.GetInt32() : 1), "Sheet count differs.");
             var selected = sheets.Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
             Require(selected.Length == 1, "Sheet name differs.");

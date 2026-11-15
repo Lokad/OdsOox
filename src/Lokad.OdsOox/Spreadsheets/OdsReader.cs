@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetNames sheets,
-    SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetValidations validations, SpreadsheetFilters filters, PackageImages images, IMemoryBudget budget, ConversionContext context)
+    SpreadsheetStyles styles, SpreadsheetSettings settings, SpreadsheetFormulas formulas, SpreadsheetValidations validations, SpreadsheetFilters filters, PackageImages images, IMemoryBudget budget, ConversionContext context)
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
@@ -146,6 +146,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         context.Part = "content.xml";
         using var geometry = new SheetGeometry(budget, context);
         using var conditions = new SheetConditions(styles, geometry, budget, context);
+        var viewport = settings.BeginViewport(sheets.Names[sheet - 1], sheet, styles);
         var depth = xml.Reader.Depth;
         var rowNumber = 1;
         var declaredColumns = 0;
@@ -177,6 +178,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (headerColumnDepth is not null) { context.Invalid("A column header container cannot contain rows."); }
                 if (!rowsStarted)
                 {
+                    viewport?.Columns(geometry.Columns, declaredColumns);
                     await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false);
                     rowsStarted = true;
                 }
@@ -187,6 +189,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var layout = styles.Layout(StyleFamily.Row, layoutName);
                 var defaultStyle = ReadDefaultStyle(xml);
                 var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
+                viewport?.Rows(repeat, hidden, layout.Height);
                 xml.CheckAttributes((Table, "number-rows-repeated"), (Table, "visibility"), (Table, "style-name"), (Table, "default-cell-style-name"));
                 using var row = new RowBuffer(budget, context);
                 await ReadRowAsync(xml, row, rowNumber, repeat, pictures, comments, sheets.Names[sheet - 1], bindings).ConfigureAwait(false);
@@ -264,7 +267,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside spreadsheet rows."); }
         }
         geometry.Complete(rowNumber - 1);
-        if (!rowsStarted) { await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
+        if (!rowsStarted) { viewport?.Columns(geometry.Columns, declaredColumns); await writer.StartRowsAsync(output, geometry.Columns).ConfigureAwait(false); }
+        viewport?.Complete(rowNumber - 1);
         await output.WriteEndElementAsync().ConfigureAwait(false);
         await protection.WriteAsync(output).ConfigureAwait(false);
         if (filter is not null) { await filter.WriteAsync(output).ConfigureAwait(false); }

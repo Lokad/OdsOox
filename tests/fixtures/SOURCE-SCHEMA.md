@@ -108,3 +108,7 @@ import/export precedence disagreement remains a separate semantic finding.
 The workbook file-sharing feature and four independent recommendation/password controls pass
 ODF 1.3 RNG (content, settings and manifest; Jing -i). Stored verifier values and stale caches are
 authored data; schema conformance does not waive reference re-export losses or replace editing checks.
+
+The embedded viewport feature and six controls pass ODF 1.3 RNG (content, styles, settings and
+manifest; Jing -i). The blank-window control declares its geometry explicitly. Native range
+bindings, source snapping and actual embedded-object observations remain separate evidence.

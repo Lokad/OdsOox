@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3"><office:styles>
+  <style:default-style style:family="table-cell"><style:text-properties fo:font-family="Arial" fo:font-size="10pt"/></style:default-style>
+  <style:default-style style:family="table-column"><style:table-column-properties style:column-width="0.5in"/></style:default-style>
+  <style:default-style style:family="table-row"><style:table-row-properties style:row-height="0.25in" style:use-optimal-row-height="false"/></style:default-style>
+</office:styles></office:document-styles>

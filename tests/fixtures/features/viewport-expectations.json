@@ -1,0 +1,282 @@
+{
+  "license": "MIT; original cell-window intent, not a claim of physical or rendered equivalence.",
+  "spreadsheets": {
+    "viewport": {
+      "sheet": "Window",
+      "sheetCount": 2,
+      "embeddedViewport": {
+        "sheet": "Window",
+        "first": "B2",
+        "last": "D4"
+      },
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "101"
+        },
+        "B1": {
+          "type": "number",
+          "value": "102"
+        },
+        "C1": {
+          "type": "number",
+          "value": "103"
+        },
+        "D1": {
+          "type": "number",
+          "value": "104"
+        },
+        "E1": {
+          "type": "number",
+          "value": "105"
+        },
+        "F1": {
+          "type": "number",
+          "value": "106"
+        },
+        "G1": {
+          "type": "number",
+          "value": "107"
+        },
+        "H1": {
+          "type": "number",
+          "value": "108"
+        },
+        "A2": {
+          "type": "number",
+          "value": "201"
+        },
+        "B2": {
+          "type": "number",
+          "value": "202"
+        },
+        "C2": {
+          "type": "number",
+          "value": "203"
+        },
+        "D2": {
+          "type": "number",
+          "value": "204"
+        },
+        "E2": {
+          "type": "number",
+          "value": "205"
+        },
+        "F2": {
+          "type": "number",
+          "value": "206"
+        },
+        "G2": {
+          "type": "number",
+          "value": "207"
+        },
+        "H2": {
+          "type": "number",
+          "value": "208"
+        },
+        "A3": {
+          "type": "number",
+          "value": "301"
+        },
+        "B3": {
+          "type": "number",
+          "value": "302"
+        },
+        "C3": {
+          "type": "number",
+          "value": "303"
+        },
+        "D3": {
+          "type": "number",
+          "value": "304"
+        },
+        "E3": {
+          "type": "number",
+          "value": "305"
+        },
+        "F3": {
+          "type": "number",
+          "value": "306"
+        },
+        "G3": {
+          "type": "number",
+          "value": "307"
+        },
+        "H3": {
+          "type": "number",
+          "value": "308"
+        },
+        "A4": {
+          "type": "number",
+          "value": "401"
+        },
+        "B4": {
+          "type": "number",
+          "value": "402"
+        },
+        "C4": {
+          "type": "number",
+          "value": "403"
+        },
+        "D4": {
+          "type": "number",
+          "value": "404"
+        },
+        "E4": {
+          "type": "number",
+          "value": "405"
+        },
+        "F4": {
+          "type": "number",
+          "value": "406"
+        },
+        "G4": {
+          "type": "number",
+          "value": "407"
+        },
+        "H4": {
+          "type": "number",
+          "value": "408"
+        },
+        "A5": {
+          "type": "number",
+          "value": "501"
+        },
+        "B5": {
+          "type": "number",
+          "value": "502"
+        },
+        "C5": {
+          "type": "number",
+          "value": "503"
+        },
+        "D5": {
+          "type": "number",
+          "value": "504"
+        },
+        "E5": {
+          "type": "number",
+          "value": "505"
+        },
+        "F5": {
+          "type": "number",
+          "value": "506"
+        },
+        "G5": {
+          "type": "number",
+          "value": "507"
+        },
+        "H5": {
+          "type": "number",
+          "value": "508"
+        },
+        "A6": {
+          "type": "number",
+          "value": "601"
+        },
+        "B6": {
+          "type": "number",
+          "value": "602"
+        },
+        "C6": {
+          "type": "number",
+          "value": "603"
+        },
+        "D6": {
+          "type": "number",
+          "value": "604"
+        },
+        "E6": {
+          "type": "number",
+          "value": "605"
+        },
+        "F6": {
+          "type": "number",
+          "value": "606"
+        },
+        "G6": {
+          "type": "number",
+          "value": "607"
+        },
+        "H6": {
+          "type": "number",
+          "value": "608"
+        },
+        "A7": {
+          "type": "number",
+          "value": "701"
+        },
+        "B7": {
+          "type": "number",
+          "value": "702"
+        },
+        "C7": {
+          "type": "number",
+          "value": "703"
+        },
+        "D7": {
+          "type": "number",
+          "value": "704"
+        },
+        "E7": {
+          "type": "number",
+          "value": "705"
+        },
+        "F7": {
+          "type": "number",
+          "value": "706"
+        },
+        "G7": {
+          "type": "number",
+          "value": "707"
+        },
+        "H7": {
+          "type": "number",
+          "value": "708"
+        },
+        "A8": {
+          "type": "number",
+          "value": "801"
+        },
+        "B8": {
+          "type": "number",
+          "value": "802"
+        },
+        "C8": {
+          "type": "number",
+          "value": "803"
+        },
+        "D8": {
+          "type": "number",
+          "value": "804"
+        },
+        "E8": {
+          "type": "number",
+          "value": "805"
+        },
+        "F8": {
+          "type": "number",
+          "value": "806"
+        },
+        "G8": {
+          "type": "number",
+          "value": "807"
+        },
+        "H8": {
+          "type": "number",
+          "value": "808"
+        }
+      }
+    },
+    "viewport-other": {
+      "sheet": "Other",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Keep source cell"
+        }
+      }
+    }
+  }
+}

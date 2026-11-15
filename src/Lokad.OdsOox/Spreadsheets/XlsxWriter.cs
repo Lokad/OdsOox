@@ -447,6 +447,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 if (!automatic) { await writer.WriteAttributeStringAsync(null, "calcOnSave", null, "0").ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (settings.Viewport.Range is { } viewport)
+            {
+                await writer.WriteStartElementAsync(null, "oleSize", Main).ConfigureAwait(false);
+                var reference = Address(viewport.FirstColumn, viewport.FirstRow) + ":" + Address(viewport.LastColumn, viewport.LastRow);
+                await writer.WriteAttributeStringAsync(null, "ref", null, reference).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, context).WriteAsync).ConfigureAwait(false);
