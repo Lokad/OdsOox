@@ -597,5 +597,12 @@
     "source": "tests/fixtures/features/code-names.ods.xml",
     "expectations": "tests/fixtures/features/code-names-expectations.json",
     "intents": ["orders", "archive", "empty", "unbound"]
+  },
+  {
+    "name": "grid-colors",
+    "family": "ods",
+    "source": "tests/fixtures/features/grid-colors.ods.xml",
+    "expectations": "tests/fixtures/features/grid-colors-expectations.json",
+    "intents": ["grid", "other"]
   }
 ]

@@ -10,6 +10,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private const string Config = OdfSettings.Config;
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly List<WorkbookView> views = [];
+    private readonly List<int> gridColors = [];
     private readonly HashSet<string> configurationSeen = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptIdentity> scripts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptIdentity> codeNameOwners = new(StringComparer.OrdinalIgnoreCase);
@@ -17,6 +18,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private bool configurationLoss;
     private long bytes;
     public IReadOnlyList<WorkbookView> Views => views;
+    public IReadOnlyList<int> GridColors => gridColors;
     public bool? AutomaticCalculation { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
@@ -127,6 +129,17 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         foreach (var item in views)
         {
             PrepareZoom(item);
+            if (item.GridColor is { } color && color >= 0)
+            {
+                var index = gridColors.IndexOf(color);
+                if (index < 0)
+                {
+                    if (gridColors.Count == 64) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Grid colors exceed the native 64-entry palette."); }
+                    if (gridColors.Count == 0) { Retain(0); }
+                    index = gridColors.Count; gridColors.Add(color);
+                }
+                item.GridColorIndex = index;
+            }
             foreach (var (name, table) in item.Tables)
             { context.CancellationToken.ThrowIfCancellationRequested(); context.Sheet = name; PrepareZoom(table); PrepareSplit(table); }
             context.Sheet = null;
@@ -170,7 +183,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
-        if (!xml.Is(Config, "config-item") || name is not ("AutoCalculate" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ModifyPasswordHash"))
+        if (!xml.Is(Config, "config-item") || name is not ("AutoCalculate" or "GridColor" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ModifyPasswordHash"))
         {
             if (!configurationLoss)
             {
@@ -183,11 +196,16 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (configurationSeen.Count == 0) { Retain(0); }
         if (!configurationSeen.Add(name)) { context.Invalid("A spreadsheet configuration property is duplicated."); }
         var hash = name == "ModifyPasswordHash";
-        if (xml.Reader.GetAttribute("type", Config) != (hash ? "int" : "boolean"))
+        if (xml.Reader.GetAttribute("type", Config) != (hash || name == "GridColor" ? "int" : "boolean"))
         { context.Invalid("A spreadsheet configuration property has the wrong scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
         var scalar = text.Value.AsSpan().Trim(" \t\r\n");
+        if (name == "GridColor")
+        {
+            if (ParseGridColor(scalar) is { } color) { defaults ??= new(); defaults.GridColor = color; }
+            return;
+        }
         if (hash)
         {
             if (!int.TryParse(scalar, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var verifier))
@@ -219,6 +237,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             view.Grid ??= defaults.Grid;
+            view.GridColor ??= defaults.GridColor;
             if (!view.Seen.Contains("ShowZeroValues")) { view.Zeros = defaults.Zeros; }
             if (!view.Seen.Contains("HasColumnRowHeaders")) { view.Headers = defaults.Headers; }
             if (!view.Seen.Contains("HasSheetTabs")) { view.Tabs = defaults.Tabs; }
@@ -234,7 +253,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var expected = name switch
         {
             "ZoomType" or "ActiveSplitRange" or "HorizontalSplitMode" or "VerticalSplitMode" => "short",
-            "ZoomValue" or "PageViewZoomValue" or "CursorPositionX" or "CursorPositionY" or "HorizontalSplitPosition" or "VerticalSplitPosition"
+            "GridColor" or "ZoomValue" or "PageViewZoomValue" or "CursorPositionX" or "CursorPositionY" or "HorizontalSplitPosition" or "VerticalSplitPosition"
                 or "HorizontalSplitPositionTwips" or "VerticalSplitPositionTwips" or "PositionLeft" or "PositionRight" or "PositionTop" or "PositionBottom" => "int",
             "ShowGrid" or "ShowPageBreakPreview" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" => "boolean",
             "ActiveTable" or "ViewId" => "string", _ => null
@@ -242,7 +261,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var tableOnly = name is "ActiveSplitRange" or "HorizontalSplitMode" or "VerticalSplitMode" or "CursorPositionX" or "CursorPositionY"
             or "HorizontalSplitPosition" or "VerticalSplitPosition" or "HorizontalSplitPositionTwips" or "VerticalSplitPositionTwips"
             or "PositionLeft" or "PositionRight" or "PositionTop" or "PositionBottom";
-        var globalOnly = name is "ActiveTable" or "ViewId" or "ShowPageBreakPreview" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet";
+        var globalOnly = name is "ActiveTable" or "ViewId" or "GridColor" or "ShowPageBreakPreview" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet";
         if (expected is null || sheet is null && tableOnly || sheet is not null && globalOnly)
         {
             context.Unsupported("This spreadsheet view property has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); return;
@@ -253,6 +272,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
         var value = text.Value;
         var scalar = value.AsSpan().Trim(" \t\r\n"); var number = 0; var flag = false;
+        if (name == "GridColor") { view.GridColor = ParseGridColor(scalar); return; }
         if (expected is "int" or "short")
         {
             if (scalar.IsEmpty || !int.TryParse(scalar, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number) || number < 0
@@ -295,6 +315,15 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                 }
                 break;
         }
+    }
+
+    private int? ParseGridColor(ReadOnlySpan<char> scalar)
+    {
+        if (!int.TryParse(scalar, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var color))
+        { context.Invalid("A grid color is invalid for its integer scalar type."); }
+        if (color is >= -1 and <= 0xFFFFFF) { return color; }
+        context.Unsupported("A grid color with an alpha channel has no qualified native mapping and is omitted.");
+        return null;
     }
 
     public void Match(string name, int index)
@@ -395,6 +424,8 @@ internal class ViewProperties
 }
 internal sealed class WorkbookView : ViewProperties
 {
+    public int? GridColor { get; set; }
+    public int? GridColorIndex { get; set; }
     public Dictionary<string, SheetView> Tables { get; } = new(StringComparer.Ordinal);
     public bool TablesSeen { get; set; }
     public string? Active { get; set; }

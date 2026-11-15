@@ -464,7 +464,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
-        await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, context).WriteAsync).ConfigureAwait(false);
+        await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, settings.GridColors, context).WriteAsync).ConfigureAwait(false);
         foreach (var part in properties.Parts)
         {
             await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false);

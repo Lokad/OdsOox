@@ -42,6 +42,11 @@ internal static class XlsxViewWriter
             await Integer("workbookViewId", id).ConfigureAwait(false);
             await Flag("tabSelected", view.Active is null ? index == 1 : view.Active == name).ConfigureAwait(false);
             await Flag("showGridLines", (view.Grid ?? true) && (table?.Grid ?? true)).ConfigureAwait(false);
+            if (view.GridColorIndex is { } color)
+            {
+                await Flag("defaultGridColor", false).ConfigureAwait(false);
+                await Integer("colorId", color).ConfigureAwait(false);
+            }
             await Flag("showRowColHeaders", view.Headers).ConfigureAwait(false); await Flag("showZeros", view.Zeros).ConfigureAwait(false);
             await Flag("showOutlineSymbols", view.Outline).ConfigureAwait(false);
             await Attribute("view", view.Preview ? "pageBreakPreview" : "normal").ConfigureAwait(false);

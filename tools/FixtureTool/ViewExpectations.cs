@@ -20,6 +20,13 @@ public static class ViewExpectations
         var sheets = workbook.Root?.Element(s + "sheets")?.Elements().ToArray() ?? [];
         var windows = workbook.Root?.Element(s + "bookViews")?.Elements(s + "workbookView").ToArray() ?? [];
         var expected = intent.GetProperty("views").EnumerateArray().ToArray();
+        XDocument? styles = null;
+        if (expected.Any(e => e.TryGetProperty("gridColor", out _)))
+        {
+            var styleLinks = links.Where(e => ((string?)e.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).ToArray();
+            Require(styleLinks.Length == 1, "The view styles relationship is missing or ambiguous.");
+            if (styleLinks.Length == 1) { styles = Read(Resolve(workbookPart, styleLinks[0])); }
+        }
         Require(windows.Length == expected.Length, "Workbook view count differs.");
         var tables = new Dictionary<string, XDocument>(StringComparer.Ordinal);
         foreach (var sheet in sheets)
@@ -45,6 +52,21 @@ public static class ViewExpectations
                 var matches = document.Descendants(s + "sheetView").Where(e => Integer(e, "workbookViewId", -1) == id).ToArray();
                 Require(matches.Length == 1, "A worksheet view binding is missing or duplicated."); if (matches.Length != 1) { continue; }
                 var view = matches[0]; var preview = item.GetProperty("preview").GetBoolean();
+                if (authored.TryGetProperty("gridColor", out var gridColor))
+                {
+                    var automatic = Flag(view, "defaultGridColor", true);
+                    if (gridColor.ValueKind == JsonValueKind.Null) { Require(automatic, "Automatic grid color differs."); }
+                    else
+                    {
+                        Require(!automatic, "The explicit grid color was replaced by the application default.");
+                        var index = Integer(view, "colorId", 64);
+                        var palette = styles?.Root?.Element(s + "colors")?.Element(s + "indexedColors")?.Elements(s + "rgbColor").ToArray();
+                        var color = index >= 0 && index < 64 && index < (palette?.Length ?? 64)
+                            ? palette is null ? "00" + DefaultPalette[index] : (string?)palette[index].Attribute("rgb") : null;
+                        Require(color is not null && color.Length == 8 && color.StartsWith("00", StringComparison.Ordinal)
+                            && ("#" + color[2..]).Equals(gridColor.GetString(), StringComparison.OrdinalIgnoreCase), "The indexed grid color differs or is outside the qualified palette profile.");
+                    }
+                }
                 Require(((string?)view.Attribute("view") ?? "normal") == (preview ? "pageBreakPreview" : "normal"), "Worksheet view mode differs.");
                 Require(((string?)view.Attribute("topLeftCell") ?? "A1") == item.GetProperty("topLeft").GetString(), "Worksheet scroll origin differs.");
                 Require(Flag(view, "tabSelected", false) == (name == authored.GetProperty("activeSheet").GetString()), "Selected worksheet differs.");
@@ -93,4 +115,17 @@ public static class ViewExpectations
             errors.Add("A view graph relationship has an invalid target."); return "";
         }
     }
+
+    // ECMA-376 default indexed RGB values, independently of runtime palette planning.
+    private static readonly string[] DefaultPalette =
+    [
+        "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
+        "000000", "FFFFFF", "FF0000", "00FF00", "0000FF", "FFFF00", "FF00FF", "00FFFF",
+        "800000", "008000", "000080", "808000", "800080", "008080", "C0C0C0", "808080",
+        "9999FF", "993366", "FFFFCC", "CCFFFF", "660066", "FF8080", "0066CC", "CCCCFF",
+        "000080", "FF00FF", "FFFF00", "00FFFF", "800080", "800000", "008080", "0000FF",
+        "00CCFF", "CCFFFF", "CCFFCC", "FFFF99", "99CCFF", "FF99CC", "CC99FF", "FFCC99",
+        "3366FF", "33CCCC", "99CC00", "FFCC00", "FF9900", "FF6600", "666699", "969696",
+        "003366", "339966", "003300", "333300", "993300", "993366", "333399", "333333"
+    ];
 }

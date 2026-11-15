@@ -24,6 +24,7 @@ Names below use the suffix `.ods.xml`.
 | sheet-password | Legacy sheet verifiers, zero/inactive keys, cell flags and stale caches on four sheets; separate `sheet-password-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | code-names | Independent workbook/sheet code identities, empty/absent names and unchanged cell/formula caches; separate `code-names-expectations.json` |
+| grid-colors | Configuration/view grid colors, shared palette bindings and unchanged cell colors/caches on both sheets; separate `grid-colors-expectations.json` |
 | file-sharing | Independent read-only recommendation and legacy modify-password verifier, both sheets and a stale formula cache; separate `file-sharing-expectations.json` |
 | viewport | Embedded cell window, first-view sheet binding, nonuniform geometry and original cells outside the window; separate `viewport-expectations.json` |
 | fonts | Five family hints with original cell/style bindings; separate `font-expectations.json` |

@@ -323,12 +323,17 @@ Calc settings map ordered workbook/worksheet views: active/selected sheets/cells
 frozen axes, percentage zoom, preview mode and grid/header/zero/outline/tab flags. Frozen counts
 are relative to the visible origin. Default zoom is 100% normal and 60% preview; out-of-range
 10–400% needs warning/clamping. Movable splits lose their split behavior with diagnosed fallback
-to active-pane scrolling. Dynamic fitting, custom grid colors and other settings are unsupported.
+to active-pane scrolling. Dynamic fitting and other unmapped settings require loss permission.
 Zero display and print-zero policy must agree strictly; lossy mode keeps view flags and data.
 Document configuration supplies grid/header/zero/outline/tab defaults when a view omits them;
 explicit views override these defaults. With no saved views, display configuration creates one
 native view. Configuration flags require unique typed Boolean values. Unmapped configuration
 requires loss permission and one omission warning per configuration group.
+
+`GridColor` accepts typed integers: 24-bit RGB or `-1` for automatic color. A view overrides the
+configuration default, including an explicit automatic reset. Distinct final RGB colors share a
+native indexed palette; at most 64 fit. Cell RGB colors and automatic foregrounds remain independent.
+Other alpha-channel colors require diagnosed omission. Grid color does not control grid visibility.
 
 `ScriptConfiguration` preserves workbook (`*doc*`) and sheet `CodeName` strings independently of
 visible sheet names. Empty and unassigned identities stay absent. Names use Office's identifier

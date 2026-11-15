@@ -23,7 +23,7 @@
       "fontFaces": [{ "cell": "A1", "text": "Item", "font": "Arial", "family": "swiss" }],
       "calculation": { "mode": "auto", "fullOnLoad": true, "forceFull": true, "onSave": true },
       "views": [{
-        "activeSheet": "Orders", "tabs": true,
+        "activeSheet": "Orders", "tabs": true, "gridColor": "#C0C0C0",
         "sheets": [{
           "sheet": "Orders", "grid": true, "headers": true, "zeros": true, "outline": true,
           "preview": false, "topLeft": "A1", "cursor": "A1", "normalZoom": 100, "pageZoom": 60,
