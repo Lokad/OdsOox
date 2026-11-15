@@ -1,0 +1,13 @@
+{
+  "documents": {
+    "layout-settings": {
+      "paragraphs": ["Layout settings 漢 A　B", "Unchanged body."],
+      "documentSettings": {
+        "balanceHalfFullWidthSpaces": true,
+        "addParagraphTableSpacing": false,
+        "usePrinterMetrics": true,
+        "gutterAtTop": true
+      }
+    }
+  }
+}

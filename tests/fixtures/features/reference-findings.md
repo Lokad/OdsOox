@@ -79,6 +79,12 @@ including cycles, self-links, named-child defaults and contextual-spacing identi
 source import instead resets the authored links to self, even without display names or cycles;
 the source/native disagreement remains. This does not establish behavior in other editors.
 
+Layout-setting controls retain printer-dependent/device-independent selection, paragraph/table
+spacing, half/full-width space balancing and top-gutter policy on source/native import in both
+states. Low-resolution source layout imports as high-resolution device-independent DOCX layout;
+conversion requires loss permission for that distinction. These are property checks, without
+printer-device or rendered-layout equality claims.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

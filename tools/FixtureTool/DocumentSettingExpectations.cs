@@ -33,6 +33,10 @@ public static class DocumentSettingExpectations
                 "underlineTrailingSpace" => Flag(Compatibility("ulTrailSpace"), "val", false),
                 "justifyManualBreak" => !Flag(Compatibility("doNotExpandShiftReturn"), "val", false),
                 "tableLineHeightsUseGrid" => Flag(Compatibility("adjustLineHeightInTable"), "val", false),
+                "balanceHalfFullWidthSpaces" => Flag(Compatibility("balanceSingleByteDoubleByteWidth"), "val", false),
+                "addParagraphTableSpacing" => Flag(Compatibility("doNotUseHTMLParagraphAutoSpacing"), "val", false),
+                "usePrinterMetrics" => Flag(Compatibility("usePrinterMetrics"), "val", false),
+                "gutterAtTop" => Flag(Single(root, "gutterAtTop"), "val", false),
                 _ => throw new InvalidDataException("Unknown document settings expectation: " + property.Name)
             };
             if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }

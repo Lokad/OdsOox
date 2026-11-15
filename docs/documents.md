@@ -10,7 +10,7 @@ tab-stop positions remain outside it.
 
 ## Document settings
 
-Optional `settings.xml` maps these Boolean settings in OpenOffice's expanded view/configuration
+Optional `settings.xml` maps these settings in OpenOffice's expanded view/configuration
 sets to one linked native DOCX settings part:
 
 | Source setting | Native behavior |
@@ -21,8 +21,15 @@ sets to one linked native DOCX settings part:
 | `MsWordUlTrailSpace` | Underline trailing spaces |
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
+| `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
+| `AddParaTableSpacing` | Paragraph/table spacing compatibility, through `doNotUseHTMLParagraphAutoSpacing` |
+| `GutterAtTop` | Place a gutter at the top; no gutter width is invented |
+| `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
 
-Missing flags invent no source policy. Duplicate/malformed mapped flags fail; other settings
+The flags are Boolean; `PrinterIndependentLayout` is a string. `low-resolution` needs loss
+permission: device-independent layout survives, but its virtual-printer resolution has no native
+equivalent. `UseOldPrinterMetrics` is a separate legacy setting and remains unsupported.
+Missing settings invent no source policy. Duplicate/malformed mapped settings fail; other settings
 require diagnosed omission. Notes, headers and static variables share the same settings part.
 Native settings retention does not certify identical editor view selection or rendered layout.
 

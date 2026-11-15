@@ -1,0 +1,190 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentLayoutSettingsTests
+{
+    [Theory]
+    [InlineData("BalanceSpacesAndIdeographicSpaces", "balanceHalfFullWidthSpaces", false)]
+    [InlineData("BalanceSpacesAndIdeographicSpaces", "balanceHalfFullWidthSpaces", true)]
+    [InlineData("AddParaTableSpacing", "addParagraphTableSpacing", false)]
+    [InlineData("AddParaTableSpacing", "addParagraphTableSpacing", true)]
+    [InlineData("GutterAtTop", "gutterAtTop", false)]
+    [InlineData("GutterAtTop", "gutterAtTop", true)]
+    public async Task EachBooleanRetainsItsIndependentLayoutPolicy(string name, string intent, bool value)
+    {
+        using var input = Source(name, "boolean", value ? "true" : "false");
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(input), path => Assert.Empty(DocumentSettingExpectations.Check(path,
+            JsonSerializer.SerializeToElement(new Dictionary<string, bool> { [intent] = value }))));
+    }
+
+    [Theory]
+    [InlineData("disabled", true)]
+    [InlineData("high-resolution", false)]
+    public async Task PrinterMetricsFollowTheActualLayoutSelector(string mode, bool printerMetrics)
+    {
+        using var input = Source("PrinterIndependentLayout", "string", mode);
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(input), path => Assert.Empty(DocumentSettingExpectations.Check(path,
+            JsonSerializer.SerializeToElement(new { usePrinterMetrics = printerMetrics }))));
+    }
+
+    [Fact]
+    public async Task LowResolutionRequiresLossPermissionWithoutInventingANativeDpiSetting()
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Source("PrinterIndependentLayout", "string", "low-resolution"); using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink(); var operation = TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict) { Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => operation)).Failure); }
+            else
+            {
+                await operation; Assert.Single(sink.Diagnostics); Assert.Contains("low-resolution", sink.Diagnostics[0].Message);
+                await Inspect(output.ToArray(), path => Assert.Empty(DocumentSettingExpectations.Check(path, JsonSerializer.SerializeToElement(new { usePrinterMetrics = false }))));
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("")]
+    [InlineData("high")]
+    [InlineData("HIGH-RESOLUTION")]
+    [InlineData("true")]
+    [InlineData("3")]
+    public async Task InvalidLayoutModesFailUnderBothPolicies(string mode)
+    { using var input = Source("PrinterIndependentLayout", "string", mode); await Invalid(input); }
+
+    [Theory]
+    [InlineData("BalanceSpacesAndIdeographicSpaces", "string", "true")]
+    [InlineData("AddParaTableSpacing", "short", "1")]
+    [InlineData("GutterAtTop", "string", "false")]
+    [InlineData("PrinterIndependentLayout", "boolean", "true")]
+    public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
+    { using var input = Source(name, type, value); await Invalid(input); }
+
+    [Theory]
+    [InlineData("BalanceSpacesAndIdeographicSpaces", "boolean", "true")]
+    [InlineData("AddParaTableSpacing", "boolean", "false")]
+    [InlineData("GutterAtTop", "boolean", "false")]
+    [InlineData("PrinterIndependentLayout", "string", "disabled")]
+    public async Task DuplicateKnownPropertiesCannotOverrideEarlierValues(string name, string type, string value)
+    {
+        using var input = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "");
+        DocumentSettingsTests.AddSettings(input, Group(Item(name, type, value) + Item(name, type, value))); await Invalid(input);
+    }
+
+    [Fact]
+    public async Task LegacyPrinterMetricsIsNotMistakenForTheLayoutSelector()
+    {
+        using var input = Source("UseOldPrinterMetrics", "boolean", "false"); using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task WhitespaceAndBooleanAliasesProduceIdenticalNativeBytes()
+    {
+        using var plain = Source("PrinterIndependentLayout", "string", "high-resolution"); using var spaced = Source("PrinterIndependentLayout", "string", " &#x9;high-resolution&#xA; ");
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(plain), await TextDocumentConversionTests.ConvertBytes(spaced));
+        using var boolean = Source("GutterAtTop", "boolean", "true"); using var numeric = Source("GutterAtTop", "boolean", "1");
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(boolean), await TextDocumentConversionTests.ConvertBytes(numeric));
+    }
+
+    [Fact]
+    public async Task SourceAdmissionAndCancellationPermitReplay()
+    { var fixture = await FeatureFixtureSource.CreateAsync("layout-settings.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+
+    [Theory]
+    [InlineData("notes.odt.xml")]
+    [InlineData("headers.odt.xml")]
+    [InlineData("variables.odt.xml")]
+    public async Task LayoutPoliciesShareTheExistingNotesHeaderAndVariableSettingsPart(string source)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(source); using var input = new MemoryStream(); input.Write(fixture.Input); input.Position = 0;
+        DocumentSettingsTests.AddSettings(input, Group(Item("GutterAtTop", "boolean", "true") + Item("PrinterIndependentLayout", "string", "disabled")
+            + Item("AddParaTableSpacing", "boolean", "false") + Item("BalanceSpacesAndIdeographicSpaces", "boolean", "true")));
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(input), path =>
+        {
+            Assert.Empty(ContentExpectations.CheckNative(path, Path.Combine(AppContext.BaseDirectory, "fixtures/expectations.json"), source.Split('.')[0]));
+            Assert.Empty(DocumentSettingExpectations.Check(path, JsonSerializer.SerializeToElement(new { gutterAtTop = true, usePrinterMetrics = true, addParagraphTableSpacing = false, balanceHalfFullWidthSpaces = true })));
+            using var zip = ZipFile.OpenRead(path); Assert.Single(zip.Entries, entry => entry.FullName == "word/settings.xml");
+        });
+    }
+
+    private static MemoryStream Source(string name, string type, string value)
+    { var input = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", ""); DocumentSettingsTests.AddSettings(input, Group(Item(name, type, value))); return input; }
+    private static string Group(string items) => "<c:config-item-set c:name=\"app:configuration-settings\">" + items + "</c:config-item-set>";
+    private static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
+    private static async Task Invalid(MemoryStream input)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0; using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure); Assert.Equal("settings.xml", error.Diagnostic.Part); Assert.Equal(0, budget.Current);
+        }
+    }
+    internal static async Task Inspect(byte[] bytes, Action<string> check)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
+        try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); check(path); }
+        finally { File.Delete(path); }
+    }
+}
+
+public sealed class DocumentLayoutSettingsFixture() : SemanticFeatureFixture("layout-settings.odt.xml", "features/layout-settings-expectations.json", ["layout-settings"]) { }
+
+public sealed class DocumentLayoutSettingsIntentTests(DocumentLayoutSettingsFixture fixture) : IClassFixture<DocumentLayoutSettingsFixture>
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+    private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/layout-settings-expectations.json");
+
+    [Fact]
+    public async Task AuthoredBodyAndIndependentLayoutIntentSurvive()
+    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "layout-settings"))); }
+
+    [Theory]
+    [InlineData("balanceSingleByteDoubleByteWidth", "0")]
+    [InlineData("doNotUseHTMLParagraphAutoSpacing", "1")]
+    [InlineData("usePrinterMetrics", "0")]
+    [InlineData("gutterAtTop", "0")]
+    [InlineData("balanceSingleByteDoubleByteWidth", "omit")]
+    public async Task SchemaValidPolicyChangesFailIntentWithAllBodyTextIntact(string name, string value)
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var xml = TextDocumentConversionTests.Read(zip, "word/settings.xml"); var node = xml.Descendants(W + name).Single();
+                if (value == "omit") { node.Remove(); } else { node.SetAttributeValue(W + "val", value); } Write(zip, "word/settings.xml", xml);
+            }
+            Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "layout-settings"));
+        });
+    }
+
+    [Fact]
+    public async Task EquivalentNativeFlagsAndLiveSettingsFollowTheRelationship()
+    {
+        using var bytes = new MemoryStream(); bytes.Write(fixture.CopyOutput()); bytes.Position = 0;
+        NativeDocumentMutation.Redirect(bytes, "settings.xml", "active-settings.xml", "settings");
+        NativeDocumentMutation.Redirect(bytes, "document.xml", "active-document.xml", "officeDocument");
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = TextDocumentConversionTests.Read(zip, "word/active-settings.xml");
+            xml.Descendants(W + "doNotUseHTMLParagraphAutoSpacing").Single().Remove();
+            foreach (var node in xml.Descendants().Where(n => (string?)n.Attribute(W + "val") == "1")) { node.SetAttributeValue(W + "val", "on"); }
+            Write(zip, "word/active-settings.xml", xml);
+        }
+        await DocumentLayoutSettingsTests.Inspect(bytes.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, Expectations, "layout-settings")));
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var xml = TextDocumentConversionTests.Read(zip, "word/active-settings.xml"); xml.Descendants(W + "usePrinterMetrics").Single().SetAttributeValue(W + "val", "0"); Write(zip, "word/active-settings.xml", xml);
+        }
+        await DocumentLayoutSettingsTests.Inspect(bytes.ToArray(), path => Assert.Contains("Document settings behavior differs: usePrinterMetrics", ContentExpectations.Check(path, Expectations, "layout-settings")));
+    }
+
+    private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+}

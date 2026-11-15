@@ -7,6 +7,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
 {
     private const string Config = OdfSettings.Config;
     private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
+    private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
     private Property seen;
     public bool Any => seen != Property.None;
 
@@ -57,6 +58,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "MsWordUlTrailSpace") => Property.UnderlineTrailingSpace,
                     (Group.Configuration, "DoNotJustifyLinesWithManualBreak") => Property.ManualBreak,
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
+                    (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
+                    (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
+                    (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
+                    (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -71,9 +76,23 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 }
                 if ((seen & property) != 0) { context.Invalid("A document settings property is duplicated."); }
                 seen |= property;
-                if (reader.GetAttribute("type", Config) != "boolean") { context.Invalid("A document settings flag requires the boolean scalar type."); }
+                if (reader.GetAttribute("type", Config) != (property == Property.PrinterLayout ? "string" : "boolean"))
+                { context.Invalid("A document setting has the wrong scalar type."); }
                 xml.CheckAttributes((Config, "name"), (Config, "type"));
                 using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+                if (property == Property.PrinterLayout)
+                {
+                    var mode = scalar.Value.AsSpan().Trim();
+                    if (mode.SequenceEqual("disabled")) { printerMetrics = true; }
+                    else if (mode.SequenceEqual("high-resolution")) { printerMetrics = false; }
+                    else if (mode.SequenceEqual("low-resolution"))
+                    {
+                        context.Unsupported("The low-resolution virtual-printer metric has no native equivalent; printer-independent layout is retained without that resolution.");
+                        printerMetrics = false;
+                    }
+                    else { context.Invalid("The printer-independent layout mode is invalid."); }
+                    continue;
+                }
                 if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(), out var value)) { context.Invalid("A document settings flag is invalid."); }
                 switch (property)
                 {
@@ -83,6 +102,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.UnderlineTrailingSpace: underlineTrailingSpace = value; break;
                     case Property.ManualBreak: manualBreak = value; break;
                     case Property.TableGridHeight: tableGridHeight = value; break;
+                    case Property.BalanceSpaces: balanceSpaces = value; break;
+                    case Property.ParagraphSpacing: paragraphSpacing = value; break;
+                    case Property.GutterAtTop: gutterAtTop = value; break;
                 }
             }
         }
@@ -98,22 +120,29 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }
+        if (gutterAtTop is { } top) { await DocxWriter.Value(writer, "gutterAtTop", top ? "1" : "0").ConfigureAwait(false); }
     }
 
     public async Task WriteCompatibilityAsync(XmlWriter writer)
     {
-        if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null) { return; }
+        if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null
+            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null) { return; }
         await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
         if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
+        // This switch also defaults to false; some readers ignore an explicit false value.
+        if (balanceSpaces == true) { await Flag("balanceSingleByteDoubleByteWidth", true).ConfigureAwait(false); }
         // Both switches default to false. Absence also avoids readers that enable them on presence.
         if (underlineTrailingSpace == true) { await Flag("ulTrailSpace", true).ConfigureAwait(false); }
         if (manualBreak == true) { await Flag("doNotExpandShiftReturn", true).ConfigureAwait(false); }
+        if (printerMetrics is { } metrics) { await Flag("usePrinterMetrics", metrics).ConfigureAwait(false); }
         if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
+        if (paragraphSpacing is { } spacing) { await Flag("doNotUseHTMLParagraphAutoSpacing", spacing).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Flag(string name, bool value) => DocxWriter.Value(writer, name, value ? "1" : "0");
     }
 
     private enum Group { None, Document, Settings, View, Configuration }
     [Flags]
-    private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32 }
+    private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
+        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512 }
 }

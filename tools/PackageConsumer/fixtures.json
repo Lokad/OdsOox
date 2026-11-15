@@ -489,5 +489,12 @@
     "source": "tests/fixtures/features/next-paragraph-style.odt.xml",
     "expectations": "tests/fixtures/features/next-paragraph-style-expectations.json",
     "intents": ["next-paragraph-style"]
+  },
+  {
+    "name": "layout-settings",
+    "family": "odt",
+    "source": "tests/fixtures/features/layout-settings.odt.xml",
+    "expectations": "tests/fixtures/features/layout-settings-expectations.json",
+    "intents": ["layout-settings"]
   }
 ]
