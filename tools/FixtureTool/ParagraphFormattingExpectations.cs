@@ -13,8 +13,16 @@ public static class ParagraphFormattingExpectations
         if (main is null) { return errors; }
         var styles = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
         if (styles is null) { return errors; }
-        var resolver = new NativeParagraphProperties(Read(styles));
-        var paragraphs = Read(main).Descendants(NativeParagraphProperties.W + "p").ToArray();
+        errors.AddRange(Check(Read(main), Read(styles), intent));
+        return errors;
+        XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
+    }
+
+    internal static IReadOnlyList<string> Check(XDocument content, XDocument styles, JsonElement intent)
+    {
+        var errors = new List<string>();
+        var resolver = new NativeParagraphProperties(styles);
+        var paragraphs = content.Descendants(NativeParagraphProperties.W + "p").ToArray();
         foreach (var expected in intent.EnumerateArray())
         {
             var index = expected.GetProperty("index").GetInt32();
@@ -24,6 +32,7 @@ public static class ParagraphFormattingExpectations
             { errors.Add("Paragraph background differs."); }
             CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
             CheckFlag("bidi", "writing direction", false);
+            CheckFlag("suppressLineNumbers", "line-number suppression", false);
             CheckFlag("kinsoku", "East Asian line-breaking policy", true);
             CheckFlag("overflowPunct", "hanging punctuation", true);
             CheckFlag("autoSpaceDE", "Latin/East Asian spacing", true);
@@ -63,6 +72,5 @@ public static class ParagraphFormattingExpectations
             }
         }
         return errors;
-        XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
     }
 }

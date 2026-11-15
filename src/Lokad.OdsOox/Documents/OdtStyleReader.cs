@@ -48,6 +48,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (!document || container != "styles") { context.Invalid("Document note configuration belongs in styles.xml named styles."); }
                 await readNotes(xml).ConfigureAwait(false);
             }
+            else if (xml.Is(OdfPackage.Text, "linenumbering-configuration"))
+            {
+                if (!document || container != "styles") { context.Invalid("Document line numbering belongs in styles.xml named styles."); }
+                pages.SetLineNumbering(await DocumentLineNumbering.ReadAsync(xml, this, context).ConfigureAwait(false));
+            }
             else if (xml.Is(Style, "page-layout") || xml.Is(Style, "default-page-layout"))
             {
                 if (xml.Is(Style, "page-layout") ? container != "automatic-styles" : container != "styles" || !document) { context.Invalid("A page layout is outside its declared style scope."); }
@@ -299,6 +304,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             {
                 var lines = PaginationLines(value);
                 format = name == "orphans" ? format with { Orphans = lines } : format with { Widows = lines };
+            }
+            else if (reader.NamespaceURI == OdfPackage.Text && name == "number-lines")
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var include)) { context.Invalid("The paragraph line-number flag is invalid."); }
+                format = format with { SuppressLineNumbers = !include };
+            }
+            else if (reader.NamespaceURI == OdfPackage.Text && name == "line-number")
+            {
+                _ = DocumentLineNumbering.NonNegativeInteger(value, context);
+                var include = reader.GetAttribute("number-lines", OdfPackage.Text);
+                if (include is not null && OdfLexical.TryBoolean(include.AsSpan().Trim(" \t\r\n"), out var active) && active)
+                { context.Unsupported("A paragraph-local line-number restart has no qualified native mapping and is omitted."); }
             }
             else if (reader.NamespaceURI == Fo && name == "text-align")
             {

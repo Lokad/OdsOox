@@ -1,0 +1,24 @@
+{
+  "license": "MIT; original line numbering and separate paragraph content intent.",
+  "documents": {
+    "numbering": {
+      "lineNumbering": {
+        "sections": [
+          {"enabled":true,"countBy":1,"distance":144,"restart":"continuous"},
+          {"enabled":true,"countBy":1,"distance":144,"restart":"continuous"}
+        ],
+        "font":{"name":"Arial","color":"006600","halfPoints":16},
+        "paragraphFormatting":[
+          {"index":0,"suppressLineNumbers":false}, {"index":1,"suppressLineNumbers":true},
+          {"index":2,"suppressLineNumbers":true}, {"index":3,"suppressLineNumbers":false},
+          {"index":4,"suppressLineNumbers":false}, {"index":5,"suppressLineNumbers":false},
+          {"index":6,"suppressLineNumbers":false}, {"index":7,"suppressLineNumbers":false},
+          {"index":8,"suppressLineNumbers":false}, {"index":9,"suppressLineNumbers":false}
+        ]
+      }
+    },
+    "content": {
+      "paragraphs":["First line","Excluded line","Inherited exclusion","Included reset","Automatic reset","Ignored start value","Indented line","","Second page","Last line"]
+    }
+  }
+}

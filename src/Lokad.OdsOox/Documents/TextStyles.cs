@@ -101,6 +101,7 @@ internal sealed record WordParagraphFormat
     public bool? ContextualSpacing { get; init; }
     public byte? Orphans { get; init; }
     public byte? Widows { get; init; }
+    public bool? SuppressLineNumbers { get; init; }
     public int? OutlineLevel { get; init; }
     public bool? KeepNext { get; init; }
     public bool? KeepLines { get; init; }
@@ -124,6 +125,7 @@ internal sealed record WordParagraphFormat
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
         Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,
+        SuppressLineNumbers = child.SuppressLineNumbers ?? SuppressLineNumbers,
         Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
         Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine,
         OutlineLevel = child.OutlineLevel ?? OutlineLevel, KeepNext = child.KeepNext ?? KeepNext, KeepLines = child.KeepLines ?? KeepLines,

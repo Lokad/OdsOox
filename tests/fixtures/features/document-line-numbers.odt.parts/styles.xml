@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:line-height="14pt"/><style:text-properties fo:font-family="Arial" fo:font-size="10pt"/></style:default-style>
+    <style:style style:name="Off" style:family="paragraph"><style:paragraph-properties text:number-lines="false" text:line-number="0"/></style:style>
+    <style:style style:name="Inherited" style:family="paragraph" style:parent-style-name="Off"/>
+    <style:style style:name="On" style:family="paragraph" style:parent-style-name="Off"><style:paragraph-properties text:number-lines="true"/></style:style>
+    <style:style style:name="IgnoredStart" style:family="paragraph"><style:paragraph-properties text:line-number="41"/></style:style>
+    <style:style style:name="Indented" style:family="paragraph"><style:paragraph-properties fo:margin-left="18pt"/></style:style>
+    <style:style style:name="NewPage" style:family="paragraph"><style:paragraph-properties fo:break-before="page"/></style:style>
+    <style:style style:name="Digits" style:family="text"><style:text-properties fo:font-family="Arial" fo:font-size="8pt" fo:color="#006600"/></style:style>
+    <text:linenumbering-configuration text:number-lines="true" text:increment="1" text:offset="0.1in" text:restart-on-page="false" text:style-name="Digits"/>
+  </office:styles>
+  <office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in"/></style:page-layout></office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles>
+</office:document-styles>

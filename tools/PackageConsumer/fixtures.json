@@ -653,5 +653,12 @@
     "source": "tests/fixtures/features/spreadsheet-alignment.ods.xml",
     "expectations": "tests/fixtures/features/spreadsheet-alignment-expectations.json",
     "intents": ["alignment", "content"]
+  },
+  {
+    "name": "document-line-numbers",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-line-numbers.odt.xml",
+    "expectations": "tests/fixtures/features/document-line-numbers-expectations.json",
+    "intents": ["numbering", "content"]
   }
 ]

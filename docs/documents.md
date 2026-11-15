@@ -77,6 +77,14 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
+Line numbering supports left decimal labels, intervals 1–100, offsets up to 22 inches, continuous
+or per-page restarts, and a named character style. Paragraph inclusion inherits with explicit resets.
+Missing intervals use 1; missing offsets use native automatic spacing. Active paragraph-local
+restarts, other margins/formats, skipping empty lines, counting text boxes, separators and colliding
+native role names require loss permission. Disabled numbering keeps no inactive parameters.
+`text:line-number` is ignored unless the same property group enables numbering. Reader line layout
+still matters: empty section-ending paragraphs can count differently. No pagination is calculated.
+
 Custom tab sets inherit as a whole; a child set replaces its parent, including an empty reset.
 Stops use physical positions, translated from the paragraph's leading indent by default. The
 ODF 1.4 paragraph-default `text:relative-tab-stop-position` can select the outer margin instead;

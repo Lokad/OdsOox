@@ -30,6 +30,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         styles.Prepare(configuredRelativeTabs);
+        pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
         numbering.Prepare();
         tables.Prepare();
@@ -158,7 +159,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
         }
-        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, context).ConfigureAwait(false); }
+        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, context).ConfigureAwait(false); }
         else if (Notes.Any)
         {
             await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -344,7 +345,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, nativeStyle, format.Paragraph, list, nativeBase, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
-            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, context), context).ConfigureAwait(false);
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, context), context).ConfigureAwait(false);
         if (columnBreak)
         {
             await DocxWriter.Start(writer, "r").ConfigureAwait(false);
@@ -558,7 +559,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Attribute(writer, "line", "1").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "lineRule", "exact").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, context).ConfigureAwait(false); }
+        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, links, budget, context);
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);

@@ -37,7 +37,8 @@ public static class ContentExpectations
             var intent = expected.RootElement.GetProperty("documents").GetProperty(fixture);
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, true)); }
-            CheckDocument(intent);
+            if (intent.TryGetProperty("lineNumbering", out _)) { errors.AddRange(LineNumberingExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("paragraphs", out _) || !intent.TryGetProperty("lineNumbering", out _)) { CheckDocument(intent); }
         }
         else
         {

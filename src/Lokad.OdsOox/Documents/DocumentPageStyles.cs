@@ -55,8 +55,9 @@ internal sealed class DocumentPageStyles : IDisposable
     private PagePatch? standard;
     private SectionStyle? standardSection;
     private long retained;
-    public bool HasPageSettings => standard is not null || Stories.Any;
+    public bool HasPageSettings => standard is not null || Stories.Any || LineNumbering?.Enabled == true;
     public DocumentStories Stories { get; }
+    public DocumentLineNumbering? LineNumbering { get; private set; }
 
     public DocumentPageStyles(IMemoryBudget budget, ConversionContext context)
     {
@@ -68,6 +69,13 @@ internal sealed class DocumentPageStyles : IDisposable
 
     public void AdmitScratch(long bytes) => context.Grow(scratch, bytes);
     public void ResetScratch() => scratch.TryResize(0);
+
+    public void SetLineNumbering(DocumentLineNumbering value)
+    {
+        if (LineNumbering is not null) { context.Invalid("Document line-number configuration is duplicated."); }
+        Admit(8192 + (value.StyleName?.Length ?? 0) * 8L);
+        LineNumbering = value;
+    }
 
     public void AddLayout(TextStyleScope scope, string? name, PagePatch patch)
     {

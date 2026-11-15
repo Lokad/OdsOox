@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal static class WordSectionWriter
 {
-    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, ConversionContext context)
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -42,6 +42,14 @@ internal static class WordSectionWriter
         foreach (var (name, value) in new[] { ("top", top), ("right", page.Right), ("bottom", bottom), ("left", page.Left), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", 0) })
         { await Attribute(name, value).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (lineNumbers?.Enabled == true)
+        {
+            await DocxWriter.Start(writer, "lnNumType").ConfigureAwait(false);
+            await Attribute("countBy", lineNumbers.Increment).ConfigureAwait(false);
+            if (lineNumbers.Distance is { } distance) { await Attribute("distance", distance).ConfigureAwait(false); }
+            await DocxWriter.Attribute(writer, "restart", lineNumbers.Restart ? "newPage" : "continuous").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         if (page.NumberFormat is not null || section.NumberStart is not null)
         {
             await DocxWriter.Start(writer, "pgNumType").ConfigureAwait(false);

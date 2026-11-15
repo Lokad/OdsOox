@@ -1,0 +1,152 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentLineNumberingTests
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+
+    [Fact]
+    public async Task ActiveConfigurationCreatesASectionWithoutOtherPageSettings()
+    {
+        using var source = Package("text:increment=\"5\" text:offset=\"0.1in\" text:restart-on-page=\"true\"", "");
+        var output = await TextDocumentConversionTests.ConvertBytes(source);
+        await InspectDocument(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 5, distance = 144, restart = "newPage" } } } }))));
+    }
+
+    [Theory]
+    [InlineData("1", 1)] [InlineData("005", 5)] [InlineData(" +005 ", 5)] [InlineData("100", 100)]
+    public async Task NativeIncrementsRetainTheirDeclaredValue(string increment, int expected)
+    {
+        using var source = Package("text:increment=\"" + increment + "\"", ""); var output = await TextDocumentConversionTests.ConvertBytes(source);
+        await InspectDocument(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = expected, restart = "continuous" } } } }))));
+    }
+
+    [Theory]
+    [InlineData("0", ConversionFailure.UnsupportedInput)] [InlineData("101", ConversionFailure.UnsupportedInput)]
+    [InlineData("-0", ConversionFailure.UnsupportedInput)]
+    [InlineData("999999999999999999999999", ConversionFailure.UnsupportedInput)]
+    [InlineData("-1", ConversionFailure.InvalidInput)] [InlineData("1.5", ConversionFailure.InvalidInput)]
+    public async Task IncrementBoundsAndInvalidValuesFailUnderBothPolicies(string increment, ConversionFailure failure)
+    { await Fails("text:increment=\"" + increment + "\"", "", failure); }
+
+    [Theory]
+    [InlineData("text:number-lines=\"maybe\"")] [InlineData("text:count-empty-lines=\"maybe\"")]
+    [InlineData("text:count-in-text-boxes=\"maybe\"")] [InlineData("text:restart-on-page=\"maybe\"")]
+    [InlineData("text:number-position=\"middle\"")] [InlineData("style:num-letter-sync=\"maybe\"")]
+    [InlineData("text:style-name=\"Missing\"")]
+    public Task KnownInvalidFlagsAndStyleReferencesRemainErrors(string attributes) => Fails(attributes, "", ConversionFailure.InvalidInput);
+
+    [Theory]
+    [InlineData("text:number-position=\"right\"")] [InlineData("text:number-position=\"outer\"")]
+    [InlineData("text:count-empty-lines=\"false\"")] [InlineData("text:count-in-text-boxes=\"true\"")]
+    [InlineData("style:num-format=\"I\"")] [InlineData("style:num-letter-sync=\"true\"")]
+    public async Task UnmappedPoliciesAreDiagnosedAndKeepTheQualifiedFallback(string attributes)
+    {
+        using var source = Package(attributes, ""); var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
+        await InspectDocument(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 1, restart = "continuous" } } } }))));
+        source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
+    }
+
+    [Theory]
+    [InlineData("false")] [InlineData("0")] [InlineData(" \tfalse&#xA; ")]
+    public async Task DisabledNumberingWithoutOtherParametersHasNoNativeConfiguration(string flag)
+    {
+        using var source = Package("xmlns:n=\"urn:unused\" text:number-lines=\"" + flag + "\"", "");
+        using var control = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Keep</text:p>", "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties/></style:style>", ""); Assert.Equal(await TextDocumentConversionTests.ConvertBytes(control), await TextDocumentConversionTests.ConvertBytes(source));
+    }
+
+    [Theory]
+    [InlineData("5")] [InlineData("0")] [InlineData("999999999999999999999999999999")]
+    public async Task InactiveParametersRequireLossPermissionWithoutEnablingNumbers(string increment)
+    {
+        using var source = Package("text:number-lines=\"false\" text:increment=\"" + increment + "\" text:offset=\"22.01in\"", ""); var (output, sink) = await Lossy(source);
+        Assert.Single(sink.Diagnostics); Assert.Contains("inactive", sink.Diagnostics[0].Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(output)); Assert.Empty(TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "lnNumType"));
+    }
+
+    [Theory]
+    [InlineData("text:number-lines=\"true\" text:line-number=\"0\"")]
+    [InlineData("text:line-number=\"41\" text:number-lines=\"1\"")]
+    public async Task ParagraphLocalRestartsRequireLossPermissionEvenAtZero(string attributes)
+    {
+        using var source = Package("", attributes); var (_, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
+        source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
+    }
+
+    [Theory]
+    [InlineData("text:line-number=\"41\"")]
+    [InlineData("text:line-number=\"-000\"")]
+    [InlineData("text:number-lines=\"false\" text:line-number=\"9999999999999999999999999999999\"")]
+    public async Task AStartValueWithoutAnEnabledFlagOnTheSamePropertyGroupIsIgnored(string attributes)
+    {
+        using var source = Package("", attributes); var output = await TextDocumentConversionTests.ConvertBytes(source);
+        await InspectDocument(output, path => { });
+    }
+
+    [Theory]
+    [InlineData("text:line-number=\"-1\"")] [InlineData("text:line-number=\"1.5\"")]
+    public Task MalformedIgnoredStartValuesAreStillInvalid(string attributes) => Fails("", attributes, ConversionFailure.InvalidInput);
+
+    [Fact]
+    public async Task DuplicateGlobalConfigurationsAreInvalid()
+    {
+        using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "", "<office:styles><text:linenumbering-configuration/><text:linenumbering-configuration/></office:styles>");
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        { source.Position = 0; await Fails(source, policy, ConversionFailure.InvalidInput); }
+    }
+
+    [Fact]
+    public async Task ActiveLineNumberDistanceKeepsTheNativePhysicalBound()
+    { await Fails("text:offset=\"22.01in\"", "", ConversionFailure.UnsupportedInput); await Fails("text:offset=\"-1in\"", "", ConversionFailure.InvalidInput); }
+
+    [Fact]
+    public async Task ACollidingSourceCharacterStyleRequiresLossPermissionAndKeepsOneNativeRole()
+    {
+        using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "", "<office:styles><style:style style:name=\"Existing\" style:display-name=\"Line Number\" style:family=\"text\"><style:text-properties fo:font-family=\"Tahoma\" fo:font-size=\"12pt\"/></style:style><text:linenumbering-configuration/></office:styles>");
+        var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics); Assert.Contains("collides", sink.Diagnostics[0].Message, StringComparison.Ordinal); Assert.Equal("styles.xml", sink.Diagnostics[0].Part);
+        await InspectDocument(output, path => { using var zip = ZipFile.OpenRead(path); Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "style"), style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Line Number"); });
+        source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
+    }
+
+    [Fact]
+    public async Task AnInheritedEnabledFlagDoesNotActivateAChildPropertyGroupsStartValue()
+    {
+        using var source = TextDocumentConversionTests.Package("<text:p text:style-name=\"Child\">Keep</text:p>",
+            "<style:style style:name=\"Child\" style:family=\"paragraph\" style:parent-style-name=\"Parent\"><style:paragraph-properties text:line-number=\"41\"/></style:style>",
+            "<office:styles><style:style style:name=\"Parent\" style:family=\"paragraph\"><style:paragraph-properties text:number-lines=\"true\"/></style:style><text:linenumbering-configuration/></office:styles>");
+        await InspectDocument(await TextDocumentConversionTests.ConvertBytes(source), path => Assert.Empty(ParagraphFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { index = 0, suppressLineNumbers = false } }))));
+    }
+
+    [Fact]
+    public async Task AdmissionAndCancellationRefundLineNumberConfigurationAndStyleStorage()
+    { var fixture = await FeatureFixtureSource.CreateAsync("document-line-numbers.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(fixture.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+
+    private static MemoryStream Package(string attributes, string paragraphProperties)
+        => TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">Keep</text:p>", "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties " + paragraphProperties + "/></style:style>",
+            "<office:styles><text:linenumbering-configuration " + attributes + "/></office:styles>");
+    private static async Task<(byte[] Output, SpreadsheetConversionTests.DiagnosticSink Sink)> Lossy(Stream input)
+    {
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None); Assert.Equal(0, budget.Current); return (output.ToArray(), sink);
+    }
+    private static async Task Fails(string configuration, string paragraph, ConversionFailure failure)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        { using var input = Package(configuration, paragraph); await Fails(input, policy, failure); }
+    }
+    private static async Task Fails(Stream input, UnsupportedContentHandling policy, ConversionFailure failure)
+    {
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None)); Assert.Equal(failure, error.Failure); Assert.Equal(0, budget.Current);
+    }
+    internal static async Task InspectDocument(byte[] output, Action<string> inspect)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
+        try { await File.WriteAllBytesAsync(path, output); Assert.Empty(TargetValidation.Validate(path)); inspect(path); }
+        finally { File.Delete(path); }
+    }
+}

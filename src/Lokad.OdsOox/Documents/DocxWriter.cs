@@ -98,6 +98,16 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
                 { await ContextualStyleAsync(definition.Id, definition.DisplayName + " (contextual spacing)", paragraph, format.Run, styles.NextParagraphStyle(definition)).ConfigureAwait(false); }
             }
+            if (pages.LineNumbering?.Font is { } lineFont)
+            {
+                context.Part = "styles.xml";
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", "character").ConfigureAwait(false);
+                await Attribute(writer, "styleId", "LineNumber").ConfigureAwait(false);
+                await Value(writer, "name", "Line Number").ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, lineFont, null, context).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             foreach (var table in tables.Instances)
             {
                 await Start(writer, "style").ConfigureAwait(false);
@@ -335,6 +345,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "numId", Invariant(number)).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (format.SuppressLineNumbers is { } suppress) { await Value(writer, "suppressLineNumbers", suppress ? "1" : "0").ConfigureAwait(false); }
         if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
         if (format.ForbiddenLineBreaks is { } forbidden) { await Value(writer, "kinsoku", forbidden ? "1" : "0").ConfigureAwait(false); }

@@ -20,6 +20,7 @@ Names below use the suffix `.ods.xml`.
 | spreadsheet-automatic-color | Cell/rich-run automatic selectors, dormant RGB, inherited resets, blank/numeric/formula cells and separate color/content intent; separate `spreadsheet-automatic-color-expectations.json` |
 | spreadsheet-script-fonts | Three font profiles, scoped aliases, independent span metrics, weak/control characters, fixed literal pictures and note/header runs; separate `spreadsheet-script-fonts-expectations.json` |
 | spreadsheet-alignment | Fixed/value-type selectors, independent inheritance, boolean/error alignment and separate alignment/content intent; separate `spreadsheet-alignment-expectations.json` |
+| document-line-numbers | Native intervals, distance/restart policy, character formatting, inherited inclusion/reset and separate text intent; separate `document-line-numbers-expectations.json` |
 | criteria | Typed COUNTIF/SUMIF predicates, escaped literals, errors, sum-area geometry and recalculation independent of stale caches; separate `criteria-expectations.json` |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | hyperlinks | External/internal targets, exact linked text/fonts, relative package escapes and repeated bindings |

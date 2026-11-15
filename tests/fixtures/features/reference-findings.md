@@ -40,6 +40,13 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Line-number controls retain native interval/distance/restart properties and inherited inclusion.
+Four source/native controls match exact glyphs and unmasked pixels, including continuous/page
+restarts and intervals of five; a real appended line also matches. Embedded font bytes differ.
+Writer applies an otherwise ignored paragraph start value and skips an empty section-ending
+paragraph on native import. Its empty native character-style getter does not describe actual
+number painting: rendered font/color and role-name/inheritance mutations qualify that binding.
+
 Automatic text color preserves a selector separately from its inherited RGB value. Pinned Writer
 source import can discard that dormant RGB when a child disables the selector, or interpret a new
 RGB as disabling an inherited selector. Equivalent explicit sources recover the intended colors and
