@@ -299,6 +299,34 @@ public sealed class FontHintTests
     }
 
     [Fact]
+    public async Task HeaderFontCommandsRequireExplicitLossForAnUnrepresentableFamilyHint()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("print-headers.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "styles.xml", xml =>
+        {
+            xml.Root?.AddFirst(new XElement(Office + "font-face-decls", new XElement(Style + "font-face",
+                new XAttribute(Style + "name", "PrintFont"), new XAttribute(Svg + "font-family", "Arial"), new XAttribute(Style + "font-family-generic", "swiss"))));
+            var properties = xml.Descendants(Style + "style").Single(node => (string?)node.Attribute(Style + "name") == "Header").Element(Style + "text-properties") ?? throw new InvalidDataException();
+            properties.Attribute(XName.Get("font-family", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"))?.Remove();
+            properties.SetAttributeValue(Style + "font-name", "PrintFont");
+        });
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("styles.xml", error.Diagnostic.Part);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.NotEmpty(sink.Diagnostics);
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Contains("no native header/footer font command", diagnostic.Message);
+        });
+        Assert.Equal(fixture.Output, output);
+    }
+
+    [Fact]
     public async Task AnOutstandingFontTableWriteRemainsOwnedUntilReleasedAndAllowsReplay()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("fonts.odt.xml");
