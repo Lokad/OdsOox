@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 
 namespace Lokad.OdsOox;
@@ -6,7 +7,7 @@ internal enum TextScript { Latin, Asian, Complex, Weak }
 
 // ODF 1.3/1.4, section 20.358, table 23. Unassigned scalars inherit the preceding
 // classified script within the paragraph; an initial weak scalar uses Latin.
-internal static class OdtTextScript
+internal static class OdfTextScript
 {
     public static TextScript Classify(Rune rune) => rune.Value switch
     {
@@ -26,4 +27,20 @@ internal static class OdtTextScript
 
     public static TextScript Advance(Rune rune, TextScript previous)
     { var script = Classify(rune); return script == TextScript.Weak ? previous : script; }
+
+    public static (int Length, TextScript Script) Next(ReadOnlySpan<char> text, TextScript previous, ConversionContext context)
+    {
+        var position = 0; var selected = previous;
+        while (position < text.Length)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (Rune.DecodeFromUtf16(text[position..], out var rune, out var consumed) != OperationStatus.Done)
+            { context.Invalid("A text run contains an incomplete Unicode scalar."); }
+            var script = Advance(rune, selected);
+            if (position == 0) { selected = script; }
+            else if (script != selected) { break; }
+            position += consumed;
+        }
+        return (position, selected);
+    }
 }

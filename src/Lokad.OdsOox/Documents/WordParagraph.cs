@@ -211,7 +211,7 @@ internal sealed class WordParagraph : IDisposable
             await DocxWriter.Start(writer, "t").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(mark).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
-            if (trackScripts) { foreach (var rune in mark.EnumerateRunes()) { textScript = OdtTextScript.Advance(rune, textScript); } }
+            if (trackScripts) { foreach (var rune in mark.EnumerateRunes()) { textScript = OdfTextScript.Advance(rune, textScript); } }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         content = true;
@@ -304,7 +304,7 @@ internal sealed class WordParagraph : IDisposable
         var text = buffer.ToString();
         if (!bufferedFont.NeedsAsianFormatting && !bufferedFont.NeedsComplexPosition)
         {
-            if (trackScripts) { foreach (var rune in text.EnumerateRunes()) { textScript = OdtTextScript.Advance(rune, textScript); } }
+            if (trackScripts) { foreach (var rune in text.EnumerateRunes()) { textScript = OdfTextScript.Advance(rune, textScript); } }
             await RunAsync(text, bufferedFont, bufferedStyle).ConfigureAwait(false);
         }
         else
@@ -329,7 +329,7 @@ internal sealed class WordParagraph : IDisposable
                 {
                     if (Rune.DecodeFromUtf16(text.AsSpan(end), out var rune, out var consumed) != OperationStatus.Done)
                     { context.Invalid("A text run contains an incomplete Unicode scalar."); }
-                    var script = OdtTextScript.Advance(rune, textScript);
+                    var script = OdfTextScript.Advance(rune, textScript);
                     var selected = script == TextScript.Asian && bufferedFont.NeedsAsianFormatting ? TextScript.Asian
                         : script == TextScript.Complex && bufferedFont.NeedsComplexPosition ? TextScript.Complex : TextScript.Latin;
                     if (end == start) { selectedScript = selected; }

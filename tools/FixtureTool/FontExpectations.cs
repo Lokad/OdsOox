@@ -75,17 +75,8 @@ public static class FontExpectations
                 if (format is null) { continue; }
                 var font = At(fonts, Index(format, "fontId"));
                 if (font is null) { continue; }
-                if (item.TryGetProperty("font", out var name))
-                { Require(ContentExpectations.DecodeXstring((string?)font.Element(s + "name")?.Attribute("val") ?? "") == name.GetString(), "A cell's live font name differs."); }
-                if (item.TryGetProperty("family", out var wantedFamily))
+                if (!item.TryGetProperty("text", out var wantedText)) { CheckFont(font, null, item); continue; }
                 {
-                    var family = Index(font.Element(s + "family"), "val") switch { 1 => "roman", 2 => "swiss", 3 => "modern", 4 => "script", 5 => "decorative", _ => "none" };
-                    Require(family == wantedFamily.GetString(), "A cell's live font family differs.");
-                }
-                if (item.TryGetProperty("color", out var wantedColor))
-                {
-                    var baseColor = font.Element(s + "color");
-                    if (!item.TryGetProperty("text", out var wantedText)) { Require(Color(baseColor) == wantedColor.GetString(), "A cell's live font color differs."); continue; }
                     var body = cells[0].Element(s + "is");
                     if ((string?)cells[0].Attribute("t") == "s")
                     {
@@ -100,7 +91,7 @@ public static class FontExpectations
                         else { Require(false, "A font shared-string index is invalid."); continue; }
                     }
                     Require(body is not null, "A font text selection has no native string body."); if (body is null) { continue; }
-                    var runs = body.Elements().Select(node => (Text: ContentExpectations.DecodeXstring(node.Name == s + "t" ? node.Value : node.Element(s + "t")?.Value ?? ""), Color: node.Name == s + "r" ? node.Element(s + "rPr")?.Element(s + "color") ?? baseColor : baseColor)).ToArray();
+                    var runs = body.Elements().Select(node => (Text: ContentExpectations.DecodeXstring(node.Name == s + "t" ? node.Value : node.Element(s + "t")?.Value ?? ""), Properties: node.Name == s + "r" ? node.Element(s + "rPr") : null)).ToArray();
                     var text = string.Concat(runs.Select(run => run.Text)); var selection = wantedText.GetString() ?? "";
                     var start = text.IndexOf(selection, StringComparison.Ordinal);
                     Require(selection.Length != 0 && start >= 0 && text.IndexOf(selection, start + 1, StringComparison.Ordinal) < 0, "A font text selection is missing or ambiguous.");
@@ -109,13 +100,40 @@ public static class FontExpectations
                     foreach (var run in runs)
                     {
                         if (offset < start + selection.Length && offset + run.Text.Length > start)
-                        { Require(Color(run.Color) == wantedColor.GetString(), "A selected rich run's live font color differs."); }
+                        { CheckFont(font, run.Properties, item); }
                         offset += run.Text.Length;
                     }
                 }
             }
 
             string? Color(XElement? node) => node is null ? "auto" : NativeSpreadsheetColor.Read(node, styles);
+            void CheckFont(XElement basis, XElement? properties, JsonElement item)
+            {
+                if (item.TryGetProperty("font", out var name))
+                {
+                    var face = properties?.Element(s + "rFont") ?? basis.Element(s + "name");
+                    var scheme = properties?.Element(s + "scheme") ?? basis.Element(s + "scheme");
+                    Require(scheme is null || (string?)scheme.Attribute("val") == "none", "A live font uses an unqualified theme scheme.");
+                    Require(ContentExpectations.DecodeXstring((string?)face?.Attribute("val") ?? "") == name.GetString(), "A live font name differs.");
+                }
+                if (item.TryGetProperty("family", out var wantedFamily))
+                {
+                    var family = Index(Element("family"), "val") switch { 1 => "roman", 2 => "swiss", 3 => "modern", 4 => "script", 5 => "decorative", _ => "none" };
+                    Require(family == wantedFamily.GetString(), "A live font family differs.");
+                }
+                if (item.TryGetProperty("size", out var size))
+                {
+                    var expectedSize = size.ValueKind == JsonValueKind.String ? size.GetString() : size.GetRawText();
+                    Require(NumericLiterals.Canonical((string?)Element("sz")?.Attribute("val") ?? "", false) == NumericLiterals.Canonical(expectedSize ?? "", false), "A live font size differs.");
+                }
+                foreach (var (key, element) in new[] { ("bold", "b"), ("italic", "i") })
+                {
+                    if (item.TryGetProperty(key, out var wanted))
+                    { var node = Element(element); Require((node is not null && (string?)node.Attribute("val") is not ("0" or "false")) == wanted.GetBoolean(), "A live font effect differs: " + key); }
+                }
+                if (item.TryGetProperty("color", out var color)) { Require(Color(Element("color")) == color.GetString(), "A live font color differs."); }
+                XElement? Element(string name) => properties?.Element(s + name) ?? basis.Element(s + name);
+            }
         }
         return errors;
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }

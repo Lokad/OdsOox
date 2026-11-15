@@ -1,0 +1,341 @@
+{
+  "license": "MIT; original script fonts, aliases, inheritance, weak-character context and independent stored values. Header and note intent follow their live native graphs.",
+  "spreadsheets": {
+    "fonts": {
+      "sheet": "Fonts",
+      "fontFaces": [
+        {
+          "cell": "A1",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false,
+          "text": "Latin"
+        },
+        {
+          "cell": "A1",
+          "font": "MS Gothic",
+          "size": 16,
+          "bold": false,
+          "italic": false,
+          "text": "東西 "
+        },
+        {
+          "cell": "A1",
+          "font": "Tahoma",
+          "size": 14,
+          "bold": true,
+          "italic": false,
+          "text": "אבג"
+        },
+        {
+          "cell": "A1",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false,
+          "text": "."
+        },
+        {
+          "cell": "A2",
+          "font": "Tahoma",
+          "size": 12,
+          "bold": true,
+          "italic": true,
+          "text": "override"
+        },
+        {
+          "cell": "A2",
+          "font": "MS Gothic",
+          "size": 16,
+          "bold": false,
+          "italic": false,
+          "text": "東方"
+        },
+        {
+          "cell": "A2",
+          "font": "Tahoma",
+          "size": 14,
+          "bold": true,
+          "italic": false,
+          "text": "אבא"
+        },
+        {
+          "cell": "A3",
+          "font": "Tahoma",
+          "size": 12,
+          "bold": true,
+          "italic": true,
+          "text": "fallback"
+        },
+        {
+          "cell": "A3",
+          "font": "MS Gothic",
+          "size": 12,
+          "bold": true,
+          "italic": true,
+          "text": "東南"
+        },
+        {
+          "cell": "A3",
+          "font": "Tahoma",
+          "size": 12,
+          "bold": true,
+          "italic": true,
+          "text": "אבב"
+        },
+        {
+          "cell": "A4",
+          "font": "MS Gothic",
+          "size": 11,
+          "bold": true,
+          "italic": true,
+          "text": "東北"
+        },
+        {
+          "cell": "A4",
+          "font": "MS Gothic",
+          "size": 16,
+          "bold": false,
+          "italic": false,
+          "text": "東岸"
+        },
+        {
+          "cell": "A4",
+          "font": "MS Gothic",
+          "size": 11,
+          "bold": true,
+          "italic": true,
+          "text": "東風"
+        },
+        {
+          "cell": "A5",
+          "font": "Microsoft YaHei",
+          "size": 16,
+          "bold": false,
+          "italic": false,
+          "text": "東中"
+        },
+        {
+          "cell": "A6",
+          "font": "MS Gothic",
+          "size": 16,
+          "bold": false,
+          "italic": false,
+          "text": "東海 "
+        },
+        {
+          "cell": "A6",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false,
+          "text": " west"
+        },
+        {
+          "cell": "A7",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false,
+          "text": "\n "
+        },
+        {
+          "cell": "A8",
+          "font": "MS Gothic",
+          "size": 16,
+          "bold": false,
+          "italic": false,
+          "text": "𠀀 "
+        },
+        {
+          "cell": "A9",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false
+        },
+        {
+          "cell": "A10",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false
+        },
+        {
+          "cell": "A12",
+          "font": "Arial",
+          "size": 10,
+          "bold": false,
+          "italic": false
+        },
+        {
+          "cell": "A11",
+          "font": "MS Gothic",
+          "size": 16,
+          "bold": false,
+          "italic": false
+        }
+      ]
+    },
+    "content": {
+      "sheet": "Fonts",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Latin 東西 אבג."
+        },
+        "A2": {
+          "type": "string",
+          "value": "override 東方 אבא"
+        },
+        "A3": {
+          "type": "string",
+          "value": "fallback 東南 אבב"
+        },
+        "A4": {
+          "type": "string",
+          "value": "東北東岸東風"
+        },
+        "A5": {
+          "type": "string",
+          "value": "local 東中"
+        },
+        "A6": {
+          "type": "string",
+          "value": "東海 \n west"
+        },
+        "A7": {
+          "type": "string",
+          "value": "東陽\n "
+        },
+        "A8": {
+          "type": "string",
+          "value": "𠀀 "
+        },
+        "A9": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "A10": {
+          "type": "number",
+          "value": "42"
+        },
+        "A11": {
+          "type": "number",
+          "value": "42"
+        },
+        "A12": {
+          "type": "string",
+          "value": "note anchor"
+        }
+      },
+      "printStories": [
+        {
+          "sheet": "Fonts",
+          "even": false,
+          "first": false,
+          "margins": {
+            "left": 1,
+            "right": 1,
+            "top": 1.6,
+            "bottom": 1,
+            "header": 1,
+            "footer": 0
+          },
+          "stories": {
+            "oddHeader": [
+              {
+                "region": "C",
+                "text": "Head ",
+                "font": "Arial",
+                "size": 10,
+                "bold": false,
+                "italic": false,
+                "underline": "none",
+                "strike": false,
+                "color": "000000"
+              },
+              {
+                "region": "C",
+                "text": "東印 ",
+                "font": "MS Gothic",
+                "size": 16,
+                "bold": false,
+                "italic": false,
+                "underline": "none",
+                "strike": false,
+                "color": "000000"
+              },
+              {
+                "region": "C",
+                "text": "אבכ",
+                "font": "Tahoma",
+                "size": 14,
+                "bold": true,
+                "italic": false,
+                "underline": "none",
+                "strike": false,
+                "color": "000000"
+              },
+              {
+                "region": "C",
+                "text": "/{P}",
+                "font": "Arial",
+                "size": 10,
+                "bold": false,
+                "italic": false,
+                "underline": "none",
+                "strike": false,
+                "color": "000000"
+              }
+            ],
+            "oddFooter": []
+          }
+        }
+      ],
+      "comments": [
+        {
+          "sheet": "Fonts",
+          "notes": [
+            {
+              "cell": "A12",
+              "column": 0,
+              "row": 11,
+              "author": "Ada",
+              "text": "note 東注 אבז",
+              "visible": false,
+              "runs": [
+                {
+                  "text": "note ",
+                  "font": "Arial",
+                  "size": 10,
+                  "bold": false,
+                  "italic": false,
+                  "color": ""
+                },
+                {
+                  "text": "東注 ",
+                  "font": "MS Gothic",
+                  "size": 16,
+                  "bold": false,
+                  "italic": false,
+                  "color": ""
+                },
+                {
+                  "text": "אבז",
+                  "font": "Tahoma",
+                  "size": 14,
+                  "bold": true,
+                  "italic": false,
+                  "color": ""
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -31,30 +31,22 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             await writer.WriteAttributeStringAsync(null, "ref", null, XlsxWriter.Address(placement.Column, placement.Row)).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "authorId", null, placement.Author.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "text", Main).ConfigureAwait(false);
-            if (note.Runs.Count == 0) { await RunAsync(note.Text, new()).ConfigureAwait(false); }
+            var previous = TextScript.Latin;
+            if (note.Runs.Count == 0) { _ = await XlsxRichText.WriteAsync(writer, note.Text, 0, note.Text.Length, FontSet.Initial, previous, styles.HasScriptFonts, context).ConfigureAwait(false); }
             else
             {
                 foreach (var run in note.Runs)
-                { context.CancellationToken.ThrowIfCancellationRequested(); await RunAsync(note.Text.Substring(run.Start, run.Length), run.Font).ConfigureAwait(false); }
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    previous = await XlsxRichText.WriteAsync(writer, note.Text, run.Start, run.Length,
+                        styles.HeaderFonts(FontSet.Initial, run.Font), previous, styles.HasScriptFonts, context).ConfigureAwait(false);
+                }
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-
-        async Task RunAsync(string value, FontPatch patch)
-        {
-            await writer.WriteStartElementAsync(null, "r", Main).ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "rPr", Main).ConfigureAwait(false);
-            await XlsxStyleWriter.WriteFontAsync(writer, styles.HeaderFont(SpreadsheetStyles.InitialFont, patch), true).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteStartElementAsync(null, "t", Main).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
-            await XlsxWriter.WriteTextAsync(writer, value).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
     }
 
     public async Task VmlAsync(XmlWriter writer, SheetComments comments)

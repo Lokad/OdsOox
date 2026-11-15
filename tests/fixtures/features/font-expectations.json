@@ -27,31 +27,26 @@
       "fontFaces": [
         {
           "cell": "A1",
-          "text": "Roman",
           "font": "Times New Roman",
           "family": "roman"
         },
         {
           "cell": "A2",
-          "text": "Swiss",
           "font": "Arial",
           "family": "swiss"
         },
         {
           "cell": "A3",
-          "text": "Modern",
           "font": "Courier New",
           "family": "modern"
         },
         {
           "cell": "A4",
-          "text": "Script",
           "font": "Comic Sans MS",
           "family": "script"
         },
         {
           "cell": "A5",
-          "text": "Decorative",
           "font": "Impact",
           "family": "decorative"
         }

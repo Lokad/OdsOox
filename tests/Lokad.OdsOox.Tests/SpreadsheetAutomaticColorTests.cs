@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.SpreadsheetOutputAssertions;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -151,10 +152,4 @@ public sealed class SpreadsheetAutomaticColorTests
     private static JsonElement Intent(string color) => JsonSerializer.SerializeToElement(new { sheet = "Colors", fontFaces = new[] { new { cell = "A1", color } } });
     private static MemoryStream Source(string attributes) => SpreadsheetStyleTests.Package("", "<office:automatic-styles><style:style style:name=\"P\" style:family=\"table-cell\"><style:text-properties " + attributes + "/></style:style></office:automatic-styles>", Table(" table:style-name=\"P\""));
     private static string Table(string attributes) => "<table:table table:name=\"Colors\"><table:table-column/><table:table-row><table:table-cell" + attributes + " office:value-type=\"string\"><text:p>keep</text:p></table:table-cell></table:table-row></table:table>";
-    internal static async Task Inspect(byte[] output, Action<string> inspect)
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
-        try { await File.WriteAllBytesAsync(path, output); Assert.Empty(TargetValidation.Validate(path)); inspect(path); }
-        finally { File.Delete(path); }
-    }
 }

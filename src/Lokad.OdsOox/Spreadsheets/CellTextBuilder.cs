@@ -4,7 +4,7 @@ namespace Lokad.OdsOox;
 
 internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context)
 {
-    private static readonly FontPatch EmptyFont = new();
+    private static readonly FontPatch EmptyFont = FontPatch.Empty;
     private readonly StringBuilder text = new();
     private readonly List<TextRun> runs = [];
     private readonly List<(int Depth, FontPatch Previous, HyperlinkSpec? Link, int LinkStart)> frames = [];

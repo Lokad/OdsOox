@@ -51,7 +51,7 @@ internal sealed record WordRunFormat
         var previous = TextScript.Latin; var latin = false; var asian = false; var complex = false;
         foreach (var rune in text.EnumerateRunes())
         {
-            context.CancellationToken.ThrowIfCancellationRequested(); previous = OdtTextScript.Advance(rune, previous);
+            context.CancellationToken.ThrowIfCancellationRequested(); previous = OdfTextScript.Advance(rune, previous);
             latin |= previous == TextScript.Latin; asian |= previous == TextScript.Asian; complex |= previous == TextScript.Complex;
         }
         if (NeedsAsianFormatting && latin && asian)

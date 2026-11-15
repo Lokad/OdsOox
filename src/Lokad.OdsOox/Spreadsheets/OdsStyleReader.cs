@@ -119,7 +119,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
     private StylePatch ReadProperties(XmlPart xml, string property, bool document)
     {
         var patch = new StylePatch();
-        var font = new FontPatch { StylesDocument = document };
+        var font = new FontPatch { Latin = new() { StylesDocument = document } };
         BorderSide? allBorders = null;
         if (xml.Reader.MoveToFirstAttribute())
         {
@@ -132,11 +132,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 var name = reader.LocalName;
                 if (property == "text-properties")
                 {
-                    if (ns == Fo && name == "font-family") { font = font with { Name = FontName(value) }; }
-                    else if (ns == Style && name == "font-name") { font = font with { Alias = Required(value) }; }
-                    else if (ns == Fo && name == "font-size") { font = font with { Size = Length(value, 1, 409) }; }
-                    else if (ns == Fo && name == "font-weight") { font = font with { Bold = Choice(value, "bold", "normal") }; }
-                    else if (ns == Fo && name == "font-style") { font = font with { Italic = Choice(value, "italic", "normal") }; }
+                    if (ReadFontProfile(ns, name, value)) { }
                     else if (ns == Fo && name == "color") { font = font with { Color = Color(value) }; }
                     else if (ns == Style && name == "use-window-font-color") { font = font with { AutomaticColor = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
                     else if (ns == Style && name == "text-underline-style")
@@ -207,7 +203,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         }
         // A font-face alias and side-specific borders take precedence over their fallbacks,
         // independently of XML attribute order.
-        if (font.Alias is not null) { font = font with { Name = null }; }
+        font = font.PreferAliases();
         return patch with
         {
             Font = font, Left = patch.Left ?? allBorders, Right = patch.Right ?? allBorders,
@@ -215,6 +211,21 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         };
 
         void UnsupportedProperty() => context.Unsupported("This source style property has no preservation mapping.");
+
+        bool ReadFontProfile(string ns, string name, string value)
+        {
+            var script = TextScript.Latin;
+            if (ns == Style && name.EndsWith("-asian", StringComparison.Ordinal)) { name = name[..^6]; script = TextScript.Asian; }
+            else if (ns == Style && name.EndsWith("-complex", StringComparison.Ordinal)) { name = name[..^8]; script = TextScript.Complex; }
+            var profile = font.Profile(script);
+            if ((ns == Fo || script != TextScript.Latin) && name == "font-family") { profile = profile with { Name = FontName(value), StylesDocument = document }; }
+            else if (ns == Style && name == "font-name") { profile = profile with { Alias = Required(value), StylesDocument = document }; }
+            else if ((ns == Fo || script != TextScript.Latin) && name == "font-size") { profile = profile with { Size = Length(value, 1, 409) }; }
+            else if ((ns == Fo || script != TextScript.Latin) && name == "font-weight") { profile = profile with { Bold = Choice(value, "bold", "normal") }; }
+            else if ((ns == Fo || script != TextScript.Latin) && name == "font-style") { profile = profile with { Italic = Choice(value, "italic", "normal") }; }
+            else { return false; }
+            font = font.WithProfile(script, profile); return true;
+        }
     }
 
     private async Task ReadEmptyAsync(XmlPart xml)

@@ -37,7 +37,8 @@ internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBud
             var temporal = patch.DataStyle is { } number && styles.Numbers.Resolve(number).Kind
                 is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.ElapsedTime;
             // A partial color/policy pair needs the base's dormant RGB or automatic flag.
-            if (font.Name is not null || font.Alias is not null || font.Size is not null || underline && !completeUnderline
+            if (font.Latin.Name is not null || font.Latin.Alias is not null || font.Latin.Size is not null || underline && !completeUnderline
+                || styles.HasScriptFonts && (font.Latin.Bold is not null || font.Latin.Italic is not null || font.HasScriptProfiles)
                 || font.Color is not null && font.AutomaticColor is null || font.AutomaticColor == false && font.Color is null
                 || patch.Horizontal is not null || patch.Vertical is not null || patch.Wrap is not null || patch.Shrink is not null || patch.Rotation is not null || patch.Indent is not null
                 || temporal || Thick(patch.Left) || Thick(patch.Right) || Thick(patch.Top) || Thick(patch.Bottom))

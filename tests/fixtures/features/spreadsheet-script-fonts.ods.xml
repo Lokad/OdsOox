@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3">
+  <!-- Original MIT fixture: three independent font profiles and actual-script runs. -->
+  <office:font-face-decls><style:font-face style:name="A" svg:font-family="'Microsoft YaHei'"/></office:font-face-decls>
+  <office:automatic-styles>
+    <style:style style:name="Table" style:family="table" style:master-page-name="Master"/>
+    <style:style style:name="Column" style:family="table-column"><style:table-column-properties style:column-width="6in"/></style:style>
+    <style:style style:name="Row" style:family="table-row"><style:table-row-properties style:row-height="0.55in"/></style:style>
+    <style:style style:name="Override" style:family="text"><style:text-properties fo:font-family="Tahoma" fo:font-size="12pt" fo:font-weight="bold" fo:font-style="italic"/></style:style>
+    <style:style style:name="Cjk" style:family="text"><style:text-properties style:font-size-asian="11pt" style:font-weight-asian="bold" style:font-style-asian="italic"/></style:style>
+    <style:style style:name="Reset" style:family="text"><style:text-properties style:font-size-asian="16pt" style:font-weight-asian="normal" style:font-style-asian="normal"/></style:style>
+    <style:style style:name="Local" style:family="text"><style:text-properties style:font-name-asian="A" style:font-family-asian="Arial"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:spreadsheet><table:table table:name="Fonts" table:style-name="Table">
+    <table:table-column table:style-name="Column"/>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><text:p>Latin 東西&#xA0;אבג.</text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><text:p><text:span text:style-name="Override">override 東方 אבא</text:span></text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell office:value-type="string"><text:p><text:span text:style-name="Override">fallback 東南 אבב</text:span></text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><text:p><text:span text:style-name="Cjk">東北<text:span text:style-name="Reset">東岸</text:span>東風</text:span></text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><text:p>local <text:span text:style-name="Local">東中</text:span></text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><text:p>東海<text:s/></text:p><text:p><text:s/>west</text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><text:p>東陽<text:line-break/><text:s/></text:p></table:table-cell></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string" office:string-value="&#x20000;&#xA0;"/></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="boolean" office:boolean-value="true"/></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="float" office:value="42"/></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Picture" office:value-type="float" office:value="42"/></table:table-row>
+    <table:table-row table:style-name="Row"><table:table-cell table:style-name="Three" office:value-type="string"><office:annotation draw:text-style-name="Note"><dc:creator>Ada</dc:creator><text:p>note 東注 אבז</text:p></office:annotation><text:p>note anchor</text:p></table:table-cell></table:table-row>
+  </table:table></office:spreadsheet></office:body>
+</office:document-content>

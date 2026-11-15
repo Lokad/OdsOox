@@ -11,10 +11,13 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private const string Style = OdsStyleReader.Style;
     private const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
     private readonly StringBuilder output = new(256);
-    private readonly List<(int Depth, FontSpec Font)> frames = [];
-    private FontSpec font = SpreadsheetStyles.InitialFont;
+    private readonly List<(int Depth, FontSet Font)> frames = [];
+    private FontSet font = FontSet.Initial;
     private FontSpec? emitted;
-    private FontSpec? pending;
+    private FontSet? pending;
+    private readonly StringBuilder literal = new(256);
+    private FontSet literalFont = FontSet.Initial;
+    private TextScript textScript = TextScript.Latin;
     private bool content;
     private bool paragraph;
     private bool hasText;
@@ -60,12 +63,14 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside a print paragraph."); }
             }
         }
+        FlushLiteral();
         if (!display && hasText) { context.Unsupported("Disabled print story text has no inactive native variant storage and is omitted."); }
         return display ? output.ToString() : "";
     }
 
     private void BeginRegion(string name)
     {
+        FlushLiteral(); textScript = TextScript.Latin;
         alignment = name;
         Add(name switch { "left" => "&L", "right" => "&R", _ => "&C" });
         paragraph = false; emitted = null; lastWasField = false;
@@ -77,7 +82,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         xml.CheckAttributes((Text, "style-name"));
         if (patch.Horizontal is { } horizontal && horizontal != alignment)
         { context.Unsupported("This paragraph alignment differs from its fixed native header/footer section; section alignment is retained."); }
-        font = styles.HeaderFont(SpreadsheetStyles.InitialFont, patch.Font);
+        font = styles.HeaderFonts(FontSet.Initial, patch.Font); textScript = TextScript.Latin;
         if (paragraph) { Literal("\n"); } paragraph = true; pending = null; content = false;
         var depth = xml.Reader.Depth;
         if (xml.Reader.IsEmptyElement) { return; }
@@ -85,7 +90,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement)
             {
-                if (xml.Reader.Depth == depth) { pending = null; return; }
+                if (xml.Reader.Depth == depth) { pending = null; FlushLiteral(); return; }
                 if (frames.Count != 0 && frames[^1].Depth == xml.Reader.Depth)
                 { font = frames[^1].Font; frames.RemoveAt(frames.Count - 1); }
             }
@@ -103,7 +108,7 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                         context.Grow(scratch ?? throw new InvalidOperationException(), checked(65536 + capacity * 1024L));
                         frames.Capacity = capacity;
                     }
-                    frames.Add((xml.Reader.Depth, font)); font = styles.HeaderFont(font, patchFont);
+                    frames.Add((xml.Reader.Depth, font)); font = styles.HeaderFonts(font, patchFont);
                 }
             }
             else if (xml.Is(Text, "s"))
@@ -126,7 +131,13 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
             {
                 var code = Field(xml);
                 if (code is not null)
-                { Flush(); Format(font); Add(code); content = true; hasText = true; lastWasField = true; await xml.SkipElementAsync().ConfigureAwait(false); }
+                {
+                    Flush();
+                    if (font.HasVariants && code is not ("&P" or "&N"))
+                    { context.Unsupported("Script-specific fonts for a dynamic sheet/file print field have no native font selector; Latin formatting is retained."); }
+                    Format(font.Latin); Add(code); textScript = TextScript.Latin;
+                    content = true; hasText = true; lastWasField = true; await xml.SkipElementAsync().ConfigureAwait(false);
+                }
                 // Lossy fields keep their literal cache through this same streaming loop.
             }
         }
@@ -172,17 +183,43 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
 
     private void Literal(ReadOnlySpan<char> value)
     {
-        if (value.IsEmpty) { return; } Flush(); Format(font);
-        // &P/&N may consume a following signed integer as a field adjustment.
-        if (lastWasField && value[0] is '+' or '-') { Add("&K" + (font.Color is { } color ? color[2..] : "000000")); }
-        lastWasField = false;
-        foreach (var c in value) { if (c == '&') { Add("&&"); } else { Check(1); output.Append(c); } }
+        if (value.IsEmpty) { return; }
+        FlushSpace(); AppendLiteral(value, font);
         content = true; hasText = true;
     }
+    private void AppendLiteral(ReadOnlySpan<char> value, FontSet selected)
+    {
+        if (!styles.HasScriptFonts) { WriteLiteral(value, selected.Latin); return; }
+        if (literal.Length != 0 && literalFont != selected) { FlushLiteral(); }
+        if (value.Length > 255 - literal.Length) { Limit(); }
+        literalFont = selected; literal.Append(value);
+    }
+    private void FlushLiteral()
+    {
+        if (literal.Length == 0) { return; }
+        var value = literal.ToString(); var start = 0;
+        while (start < value.Length)
+        {
+            var segment = OdfTextScript.Next(value.AsSpan(start), textScript, context);
+            WriteLiteral(value.AsSpan(start, segment.Length), literalFont.Select(segment.Script));
+            textScript = segment.Script; start += segment.Length;
+        }
+        literal.Clear();
+    }
+    private void WriteLiteral(ReadOnlySpan<char> value, FontSpec selected)
+    {
+        Format(selected);
+        // &P/&N may consume a following signed integer as a field adjustment.
+        if (lastWasField && value[0] is '+' or '-') { Add("&K" + (selected.Color is { } color ? color[2..] : "000000")); }
+        lastWasField = false;
+        foreach (var c in value) { if (c == '&') { Add("&&"); } else { Check(1); output.Append(c); } }
+    }
     private void Flush()
+    { FlushSpace(); FlushLiteral(); }
+    private void FlushSpace()
     {
         if (pending is not { } previous) { return; }
-        pending = null; Format(previous); Add(" "); lastWasField = false;
+        pending = null; AppendLiteral(" ", previous);
     }
     private void Format(FontSpec value)
     {

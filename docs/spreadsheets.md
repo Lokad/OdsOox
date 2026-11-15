@@ -100,16 +100,26 @@ remain. Blank intersections materialize only when combined formatting differs fr
 
 | Property group | Supported subset / bounds |
 | --- | --- |
-| Fonts and rich spans | One family/alias, absolute 1–409 pt size, bold, italic, single/double underline, strike and RGB/automatic color; family names ≤31 UTF-16 units |
+| Fonts and rich spans | Latin, East Asian and complex profiles; family/alias, absolute 1–409 pt size, bold/italic; shared underline, strike and RGB/automatic color; family names ≤31 UTF-16 units |
 | Cell formatting | Solid RGB/transparent fill, four borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
 | Borders | Solid/dotted/dashed/double, 0.75/1.5/2.25 pt with 0.01-pt conversion tolerance; zero removes a line |
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
 | Physical lengths | pt, pc, in, cm, mm; row height ≤409 pt; column width ≤255 native units |
 
 Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
-Padding, script/language/fallback-font effects and other properties are unsupported.
+Padding, language, fallback-font lists and other properties are unsupported.
 Rich numeric/boolean display text requires loss permission; its typed cache survives. Nested spans
 inherit/reset font properties against the effective cell font. Underline type/style inherit separately.
+
+Script profiles inherit independently; unspecified fields use the Latin profile. Literal cells,
+notes and printed text select native fonts by the ODF script table. Weak characters follow the
+preceding script, initially Latin; tabs and line breaks select Latin. Alias lookup keeps its source
+part scope. Compiled text retains the selected fonts, without a dormant profile for later edits.
+
+Different script profiles on formula results need loss permission: a cached type/value cannot
+prove the font needed after recalculation. Lossy conversion retains Latin formatting. Number/text
+pictures that need multiple script fonts also require loss permission; a fixed literal picture
+using one font is supported. Relative font sizes and explicit script-type overrides are unmapped.
 
 `style:use-window-font-color` selects native automatic text color independently of `fo:color`.
 RGB continues to inherit while automatic color is active; an authored `false` restores that RGB,
@@ -159,7 +169,8 @@ with inherited properties and declaring-part number formats. Differential format
 resets, RGB/automatic text color, RGB fill, supported borders, non-temporal pictures and cell protection; unspecified
 values inherit the base.
 
-Font face/size, alignment, thick/double border changes and temporal picture changes require loss
+Conditional font effects must agree across scripts; incompatible overrides require diagnosed
+Latin-effect fallback. Font face/size, alignment, thick/double border changes and temporal picture changes require loss
 permission; lossy mode retains supported formatting on the complete predicate. Checks use the
 combined cell/row/column base. Cell maps mask row then column maps, even if no explicit predicate
 matches. Sparse/blank bindings use compact rectangles without manufactured values.
@@ -326,7 +337,8 @@ Printed headers/footers retain left/center/right regions, multiline rich text an
 sheet/file fields with first/even variants. Missing variants inherit ordinary content; explicit
 empties stay empty. Fixed areas/gaps reserve margins. Rich text supports native font/effect/color
 commands; fractional sizes need rounding permission. Fixed/adjusted/unmapped fields retain diagnosed
-caches. Automatic text color requires diagnosed fixed-color fallback. Date/time pictures,
+caches. Script fonts on live sheet/file names require diagnosed Latin fallback; page/count fields
+use Latin digits. Automatic text color requires diagnosed fixed-color fallback. Date/time pictures,
 images/tables, dynamic heights/spacing, borders/backgrounds and other
 layout effects are unsupported. Empty header/footer background-image resets are accepted; image
 sources or image controls require diagnosed omission. Encoded stories must fit 255 UTF-16 units

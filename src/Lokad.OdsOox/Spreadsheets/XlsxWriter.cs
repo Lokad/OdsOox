@@ -153,7 +153,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                     await writer.WriteAttributeStringAsync(null, "width", null, ColumnWidth(width)).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync(null, "customWidth", null, "1").ConfigureAwait(false);
                 }
-                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(styles.OwnFormat(style))).ConfigureAwait(false); }
+                if (range.Style is { } style) { await writer.WriteAttributeStringAsync(null, "style", null, Invariant(styles.NativeFormat(styles.OwnFormat(style)))).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -185,7 +185,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             if (cell.Kind != CellKind.Blank || cell.Formula is not null) { return true; }
             foreach (var span in geometry.StyleSpans(cell.Column, cell.Column + cell.Repeat - 1))
-            { if (styles.CellFormat(cell.Style, format.Style, span.Style) != styles.OwnFormat(span.Style)) { return true; } }
+            { if (styles.NativeFormat(styles.CellFormat(cell.Style, format.Style, span.Style)) != styles.NativeFormat(styles.OwnFormat(span.Style))) { return true; } }
         }
         return false;
     }
@@ -207,7 +207,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         var rowStyle = styles.RowFormat(format.Style);
         if (rowStyle is { } nativeRow)
         {
-            await writer.WriteAttributeStringAsync(null, "s", null, Invariant(nativeRow)).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(nativeRow))).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "customFormat", null, "1").ConfigureAwait(false);
         }
         var nextColumn = 1;
@@ -220,7 +220,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 foreach (var span in geometry.StyleSpans(cell.Column, nextColumn - 1))
                 {
                     var effective = styles.CellFormat(cell.Style, format.Style, span.Style);
-                    if (effective != (rowStyle ?? styles.OwnFormat(span.Style)))
+                    if (styles.NativeFormat(effective) != styles.NativeFormat(rowStyle ?? styles.OwnFormat(span.Style)))
                     { await Blank(span.First, span.Last, effective).ConfigureAwait(false); }
                 }
                 continue;
@@ -235,9 +235,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
                 var style = styles.CellFormat(cell.Style, format.Style, geometry.ColumnStyle(cell.Column + repeat));
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value);
+                style = styles.ScalarFontStyle(style, cell.Kind, cell.Formula is not null);
                 if (multiline) { style = styles.MultilineStyle(style); }
                 // The complete property cascade is serialized as a native cell format.
-                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(style))).ConfigureAwait(false);
                 if (cell.Kind == CellKind.Blank)
                 {
                     await Formula().ConfigureAwait(false);
@@ -252,18 +253,19 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 if (cell.Kind == CellKind.String && cell.Formula is null)
                 {
                     await writer.WriteStartElementAsync(null, "is", Main).ConfigureAwait(false);
-                    if (cell.Runs.Count == 0) { await Text(cell.Value).ConfigureAwait(false); }
+                    if (!XlsxRichText.Required(cell.Value, cell.Runs, styles, style, context)) { await Text(cell.Value).ConfigureAwait(false); }
                     else
                     {
-                        foreach (var run in cell.Runs)
+                        var previous = TextScript.Latin;
+                        if (cell.Runs.Count == 0)
+                        { _ = await XlsxRichText.WriteAsync(writer, cell.Value, 0, cell.Value.Length, styles.CellFonts(style), previous, styles.HasScriptFonts, context).ConfigureAwait(false); }
+                        else
                         {
-                            context.CancellationToken.ThrowIfCancellationRequested();
-                            await writer.WriteStartElementAsync(null, "r", Main).ConfigureAwait(false);
-                            await writer.WriteStartElementAsync(null, "rPr", Main).ConfigureAwait(false);
-                            await XlsxStyleWriter.WriteFontAsync(writer, styles.RunFont(style, run.Font), true).ConfigureAwait(false);
-                            await writer.WriteEndElementAsync().ConfigureAwait(false);
-                            await Text(cell.Value.Substring(run.Start, run.Length)).ConfigureAwait(false);
-                            await writer.WriteEndElementAsync().ConfigureAwait(false);
+                            foreach (var run in cell.Runs)
+                            {
+                                context.CancellationToken.ThrowIfCancellationRequested();
+                                previous = await XlsxRichText.WriteAsync(writer, cell.Value, run.Start, run.Length, styles.RunFonts(style, run.Font), previous, styles.HasScriptFonts, context).ConfigureAwait(false);
+                            }
                         }
                     }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -320,7 +322,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var effective = styles.CellFormat(null, format.Style, span.Style);
-                if (effective != rowStyle.Value) { await Blank(span.First, span.Last, effective).ConfigureAwait(false); }
+                if (styles.NativeFormat(effective) != styles.NativeFormat(rowStyle.Value)) { await Blank(span.First, span.Last, effective).ConfigureAwait(false); }
             }
         }
         async Task Blank(int first, int last, int style)
@@ -330,7 +332,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 context.CancellationToken.ThrowIfCancellationRequested(); var address = Address(column, number); context.Cell = address;
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(style)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "s", null, Invariant(styles.NativeFormat(style))).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }

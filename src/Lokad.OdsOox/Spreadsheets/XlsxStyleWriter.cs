@@ -78,7 +78,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
         foreach (var style in styles.NamedStyles)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            await Format(styles.Formats[style.Format], false).ConfigureAwait(false);
+            await Format(styles.Formats[styles.NativeFormat(style.Format)], false).ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await StartTable("cellXfs", styles.Formats.Count).ConfigureAwait(false);
@@ -141,11 +141,11 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
         {
             await writer.WriteStartElementAsync(null, "dxf", Main).ConfigureAwait(false);
             var font = format.Font;
-            if (font.Bold is not null || font.Italic is not null || font.Strike is not null || font.Color is not null || font.AutomaticColor is not null || font.UnderlineType is not null)
+            if (font.Latin.Bold is not null || font.Latin.Italic is not null || font.Strike is not null || font.Color is not null || font.AutomaticColor is not null || font.UnderlineType is not null)
             {
                 await writer.WriteStartElementAsync(null, "font", Main).ConfigureAwait(false);
-                if (font.Bold is { } bold) { await FontValue("b", bold ? "1" : "0").ConfigureAwait(false); }
-                if (font.Italic is { } italic) { await FontValue("i", italic ? "1" : "0").ConfigureAwait(false); }
+                if (font.Latin.Bold is { } bold) { await FontValue("b", bold ? "1" : "0").ConfigureAwait(false); }
+                if (font.Latin.Italic is { } italic) { await FontValue("i", italic ? "1" : "0").ConfigureAwait(false); }
                 if (font.Strike is { } strike) { await FontValue("strike", strike ? "1" : "0").ConfigureAwait(false); }
                 if (font.UnderlineType is { } underline) { await FontValue("u", underline).ConfigureAwait(false); }
                 await TextColor(writer, font.Color, font.AutomaticColor).ConfigureAwait(false);
@@ -205,7 +205,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
         async Task Format(CellFormat format, bool cell)
         {
             var protection = format.Protection != CellProtection.Default
-                || cell && styles.Formats[styles.NamedStyles[format.BaseStyle].Format].Protection != CellProtection.Default;
+                || cell && styles.Formats[styles.NativeFormat(styles.NamedStyles[format.BaseStyle].Format)].Protection != CellProtection.Default;
             await writer.WriteStartElementAsync(null, "xf", Main).ConfigureAwait(false);
             await Attribute(writer, "numFmtId", Invariant(format.NumberFormat?.Id ?? 0)).ConfigureAwait(false);
             await Attribute(writer, "fontId", Invariant(format.Font)).ConfigureAwait(false);

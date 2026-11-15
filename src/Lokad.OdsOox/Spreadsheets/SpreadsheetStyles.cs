@@ -1,45 +1,19 @@
+using System.Text;
+
 namespace Lokad.OdsOox;
 
 internal enum StyleFamily { Cell, Text, Row, Column, Table, Paragraph, Graphic }
 internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
-internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
-{
-    public FontFamilyKind? Family { get; init; }
-    public bool? AutomaticColor { get; init; }
-    public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
-}
 internal sealed record BorderSide(string Style, string? Color);
 internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
 internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
-internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, CellProtection Protection, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat);
+internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, CellProtection Protection, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat)
+{
+    public FontSet? ScriptFonts { get; init; }
+}
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
-internal sealed record FontPatch
-{
-    public string? Name { get; init; }
-    public string? Alias { get; init; }
-    public bool StylesDocument { get; init; }
-    public double? Size { get; init; }
-    public bool? Bold { get; init; }
-    public bool? Italic { get; init; }
-    public string? UnderlineStyle { get; init; }
-    public string? UnderlineType { get; init; }
-    public bool? Strike { get; init; }
-    public string? Color { get; init; }
-    public bool? AutomaticColor { get; init; }
-
-    public FontPatch Overlay(FontPatch child) => new()
-    {
-        Name = child.Name ?? (child.Alias is null ? Name : null),
-        Alias = child.Alias ?? (child.Name is null ? Alias : null),
-        StylesDocument = child.Name is not null || child.Alias is not null ? child.StylesDocument : StylesDocument,
-        Size = child.Size ?? Size, Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic,
-        UnderlineStyle = child.UnderlineStyle ?? UnderlineStyle, UnderlineType = child.UnderlineType ?? UnderlineType,
-        Strike = child.Strike ?? Strike, Color = child.Color ?? Color,
-        AutomaticColor = child.AutomaticColor ?? AutomaticColor
-    };
-}
 
 internal sealed record StylePatch
 {
@@ -93,13 +67,16 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly Dictionary<StyleKey, CellStyleReference> cellIds = [];
     private readonly Dictionary<(CellStyleReference? Cell, CellStyleReference? Row, CellStyleReference? Column), int> cascades = [];
     private readonly StyleTable<CellBinding> bindings;
-    private readonly Dictionary<(int Font, FontPatch Patch), int> textIds = [];
+    private readonly Dictionary<(FontSet Fonts, FontPatch Patch), FontSet> textIds = [];
     private readonly Dictionary<int, int> multilineIds = [];
     private readonly Dictionary<(int Style, CellKind Kind, string? Currency), int> valueIds = [];
+    private readonly Dictionary<(int Style, CellKind Kind, bool Formula), int> scalarFontIds = [];
     private readonly StyleTable<FontSpec> fonts;
     private readonly StyleTable<string> fills;
     private readonly StyleTable<BorderSpec> borders;
     private readonly StyleTable<CellFormat> formats;
+    private StyleTable<CellFormat>? nativeFormats;
+    private readonly List<int> nativeFormatIds = [];
     private readonly List<NamedCellStyle> namedStyles = [];
     private long strings;
     private int entries;
@@ -108,8 +85,9 @@ internal sealed class SpreadsheetStyles : IDisposable
     public IReadOnlyList<FontSpec> Fonts => fonts.Values;
     public IReadOnlyList<string> Fills => fills.Values;
     public IReadOnlyList<BorderSpec> Borders => borders.Values;
-    public IReadOnlyList<CellFormat> Formats => formats.Values;
+    public IReadOnlyList<CellFormat> Formats => nativeFormats?.Values ?? formats.Values;
     public IReadOnlyList<NamedCellStyle> NamedStyles => namedStyles;
+    public bool HasScriptFonts { get; private set; }
     public SpreadsheetNumberFormats Numbers { get; }
     public SpreadsheetPrintStyles Printing { get; }
     public SpreadsheetConditions Conditions { get; }
@@ -146,6 +124,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     {
         EnsureMutable();
         Retain(checked(key.Name.Length + (parent?.Length ?? 0) + (displayName?.Length ?? 0) + PatchCharacters(patch)));
+        HasScriptFonts |= patch.Font.HasScriptProfiles;
         if (!definitions.TryAdd(key, new(parent, displayName, patch))) { context.Invalid("A style name is duplicated in its family and scope."); }
     }
 
@@ -154,6 +133,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         EnsureMutable();
         if (headerFamilies.Contains(family)) { context.Invalid("Default styles must precede master-page header/footer content."); }
         Retain(PatchCharacters(patch));
+        HasScriptFonts |= patch.Font.HasScriptProfiles;
         if (!defaults.TryAdd(family, patch)) { context.Invalid("A default style is duplicated for its family."); }
     }
 
@@ -171,7 +151,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
         var normal = Default(StyleFamily.Cell);
         Conditions.ValidateTargets();
-        fonts.Intern(Font(InitialFont, normal.Font));
+        fonts.Intern(Font(FontSet.Initial, normal.Font).Latin);
         fills.Intern("none");
         fills.Intern("gray125");
         borders.Intern(InitialBorder);
@@ -214,8 +194,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             ? definitions[new(StyleFamily.Cell, StyleScope.Named, parent)].NamedId : null);
         var patch = definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
         var declared = definition.Declared ?? throw new InvalidOperationException("Resolve declared style properties before use.");
-        if (declared.Font.Alias is null && declared.Font.StylesDocument)
-        { declared = declared with { Font = declared.Font with { StylesDocument = false } }; }
+        declared = declared with { Font = declared.Font.ForBinding() };
         id = new(bindings.Intern(new(declared, InternFormat(patch, basis ?? 0), basis, Conditions.HasMaps(key) ? key : null)));
         Retain(0);
         cellIds.Add(key, id);
@@ -223,6 +202,8 @@ internal sealed class SpreadsheetStyles : IDisposable
     }
 
     public int CellFont(int style) => formats.Values[style].Font;
+    public int NativeFormat(int style) => nativeFormats is null ? style : nativeFormatIds[style];
+    public FontSet CellFonts(int style) => formats.Values[style].ScriptFonts ?? new(fonts.Values[CellFont(style)], FontProfile.Empty, FontProfile.Empty);
     public int OwnFormat(CellStyleReference? style) => style is { } value ? bindings.Values[value.Id].Format : 0;
     public int? RowFormat(CellStyleReference? style)
     {
@@ -313,6 +294,46 @@ internal sealed class SpreadsheetStyles : IDisposable
         return id;
     }
 
+    public int ScalarFontStyle(int style, CellKind kind, bool formula)
+    {
+        var set = CellFonts(style);
+        if (!set.HasVariants || !formula && kind is CellKind.Blank or CellKind.Boolean or CellKind.Error) { return style; }
+        if (scalarFontIds.TryGetValue((style, kind, formula), out var known)) { return known; }
+        var id = style;
+        if (formula)
+        {
+            // A saved type/value is not a proof of the formula's recalculated result.
+            context.Unsupported("Script-specific fonts on formula results have no native selector after recalculation; Latin formatting is retained.");
+        }
+        else if (formats.Values[style].NumberFormat is { Id: >= 164 } picture)
+        {
+            var literal = new StringBuilder(); var quoted = false; var code = Numbers.Codes[picture.Id - 164];
+            for (var index = 0; index < code.Length; index++)
+            {
+                if (code[index] == '\\' && index + 1 < code.Length) { literal.Append(code[++index]); }
+                else if (code[index] == '"') { quoted = !quoted; }
+                else if (quoted || picture.Kind == NumberFormatKind.Literal && code[index] != ';') { literal.Append(code[index]); }
+            }
+            var text = literal.ToString(); var previous = TextScript.Latin; var start = 0;
+            // Nonliteral pictures also display native numeric/text fields. Only a
+            // fixed literal picture can choose a different single font for the cell.
+            FontSpec? selected = picture.Kind == NumberFormatKind.Literal && kind != CellKind.String ? null : set.Latin;
+            var mixed = false;
+            while (start < text.Length)
+            {
+                var segment = OdfTextScript.Next(text.AsSpan(start), previous, context); var font = set.Select(segment.Script);
+                if (selected is null) { selected = font; }
+                else { mixed |= selected != font; }
+                previous = segment.Script; start += segment.Length;
+            }
+            if (mixed)
+            { context.Unsupported("Different script fonts within a native number/text picture require one cell font; Latin formatting is retained."); }
+            else if (selected is not null && selected != set.Latin)
+            { id = InternFormat(formats.Values[style] with { Font = fonts.Intern(selected) }); }
+        }
+        Retain(0); scalarFontIds.Add((style, kind, formula), id); return id;
+    }
+
     public FontPatch TextPatch(string name)
     {
         var (_, definition) = Find(StyleFamily.Text, name);
@@ -320,14 +341,15 @@ internal sealed class SpreadsheetStyles : IDisposable
         return patch.Font;
     }
 
-    public FontSpec RunFont(int style, FontPatch patch)
+    public FontSet RunFonts(int style, FontPatch patch)
     {
-        var currentFont = CellFont(style);
-        if (textIds.TryGetValue((currentFont, patch), out var id)) { return fonts.Values[id]; }
-        id = fonts.Intern(Font(fonts.Values[currentFont], patch));
+        var original = CellFonts(style);
+        if (textIds.TryGetValue((original, patch), out var known)) { return known; }
+        var result = Font(original, patch);
+        _ = fonts.Intern(result.Latin);
         Retain(0);
-        textIds.Add((currentFont, patch), id);
-        return fonts.Values[id];
+        textIds.Add((original, patch), result);
+        return result;
     }
 
     public StylePatch HeaderStyle(StyleFamily family, string? name, bool document)
@@ -344,11 +366,12 @@ internal sealed class SpreadsheetStyles : IDisposable
         Resolve(key, definition);
         return definition.Resolved ?? throw new InvalidOperationException("Resolve header/footer styles before use.");
     }
-    public FontSpec HeaderFont(FontSpec original, FontPatch patch) => Font(original, patch);
+    public FontSet HeaderFonts(FontSet original, FontPatch patch) => Font(original, patch);
 
     private int InternFormat(StylePatch patch, int basis)
     {
-        var font = fonts.Intern(Font(InitialFont, patch.Font));
+        var resolved = Font(FontSet.Initial, patch.Font);
+        var font = fonts.Intern(resolved.Latin);
         var fill = fills.Intern(patch.Fill ?? "none");
         var initial = InitialBorder;
         var border = borders.Intern(new(patch.Left ?? initial.Left, patch.Right ?? initial.Right,
@@ -356,22 +379,53 @@ internal sealed class SpreadsheetStyles : IDisposable
         var alignment = new AlignmentSpec(patch.Horizontal ?? "general", patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
         return InternFormat(new(font, fill, border, alignment, patch.Protection ?? CellProtection.Default, basis, patch.Wrap == false,
-            patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null));
+            patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null) { ScriptFonts = resolved.HasProfiles ? resolved : null });
     }
 
     private int InternFormat(CellFormat format)
     {
-        if (formats.Values.Count >= 65490 && !formats.Contains(format))
+        if (nativeFormats is null && format.ScriptFonts is not null)
+        {
+            // Previously emitted IDs stay unchanged when script metadata first appears.
+            // Rendering identities can differ while sharing one native cell format.
+            nativeFormats = new(this);
+            foreach (var previous in formats.Values)
+            { context.CancellationToken.ThrowIfCancellationRequested(); nativeFormatIds.Add(nativeFormats.Intern(previous)); }
+        }
+        var table = nativeFormats ?? formats;
+        var native = format.ScriptFonts is null ? format : format with { ScriptFonts = null };
+        if (table.Values.Count >= 65490 && !table.Contains(native))
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The workbook exceeds the supported XLSX cell-format count.");
         }
-        return formats.Intern(format);
+        if (nativeFormats is null) { return formats.Intern(format); }
+        var target = nativeFormats.Intern(native); var source = formats.Intern(format);
+        if (source == nativeFormatIds.Count) { nativeFormatIds.Add(target); }
+        return source;
     }
 
-    private FontSpec Font(FontSpec original, FontPatch patch)
+    private FontSet Font(FontSet original, FontPatch patch)
+    {
+        var face = Face(original.Latin.Name, original.Latin.Family, patch.Latin);
+        var latin = new FontSpec(face.Name ?? original.Latin.Name, patch.Latin.Size ?? original.Latin.Size,
+            patch.Latin.Bold ?? original.Latin.Bold, patch.Latin.Italic ?? original.Latin.Italic,
+            patch.UnderlineStyle ?? original.Latin.UnderlineStyle, patch.UnderlineType ?? original.Latin.UnderlineType,
+            patch.Strike ?? original.Latin.Strike, patch.Color ?? original.Latin.Color)
+        { Family = face.Family, AutomaticColor = patch.AutomaticColor ?? original.Latin.AutomaticColor };
+        return new(latin, Profile(original.Asian, patch.Asian), Profile(original.Complex, patch.Complex));
+
+        FontProfile Profile(FontProfile basis, FontProfile value)
+        {
+            var face = Face(basis.Name, basis.Family, value);
+            return new() { Name = face.Name, Family = face.Family, Size = value.Size ?? basis.Size,
+                Bold = value.Bold ?? basis.Bold, Italic = value.Italic ?? basis.Italic };
+        }
+    }
+
+    private (string? Name, FontFamilyKind? Family) Face(string? originalName, FontFamilyKind? originalFamily, FontProfile patch)
     {
         var name = patch.Name;
-        var family = name is null ? original.Family : null;
+        var family = name is null ? originalFamily : null;
         if (patch.Alias is { } alias)
         {
             if (!fontNames.TryGetValue((patch.StylesDocument, alias), out var face)
@@ -383,11 +437,8 @@ internal sealed class SpreadsheetStyles : IDisposable
             family = face.Hints.Family;
         }
         // An explicit new face without a hint clears a prior face's classification, including in rich runs.
-        if (name is not null && family is null && original.Family is not null) { family = FontFamilyKind.None; }
-        return new(name ?? original.Name, patch.Size ?? original.Size, patch.Bold ?? original.Bold,
-            patch.Italic ?? original.Italic, patch.UnderlineStyle ?? original.UnderlineStyle, patch.UnderlineType ?? original.UnderlineType,
-            patch.Strike ?? original.Strike, patch.Color ?? original.Color)
-        { Family = family, AutomaticColor = patch.AutomaticColor ?? original.AutomaticColor };
+        if (name is not null && family is null && originalFamily is not null) { family = FontFamilyKind.None; }
+        return (name ?? originalName, family);
     }
 
     private (StyleKey Key, Definition Definition) Find(StyleFamily family, string name)
@@ -441,11 +492,16 @@ internal sealed class SpreadsheetStyles : IDisposable
     public DifferentialFormat ConditionalFormat(int basis, StylePatch patch)
     {
         var original = formats.Values[basis]; var alignment = original.Alignment; var border = borders.Values[original.Border];
-        var sourceFont = fonts.Values[original.Font];
-        var targetFont = Font(sourceFont, patch.Font);
+        var sourceFonts = CellFonts(basis); var targetFonts = Font(sourceFonts, patch.Font);
+        var sourceFont = sourceFonts.Latin; var targetFont = targetFonts.Latin;
         var font = patch.Font;
-        if (targetFont.Name != sourceFont.Name || targetFont.Size != sourceFont.Size || targetFont.Family != sourceFont.Family)
+        var asian = sourceFonts.Select(TextScript.Asian); var targetAsian = targetFonts.Select(TextScript.Asian);
+        var complex = sourceFonts.Select(TextScript.Complex); var targetComplex = targetFonts.Select(TextScript.Complex);
+        if (FaceChanged(sourceFont, targetFont) || FaceChanged(asian, targetAsian) || FaceChanged(complex, targetComplex))
         { context.Unsupported("Conditional font face or size changes have no qualified Excel mapping and are omitted."); }
+        if (targetAsian.Bold != (font.Latin.Bold ?? asian.Bold) || targetComplex.Bold != (font.Latin.Bold ?? complex.Bold)
+            || targetAsian.Italic != (font.Latin.Italic ?? asian.Italic) || targetComplex.Italic != (font.Latin.Italic ?? complex.Italic))
+        { context.Unsupported("Different conditional script font effects cannot be represented by one native font override; Latin effects are retained."); }
         if (patch.Horizontal is { } horizontal && horizontal != alignment.Horizontal
             || patch.Vertical is { } vertical && vertical != alignment.Vertical
             || patch.Wrap is { } wrap && wrap != alignment.Wrap
@@ -453,7 +509,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             || patch.Rotation is { } rotation && rotation != alignment.Rotation
             || patch.Indent is { } indent && indent != alignment.Indent)
         { context.Unsupported("Conditional alignment changes have no qualified Excel mapping and are omitted."); }
-        font = font with { Name = null, Alias = null, Size = null, StylesDocument = false };
+        font = font with { Latin = font.Latin with { Name = null, Alias = null, Size = null, StylesDocument = false }, Asian = FontProfile.Empty, Complex = FontProfile.Empty };
         if (font.Color is not null || font.AutomaticColor is not null)
         { font = font with { Color = targetFont.Color, AutomaticColor = targetFont.AutomaticColor }; }
         if (font.UnderlineStyle is not null || font.UnderlineType is not null)
@@ -471,6 +527,8 @@ internal sealed class SpreadsheetStyles : IDisposable
         return new(font, patch.Fill, Side(patch.Left, border.Left), Side(patch.Right, border.Right),
             Side(patch.Top, border.Top), Side(patch.Bottom, border.Bottom), number, patch.Protection);
 
+        static bool FaceChanged(FontSpec first, FontSpec second) => first.Name != second.Name || first.Size != second.Size || first.Family != second.Family;
+
         BorderSide? Side(BorderSide? target, BorderSide? original)
         {
             if (target?.Style is not ("medium" or "thick" or "double" or "mediumDashed" or "mediumDashDot" or "mediumDashDotDot")) { return target; }
@@ -479,7 +537,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
     }
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
-    private static int PatchCharacters(StylePatch patch) => checked((patch.Font.Name?.Length ?? 0) + (patch.Font.Alias?.Length ?? 0) + (patch.DataStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+    private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
     public void Dispose() { Conditions.Dispose(); Printing.Dispose(); Numbers.Dispose(); reservation.Dispose(); }
 
     private sealed class Definition(string? parent, string? displayName, StylePatch patch)

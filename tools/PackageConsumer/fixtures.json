@@ -639,5 +639,12 @@
     "source": "tests/fixtures/features/spreadsheet-automatic-color.ods.xml",
     "expectations": "tests/fixtures/features/spreadsheet-automatic-color-expectations.json",
     "intents": ["colors", "content"]
+  },
+  {
+    "name": "spreadsheet-script-fonts",
+    "family": "ods",
+    "source": "tests/fixtures/features/spreadsheet-script-fonts.ods.xml",
+    "expectations": "tests/fixtures/features/spreadsheet-script-fonts-expectations.json",
+    "intents": ["fonts", "content"]
   }
 ]
