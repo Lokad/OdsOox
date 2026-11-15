@@ -414,6 +414,20 @@
     "intents": ["fonts"]
   },
   {
+    "name": "coherent-spreadsheet-fonts",
+    "family": "ods",
+    "source": "tests/fixtures/features/fonts-coherent.ods.xml",
+    "expectations": "tests/fixtures/features/font-expectations.json",
+    "intents": ["fonts"]
+  },
+  {
+    "name": "coherent-document-fonts",
+    "family": "odt",
+    "source": "tests/fixtures/features/fonts-coherent.odt.xml",
+    "expectations": "tests/fixtures/features/font-expectations.json",
+    "intents": ["fonts"]
+  },
+  {
     "name": "languages",
     "family": "odt",
     "source": "tests/fixtures/features/languages.odt.xml",

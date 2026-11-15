@@ -400,7 +400,7 @@ internal sealed class TextStyles : IDisposable
         AsianFont = aliases.Asian is { } asian ? FontName(document, asian) : run.AsianFont,
         ComplexFont = aliases.Complex is { } complex ? FontName(document, complex) : run.ComplexFont
     };
-    private string FontName(bool document, string alias)
+    public string FontName(bool document, string alias)
     {
         if (!fonts.TryGetValue((document, alias), out var family) && (document || !fonts.TryGetValue((true, alias), out family)))
         { context.Invalid("A referenced font-face declaration is missing."); }

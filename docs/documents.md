@@ -66,10 +66,10 @@ Resolved styles and direct run formatting preserve nested inheritance/resets acr
 rules; the source parent-edit propagation graph is flattened. Font-face declarations and direct
 Latin/East Asian/complex family properties retain roman, swiss, modern, script and decorative hints
 and fixed/variable pitch in a linked font table. Direct hints require a face on the same property
-element; hints without one are ignored. Combining direct hints with an alias needs loss permission
-and retains the alias declaration, because their precedence is unqualified.
-Aliases with case-insensitively equal native names merge complementary hints; conflicting hints
-require loss permission and retain the first value. System-family selection remains unsupported.
+element; hints without one are ignored. Aliases and direct names that agree case-insensitively
+merge complementary hints in their source scope. Conflicting hints retain the first native value
+with loss permission; differing alias/direct names require diagnosed alias retention.
+System-family selection remains unsupported.
 Stored hints do not certify identical font substitution or editor rendering.
 
 | Formatting | Supported subset |

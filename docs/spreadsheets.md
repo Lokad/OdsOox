@@ -88,9 +88,9 @@ precision; these exact source records are meaningful content, not disposable met
 
 Font-face declarations and direct Latin/East Asian/complex family properties retain roman, swiss,
 modern, script and decorative hints in native fonts, including inherited cell styles and rich runs.
-Direct hints require a face on the same property element; hints without one are ignored. Combining
-direct hints with an alias needs loss permission and retains its declaration. Changing face clears
-a prior classification.
+Direct hints require a face on the same property element; hints without one are ignored. Matching
+alias/direct names merge complementary hints in their source scope. Conflicting hints or differing
+names require loss permission and retain the alias declaration. Changing face clears a prior classification.
 System-family selection and pitch have no qualified native mapping and require diagnosed omission;
 explicit names survive. Conditional family changes and family hints in header/footer font commands
 remain diagnosed exclusions.

@@ -23,18 +23,23 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         => ns == "urn:oasis:names:tc:opendocument:xmlns:style:1.0" && name is "font-family-generic" or "font-pitch"
             or "font-family-generic-asian" or "font-pitch-asian" or "font-family-generic-complex" or "font-pitch-complex";
 
-    public static FontHints ReadText(XmlPart xml, string suffix, bool document, ConversionContext context)
+    // Null means no active direct hint group; a present group can have no supported mapped values.
+    public static FontHints? ReadText(XmlPart xml, string suffix, bool document, ConversionContext context)
     {
         const string style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
         const string fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
         var generic = xml.Reader.GetAttribute("font-family-generic" + suffix, style);
         var pitch = xml.Reader.GetAttribute("font-pitch" + suffix, style);
         var active = xml.Reader.GetAttribute("font-family" + suffix, suffix.Length == 0 ? fo : style) is not null;
-        var alias = xml.Reader.GetAttribute("font-name" + suffix, style) is not null;
-        var hints = ReadValues(generic, pitch, active && !alias, document, context);
-        if (active && alias && (generic is not null || pitch is not null))
-        { context.Unsupported("Direct font hints combined with a font alias have no qualified precedence; the alias and its declared hints are retained."); }
-        return hints;
+        var hints = ReadValues(generic, pitch, active, document, context);
+        return active && (generic is not null || pitch is not null) ? hints : null;
+    }
+
+    public static bool MatchNames(string direct, string declared, ConversionContext context)
+    {
+        if (string.Equals(direct, declared, StringComparison.OrdinalIgnoreCase)) { return true; }
+        context.Unsupported("Direct font hints combined with a different alias font have no qualified precedence; the alias and its declared hints are retained.");
+        return false;
     }
 
     private static FontHints ReadValues(string? generic, string? declaredPitch, bool active, bool document, ConversionContext context)

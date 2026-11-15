@@ -455,17 +455,21 @@ internal sealed class SpreadsheetStyles : IDisposable
         var family = name is null ? originalFamily : patch.Family;
         if (patch.Alias is { } alias)
         {
-            if (!fontNames.TryGetValue((patch.StylesDocument, alias), out var face)
-                && (patch.StylesDocument || !fontNames.TryGetValue((true, alias), out face)))
-            {
-                context.Invalid("A style refers to a missing font-face declaration.");
-            }
+            var face = FontFace(patch.StylesDocument, alias);
             name = face.Name;
-            family = face.Hints.Family;
+            family = face.Hints.Family ?? patch.Family;
         }
         // An explicit new face without a hint clears a prior face's classification, including in rich runs.
         if (name is not null && family is null && originalFamily is not null) { family = FontFamilyKind.None; }
         return (name ?? originalName, family);
+    }
+
+    public FontFace FontFace(bool document, string alias)
+    {
+        if (!fontNames.TryGetValue((document, alias), out var face)
+            && (document || !fontNames.TryGetValue((true, alias), out face)))
+        { context.Invalid("A style refers to a missing font-face declaration."); }
+        return face;
     }
 
     private (StyleKey Key, Definition Definition) Find(StyleFamily family, string name)

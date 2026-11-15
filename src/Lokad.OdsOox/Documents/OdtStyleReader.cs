@@ -122,7 +122,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
-                    (run, aliases) = ReadText(xml, scope == TextStyleScope.Named && !isDefault);
+                    (run, aliases) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault);
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -143,10 +143,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
     }
 
-    public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml)
-        => ReadText(xml, false);
-
-    public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml, bool relativeSizes)
+    public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml, bool document, bool relativeSizes)
     {
         var format = new WordRunFormat
         {
@@ -209,14 +206,16 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
-        ReadHints(format.Font, ""); ReadHints(format.AsianFont, "-asian"); ReadHints(format.ComplexFont, "-complex");
+        ReadHints(format.Font, aliases.Latin, ""); ReadHints(format.AsianFont, aliases.Asian, "-asian"); ReadHints(format.ComplexFont, aliases.Complex, "-complex");
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
         return (format, aliases);
 
-        void ReadHints(string? family, string suffix)
+        void ReadHints(string? family, string? alias, string suffix)
         {
             var hints = FontHints.ReadText(xml, suffix, true, context);
-            if (family is not null) { styles.AddFontHints(family, hints); }
+            if (family is null || hints is null) { return; }
+            if (alias is not null && !FontHints.MatchNames(family, styles.FontName(document, alias), context)) { return; }
+            styles.AddFontHints(family, hints.Value);
         }
     }
 

@@ -209,9 +209,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         {
             font = font with
             {
-                Latin = font.Latin with { Family = FontHints.ReadText(xml, "", false, context).Family },
-                Asian = font.Asian with { Family = FontHints.ReadText(xml, "-asian", false, context).Family },
-                Complex = font.Complex with { Family = FontHints.ReadText(xml, "-complex", false, context).Family }
+                Latin = ReadHints(font.Latin, ""), Asian = ReadHints(font.Asian, "-asian"), Complex = ReadHints(font.Complex, "-complex")
             };
         }
         font = font.PreferAliases();
@@ -222,6 +220,22 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         };
 
         void UnsupportedProperty() => context.Unsupported("This source style property has no preservation mapping.");
+
+        FontProfile ReadHints(FontProfile profile, string suffix)
+        {
+            var hints = FontHints.ReadText(xml, suffix, false, context);
+            if (profile.Name is null || hints is null) { return profile; }
+            var family = hints.Value.Family;
+            if (profile.Alias is { } alias)
+            {
+                var face = styles.FontFace(document, alias);
+                if (!FontHints.MatchNames(profile.Name, face.Name, context)) { return profile; }
+                if (face.Hints.Family is not null && family is not null && face.Hints.Family != family)
+                { context.Unsupported("Conflicting direct and declared font hints require loss permission; the alias declaration is retained."); }
+                family = face.Hints.Family ?? family;
+            }
+            return profile with { Family = family };
+        }
 
         bool ReadFontProfile(string ns, string name, string value)
         {

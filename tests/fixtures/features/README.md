@@ -36,7 +36,7 @@ Names below use the suffix `.ods.xml`.
 | link-updates | Stored link-update policy, code identities, unchanged cell/formula caches and independent other-sheet intent; separate `link-updates-expectations.json` |
 | file-sharing | Independent read-only recommendation and legacy modify-password verifier, both sheets and a stale formula cache; separate `file-sharing-expectations.json` |
 | viewport | Embedded cell window, first-view sheet binding, nonuniform geometry and original cells outside the window; separate `viewport-expectations.json` |
-| fonts / fonts-direct | Five family hints through aliases or direct names, with original cell/style bindings; shared `font-expectations.json` |
+| fonts / fonts-direct / fonts-coherent | Five family hints through aliases, direct names or both, with original bindings; shared `font-expectations.json` |
 | inventory | Original RDF inventory terms, native document/styles bindings, typed cells and styles; separate `inventory-expectations.json` |
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
@@ -75,7 +75,7 @@ Names below use the suffix `.odt.xml`.
 | temporal | Scoped date/time pictures, language/color, fixed/live caches and escaping |
 | metadata | Property types/precision, author roles, statistics and independent bound-field caches |
 | inventory | Original RDF inventory terms, native document/styles bindings and styled paragraph text; separate `inventory-expectations.json` |
-| fonts / fonts-direct | Five family hints and fixed/variable pitch through aliases or direct names and live bindings; shared `font-expectations.json` |
+| fonts / fonts-direct / fonts-coherent | Five families and fixed/variable pitch through aliases, direct names or both; shared live-binding `font-expectations.json` |
 | languages | Three script-language slots, property inheritance, full/script/variant tags and live style bindings; separate `language-expectations.json` |
 | script-fonts | Three font selections, declaring-part/common aliases, nested inheritance/restoration and live style/font-table bindings; separate `script-font-expectations.json` |
 | complex-formatting | Independent Latin/complex sizes, bold/slant, inherited resets and numeric weight aliases; separate `complex-formatting-expectations.json` |
