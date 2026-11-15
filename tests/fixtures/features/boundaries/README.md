@@ -13,7 +13,7 @@ SDK/OPC validity, borrowed streams and budget reuse, independently of the omitte
 | `ods-inline-chart` | Inline two-value bar chart | Surrounding worksheet cell text |
 | `ods-external-object` | External embedded-object target | Original cell text; no target is fetched |
 | `ods-external-function` | External-data formula | Original cell text and the formula's stored string cache |
-| `ods-date-validation` | Date-validation predicate | Original cell text and the validated stored numeric value |
+| `ods-date-validation` | Date bound below the common serial interval | Original cell text and the validated stored numeric value |
 | `odt-protected-section` | Section protection | Surrounding paragraphs and cached section text |
 | `odt-linked-section` | External section source | Surrounding paragraphs and cached section text; no source is fetched |
 | `odt-author-field` | Current-user author initials | Surrounding paragraphs |

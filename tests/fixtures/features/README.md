@@ -25,6 +25,7 @@ Names below use the suffix `.ods.xml`.
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
 | comments | Note authors/text/fonts, empty/repeated attachments, VML geometry and visibility |
 | validation | Literal numeric/text-length rules, prompts/actions, repeated blank bindings and unchanged invalid data |
+| temporal-validation | Date/time literal bounds, all comparisons, unchanged fractional dates/multi-day durations and native epoch; separate `temporal-validation-expectations.json` |
 | list-validation | Exact literal choices, independent helpers, unresolved identities and original cells/names |
 | relative-names | Authored offsets, caller sheets, scopes, aliases, whole axes and grid-edge errors |
 | validation-sources | Live areas/name dependencies, relative callers, base-sheet lookup and original caches |

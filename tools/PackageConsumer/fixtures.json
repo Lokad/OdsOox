@@ -461,5 +461,12 @@
     "source": "tests/fixtures/features/paragraph-direction.odt.xml",
     "expectations": "tests/fixtures/features/paragraph-direction-expectations.json",
     "intents": ["paragraph-direction"]
+  },
+  {
+    "name": "temporal-validation",
+    "family": "ods",
+    "source": "tests/fixtures/features/temporal-validation.ods.xml",
+    "expectations": "tests/fixtures/features/temporal-validation-expectations.json",
+    "intents": ["temporal-validation"]
   }
 ]

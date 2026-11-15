@@ -103,6 +103,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var type = "textLength";
         if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
         else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
+        else if (Take(ref expression, "cell-content-is-date()")) { type = "date"; }
+        else if (Take(ref expression, "cell-content-is-time()")) { type = "time"; }
         if (type != "textLength")
         {
             if (!expression.StartsWith("and", StringComparison.Ordinal) || expression.Length <= 3 || !char.IsWhiteSpace(expression[3])) { return Unsupported(); }
@@ -125,21 +127,21 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             else if (Take(ref expression, "=")) { op = "equal"; }
             else { return Unsupported(); }
             first = expression.Trim();
-            if (!Number(first)) { return Unsupported(); }
+            if (!Number(first, type)) { return Unsupported(); }
             Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
             return new(type, op, first.ToString(), null, null);
         }
         var comma = expression.IndexOf(',');
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
-        if (!Number(first) || !Number(second)) { return Unsupported(); }
+        if (!Number(first, type) || !Number(second, type)) { return Unsupported(); }
         Bound(first.Length, 255, "A validation operand exceeds the native formula bound.");
         Bound(second.Length, 255, "A validation operand exceeds the native formula bound.");
         return new(type, op, first.ToString(), second.ToString(), null);
 
         ValidationCondition? Unsupported()
         {
-            context.Unsupported("Only mapped list sources and whole-number, decimal or text-length validation with literal decimal comparisons or bounds are supported; this rule is omitted.");
+            context.Unsupported("Only mapped lists and whole-number, decimal, date, time or text-length validation with literal decimal comparisons or bounds are supported. Date bounds must be at least 61 (1900-03-01); this rule is omitted.");
             return null;
         }
     }
@@ -151,10 +153,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         return true;
     }
 
-    private bool Number(ReadOnlySpan<char> value)
+    private bool Number(ReadOnlySpan<char> value, string type)
     {
+        // Date serials agree from March 1900 onward. Earlier bounds need dependency-aware
+        // translation; treating them as native dates would change later calendar edits.
         return OdfLexical.SignedDecimal(value, context.CancellationToken) == DecimalSyntax.Valid && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var number) && double.IsFinite(number);
+            CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && (type != "date" || number >= 61);
     }
 
     private async Task<ValidationMessage> ReadMessageAsync(XmlPart xml, bool error)

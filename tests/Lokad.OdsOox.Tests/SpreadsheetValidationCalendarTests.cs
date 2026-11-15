@@ -15,6 +15,10 @@ public sealed class SpreadsheetValidationCalendarTests
     [InlineData("whole", false)]
     [InlineData("decimal", true)]
     [InlineData("decimal", false)]
+    [InlineData("date", true)]
+    [InlineData("date", false)]
+    [InlineData("time", true)]
+    [InlineData("time", false)]
     [InlineData("literal", true)]
     [InlineData("literal", false)]
     [InlineData("textLength", true)]
@@ -42,6 +46,8 @@ public sealed class SpreadsheetValidationCalendarTests
     [InlineData("name")]
     [InlineData("whole")]
     [InlineData("decimal")]
+    [InlineData("date")]
+    [InlineData("time")]
     [InlineData("literal")]
     [InlineData("textLength")]
     public async Task MarchCalendarValuesRetainTheCommonNumericDomain(string kind)
@@ -58,6 +64,8 @@ public sealed class SpreadsheetValidationCalendarTests
     [InlineData("name")]
     [InlineData("whole")]
     [InlineData("decimal")]
+    [InlineData("date")]
+    [InlineData("time")]
     [InlineData("literal")]
     [InlineData("prompt")]
     [InlineData("textLength")]
@@ -80,13 +88,15 @@ public sealed class SpreadsheetValidationCalendarTests
             "name" => "cell-content-is-in-list(Choices)",
             "whole" => "cell-content-is-whole-number() and cell-content() = " + serial,
             "decimal" => "cell-content-is-decimal-number() and cell-content() = " + serial,
+            "date" => "cell-content-is-date() and cell-content() = 61",
+            "time" => "cell-content-is-time() and cell-content() < 1",
             "literal" => "cell-content-is-in-list(\"One\";\"Two\")",
             "textLength" => "cell-content-text-length() = 2",
             "prompt" => "",
             _ => throw new ArgumentException(kind)
         };
         var binding = bound ? " table:content-validation-name=\"Rule\"" : "";
-        var dateBinding = bound && kind is "whole" or "decimal" ? binding : "";
+        var dateBinding = bound && kind is "whole" or "decimal" or "date" or "time" ? binding : "";
         var dateCell = "<table:table-cell office:value-type=\"date\" office:date-value=\"" + date + "\"" + dateBinding + "/>";
         var numeric = "<table:table-cell office:value-type=\"float\" office:value=\"" + serial + "\"" + binding + "/>";
         var rows = "<table:table-row>" + (dateFirst ? dateCell : "<table:table-cell/>") + "<table:table-cell table:number-columns-repeated=\"2\"/>" + numeric + "</table:table-row>"

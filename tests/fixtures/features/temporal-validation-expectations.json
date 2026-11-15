@@ -1,0 +1,343 @@
+{
+  "license": "MIT; original project-authored temporal validation controls.",
+  "spreadsheets": {
+    "temporal-validation": {
+      "sheet": "Entry",
+      "sheetCount": 1,
+      "date1904": false,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B1": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A2": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B2": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A3": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B3": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A4": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B4": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A5": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B5": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A6": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B6": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A7": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B7": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        },
+        "A8": {
+          "type": "number",
+          "value": "45292.5",
+          "sourceType": "date",
+          "sourceValue": "2024-01-01T12:00:00"
+        },
+        "B8": {
+          "type": "number",
+          "value": "1.625",
+          "sourceType": "time",
+          "sourceValue": "P1DT15H"
+        }
+      },
+      "validations": [
+        {
+          "sheet": "Entry",
+          "rules": [
+            {
+              "range": "A1",
+              "type": "date",
+              "operator": "lessThan",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "B1",
+              "type": "time",
+              "operator": "lessThan",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "A2",
+              "type": "date",
+              "operator": "greaterThan",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "B2",
+              "type": "time",
+              "operator": "greaterThan",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "A3",
+              "type": "date",
+              "operator": "lessThanOrEqual",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "B3",
+              "type": "time",
+              "operator": "lessThanOrEqual",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "A4",
+              "type": "date",
+              "operator": "greaterThanOrEqual",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "B4",
+              "type": "time",
+              "operator": "greaterThanOrEqual",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "A5",
+              "type": "date",
+              "operator": "equal",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "B5",
+              "type": "time",
+              "operator": "equal",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "A6",
+              "type": "date",
+              "operator": "notEqual",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "B6",
+              "type": "time",
+              "operator": "notEqual",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds."
+            },
+            {
+              "range": "A7",
+              "type": "date",
+              "operator": "between",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds.",
+              "second": "45293.75"
+            },
+            {
+              "range": "B7",
+              "type": "time",
+              "operator": "between",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds.",
+              "second": "1.50"
+            },
+            {
+              "range": "A8",
+              "type": "date",
+              "operator": "notBetween",
+              "first": "45292.25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds.",
+              "second": "45293.75"
+            },
+            {
+              "range": "B8",
+              "type": "time",
+              "operator": "notBetween",
+              "first": ".25",
+              "allowEmpty": false,
+              "showInput": false,
+              "showError": true,
+              "errorStyle": "stop",
+              "promptTitle": "",
+              "prompt": "",
+              "errorTitle": "Temporal value",
+              "error": "Keep the authored bounds.",
+              "second": "1.50"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

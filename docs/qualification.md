@@ -43,7 +43,7 @@ the compiler diagnostics. The analyzer is private to the runtime build; developm
 
 The original MIT fixtures in `tests/fixtures/features/boundaries/` exercise strict rejection and
 lossy warnings for spreadsheet protection, vector/SVG/chart/object content, external formulas and
-date validation, and document protected/linked sections, user/database fields, equations and
+early-1900 date-validation bounds, and document protected/linked sections, user/database fields, equations and
 tracked changes. They also check retained surrounding content and target validity. Loss of an
 unsupported subtree’s cached text remains actual content loss.
 

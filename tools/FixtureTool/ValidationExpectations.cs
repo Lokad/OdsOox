@@ -19,6 +19,12 @@ public static class ValidationExpectations
         Require(roots.Length == 1, "Validation workbook root differs."); if (roots.Length != 1) { return errors; }
         var bookPart = Target("", roots[0]); var book = Read(bookPart); var links = Links(bookPart);
         var sheets = book.Descendants(s + "sheet").ToArray();
+        if (intent.TryGetProperty("date1904", out var date1904))
+        {
+            var flag = (string?)book.Root?.Element(s + "workbookPr")?.Attribute("date1904") ?? "false";
+            Require(flag is "true" or "false" or "1" or "0", "Validation date-system flag is invalid.");
+            Require((flag is "true" or "1") == date1904.GetBoolean(), "Validation date system differs.");
+        }
         var specifications = intent.GetProperty("validations").EnumerateArray().ToArray();
         var completeData = intent.TryGetProperty("validationData", out var data) && data.GetBoolean();
         var listSources = completeData ? new ValidationListSources(zip, bookPart, book, links, intent, errors) : null;
