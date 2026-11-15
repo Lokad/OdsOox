@@ -8,10 +8,13 @@ internal sealed record WordRunFormat
     public string? AsianFont { get; init; }
     public string? ComplexFont { get; init; }
     public int? HalfPoints { get; init; }
+    public int? AsianHalfPoints { get; init; }
     public int? ComplexHalfPoints { get; init; }
     public bool? Bold { get; init; }
+    public bool? AsianBold { get; init; }
     public bool? ComplexBold { get; init; }
     public bool? Italic { get; init; }
+    public bool? AsianItalic { get; init; }
     public bool? ComplexItalic { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
@@ -25,12 +28,31 @@ internal sealed record WordRunFormat
     public bool? Hidden { get; init; }
     public bool? UnderlineEnabled { get; init; }
     public string? UnderlineType { get; init; }
+    public bool HasAsianFormatting => AsianHalfPoints is not null || AsianBold is not null || AsianItalic is not null;
+    public bool NeedsAsianFormatting => (AsianHalfPoints ?? HalfPoints) != HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
+    public WordRunFormat ForAsian() => this with { HalfPoints = AsianHalfPoints ?? HalfPoints, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic };
+    public WordRunFormat ForLabel(string text, ConversionContext context)
+    {
+        if (!NeedsAsianFormatting) { return this; }
+        var previous = TextScript.Latin; var latin = false; var asian = false;
+        foreach (var rune in text.EnumerateRunes())
+        {
+            context.CancellationToken.ThrowIfCancellationRequested(); previous = OdtTextScript.Advance(rune, previous);
+            latin |= previous == TextScript.Latin; asian |= previous == TextScript.Asian;
+        }
+        if (latin && asian)
+        {
+            context.Unsupported("Different East Asian and Latin metrics within one native label require loss permission; Latin metrics are retained.");
+            return this;
+        }
+        return asian ? ForAsian() : this;
+    }
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
         Font = child.Font ?? Font, AsianFont = child.AsianFont ?? AsianFont, ComplexFont = child.ComplexFont ?? ComplexFont,
-        HalfPoints = child.HalfPoints ?? HalfPoints, ComplexHalfPoints = child.ComplexHalfPoints ?? ComplexHalfPoints,
-        Bold = child.Bold ?? Bold, ComplexBold = child.ComplexBold ?? ComplexBold,
-        Italic = child.Italic ?? Italic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
+        HalfPoints = child.HalfPoints ?? HalfPoints, AsianHalfPoints = child.AsianHalfPoints ?? AsianHalfPoints, ComplexHalfPoints = child.ComplexHalfPoints ?? ComplexHalfPoints,
+        Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
+        Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
@@ -111,6 +133,8 @@ internal sealed class TextStyles : IDisposable
     private long retained;
     public bool HasListReferences { get; private set; }
     public bool HasLayoutControls { get; private set; }
+    public bool HasAsianFormatting { get; private set; }
+    public void UseAsianFormatting() => HasAsianFormatting = true;
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
     private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
     public WordStyleFormat Default => Initial.Overlay(SourceDefault);

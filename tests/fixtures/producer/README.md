@@ -17,9 +17,9 @@ and authored properties.
 | Input | Strict | Lossy | Lossy warnings |
 | --- | --- | --- | ---: |
 | calc-default.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
-| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 80 |
+| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 74 |
 | calc-odf13.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
-| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 80 |
+| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 74 |
 
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
 properties and pass target validation. Their warnings report omitted settings, style/layout
@@ -30,8 +30,8 @@ diagnosed exclusions. Native fonts also retain supported family hints and DOCX p
 selection and spreadsheet pitch remain diagnosed exclusions. Writer text retains Latin `en-US`,
 East Asian `zh-CN` and complex-script `hi-IN` language metadata.
 Its font selections retain Times New Roman, NSimSun and Lucida Sans in those respective slots,
-with the declared 12 pt complex-script size. East Asian metrics and other unmapped text effects
-still require diagnosed loss.
+with the declared 12 pt complex-script size and 10.5 pt East Asian text. Other unmapped text effects
+still require diagnosed loss; native script segmentation does not preserve future typing behavior.
 The five original RDF inventory statements survive in linked source metadata with live native
 document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML

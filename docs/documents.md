@@ -45,7 +45,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 
 | Formatting | Supported subset |
 | --- | --- |
-| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt Latin/complex sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
+| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
 | Paragraphs | Physical/logical alignment, before/after spacing, left/right and first-line/hanging indents, keep-next/keep-together |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
@@ -60,10 +60,16 @@ Font selections inherit independently through paragraphs, spans, cells, notes, s
 labels. Native `rFonts` retains Latin names in both ASCII/high-ANSI slots, plus East Asian and complex
 slots. This records selections without certifying identical glyph assignment or substitution.
 Complex-script size, normal/bold weight and normal/italic slant inherit and reset independently
-of Latin formatting, using native `szCs`, `bCs` and `iCs`. Numeric weights 400/700 mean normal/bold
-in either channel. Invalid enum values fail. East Asian metrics, relative/percentage sizes, other
-numeric weights, oblique faces and fallback font lists require diagnosed loss. A fallback list
-retains its first family in lossy mode.
+of Latin formatting, using native `szCs`, `bCs` and `iCs`. East Asian metrics use separate runs and
+character styles because DOCX shares their size/weight/slant properties with Latin text. Selection
+follows [ODF 1.4 §20.358, table 23](https://docs.oasis-open.org/office/OpenDocument/v1.4/os/part3-schema/OpenDocument-v1.4-os-part3-schema.html#attribute-style_script-type):
+unmapped scalars inherit the preceding script within the paragraph, initially Latin. This preserves
+current text metrics; inactive script properties and future script-dependent typing behavior can
+differ. Mixed Latin/East Asian native list labels or custom note marks with differing metrics need
+diagnosed loss; lossy mode retains Latin metrics. Explicit script-type overrides remain unsupported.
+Numeric weights 400/700 mean normal/bold in all three channels. Invalid enum values fail. Relative/
+percentage sizes, other numeric weights, oblique faces and fallback font lists require diagnosed
+loss. A fallback list retains its first family in lossy mode.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 

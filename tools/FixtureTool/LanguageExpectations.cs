@@ -14,16 +14,16 @@ public static class LanguageExpectations
         var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
         if (stylePart is null) { return errors; }
         var resolver = new NativeRunProperties(Read(stylePart));
-        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var document = Read(main);
         foreach (var item in intent.EnumerateArray())
         {
-            var found = document.Descendants(w + "r").Where(run => string.Concat(run.Descendants(w + "t").Select(text => text.Value)) == item.GetProperty("text").GetString()).ToArray();
-            if (found.Length != 1) { errors.Add("An intended language run is missing or ambiguous."); continue; }
+            var found = NativeTextSelections.Find(document, item.GetProperty("text").GetString() ?? "",
+                item.TryGetProperty("paragraph", out var paragraph) ? paragraph.GetInt32() : null);
+            if (found.Count != 1) { errors.Add("An intended language run is missing or ambiguous."); continue; }
             foreach (var (property, attribute) in new[] { ("latin", "val"), ("asian", "eastAsia"), ("complex", "bidi") })
             {
                 if (!item.TryGetProperty(property, out var expected)) { continue; }
-                if (!string.Equals(resolver.Language(found[0], attribute), expected.GetString(), StringComparison.OrdinalIgnoreCase))
+                if (!found[0].All(run => string.Equals(resolver.Language(run, attribute), expected.GetString(), StringComparison.OrdinalIgnoreCase)))
                 { errors.Add("Run language differs: " + property); }
             }
         }

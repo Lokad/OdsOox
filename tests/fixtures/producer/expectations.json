@@ -50,6 +50,7 @@
       "runFormatting": [
         { "text": "Purchase note", "complexSize": 24 },
         { "text": "Deliver three widgets 世界.", "complexSize": 24 },
+        { "text": "世界", "size": 21, "bold": false, "italic": false },
         { "text": "Keep the quoted price: 12.50.", "complexSize": 24 }
       ],
       "languages": [

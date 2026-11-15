@@ -71,6 +71,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -86,6 +87,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
+                if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
             }
             foreach (var table in tables.Instances)
             {
@@ -97,6 +99,16 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+            async Task AsianStyleAsync(string? id, string name, WordRunFormat format)
+            {
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", "character").ConfigureAwait(false);
+                await Attribute(writer, "styleId", AsianStyleId(id)).ConfigureAwait(false);
+                await Value(writer, "name", name).ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, format.ForAsian(), null).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
         }).ConfigureAwait(false);
         if (styles.HasFontHints)
         {
@@ -372,6 +384,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     }
 
     public static Task Start(XmlWriter writer, string element) => writer.WriteStartElementAsync("w", element, Main);
+    public static string AsianStyleId(string? id) => id is null ? "ADefault" : "A" + id;
     public static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
     public static async Task Value(XmlWriter writer, string name, string value)
     {

@@ -1,0 +1,25 @@
+{
+  "documents": {
+    "asian-formatting": {
+      "paragraphs": ["Latin漢字.", "OuterBold漢小大ATail", "𠀀", "かなカナ한글"],
+      "fontFaces": [
+        { "text": "Latin漢字.", "font": "Times New Roman" },
+        { "text": "Latin漢字.", "script": "asian", "font": "Arial" }
+      ],
+      "runFormatting": [
+        { "text": "Latin", "size": 24, "bold": false, "italic": false, "complexSize": 28 },
+        { "text": "漢字", "size": 21, "bold": true, "italic": true, "complexSize": 28 },
+        { "text": ".", "size": 24, "bold": false, "italic": false },
+        { "text": "Outer", "size": 24, "bold": false, "italic": false },
+        { "text": "Bold", "size": 28, "bold": true, "italic": true },
+        { "text": "漢", "paragraph": 1, "size": 21, "bold": true, "italic": true },
+        { "text": "小", "size": 18, "bold": false, "italic": false },
+        { "text": "大", "size": 21, "bold": true, "italic": true },
+        { "text": "A", "size": 28, "bold": true, "italic": true },
+        { "text": "Tail", "size": 24, "bold": false, "italic": false },
+        { "text": "𠀀", "size": 21, "bold": true, "italic": true },
+        { "text": "かなカナ한글", "size": 21, "bold": true, "italic": true }
+      ]
+    }
+  }
+}

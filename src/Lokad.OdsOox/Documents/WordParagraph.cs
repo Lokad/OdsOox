@@ -1,3 +1,4 @@
+using System.Buffers;
 using System.Text;
 using System.Xml;
 
@@ -14,6 +15,7 @@ internal sealed class WordParagraph : IDisposable
     private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image)> markers = [];
     private readonly WordRunFormat paragraphDefault;
     private readonly WordRunFormat textDefault;
+    private readonly bool trackScripts;
     private WordRunFormat font;
     private string? style;
     private WordRunFormat? bufferedFont;
@@ -23,13 +25,15 @@ internal sealed class WordParagraph : IDisposable
     private WordHyperlink? openLink;
     private (WordRunFormat Font, string? Style, WordHyperlink? Link)? pendingSpace;
     private bool content;
+    private TextScript textScript = TextScript.Latin;
 
-    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
     {
         this.writer = writer;
         this.font = font;
         this.paragraphDefault = paragraphDefault;
         this.textDefault = textDefault;
+        this.trackScripts = trackScripts;
         this.context = context;
         this.links = links;
         reservation = context.Reserve(budget, 64 * 1024);
@@ -181,6 +185,7 @@ internal sealed class WordParagraph : IDisposable
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         content = true;
+        textScript = TextScript.Latin;
     }
 
     public async Task NoteAsync(DocumentNote note, WordRunFormat patch, string? citationStyle, bool body)
@@ -189,7 +194,8 @@ internal sealed class WordParagraph : IDisposable
         await FlushAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await WritePropertiesAsync(EffectiveFont.Overlay(patch), citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
+        var noteFont = EffectiveFont.Overlay(patch);
+        await WritePropertiesAsync(note.Mark is { } label ? noteFont.ForLabel(label, context) : noteFont, citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
         if (!body || note.Mark is null)
         {
             await DocxWriter.Start(writer, (note.Endnote ? "endnote" : "footnote") + (body ? "Ref" : "Reference")).ConfigureAwait(false);
@@ -205,6 +211,7 @@ internal sealed class WordParagraph : IDisposable
             await DocxWriter.Start(writer, "t").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(mark).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            if (trackScripts) { foreach (var rune in mark.EnumerateRunes()) { textScript = OdtTextScript.Advance(rune, textScript); } }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         content = true;
@@ -294,14 +301,51 @@ internal sealed class WordParagraph : IDisposable
     {
         if (buffer.Length == 0 || bufferedFont is null) { return; }
         await SwitchLinkAsync(bufferedLink).ConfigureAwait(false);
-        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await WritePropertiesAsync(bufferedFont, bufferedStyle, 0, false).ConfigureAwait(false);
-        await DocxWriter.Start(writer, "t").ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
-        await writer.WriteStringAsync(buffer.ToString()).ConfigureAwait(false);
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        var text = buffer.ToString();
+        if (!bufferedFont.NeedsAsianFormatting)
+        {
+            if (trackScripts) { foreach (var rune in text.EnumerateRunes()) { textScript = OdtTextScript.Advance(rune, textScript); } }
+            await RunAsync(text, bufferedFont, bufferedStyle).ConfigureAwait(false);
+        }
+        else
+        {
+            // The paragraph owner covers this bounded snapshot, one substring and the
+            // selected format through each awaited write; source text never accumulates.
+            var asianFont = bufferedFont.ForAsian(); var asianId = DocxWriter.AsianStyleId(bufferedStyle);
+            var start = 0;
+            while (start < text.Length)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var end = Segment(start, out var asian);
+                await RunAsync(start == 0 && end == text.Length ? text : text[start..end], asian ? asianFont : bufferedFont, asian ? asianId : bufferedStyle).ConfigureAwait(false);
+                start = end;
+            }
+            int Segment(int start, out bool asian)
+            {
+                var end = start; asian = false;
+                while (end < text.Length)
+                {
+                    if (Rune.DecodeFromUtf16(text.AsSpan(end), out var rune, out var consumed) != OperationStatus.Done)
+                    { context.Invalid("A text run contains an incomplete Unicode scalar."); }
+                    var script = OdtTextScript.Advance(rune, textScript); var selected = script == TextScript.Asian;
+                    if (end == start) { asian = selected; }
+                    else if (selected != asian) { break; }
+                    textScript = script; end += consumed;
+                }
+                return end;
+            }
+        }
         buffer.Clear();
+
+        async Task RunAsync(string text, WordRunFormat format, string? id)
+        {
+            await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+            await WritePropertiesAsync(format, id, 0, false).ConfigureAwait(false);
+            await DocxWriter.Start(writer, "t").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
+            await writer.WriteStringAsync(text).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
     }
 
     public async Task FinishAsync()

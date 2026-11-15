@@ -258,18 +258,6 @@ public sealed class ScriptFontTests
         Assert.Equal("Arial", Selected(output, "keep", attribute));
     }
 
-    [Theory]
-    [InlineData("font-size-asian", "10.5pt")]
-    public async Task FontSelectionNeverHidesOtherUnmappedScriptProperties(string property, string value)
-    {
-        using var input = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", ParagraphStyle("font-family-asian=\"Arial\" style:" + property + "=\"" + value + "\""), "");
-        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        input.Position = 0; var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
-        Assert.Single(sink.Diagnostics); Assert.Equal("Arial", Selected(output, "keep", "eastAsia"));
-    }
-
     [Fact]
     public async Task OutstandingScriptFontWritesRemainOwnedThroughCancellationAndPermitReplay()
     {

@@ -419,5 +419,12 @@
     "source": "tests/fixtures/features/complex-formatting.odt.xml",
     "expectations": "tests/fixtures/features/complex-formatting-expectations.json",
     "intents": ["complex-formatting"]
+  },
+  {
+    "name": "asian-formatting",
+    "family": "odt",
+    "source": "tests/fixtures/features/asian-formatting.odt.xml",
+    "expectations": "tests/fixtures/features/asian-formatting-expectations.json",
+    "intents": ["asian-formatting"]
   }
 ]

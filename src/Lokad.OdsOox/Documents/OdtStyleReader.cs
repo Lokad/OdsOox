@@ -163,6 +163,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Style && name == "font-size-complex") { format = format with { ComplexHalfPoints = FontSize(value) }; }
             else if (ns == Style && name == "font-weight-complex") { format = format with { ComplexBold = FontWeight(value) }; }
             else if (ns == Style && name == "font-style-complex") { format = format with { ComplexItalic = FontStyle(value) }; }
+            else if (ns == Style && name == "font-size-asian") { format = format with { AsianHalfPoints = FontSize(value) }; }
+            else if (ns == Style && name == "font-weight-asian") { format = format with { AsianBold = FontWeight(value) }; }
+            else if (ns == Style && name == "font-style-asian") { format = format with { AsianItalic = FontStyle(value) }; }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
@@ -178,6 +181,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (!TextLanguage.IsAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
+        if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
         return (format, aliases);
     }
 

@@ -56,6 +56,7 @@ Names below use the suffix `.odt.xml`.
 | languages | Three script-language slots, property inheritance, full/script/variant tags and live style bindings; separate `language-expectations.json` |
 | script-fonts | Three font selections, declaring-part/common aliases, nested inheritance/restoration and live style/font-table bindings; separate `script-font-expectations.json` |
 | complex-formatting | Independent Latin/complex sizes, bold/slant, inherited resets and numeric weight aliases; separate `complex-formatting-expectations.json` |
+| asian-formatting | Script-selected sizes, bold/slant, nested resets, supplementary CJK and text intent across native run splits; separate `asian-formatting-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
