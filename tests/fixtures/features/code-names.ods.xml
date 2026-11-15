@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <!-- Original MIT fixture: code identities are independent of visible sheet names and cell data. -->
+  <office:body><office:spreadsheet>
+    <table:table table:name="Orders" table:style-name="Layout"><table:table-column table:number-columns-repeated="2"/><table:table-row>
+      <table:table-cell office:value-type="float" office:value="7"/>
+      <table:table-cell table:formula="of:=[.A1]*2" office:value-type="float" office:value="99"/>
+    </table:table-row></table:table>
+    <table:table table:name="Archive"><table:table-column/><table:table-row><table:table-cell office:value-type="string" office:string-value="Keep archive"/></table:table-row></table:table>
+    <table:table table:name="Empty"><table:table-column/><table:table-row><table:table-cell office:value-type="float" office:value="0"/></table:table-row></table:table>
+    <table:table table:name="Unbound"><table:table-column/><table:table-row><table:table-cell office:value-type="string" office:string-value="No code identity"/></table:table-row></table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

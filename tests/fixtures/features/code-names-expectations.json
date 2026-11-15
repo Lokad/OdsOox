@@ -1,0 +1,22 @@
+{
+  "license": "MIT; original workbook and sheet identity intent, independent from display names and cell data.",
+  "spreadsheets": {
+    "orders": {
+      "sheet": "Orders", "sheetCount": 4,
+      "workbookCodeName": "ThisBook", "sheetCodeName": "OrderCode",
+      "cells": {"A1": {"type": "number", "value": "7"}, "B1": {"type": "number", "value": "99", "formula": "A1*2"}}
+    },
+    "archive": {
+      "sheet": "Archive", "sheetCount": 4, "sheetCodeName": "Archive_x0041_",
+      "cells": {"A1": {"type": "string", "value": "Keep archive"}}
+    },
+    "empty": {
+      "sheet": "Empty", "sheetCount": 4, "sheetCodeName": null,
+      "cells": {"A1": {"type": "number", "value": "0"}}
+    },
+    "unbound": {
+      "sheet": "Unbound", "sheetCount": 4, "sheetCodeName": null,
+      "cells": {"A1": {"type": "string", "value": "No code identity"}}
+    }
+  }
+}

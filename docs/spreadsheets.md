@@ -330,6 +330,13 @@ explicit views override these defaults. With no saved views, display configurati
 native view. Configuration flags require unique typed Boolean values. Unmapped configuration
 requires loss permission and one omission warning per configuration group.
 
+`ScriptConfiguration` preserves workbook (`*doc*`) and sheet `CodeName` strings independently of
+visible sheet names. Empty and unassigned identities stay absent. Names use Office's identifier
+profile with at most 31 UTF-16 units. Incompatible or case-insensitively colliding names require
+loss permission and are omitted without renaming. Missing sheet bindings, duplicate entries/properties
+and malformed scalars fail.
+These are code identities; conversion does not preserve or execute macro projects.
+
 `LoadReadonly` maps the workbook's read-only recommendation. `ModifyPasswordHash` preserves a
 nonzero legacy 16-bit password-to-modify verifier; zero means no verifier. The two settings are
 independent of sheet protection and calculation. Office requires a reservation name with a legacy

@@ -590,5 +590,12 @@
     "source": "tests/fixtures/features/conditional-protection.ods.xml",
     "expectations": "tests/fixtures/features/conditional-protection-expectations.json",
     "intents": ["protected", "open"]
+  },
+  {
+    "name": "code-names",
+    "family": "ods",
+    "source": "tests/fixtures/features/code-names.ods.xml",
+    "expectations": "tests/fixtures/features/code-names-expectations.json",
+    "intents": ["orders", "archive", "empty", "unbound"]
   }
 ]

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3">
+  <office:settings><config:config-item-set config:name="ooo:configuration-settings">
+    <config:config-item config:name="AutoCalculate" config:type="boolean">false</config:config-item>
+    <config:config-item-map-named config:name="ScriptConfiguration">
+      <config:config-item-map-entry config:name="Archive"><config:config-item config:name="CodeName" config:type="string">Archive_x0041_</config:config-item></config:config-item-map-entry>
+      <config:config-item-map-entry config:name="Empty"><config:config-item config:name="CodeName" config:type="string"/></config:config-item-map-entry>
+      <config:config-item-map-entry config:name="Orders"><config:config-item config:name="CodeName" config:type="string">OrderCode</config:config-item></config:config-item-map-entry>
+      <config:config-item-map-entry config:name="*doc*"><config:config-item config:name="CodeName" config:type="string">ThisBook</config:config-item></config:config-item-map-entry>
+    </config:config-item-map-named>
+  </config:config-item-set></office:settings>
+</office:document-settings>

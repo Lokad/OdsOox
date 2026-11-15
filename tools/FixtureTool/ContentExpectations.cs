@@ -85,6 +85,8 @@ public static class ContentExpectations
             if (!internalWorkbook) { return; }
             var workbookPart = Uri.UnescapeDataString(workbookUri.AbsolutePath.TrimStart('/'));
             var workbook = ReadXml(workbookPart);
+            if (intent.TryGetProperty("workbookCodeName", out var workbookCodeName))
+            { Require((string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("codeName") == workbookCodeName.GetString(), "The workbook code name differs."); }
             if (intent.TryGetProperty("fileSharing", out var sharing))
             { errors.AddRange(FileSharingExpectations.Check(workbook, sharing)); }
             var sheets = workbook.Descendants(s + "sheet").ToArray();
@@ -120,6 +122,8 @@ public static class ContentExpectations
                 .Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id"));
             var target = new Uri(workbookUri, (string?)relationship.Attribute("Target") ?? "");
             var worksheet = ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
+            if (intent.TryGetProperty("sheetCodeName", out var sheetCodeName))
+            { Require((string?)worksheet.Root?.Element(s + "sheetPr")?.Attribute("codeName") == sheetCodeName.GetString(), "The worksheet code name differs."); }
             var hyperlinkNodes = worksheet.Descendants(s + "hyperlink").ToArray();
             var worksheetName = Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/'));
             var lastSlash = worksheetName.LastIndexOf('/');

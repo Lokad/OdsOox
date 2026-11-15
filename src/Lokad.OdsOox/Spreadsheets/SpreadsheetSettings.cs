@@ -11,6 +11,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private readonly IMemoryReservation retained = context.Reserve(budget, 0);
     private readonly List<WorkbookView> views = [];
     private readonly HashSet<string> configurationSeen = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScriptIdentity> scripts = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, ScriptIdentity> codeNameOwners = new(StringComparer.OrdinalIgnoreCase);
     private WorkbookView? defaults;
     private bool configurationLoss;
     private long bytes;
@@ -18,6 +20,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public bool? AutomaticCalculation { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
+    public string? WorkbookCodeName => CodeName("*doc*");
+    public string? CodeName(string sheet) => scripts.TryGetValue(sheet, out var identity) ? identity.Name : null;
     public SpreadsheetViewport Viewport { get; } = new(context);
 
     public async Task ReadAsync(OdfPackage package)
@@ -26,13 +30,14 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         await using var stream = await package.OpenPartAsync("settings.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var groups = new Group[7]; var root = false; var settings = false; var viewSet = false; var configurationSet = false; var indexed = false;
-        WorkbookView? view = null; SheetView? sheet = null;
+        WorkbookView? view = null; SheetView? sheet = null; ScriptIdentity? script = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var r = xml.Reader;
             if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in spreadsheet settings."); }
             if (r.NodeType != XmlNodeType.Element) { continue; }
             var depth = r.Depth; var parent = depth > 0 && depth <= groups.Length ? groups[depth - 1] : Group.None;
+            if (parent == Group.Configuration) { context.Sheet = null; }
             if (depth == 0)
             {
                 if (root || !xml.Is(OdfPackage.Office, "document-settings")) { context.Invalid("The settings XML root is invalid."); }
@@ -49,6 +54,24 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
                 if (configurationSet) { context.Invalid("The spreadsheet configuration settings set is duplicated."); }
                 configurationSet = true;
                 xml.CheckAttributes((Config, "name")); groups[depth] = Group.Configuration;
+            }
+            else if (parent == Group.Configuration && xml.Is(Config, "config-item-map-named") && r.GetAttribute("name", Config) == "ScriptConfiguration")
+            {
+                if (!configurationSeen.Add("ScriptConfiguration")) { context.Invalid("The spreadsheet script configuration is duplicated."); }
+                Retain(0); xml.CheckAttributes((Config, "name")); groups[depth] = Group.Scripts;
+            }
+            else if (parent == Group.Scripts && xml.Is(Config, "config-item-map-entry"))
+            {
+                var name = r.GetAttribute("name", Config);
+                if (string.IsNullOrEmpty(name)) { context.Invalid("A script configuration entry requires a nonempty workbook or sheet name."); }
+                context.Sheet = name == "*doc*" ? null : name;
+                Retain(name.Length); script = new();
+                if (!scripts.TryAdd(name, script)) { context.Invalid("A script configuration entry is duplicated."); }
+                xml.CheckAttributes((Config, "name")); groups[depth] = Group.Script;
+            }
+            else if (parent == Group.Script && xml.Is(Config, "config-item") && r.GetAttribute("name", Config) == "CodeName")
+            {
+                await ReadCodeNameAsync(xml, Current(script)).ConfigureAwait(false);
             }
             else if (parent == Group.Configuration)
             {
@@ -107,6 +130,34 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             foreach (var (name, table) in item.Tables)
             { context.CancellationToken.ThrowIfCancellationRequested(); context.Sheet = name; PrepareZoom(table); PrepareSplit(table); }
             context.Sheet = null;
+        }
+    }
+
+    private async Task ReadCodeNameAsync(XmlPart xml, ScriptIdentity identity)
+    {
+        if (identity.Seen) { context.Invalid("A script code name is duplicated."); } identity.Seen = true;
+        if (xml.Reader.GetAttribute("type", Config) != "string") { context.Invalid("A script code name requires a string scalar type."); }
+        xml.CheckAttributes((Config, "name"), (Config, "type"));
+        using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+        var value = text.Value;
+        if (value.Length == 0) { return; }
+        // Office's identifier profile is narrower than the schema's unrestricted string.
+        if (value.Length > 31 || !Start(value[0]) || !Continuation(value.AsSpan(1)))
+        { context.Unsupported("This script code name is outside the qualified native identifier profile and is omitted without renaming."); return; }
+        Retain(value.Length);
+        if (!codeNameOwners.TryAdd(value, identity))
+        {
+            codeNameOwners[value].Name = null;
+            context.Unsupported("Colliding workbook or worksheet code names are omitted without renaming.");
+            return;
+        }
+        identity.Name = value;
+
+        static bool Start(char c) => c is >= 'A' and <= 'Z' or >= 'a' and <= 'z' or >= '\u0080';
+        static bool Continuation(ReadOnlySpan<char> value)
+        {
+            foreach (var c in value) { if (!Start(c) && c is not (>= '0' and <= '9' or '_')) { return false; } }
+            return true;
         }
     }
 
@@ -248,6 +299,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
 
     public void Match(string name, int index)
     {
+        if (scripts.TryGetValue(name, out var script)) { script.Matched = true; }
         foreach (var view in views)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -273,7 +325,13 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     }
     public void Validate()
     {
-        if (views.Count != 0) { context.Part = "settings.xml"; context.Sheet = null; context.Cell = null; }
+        if (views.Count != 0 || scripts.Count != 0) { context.Part = "settings.xml"; context.Sheet = null; context.Cell = null; }
+        foreach (var (name, script) in scripts)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (name != "*doc*" && !script.Matched) { context.Sheet = name; context.Invalid("A script code name refers to a missing worksheet."); }
+        }
+        if (scripts.Count != 0) { context.Sheet = null; }
         foreach (var view in views)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -318,7 +376,13 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private T Current<T>(T? value) where T : class { if (value is null) { context.Invalid("A spreadsheet view has no enclosing definition."); } return value; }
     private void Retain(int characters) { bytes = checked(bytes + 16384 + characters * 8L); context.Grow(retained, bytes); }
     public void Dispose() => retained.Dispose();
-    private enum Group { None, Document, Settings, Configuration, ViewSet, Views, View, Tables, Table }
+    private sealed class ScriptIdentity
+    {
+        public string? Name { get; set; }
+        public bool Seen { get; set; }
+        public bool Matched { get; set; }
+    }
+    private enum Group { None, Document, Settings, Configuration, Scripts, Script, ViewSet, Views, View, Tables, Table }
 }
 
 internal class ViewProperties

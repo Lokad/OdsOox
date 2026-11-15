@@ -22,11 +22,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
-            if (print is not null) { await XlsxPrintWriter.StartAsync(writer, print, filter?.Active == true).ConfigureAwait(false); }
-            else if (filter?.Active == true)
+            var codeName = settings.CodeName(name);
+            if (print is not null || filter?.Active == true || codeName is not null)
             {
                 await writer.WriteStartElementAsync(null, "sheetPr", Main).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "filterMode", null, "1").ConfigureAwait(false);
+                if (codeName is not null) { await writer.WriteAttributeStringAsync(null, "codeName", null, codeName).ConfigureAwait(false); }
+                if (filter?.Active == true) { await writer.WriteAttributeStringAsync(null, "filterMode", null, "1").ConfigureAwait(false); }
+                if (print is not null)
+                {
+                    await writer.WriteStartElementAsync(null, "pageSetUpPr", Main).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "fitToPage", null, print.Layout.FitWidth is not null || print.Layout.FitHeight is not null ? "1" : "0").ConfigureAwait(false);
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await XlsxViewWriter.WorksheetAsync(writer, settings, name, index, context).ConfigureAwait(false);
@@ -367,6 +374,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
+            if (settings.WorkbookCodeName is { } codeName) { await writer.WriteAttributeStringAsync(null, "codeName", null, codeName).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await XlsxViewWriter.WorkbookAsync(writer, settings, context).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "sheets", Main).ConfigureAwait(false);
