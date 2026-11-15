@@ -1,0 +1,246 @@
+{
+  "license": "MIT; original permission intent. All sheetPermissions booleans describe allowed operations, the inverse of native protection flags.",
+  "spreadsheets": {
+    "mixed": {
+      "sheet": "Mixed",
+      "sheetCount": 5,
+      "sheetProtection": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "7",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "99",
+          "formula": "A1*2",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "C1": {
+          "type": "string",
+          "value": "Mixed editable cell",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A4": {
+          "type": "number",
+          "value": "70",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      },
+      "sheetPermissions": {
+        "selectLockedCells": false,
+        "selectUnlockedCells": true,
+        "insertColumns": true,
+        "insertRows": false,
+        "deleteColumns": false,
+        "deleteRows": true,
+        "autoFilter": true,
+        "pivotTables": false
+      },
+      "sheetPassword": "secret"
+    },
+    "inverse": {
+      "sheet": "Inverse",
+      "sheetCount": 5,
+      "sheetProtection": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "11",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "88",
+          "formula": "A1*2",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "C1": {
+          "type": "string",
+          "value": "Inverse editable cell",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A4": {
+          "type": "number",
+          "value": "110",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      },
+      "sheetPermissions": {
+        "selectLockedCells": true,
+        "selectUnlockedCells": false,
+        "insertColumns": false,
+        "insertRows": true,
+        "deleteColumns": true,
+        "deleteRows": false,
+        "autoFilter": false,
+        "pivotTables": true
+      }
+    },
+    "empty": {
+      "sheet": "Empty",
+      "sheetCount": 5,
+      "sheetProtection": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "13",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "77",
+          "formula": "A1*2",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "C1": {
+          "type": "string",
+          "value": "Empty permission element",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A4": {
+          "type": "number",
+          "value": "130",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      },
+      "sheetPermissions": {
+        "selectLockedCells": false,
+        "selectUnlockedCells": false,
+        "insertColumns": false,
+        "insertRows": false,
+        "deleteColumns": false,
+        "deleteRows": false,
+        "autoFilter": false,
+        "pivotTables": false
+      }
+    },
+    "inactive": {
+      "sheet": "Inactive",
+      "sheetCount": 5,
+      "sheetProtection": false,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "17",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "66",
+          "formula": "A1*2",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "C1": {
+          "type": "string",
+          "value": "Inactive permissions",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A4": {
+          "type": "number",
+          "value": "170",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      },
+      "sheetPermissions": {
+        "selectLockedCells": true,
+        "selectUnlockedCells": true,
+        "insertColumns": true,
+        "insertRows": true,
+        "deleteColumns": true,
+        "deleteRows": true,
+        "autoFilter": true,
+        "pivotTables": true
+      }
+    },
+    "default": {
+      "sheet": "Default",
+      "sheetCount": 5,
+      "sheetProtection": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "19",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "B1": {
+          "type": "number",
+          "value": "55",
+          "formula": "A1*2",
+          "protection": {
+            "locked": true,
+            "formulaHidden": true
+          }
+        },
+        "C1": {
+          "type": "string",
+          "value": "Absent permission element",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        },
+        "A4": {
+          "type": "number",
+          "value": "190",
+          "protection": {
+            "locked": false,
+            "formulaHidden": false
+          }
+        }
+      }
+    }
+  }
+}

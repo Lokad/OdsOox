@@ -576,5 +576,12 @@
     "source": "tests/fixtures/features/sheet-password.ods.xml",
     "expectations": "tests/fixtures/features/sheet-password-expectations.json",
     "intents": ["secret", "public", "zero", "inactive"]
+  },
+  {
+    "name": "permissions",
+    "family": "ods",
+    "source": "tests/fixtures/features/permissions.ods.xml",
+    "expectations": "tests/fixtures/features/permissions-expectations.json",
+    "intents": ["mixed", "inverse", "empty", "inactive", "default"]
   }
 ]

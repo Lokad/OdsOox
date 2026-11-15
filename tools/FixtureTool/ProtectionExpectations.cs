@@ -12,7 +12,9 @@ public static class ProtectionExpectations
 
     public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled) => Sheet(worksheet, enabled, null);
 
-    public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled, string? password)
+    public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled, string? password) => Sheet(worksheet, enabled, password, default);
+
+    public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled, string? password, JsonElement permissions)
     {
         var errors = new List<string>();
         var nodes = worksheet.Root?.Elements(S + "sheetProtection").ToArray() ?? [];
@@ -29,15 +31,16 @@ public static class ProtectionExpectations
         else if (verifier is not null) { errors.Add("Password-free worksheet acquired a password verifier."); }
         if (protection?.Attributes().Any(a => a.Name.LocalName is "hashValue" or "algorithmName" or "saltValue" or "spinCount") == true)
         { errors.Add("Worksheet acquired an unrequested password algorithm."); }
-        if (enabled)
+        if (enabled || permissions.ValueKind == JsonValueKind.Object)
         {
-            foreach (var name in new[] { "objects", "scenarios", "formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables" })
+            foreach (var name in new[] { "objects", "scenarios", "formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables", "selectLockedCells", "selectUnlockedCells" })
             {
-                var fallback = name is not ("objects" or "scenarios");
-                if (!Flag(protection, name, fallback)) { errors.Add("A protected worksheet permits " + name + "."); }
+                var selection = name is "selectLockedCells" or "selectUnlockedCells";
+                var allowed = permissions.ValueKind == JsonValueKind.Object && permissions.TryGetProperty(name, out var expected)
+                    ? expected.GetBoolean() : selection;
+                var fallback = name is not ("objects" or "scenarios") && !selection;
+                if (Flag(protection, name, fallback) == allowed) { errors.Add("Worksheet permission differs: " + name + "."); }
             }
-            foreach (var name in new[] { "selectLockedCells", "selectUnlockedCells" })
-            { if (Flag(protection, name, false)) { errors.Add("Worksheet cell selection is prohibited: " + name + "."); } }
         }
         return errors;
     }

@@ -260,6 +260,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             {
                 await formulas.ReadNamesAsync(xml, sheet - 1).ConfigureAwait(false);
             }
+            else if (reader.NodeType == XmlNodeType.Element && reader.Depth == depth + 1 && SheetProtection.IsPermissions(xml))
+            {
+                protection = await protection.ReadPermissionsAsync(xml, context).ConfigureAwait(false);
+            }
             else if (reader.NodeType == XmlNodeType.Element)
             {
                 context.Unsupported("A sheet feature is outside the supported profile.");

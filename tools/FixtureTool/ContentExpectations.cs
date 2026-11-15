@@ -174,7 +174,8 @@ public static class ContentExpectations
             if (intent.TryGetProperty("sheetProtection", out var protection))
             {
                 var password = intent.TryGetProperty("sheetPassword", out var sheetPassword) ? sheetPassword.GetString() : null;
-                errors.AddRange(ProtectionExpectations.Sheet(worksheet, protection.GetBoolean(), password));
+                var permissions = intent.TryGetProperty("sheetPermissions", out var sheetPermissions) ? sheetPermissions : default;
+                errors.AddRange(ProtectionExpectations.Sheet(worksheet, protection.GetBoolean(), password, permissions));
             }
             var native = nativeContract && intent.TryGetProperty("native", out var nativeIntent) ? nativeIntent : default;
             if (native.ValueKind == JsonValueKind.Object && native.TryGetProperty("automaticRowHeights", out var automatic) && automatic.GetBoolean())
