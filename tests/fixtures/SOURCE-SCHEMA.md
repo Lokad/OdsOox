@@ -104,3 +104,7 @@ findings and rendered pages are separate evidence.
 The password-free spreadsheet protection feature content, common styles and manifest pass ODF
 1.3 RNG (Jing -i). Its row-default protection on blank cells follows ODF §19.619; the reference
 import/export precedence disagreement remains a separate semantic finding.
+
+The workbook file-sharing feature and four independent recommendation/password controls pass
+ODF 1.3 RNG (content, settings and manifest; Jing -i). Stored verifier values and stale caches are
+authored data; schema conformance does not waive reference re-export losses or replace editing checks.

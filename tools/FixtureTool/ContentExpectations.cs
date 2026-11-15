@@ -85,6 +85,8 @@ public static class ContentExpectations
             if (!internalWorkbook) { return; }
             var workbookPart = Uri.UnescapeDataString(workbookUri.AbsolutePath.TrimStart('/'));
             var workbook = ReadXml(workbookPart);
+            if (intent.TryGetProperty("fileSharing", out var sharing))
+            { errors.AddRange(FileSharingExpectations.Check(workbook, sharing)); }
             var sheets = workbook.Descendants(s + "sheet").ToArray();
             Require(sheets.Length == (intent.TryGetProperty("sheetCount", out var count) ? count.GetInt32() : 1), "Sheet count differs.");
             var selected = sheets.Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();

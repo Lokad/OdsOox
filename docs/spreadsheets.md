@@ -313,6 +313,13 @@ explicit views override these defaults. With no saved views, display configurati
 native view. Configuration flags require unique typed Boolean values. Unmapped configuration
 requires loss permission and one omission warning per configuration group.
 
+`LoadReadonly` maps the workbook's read-only recommendation. `ModifyPasswordHash` preserves a
+nonzero legacy 16-bit password-to-modify verifier; zero means no verifier. The two settings are
+independent of sheet protection and calculation. Office requires a reservation name with a legacy
+verifier, so the converter writes `Unknown` when the source supplies no such identity. No host
+user information is consulted. Other verifier forms require explicit loss permission; the
+recommendation survives their omission. These editing controls do not encrypt cell contents.
+
 ## Properties
 
 Optional `meta.xml` follows the shared [document-property mappings and limits](properties.md).

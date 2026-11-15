@@ -351,6 +351,20 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         await WritePartAsync("xl/workbook.xml", async writer =>
         {
             await writer.WriteStartElementAsync(null, "workbook", Main).ConfigureAwait(false);
+            if (settings.ReadOnlyRecommended || settings.ModifyPasswordHash != 0)
+            {
+                await writer.WriteStartElementAsync(null, "fileSharing", Main).ConfigureAwait(false);
+                if (settings.ReadOnlyRecommended)
+                { await writer.WriteAttributeStringAsync(null, "readOnlyRecommended", null, "1").ConfigureAwait(false); }
+                if (settings.ModifyPasswordHash != 0)
+                {
+                    // Office requires this label with a legacy verifier. Calc's
+                    // settings supply no reservation identity; never use host user data.
+                    await writer.WriteAttributeStringAsync(null, "userName", null, "Unknown").ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "reservationPassword", null, settings.ModifyPasswordHash.ToString("X4", CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);

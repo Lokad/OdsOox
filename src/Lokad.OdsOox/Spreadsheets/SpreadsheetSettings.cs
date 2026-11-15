@@ -16,6 +16,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private long bytes;
     public IReadOnlyList<WorkbookView> Views => views;
     public bool? AutomaticCalculation { get; private set; }
+    public bool ReadOnlyRecommended { get; private set; }
+    public ushort ModifyPasswordHash { get; private set; }
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -106,7 +108,13 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private async Task ReadConfigurationAsync(XmlPart xml)
     {
         var name = xml.Reader.GetAttribute("name", Config);
-        if (!xml.Is(Config, "config-item") || name is not ("AutoCalculate" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet"))
+        if (name == "ModifyPasswordInfo")
+        {
+            context.Unsupported("This password-to-modify verifier has no qualified XLSX mapping and is omitted; the read-only recommendation is preserved separately.");
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return;
+        }
+        if (!xml.Is(Config, "config-item") || name is not ("AutoCalculate" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ModifyPasswordHash"))
         {
             if (!configurationLoss)
             {
@@ -118,11 +126,24 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         }
         if (configurationSeen.Count == 0) { Retain(0); }
         if (!configurationSeen.Add(name)) { context.Invalid("A spreadsheet configuration property is duplicated."); }
-        if (xml.Reader.GetAttribute("type", Config) != "boolean") { context.Invalid("A spreadsheet configuration flag requires the boolean scalar type."); }
+        var hash = name == "ModifyPasswordHash";
+        if (xml.Reader.GetAttribute("type", Config) != (hash ? "int" : "boolean"))
+        { context.Invalid("A spreadsheet configuration property has the wrong scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
-        if (!OdfLexical.TryBoolean(text.Value.AsSpan().Trim(), out var value)) { context.Invalid("A spreadsheet configuration flag is invalid."); }
+        var scalar = text.Value.AsSpan().Trim(" \t\r\n");
+        if (hash)
+        {
+            if (!int.TryParse(scalar, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var verifier))
+            { context.Invalid("A password-to-modify verifier is invalid for its integer scalar type."); }
+            if (verifier < 0 || verifier > ushort.MaxValue)
+            { context.Unsupported("This password-to-modify verifier exceeds the compatible legacy XLSX range and is omitted; the read-only recommendation is preserved separately."); }
+            else { ModifyPasswordHash = (ushort)verifier; }
+            return;
+        }
+        if (!OdfLexical.TryBoolean(scalar, out var value)) { context.Invalid("A spreadsheet configuration flag is invalid."); }
         if (name == "AutoCalculate") { AutomaticCalculation = value; return; }
+        if (name == "LoadReadonly") { ReadOnlyRecommended = value; return; }
         defaults ??= new();
         switch (name)
         {
@@ -175,7 +196,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
         var value = text.Value;
-        var scalar = value.AsSpan().Trim(); var number = 0; var flag = false;
+        var scalar = value.AsSpan().Trim(" \t\r\n"); var number = 0; var flag = false;
         if (expected is "int" or "short")
         {
             if (scalar.IsEmpty || !int.TryParse(scalar, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out number) || number < 0

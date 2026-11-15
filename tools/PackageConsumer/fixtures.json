@@ -549,5 +549,15 @@
       "unprotected",
       "explicit-false"
     ]
+  },
+  {
+    "name": "file-sharing",
+    "family": "ods",
+    "source": "tests/fixtures/features/file-sharing.ods.xml",
+    "expectations": "tests/fixtures/features/file-sharing-expectations.json",
+    "intents": [
+      "file-sharing",
+      "file-sharing-other"
+    ]
   }
 ]

@@ -7,6 +7,8 @@
 - Spreadsheet support includes typed values, styles, rich text, formulas/scoped names,
   merges, printing/views, password-free protection, PNG/JPEG pictures, notes, validation, filters,
   conditional styles and properties.
+- Workbook settings preserve independent read-only recommendations and compatible legacy
+  password-to-modify verifiers, with explicit loss diagnostics for other verifier forms.
 - Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
   sections, headers/footers, notes, fields, properties, variables/sequences and tables of contents.
 - Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling

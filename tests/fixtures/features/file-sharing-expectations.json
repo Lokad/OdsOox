@@ -1,0 +1,54 @@
+{
+  "license": "MIT; original fixture intent. The password secret is public fixture data, not a secret.",
+  "spreadsheets": {
+    "file-sharing": {
+      "sheet": "Data",
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "7"
+        },
+        "B1": {
+          "type": "number",
+          "value": "99",
+          "formula": "A1*2"
+        },
+        "C1": {
+          "type": "string",
+          "value": "Keep source 世界"
+        }
+      },
+      "sheetCount": 2,
+      "fileSharing": {
+        "readOnlyRecommended": true,
+        "modifyPassword": "secret"
+      },
+      "calculation": {
+        "mode": "manual",
+        "fullOnLoad": false,
+        "forceFull": false,
+        "onSave": false
+      }
+    },
+    "file-sharing-other": {
+      "sheet": "Other",
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "3"
+        }
+      },
+      "sheetCount": 2,
+      "fileSharing": {
+        "readOnlyRecommended": true,
+        "modifyPassword": "secret"
+      },
+      "calculation": {
+        "mode": "manual",
+        "fullOnLoad": false,
+        "forceFull": false,
+        "onSave": false
+      }
+    }
+  }
+}
