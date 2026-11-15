@@ -55,15 +55,22 @@ switch (args)
         using (var budget = new ExampleMemoryScope())
         {
             var handling = policy == "strict" ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
-            if (command == "convert-ods")
+            try
             {
-                await SpreadsheetConverter.ConvertAsync(source, destination, new(handling), budget, new ConsoleDiagnostics(), CancellationToken.None);
+                if (command == "convert-ods")
+                {
+                    await SpreadsheetConverter.ConvertAsync(source, destination, new(handling), budget, new ConsoleDiagnostics(), CancellationToken.None);
+                }
+                else
+                {
+                    await TextDocumentConverter.ConvertAsync(source, destination, new(handling), budget, new ConsoleDiagnostics(), CancellationToken.None);
+                }
             }
-            else
+            catch (ConversionException) { return 1; }
+            finally
             {
-                await TextDocumentConverter.ConvertAsync(source, destination, new(handling), budget, new ConsoleDiagnostics(), CancellationToken.None);
+                if (budget.LiveBytes != 0) { throw new InvalidOperationException("Conversion retained a reservation."); }
             }
-            if (budget.LiveBytes != 0) { throw new InvalidOperationException("Conversion retained a reservation."); }
             Console.WriteLine(JsonSerializer.Serialize(new
             {
                 OutputBytes = destination.Length, MemoryMode = "unbounded example host",
