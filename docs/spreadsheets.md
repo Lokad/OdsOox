@@ -78,6 +78,11 @@ precision; these exact source records are meaningful content, not disposable met
 
 ## Styles and geometry
 
+Font-face declarations retain roman, swiss, modern, script and decorative family hints in native
+fonts, including inherited cell styles and rich runs. Changing face clears a prior classification.
+System-family selection and pitch have no qualified native mapping and require diagnosed omission;
+explicit names survive. Conditional family changes remain diagnosed exclusions.
+
 Named styles and automatic styles keep their declaring-part scope. Named parents resolve within
 their family; cycles/missing references fail. Effective per-property lookup follows cell style
 and parents, row default, column default, then family default. Missing values continue lookup;

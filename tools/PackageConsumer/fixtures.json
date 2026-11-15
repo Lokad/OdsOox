@@ -384,5 +384,19 @@
     "intents": [
       "settings"
     ]
+  },
+  {
+    "name": "spreadsheet-fonts",
+    "family": "ods",
+    "source": "tests/fixtures/features/fonts.ods.xml",
+    "expectations": "tests/fixtures/features/font-expectations.json",
+    "intents": ["fonts"]
+  },
+  {
+    "name": "document-fonts",
+    "family": "odt",
+    "source": "tests/fixtures/features/fonts.odt.xml",
+    "expectations": "tests/fixtures/features/font-expectations.json",
+    "intents": ["fonts"]
   }
 ]

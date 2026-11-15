@@ -86,6 +86,9 @@ internal sealed class TextStyles : IDisposable
     private readonly Dictionary<TextStyleKey, TextStyleDefinition> definitions = [];
     private readonly Dictionary<(bool Document, string Name), string> fonts = [];
     private readonly Dictionary<bool, TextStyleDefinition> defaults = [];
+    private readonly Dictionary<string, FontHints> fontHints = new(StringComparer.OrdinalIgnoreCase);
+    public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
+    public bool HasFontHints => fontHints.Count != 0;
     private long retained;
     public bool HasListReferences { get; private set; }
     public bool HasLayoutControls { get; private set; }
@@ -100,10 +103,19 @@ internal sealed class TextStyles : IDisposable
         reservation = context.Reserve(budget, 64 * 1024);
     }
 
-    public void AddFont(bool document, string name, string family)
+    public void AddFont(bool document, string name, string family, FontHints hints)
     {
         Admit(name.Length + (long)family.Length);
         if (!fonts.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated."); }
+        if (!hints.Any) { return; }
+        if (fontHints.TryGetValue(family, out var existing))
+        {
+            if (existing.Family is not null && hints.Family is not null && existing.Family != hints.Family
+                || existing.Pitch is not null && hints.Pitch is not null && existing.Pitch != hints.Pitch)
+            { context.Unsupported("Conflicting hints for one native font name require loss permission; the first declared value of each hint is retained."); }
+            hints = new(existing.Family ?? hints.Family, existing.Pitch ?? hints.Pitch);
+        }
+        fontHints[family] = hints;
     }
 
     public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, string? alias, bool document, bool isDefault)

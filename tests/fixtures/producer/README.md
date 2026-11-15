@@ -16,17 +16,18 @@ and authored properties.
 
 | Input | Strict | Lossy | Lossy warnings |
 | --- | --- | --- | ---: |
-| calc-default.ods | Unmapped settings | Complete; target/declared content checks pass | 99 |
-| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 118 |
-| calc-odf13.ods | Unmapped settings | Complete; target/declared content checks pass | 99 |
-| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 118 |
+| calc-default.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
+| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 102 |
+| calc-odf13.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
+| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 102 |
 
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
 properties and pass target validation. Their warnings report omitted settings, style/layout
 properties and the unsupported outline definition; this is bounded content retention, not full fidelity.
 Calc's automatic calculation and five document display defaults have native mappings. Writer retains
 its print view, read-only recommendation and four mapped compatibility flags; other settings remain
-diagnosed exclusions.
+diagnosed exclusions. Native fonts also retain supported family hints and DOCX pitch; system-family
+selection and spreadsheet pitch remain diagnosed exclusions.
 The five original RDF inventory statements survive in linked source metadata with live native
 document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML

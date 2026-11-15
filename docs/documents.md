@@ -36,7 +36,11 @@ Paragraph/character styles resolve named parents within their family; automatic 
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use
 styles.xml. Missing references, duplicates and cycles fail. Font aliases keep the same scope.
 Resolved styles and direct run formatting preserve nested inheritance/resets across Word toggle
-rules; the source parent-edit propagation graph is flattened.
+rules; the source parent-edit propagation graph is flattened. Font-face declarations retain roman,
+swiss, modern, script and decorative family hints and fixed/variable pitch in a linked font table.
+Aliases with case-insensitively equal native names merge complementary hints; conflicting hints
+require loss permission and retain the first value. System-family selection remains unsupported.
+Stored hints do not certify identical font substitution or editor rendering.
 
 | Formatting | Supported subset |
 | --- | --- |

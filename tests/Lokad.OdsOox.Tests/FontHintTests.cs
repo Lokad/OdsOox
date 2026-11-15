@@ -1,0 +1,371 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class FontHintTests
+{
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+    private static readonly XNamespace S = SpreadsheetViewTests.S;
+    private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/font-expectations.json");
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AllFiveAuthoredFamiliesAndDocumentPitchHaveIndependentLiveBindingIntent(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        await Inspect(fixture.Output, document, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task XmlTokenWhitespaceAndNamespacePrefixChangesKeepIdenticalNativeHints(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            foreach (var attribute in xml.Descendants(Style + "font-face").Attributes().Where(attribute => attribute.Name.LocalName is "font-family-generic" or "font-pitch"))
+            { attribute.Value = " \t" + attribute.Value + "\n "; }
+            xml.Root?.SetAttributeValue(XNamespace.Xmlns + "alias", Style.NamespaceName);
+            xml.Root?.Attribute(XNamespace.Xmlns + "style")?.Remove();
+        });
+        Assert.Equal(fixture.Output, await Convert(input, document, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+    }
+
+    [Theory]
+    [InlineData(false, "generic")]
+    [InlineData(true, "generic")]
+    [InlineData(false, "pitch")]
+    [InlineData(true, "pitch")]
+    public async Task InvalidKnownHintValuesFailInBothPolicies(bool document, string invalid)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml => xml.Descendants(Style + "font-face").First()
+            .SetAttributeValue(Style + (invalid == "generic" ? "font-family-generic" : "font-pitch"), "unknown"));
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, document, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal("content.xml", error.Diagnostic.Part);
+        }
+    }
+
+    [Theory]
+    [InlineData("family")]
+    [InlineData("pitch")]
+    [InlineData("case")]
+    public async Task ConflictingHintsForOneNativeNameRequireExplicitLossAndKeepTheFirstValue(string conflict)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.odt.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            var original = xml.Descendants(Style + "font-face").First();
+            var duplicate = new XElement(original);
+            duplicate.SetAttributeValue(Style + "name", "OtherAlias");
+            duplicate.SetAttributeValue(Style + (conflict == "pitch" ? "font-pitch" : "font-family-generic"), conflict == "pitch" ? "fixed" : "swiss");
+            if (conflict == "case") { duplicate.SetAttributeValue(Svg + "font-family", "'TIMES NEW ROMAN'"); }
+            original.Parent?.Add(duplicate);
+        });
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, true, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(input, true, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("Conflicting hints", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(fixture.Output, bytes);
+    }
+
+    [Fact]
+    public async Task EquivalentAndComplementaryAliasesMergeWithoutDuplicateNativeFaces()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.odt.xml");
+        foreach (var complementary in new[] { false, true })
+        {
+            using var input = Copy(fixture.Input);
+            Change(input, "content.xml", xml =>
+            {
+                var original = xml.Descendants(Style + "font-face").First();
+                var other = new XElement(original); other.SetAttributeValue(Style + "name", "OtherAlias");
+                if (complementary) { original.Attribute(Style + "font-pitch")?.Remove(); other.Attribute(Style + "font-family-generic")?.Remove(); }
+                original.Parent?.Add(other);
+            });
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            Assert.Equal(fixture.Output, await Convert(input, true, UnsupportedContentHandling.Strict, sink));
+            Assert.Empty(sink.Diagnostics);
+        }
+    }
+
+    [Fact]
+    public async Task CaseVariantNamesWithEqualHintsShareOneNativeFontEntry()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.odt.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            var original = xml.Descendants(Style + "font-face").First();
+            var other = new XElement(original); other.SetAttributeValue(Style + "name", "UppercaseAlias");
+            other.SetAttributeValue(Svg + "font-family", "'TIMES NEW ROMAN'"); original.Parent?.Add(other);
+        });
+        Assert.Equal(fixture.Output, await Convert(input, true, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+    }
+
+    [Theory]
+    [InlineData(false, "family")]
+    [InlineData(true, "family")]
+    [InlineData(true, "pitch")]
+    [InlineData(false, "font-name")]
+    [InlineData(true, "font-name")]
+    [InlineData(false, "binding")]
+    [InlineData(true, "binding")]
+    [InlineData(false, "live-styles")]
+    [InlineData(true, "live-font-table")]
+    [InlineData(false, "equivalent-styles")]
+    [InlineData(true, "equivalent-font-table")]
+    [InlineData(false, "inherited-font")]
+    [InlineData(false, "equivalent-inherited-font")]
+    public async Task IndependentFontIntentFollowsLiveTablesAndDetectsSchemaValidChanges(bool document, string change)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var bytes = Copy(fixture.Output);
+        using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
+        {
+            var part = document ? "word/fontTable.xml" : "xl/styles.xml";
+            var xml = Read(zip, part);
+            var font = document ? xml.Descendants(W + "font").Single(node => (string?)node.Attribute(W + "name") == "Times New Roman")
+                : xml.Root?.Element(S + "fonts")?.Elements(S + "font").Single(node => (string?)node.Element(S + "name")?.Attribute("val") == "Times New Roman") ?? throw new InvalidDataException();
+            if (change is "family" or "live-styles" or "live-font-table") { font.Element((document ? W : S) + "family")?.SetAttributeValue(document ? W + "val" : "val", document ? "swiss" : "2"); }
+            if (change == "pitch") { font.Element(W + "pitch")?.SetAttributeValue(W + "val", "fixed"); }
+            if (change == "font-name")
+            {
+                if (document) { font.SetAttributeValue(W + "name", "Unused substitute"); }
+                else { font.Element(S + "name")?.SetAttributeValue("val", "Unused substitute"); }
+            }
+            if (change == "binding")
+            {
+                var bodyPart = document ? "word/document.xml" : "xl/worksheets/sheet1.xml";
+                var body = Read(zip, bodyPart);
+                if (document)
+                {
+                    var run = body.Descendants(W + "r").Single(node => node.Element(W + "t")?.Value == "Roman");
+                    var properties = run.Element(W + "rPr");
+                    if (properties is null) { properties = new XElement(W + "rPr"); run.AddFirst(properties); }
+                    properties.Element(W + "rFonts")?.Remove();
+                    properties.AddFirst(new XElement(W + "rFonts", new XAttribute(W + "ascii", "Arial"), new XAttribute(W + "hAnsi", "Arial")));
+                }
+                else
+                {
+                    var cell = body.Descendants(S + "c").Single(node => (string?)node.Attribute("r") == "A1");
+                    cell.SetAttributeValue("s", body.Descendants(S + "c").Single(node => (string?)node.Attribute("r") == "A2").Attribute("s")?.Value);
+                }
+                Write(zip, bodyPart, body);
+            }
+            if (change is "inherited-font" or "equivalent-inherited-font")
+            {
+                var sheet = Read(zip, "xl/worksheets/sheet1.xml");
+                var cell = sheet.Descendants(S + "c").Single(node => (string?)node.Attribute("r") == "A1");
+                var format = xml.Root?.Element(S + "cellXfs")?.Elements().ElementAt(int.Parse((string?)cell.Attribute("s") ?? "0")) ?? throw new InvalidDataException();
+                var basis = xml.Root?.Element(S + "cellStyleXfs")?.Elements().First() ?? throw new InvalidDataException();
+                var original = (string?)format.Attribute("fontId");
+                basis.SetAttributeValue("fontId", change == "inherited-font" ? "0" : original);
+                format.SetAttributeValue("applyFont", "0"); format.SetAttributeValue("xfId", "0");
+            }
+            if (change.StartsWith("live-", StringComparison.Ordinal) || change is "equivalent-styles" or "equivalent-font-table")
+            {
+                var current = document ? "word/currentFonts.xml" : "xl/currentStyles.xml";
+                var linkPart = document ? "word/_rels/document.xml.rels" : "xl/_rels/workbook.xml.rels";
+                var links = Read(zip, linkPart);
+                links.Root?.Elements().Single(node => ((string?)node.Attribute("Type"))?.EndsWith(document ? "/fontTable" : "/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", current.Split('/')[1]);
+                Write(zip, linkPart, links);
+                var types = Read(zip, "[Content_Types].xml");
+                var extra = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/" + part) ?? throw new InvalidDataException());
+                extra.SetAttributeValue("PartName", "/" + current); types.Root?.Add(extra); Write(zip, "[Content_Types].xml", types);
+                Write(zip, current, xml);
+            }
+            else { Write(zip, part, xml); }
+        }
+        await Inspect(bytes.ToArray(), document, path =>
+        {
+            var differences = ContentExpectations.CheckNative(path, Expectations, "fonts");
+            if (change.StartsWith("equivalent-", StringComparison.Ordinal)) { Assert.Empty(differences); }
+            else { Assert.NotEmpty(differences); }
+        });
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task SystemFamilySelectionRemainsDiagnosedWithoutLosingExplicitNames(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml => xml.Descendants(Style + "font-face").First().SetAttributeValue(Style + "font-family-generic", "system"));
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, document, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, document, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("System generic font", Assert.Single(sink.Diagnostics).Message);
+        await Inspect(output, document, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Contains("Times New Roman", Read(zip, document ? "word/styles.xml" : "xl/styles.xml").ToString());
+        });
+    }
+
+    [Theory]
+    [InlineData("fixed")]
+    [InlineData("variable")]
+    public async Task SpreadsheetPitchRequiresLossPermissionWhileKeepingTheSupportedClassification(string pitch)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml => xml.Descendants(Style + "font-face").First().SetAttributeValue(Style + "font-pitch", pitch));
+        await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("no native pitch field", Assert.Single(sink.Diagnostics).Message);
+        Assert.Equal(fixture.Output, bytes);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EqualAliasesInDifferentSourcePartsRetainTheirOwnFontAndHints(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            if (document) { xml.Descendants(Office + "text").Single().Elements().ElementAt(1).SetAttributeValue(XName.Get("style-name", "urn:oasis:names:tc:opendocument:xmlns:text:1.0"), "Foreign"); }
+            else { xml.Descendants(XName.Get("table-cell", "urn:oasis:names:tc:opendocument:xmlns:table:1.0")).ElementAt(1).SetAttributeValue(XName.Get("style-name", "urn:oasis:names:tc:opendocument:xmlns:table:1.0"), "Foreign"); }
+        });
+        AddStyles(input, "<office:font-face-decls><style:font-face style:name=\"Roman\" svg:font-family=\"Arial\" style:font-family-generic=\"swiss\"/></office:font-face-decls><office:styles><style:style style:name=\"Foreign\" style:family=\"" + (document ? "paragraph" : "table-cell") + "\"><style:text-properties style:font-name=\"Roman\"/></style:style></office:styles>");
+        var output = await Convert(input, document, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        await Inspect(output, document, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task ANewRichTextFaceWithoutAHintClearsTheInheritedCellClassification(bool directName)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            XNamespace text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+            xml.Descendants(Office + "font-face-decls").Single().Add(new XElement(Style + "font-face", new XAttribute(Style + "name", "Plain"), new XAttribute(Svg + "font-family", "Tahoma")));
+            xml.Descendants(Office + "automatic-styles").Single().Add(new XElement(Style + "style", new XAttribute(Style + "name", "Plain"), new XAttribute(Style + "family", "text"),
+                new XElement(Style + "text-properties", new XAttribute(directName ? XName.Get("font-family", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0") : Style + "font-name", directName ? "Tahoma" : "Plain"))));
+            var paragraph = xml.Descendants(text + "p").ElementAt(1);
+            paragraph.ReplaceNodes("Sw", new XElement(text + "span", new XAttribute(text + "style-name", "Plain"), "iss"));
+        });
+        var output = await Convert(input, false, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        await Inspect(output, false, path =>
+        {
+            Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts"));
+            using var zip = ZipFile.OpenRead(path);
+            var run = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "r").Single(node => node.Element(S + "t")?.Value == "iss");
+            Assert.Equal("Tahoma", (string?)run.Element(S + "rPr")?.Element(S + "rFont")?.Attribute("val"));
+            Assert.Equal("0", (string?)run.Element(S + "rPr")?.Element(S + "family")?.Attribute("val"));
+        });
+    }
+
+    [Fact]
+    public async Task ConditionalChangesToOnlyTheFamilyHintNeverDisappearWithoutADiagnostic()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddStyles(input, "<office:font-face-decls><style:font-face style:name=\"Alternate\" svg:font-family=\"'Times New Roman'\" style:font-family-generic=\"swiss\"/></office:font-face-decls><office:styles><style:style style:name=\"Target\" style:family=\"table-cell\"><style:text-properties style:font-name=\"Alternate\"/></style:style></office:styles>");
+        Change(input, "content.xml", xml => xml.Descendants(Style + "style").Single(node => (string?)node.Attribute(Style + "name") == "Roman")
+            .Add(new XElement(Style + "map", new XAttribute(Style + "condition", "cell-content()=1"), new XAttribute(Style + "apply-style-name", "Target"))));
+        await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("Conditional font", Assert.Single(sink.Diagnostics).Message);
+        await Inspect(output, false, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts")));
+    }
+
+    [Fact]
+    public async Task AnOutstandingFontTableWriteRemainsOwnedUntilReleasedAndAllowsReplay()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts.odt.xml");
+        using var input = Copy(fixture.Input); using var backing = new MemoryStream();
+        using var output = new ZipPartGateStream(backing, "word/fontTable.xml");
+        using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        var operation = TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        try
+        {
+            await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30));
+            var held = budget.Current; Assert.True(held > 1024 * 1024);
+            cancellation.Cancel(); Assert.False(operation.IsCompleted); Assert.Equal(held, budget.Current);
+        }
+        finally
+        {
+            output.Release.TrySetResult();
+            try { await operation; } catch (OperationCanceledException) when (cancellation.IsCancellationRequested) { }
+        }
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => operation);
+        Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
+        input.Position = 0; using var replay = new MemoryStream();
+        await TextDocumentConversionTests.Convert(input, replay, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        Assert.Equal(fixture.Output, replay.ToArray());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AdmissionAndCancellationAcrossFontReadsAndNativeTablesRefundTheSameRoot(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+    }
+
+    private static async Task<byte[]> Convert(MemoryStream input, bool document, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
+    {
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+        try
+        {
+            if (document) { await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); }
+            else { await SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); }
+            return output.ToArray();
+        }
+        finally { Assert.Equal(0, budget.Current); Assert.True(input.CanRead && output.CanWrite); }
+    }
+    private static MemoryStream Copy(byte[] bytes) { var input = new MemoryStream(); input.Write(bytes); input.Position = 0; return input; }
+    private static void AddStyles(MemoryStream input, string content)
+    {
+        using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
+        {
+            Write(zip, "styles.xml", XDocument.Parse("<office:document-styles " + TextDocumentConversionTests.Namespaces + " office:version=\"1.3\">" + content + "</office:document-styles>"));
+            var manifest = Read(zip, "META-INF/manifest.xml");
+            XNamespace m = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+            manifest.Root?.Add(new XElement(m + "file-entry", new XAttribute(m + "full-path", "styles.xml"), new XAttribute(m + "media-type", "text/xml")));
+            Write(zip, "META-INF/manifest.xml", manifest);
+        }
+        input.Position = 0;
+    }
+    private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
+    private static void Change(MemoryStream input, string part, Action<XDocument> change)
+    { using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } input.Position = 0; }
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+    private static async Task Inspect(byte[] bytes, bool document, Action<string> inspect)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + (document ? ".docx" : ".xlsx"));
+        try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); inspect(path); }
+        finally { File.Delete(path); }
+    }
+}

@@ -82,6 +82,14 @@ public sealed class ProducerCorpusTests
                 Assert.Equal(value, flag.Value);
             }
         }
+        XNamespace fontStyle = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        var sourceStyles = Read(zip, "styles.xml");
+        var defaultFont = (string?)sourceStyles.Descendants(fontStyle + "default-style").Single(node => (string?)node.Attribute(fontStyle + "family") == (spreadsheet ? "table-cell" : "paragraph"))
+            .Element(fontStyle + "text-properties")?.Attribute(fontStyle + "font-name");
+        Assert.Equal(spreadsheet ? "Arial" : "Times New Roman", defaultFont);
+        var face = Assert.Single(sourceStyles.Descendants(fontStyle + "font-face"), node => (string?)node.Attribute(fontStyle + "name") == defaultFont);
+        Assert.Equal(spreadsheet ? "swiss" : "roman", (string?)face.Attribute(fontStyle + "font-family-generic"));
+        Assert.Equal("variable", (string?)face.Attribute(fontStyle + "font-pitch"));
         var metadata = Read(zip, "meta.xml");
         XNamespace dc = "http://purl.org/dc/elements/1.1/";
         XNamespace meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";

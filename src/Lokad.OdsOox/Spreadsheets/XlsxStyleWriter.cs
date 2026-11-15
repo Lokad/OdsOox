@@ -206,6 +206,7 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, ConversionContex
         await Value("sz", font.Size.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false);
         if (font.Color is { } color) { await Color(writer, "color", color).ConfigureAwait(false); }
         await Value(run ? "rFont" : "name", XlsxWriter.EscapeName(font.Name)).ConfigureAwait(false);
+        if (font.Family is { } family) { await Value("family", Invariant((int)family)).ConfigureAwait(false); }
 
         async Task Value(string name, string value)
         {

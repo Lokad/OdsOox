@@ -1,0 +1,104 @@
+{
+  "spreadsheets": {
+    "fonts": {
+      "sheet": "Fonts",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Roman"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Swiss"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Modern"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Script"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Decorative"
+        }
+      },
+      "fontFaces": [
+        {
+          "cell": "A1",
+          "text": "Roman",
+          "font": "Times New Roman",
+          "family": "roman"
+        },
+        {
+          "cell": "A2",
+          "text": "Swiss",
+          "font": "Arial",
+          "family": "swiss"
+        },
+        {
+          "cell": "A3",
+          "text": "Modern",
+          "font": "Courier New",
+          "family": "modern"
+        },
+        {
+          "cell": "A4",
+          "text": "Script",
+          "font": "Comic Sans MS",
+          "family": "script"
+        },
+        {
+          "cell": "A5",
+          "text": "Decorative",
+          "font": "Impact",
+          "family": "decorative"
+        }
+      ]
+    }
+  },
+  "documents": {
+    "fonts": {
+      "paragraphs": [
+        "Roman",
+        "Swiss",
+        "Modern",
+        "Script",
+        "Decorative"
+      ],
+      "fontFaces": [
+        {
+          "text": "Roman",
+          "font": "Times New Roman",
+          "family": "roman",
+          "pitch": "variable"
+        },
+        {
+          "text": "Swiss",
+          "font": "Arial",
+          "family": "swiss",
+          "pitch": "variable"
+        },
+        {
+          "text": "Modern",
+          "font": "Courier New",
+          "family": "modern",
+          "pitch": "fixed"
+        },
+        {
+          "text": "Script",
+          "font": "Comic Sans MS",
+          "family": "script",
+          "pitch": "variable"
+        },
+        {
+          "text": "Decorative",
+          "font": "Impact",
+          "family": "decorative",
+          "pitch": "variable"
+        }
+      ]
+    }
+  }
+}

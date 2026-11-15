@@ -5,6 +5,7 @@ internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
 internal sealed record FontSpec(string Name, double Size, bool Bold, bool Italic, string UnderlineStyle, string UnderlineType, bool Strike, string? Color)
 {
+    public FontFamilyKind? Family { get; init; }
     public string Underline => UnderlineStyle == "none" || UnderlineType == "none" ? "none" : UnderlineType;
 }
 internal sealed record BorderSide(string Style, string? Color);
@@ -83,7 +84,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly Dictionary<StyleKey, Definition> definitions = [];
     private readonly Dictionary<StyleFamily, StylePatch> defaults = [];
     private readonly HashSet<StyleFamily> headerFamilies = [];
-    private readonly Dictionary<(bool Document, string Name), string> fontNames = [];
+    private readonly Dictionary<(bool Document, string Name), FontFace> fontNames = [];
     private readonly Dictionary<StyleKey, CellStyleReference> cellIds = [];
     private readonly Dictionary<(CellStyleReference? Cell, CellStyleReference? Row, CellStyleReference? Column), int> cascades = [];
     private readonly StyleTable<CellBinding> bindings;
@@ -129,11 +130,11 @@ internal sealed class SpreadsheetStyles : IDisposable
         context.Grow(reservation, checked(8192 + strings + capacity * 4096L));
     }
 
-    public void AddFontName(bool document, string name, string family)
+    public void AddFontName(bool document, string name, string family, FontHints hints)
     {
         EnsureMutable();
         Retain(checked(name.Length + family.Length));
-        if (!fontNames.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated in its document scope."); }
+        if (!fontNames.TryAdd((document, name), new(family, hints))) { context.Invalid("A font-face name is duplicated in its document scope."); }
     }
 
     public void Add(StyleKey key, string? parent, string? displayName, StylePatch patch)
@@ -365,17 +366,22 @@ internal sealed class SpreadsheetStyles : IDisposable
     private FontSpec Font(FontSpec original, FontPatch patch)
     {
         var name = patch.Name;
+        var family = name is null ? original.Family : null;
         if (patch.Alias is { } alias)
         {
-            if (!fontNames.TryGetValue((patch.StylesDocument, alias), out name)
-                && (patch.StylesDocument || !fontNames.TryGetValue((true, alias), out name)))
+            if (!fontNames.TryGetValue((patch.StylesDocument, alias), out var face)
+                && (patch.StylesDocument || !fontNames.TryGetValue((true, alias), out face)))
             {
                 context.Invalid("A style refers to a missing font-face declaration.");
             }
+            name = face.Name;
+            family = face.Hints.Family;
         }
+        // An explicit new face without a hint clears a prior face's classification, including in rich runs.
+        if (name is not null && family is null && original.Family is not null) { family = FontFamilyKind.None; }
         return new(name ?? original.Name, patch.Size ?? original.Size, patch.Bold ?? original.Bold,
             patch.Italic ?? original.Italic, patch.UnderlineStyle ?? original.UnderlineStyle, patch.UnderlineType ?? original.UnderlineType,
-            patch.Strike ?? original.Strike, patch.Color ?? original.Color);
+            patch.Strike ?? original.Strike, patch.Color ?? original.Color) { Family = family };
     }
 
     private (StyleKey Key, Definition Definition) Find(StyleFamily family, string name)
@@ -432,7 +438,7 @@ internal sealed class SpreadsheetStyles : IDisposable
         var sourceFont = fonts.Values[original.Font];
         var targetFont = Font(sourceFont, patch.Font);
         var font = patch.Font;
-        if (targetFont.Name != sourceFont.Name || targetFont.Size != sourceFont.Size)
+        if (targetFont.Name != sourceFont.Name || targetFont.Size != sourceFont.Size || targetFont.Family != sourceFont.Family)
         { context.Unsupported("Conditional font face or size changes have no qualified Excel mapping and are omitted."); }
         if (patch.Horizontal is { } horizontal && horizontal != alignment.Horizontal
             || patch.Vertical is { } vertical && vertical != alignment.Vertical

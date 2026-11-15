@@ -25,8 +25,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             {
                 var name = Required(xml.Reader.GetAttribute("name", Style));
                 var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
-                xml.CheckAttributes((Style, "name"), (Svg, "font-family"));
-                styles.AddFontName(stylesDocument, name, family);
+                var hints = FontHints.Read(xml, false, context);
+                styles.AddFontName(stylesDocument, name, family, hints);
                 await ReadEmptyAsync(xml).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))

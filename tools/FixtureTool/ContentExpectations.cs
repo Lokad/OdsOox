@@ -27,12 +27,14 @@ public static class ContentExpectations
         {
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
+            if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
             CheckSpreadsheet(intent);
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
             var intent = expected.RootElement.GetProperty("documents").GetProperty(fixture);
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
+            if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, true)); }
             CheckDocument(intent);
         }
         else

@@ -19,6 +19,7 @@ Names below use the suffix `.ods.xml`.
 | print | Inherited paper/margins/scaling, areas/titles, scope and cells excluded from printing |
 | views | Multiple views, active/selected sheets/cells, scrolling, frozen origins, zoom and display flags |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
+| fonts | Five family hints with original cell/style bindings; separate `font-expectations.json` |
 | inventory | Original RDF inventory terms, native document/styles bindings, typed cells and styles; separate `inventory-expectations.json` |
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
@@ -51,6 +52,7 @@ Names below use the suffix `.odt.xml`.
 | temporal | Scoped date/time pictures, language/color, fixed/live caches and escaping |
 | metadata | Property types/precision, author roles, statistics and independent bound-field caches |
 | inventory | Original RDF inventory terms, native document/styles bindings and styled paragraph text; separate `inventory-expectations.json` |
+| fonts | Five family hints and fixed/variable pitch through live font-table/run bindings; separate `font-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |

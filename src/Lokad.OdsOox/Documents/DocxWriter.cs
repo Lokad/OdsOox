@@ -98,6 +98,23 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
+        if (styles.HasFontHints)
+        {
+            await WritePartAsync("word/fontTable.xml", async writer =>
+            {
+                await Start(writer, "fonts").ConfigureAwait(false);
+                foreach (var face in styles.FontFaces)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await Start(writer, "font").ConfigureAwait(false);
+                    await Attribute(writer, "name", face.Name).ConfigureAwait(false);
+                    if (face.Hints.WordFamily is { } family) { await Value(writer, "family", family).ConfigureAwait(false); }
+                    if (face.Hints.Pitch is { } pitch) { await Value(writer, "pitch", pitch).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+        }
         if (numbering.HasParts)
         {
             await WritePartAsync("word/numbering.xml", writer => new WordNumberingWriter(numbering, context).WriteAsync(writer)).ConfigureAwait(false);
@@ -133,6 +150,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
+            if (styles.HasFontHints) { await RelationshipAsync(writer, "fontTable", "fontTable", "fontTable.xml").ConfigureAwait(false); }
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
             if (HasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
@@ -200,6 +218,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await StoryType("header0.xml", "header").ConfigureAwait(false); await StoryType("footer0.xml", "footer").ConfigureAwait(false);
                 foreach (var story in pages.Stories.Parts) { await StoryType(story.Part, story.Footer ? "footer" : "header").ConfigureAwait(false); }
             }
+            if (styles.HasFontHints) { await StoryType("fontTable.xml", "fontTable").ConfigureAwait(false); }
             if (HasSettings) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }

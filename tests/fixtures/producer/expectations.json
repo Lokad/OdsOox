@@ -19,6 +19,7 @@
         "D3": { "type": "number", "value": "8.5", "formula": "B3*C3", "sourceFormula": "of:=[.B3]*[.C3]" },
         "D4": { "type": "number", "value": "46", "formula": "SUM(D2:D3)", "sourceFormula": "of:=SUM([.D2:.D3])" }
       },
+      "fontFaces": [{ "cell": "A1", "text": "Item", "font": "Arial", "family": "swiss" }],
       "calculation": { "mode": "auto", "fullOnLoad": true, "forceFull": true, "onSave": true },
       "views": [{
         "activeSheet": "Orders", "tabs": true,
@@ -46,6 +47,7 @@
     "writer-note": {
       "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
       "boldSubstring": "Purchase note",
+      "fontFaces": [{ "text": "Purchase note", "font": "Times New Roman", "family": "roman", "pitch": "variable" }],
       "documentSettings": { "view": "print", "readOnlyRecommended": false, "externalLeading": true, "underlineTrailingSpace": false, "justifyManualBreak": true, "tableLineHeightsUseGrid": true },
       "sourceInventory": [
         ["", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"],

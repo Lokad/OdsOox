@@ -1,0 +1,85 @@
+using System.Globalization;
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+public static class FontExpectations
+{
+    public static IReadOnlyList<string> Check(string path, JsonElement intent, bool document)
+    {
+        using var zip = ZipFile.OpenRead(path);
+        var errors = new List<string>();
+        var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
+        if (main is null) { return errors; }
+        var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
+        if (stylePart is null) { return errors; }
+        var styles = Read(stylePart);
+        var content = Read(main);
+        var expected = intent.GetProperty("fontFaces");
+        if (document)
+        {
+            XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+            var tablePart = DocumentPackage.RelatedPart(zip, main, "fontTable", errors, true);
+            if (tablePart is null) { return errors; }
+            var table = Read(tablePart);
+            Require(table.Root?.Name == w + "fonts", "The live font-table root is invalid.");
+            var runProperties = new NativeRunProperties(styles);
+            foreach (var item in expected.EnumerateArray())
+            {
+                var runs = content.Descendants(w + "r").Where(run => string.Concat(run.Descendants(w + "t").Select(node => node.Value)) == item.GetProperty("text").GetString()).ToArray();
+                Require(runs.Length == 1, "An intended font run is missing or ambiguous.");
+                if (runs.Length != 1) { continue; }
+                var name = runProperties.Font(runs[0]);
+                Require(name == item.GetProperty("font").GetString(), "A run's live font name differs.");
+                var faces = table.Root?.Elements(w + "font").Where(font => string.Equals((string?)font.Attribute(w + "name"), name, StringComparison.OrdinalIgnoreCase)).ToArray() ?? [];
+                Require(faces.Length == 1, "A run's font-table binding is missing or ambiguous.");
+                if (faces.Length != 1) { continue; }
+                Require(((string?)faces[0].Element(w + "family")?.Attribute(w + "val") ?? "auto") == item.GetProperty("family").GetString(), "A run's font family differs.");
+                if (item.TryGetProperty("pitch", out var pitch))
+                { Require(((string?)faces[0].Element(w + "pitch")?.Attribute(w + "val") ?? "default") == pitch.GetString(), "A run's font pitch differs."); }
+            }
+        }
+        else
+        {
+            XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            var selected = content.Root?.Element(s + "sheets")?.Elements(s + "sheet").Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray() ?? [];
+            Require(selected.Length == 1, "An intended font worksheet is missing or ambiguous.");
+            if (selected.Length != 1) { return errors; }
+            var id = (string?)selected[0].Attribute(r + "id");
+            Require(id is not null, "A font worksheet has no relationship identity.");
+            if (id is null) { return errors; }
+            var part = DocumentPackage.RelatedPart(zip, main, "worksheet", id, errors, true);
+            if (part is null) { return errors; }
+            var sheet = Read(part);
+            var formats = styles.Root?.Element(s + "cellXfs")?.Elements(s + "xf").ToArray() ?? [];
+            var bases = styles.Root?.Element(s + "cellStyleXfs")?.Elements(s + "xf").ToArray() ?? [];
+            var fonts = styles.Root?.Element(s + "fonts")?.Elements(s + "font").ToArray() ?? [];
+            foreach (var item in expected.EnumerateArray())
+            {
+                var cells = sheet.Descendants(s + "c").Where(cell => (string?)cell.Attribute("r") == item.GetProperty("cell").GetString()).ToArray();
+                Require(cells.Length == 1, "An intended font cell is missing or ambiguous.");
+                if (cells.Length != 1) { continue; }
+                var format = At(formats, Index(cells[0], "s"));
+                if (format is null) { continue; }
+                if ((string?)format.Attribute("applyFont") is "0" or "false") { format = At(bases, Index(format, "xfId")); }
+                if (format is null) { continue; }
+                var font = At(fonts, Index(format, "fontId"));
+                if (font is null) { continue; }
+                Require((string?)font.Element(s + "name")?.Attribute("val") == item.GetProperty("font").GetString(), "A cell's live font name differs.");
+                var family = Index(font.Element(s + "family"), "val") switch { 1 => "roman", 2 => "swiss", 3 => "modern", 4 => "script", 5 => "decorative", _ => "none" };
+                Require(family == item.GetProperty("family").GetString(), "A cell's live font family differs.");
+            }
+        }
+        return errors;
+        void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
+        XElement? At(XElement[] values, int index)
+        { if (index >= 0 && index < values.Length) { return values[index]; } errors.Add("A font format/table index is invalid."); return null; }
+        static int Index(XElement? element, string name) => element?.Attribute(name) is { } value
+            ? int.TryParse(value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1 : 0;
+        XDocument Read(string part)
+        { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }
+    }
+}
