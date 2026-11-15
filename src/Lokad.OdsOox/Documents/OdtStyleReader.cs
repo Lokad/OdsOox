@@ -113,7 +113,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
-                    (run, aliases) = ReadText(xml);
+                    (run, aliases) = ReadText(xml, scope == TextStyleScope.Named && !isDefault);
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -136,9 +136,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     }
 
     public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml)
+        => ReadText(xml, false);
+
+    public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml, bool relativeSizes)
     {
         var format = new WordRunFormat
         {
+            Size = FontSize(xml.Reader, "", relativeSizes), AsianSize = FontSize(xml.Reader, "-asian", relativeSizes),
+            ComplexSize = FontSize(xml.Reader, "-complex", relativeSizes),
             LatinLanguage = TextLanguage.Read(xml.Reader, "", context), AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", context),
             ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", context)
         };
@@ -157,13 +162,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Style && name == "font-name-complex") { aliases = aliases with { Complex = Required(value) }; }
             else if (ns == Style && name == "font-family-asian") { format = format with { AsianFont = FontName(value) }; }
             else if (ns == Style && name == "font-family-complex") { format = format with { ComplexFont = FontName(value) }; }
-            else if (ns == Fo && name == "font-size") { format = format with { HalfPoints = FontSize(value) }; }
+            // Sizes are read together above so attribute order cannot choose precedence.
+            else if (ns == Fo && name == "font-size" || ns == Style && name is "font-size-asian" or "font-size-complex"
+                or "font-size-rel" or "font-size-rel-asian" or "font-size-rel-complex") { }
             else if (ns == Fo && name == "font-weight") { format = format with { Bold = FontWeight(value) }; }
             else if (ns == Fo && name == "font-style") { format = format with { Italic = FontStyle(value) }; }
-            else if (ns == Style && name == "font-size-complex") { format = format with { ComplexHalfPoints = FontSize(value) }; }
             else if (ns == Style && name == "font-weight-complex") { format = format with { ComplexBold = FontWeight(value) }; }
             else if (ns == Style && name == "font-style-complex") { format = format with { ComplexItalic = FontStyle(value) }; }
-            else if (ns == Style && name == "font-size-asian") { format = format with { AsianHalfPoints = FontSize(value) }; }
             else if (ns == Style && name == "font-weight-asian") { format = format with { AsianBold = FontWeight(value) }; }
             else if (ns == Style && name == "font-style-asian") { format = format with { AsianItalic = FontStyle(value) }; }
             else if (ns == Fo && name == "color")
@@ -247,6 +252,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         => Length(value.AsSpan(), unitsPerPoint, negative);
 
     private int? Length(ReadOnlySpan<char> value, int unitsPerPoint, bool negative)
+        => ScaledLength(value, unitsPerPoint, negative) is { } scaled
+            ? (int)decimal.Round(scaled, 0, MidpointRounding.AwayFromZero) : null;
+
+    private decimal? ScaledLength(ReadOnlySpan<char> value, int unitsPerPoint, bool negative)
     {
         if (value.Length < 3) { context.Invalid("A physical text length is invalid."); }
         var factor = OdfLexical.LengthUnit(value) switch
@@ -266,9 +275,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The physical length exceeds native Word units.");
         }
         var scaled = number * scale;
-        if (unitsPerPoint == 2 && (scaled < 2 || scaled > 3276)) { context.Unsupported("This font size exceeds the DOCX profile."); return null; }
-        // Map physical lengths to the nearest native unit (twips or half-points).
-        return (int)decimal.Round(scaled, 0, MidpointRounding.AwayFromZero);
+        return scaled;
     }
 
     private bool? Choice(string value, string enabled, string disabled)
@@ -279,17 +286,35 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return null;
     }
 
-    private int? FontSize(string value)
+    private OdtFontSize? FontSize(XmlReader reader, string script, bool relativeSizes)
     {
-        var token = value.AsSpan().Trim(" \t\r\n");
-        if (token.EndsWith("%", StringComparison.Ordinal))
+        var value = reader.GetAttribute("font-size" + script, script.Length == 0 ? Fo : Style);
+        var offset = reader.GetAttribute("font-size-rel" + script, Style);
+        var size = value is null ? null : Parse(value, false);
+        var adjustment = offset is null ? null : Parse(offset, true);
+        if (value is not null && adjustment is { Value: not 0 })
+        { context.Unsupported("Concurrent font-size and nonzero relative-size attributes have no qualified precedence; font-size is retained."); }
+        return value is not null ? size : adjustment;
+
+        OdtFontSize? Parse(string value, bool offset)
         {
-            if (!decimal.TryParse(token[..^1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-                CultureInfo.InvariantCulture, out var percentage) || percentage < 0) { context.Invalid("A percentage font size is invalid."); }
-            context.Unsupported("Percentage font sizes require parent-size resolution and have no preservation mapping.");
-            return null;
+            var token = value.AsSpan().Trim(" \t\r\n");
+            OdtFontSize? result;
+            if (!offset && token.EndsWith("%", StringComparison.Ordinal))
+            {
+                if (!decimal.TryParse(token[..^1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                    CultureInfo.InvariantCulture, out var percentage) || percentage < 0) { context.Invalid("A percentage font size is invalid."); }
+                result = new(percentage, FontSizeKind.Percentage);
+            }
+            else
+            {
+                var length = ScaledLength(token, 2, offset);
+                result = length is not { } amount ? null : offset ? new(amount, FontSizeKind.Offset) : OdtFontSize.Absolute(amount, context);
+            }
+            if (result is { Relative: true } && !relativeSizes)
+            { context.Unsupported("Relative font sizes require a named common text or cell style."); return null; }
+            return result;
         }
-        return Length(token, 2, false);
     }
 
     private bool? FontWeight(string value)

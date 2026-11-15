@@ -141,7 +141,6 @@ public sealed class AsianFormattingTests
 
     [Theory]
     [InlineData("font-size-asian", "1%")]
-    [InlineData("font-size-rel-asian", "2pt")]
     [InlineData("script-type", "latin")]
     public async Task OtherUnmappedScriptRulesStillRequireLossPermission(string property, string value)
     {

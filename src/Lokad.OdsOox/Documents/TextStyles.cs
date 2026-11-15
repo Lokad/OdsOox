@@ -7,9 +7,9 @@ internal sealed record WordRunFormat
     public string? Font { get; init; }
     public string? AsianFont { get; init; }
     public string? ComplexFont { get; init; }
-    public int? HalfPoints { get; init; }
-    public int? AsianHalfPoints { get; init; }
-    public int? ComplexHalfPoints { get; init; }
+    public OdtFontSize? Size { get; init; }
+    public OdtFontSize? AsianSize { get; init; }
+    public OdtFontSize? ComplexSize { get; init; }
     public bool? Bold { get; init; }
     public bool? AsianBold { get; init; }
     public bool? ComplexBold { get; init; }
@@ -28,9 +28,10 @@ internal sealed record WordRunFormat
     public bool? Hidden { get; init; }
     public bool? UnderlineEnabled { get; init; }
     public string? UnderlineType { get; init; }
-    public bool HasAsianFormatting => AsianHalfPoints is not null || AsianBold is not null || AsianItalic is not null;
-    public bool NeedsAsianFormatting => (AsianHalfPoints ?? HalfPoints) != HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
-    public WordRunFormat ForAsian() => this with { HalfPoints = AsianHalfPoints ?? HalfPoints, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic };
+    public bool HasRelativeSizes => Size is { Relative: true } || AsianSize is { Relative: true } || ComplexSize is { Relative: true };
+    public bool HasAsianFormatting => AsianSize is not null || AsianBold is not null || AsianItalic is not null;
+    public bool NeedsAsianFormatting => (AsianSize ?? Size)?.HalfPoints != Size?.HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
+    public WordRunFormat ForAsian() => this with { Size = AsianSize ?? Size, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic };
     public WordRunFormat ForLabel(string text, ConversionContext context)
     {
         if (!NeedsAsianFormatting) { return this; }
@@ -50,7 +51,7 @@ internal sealed record WordRunFormat
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
         Font = child.Font ?? Font, AsianFont = child.AsianFont ?? AsianFont, ComplexFont = child.ComplexFont ?? ComplexFont,
-        HalfPoints = child.HalfPoints ?? HalfPoints, AsianHalfPoints = child.AsianHalfPoints ?? AsianHalfPoints, ComplexHalfPoints = child.ComplexHalfPoints ?? ComplexHalfPoints,
+        Size = child.Size ?? Size, AsianSize = child.AsianSize ?? AsianSize, ComplexSize = child.ComplexSize ?? ComplexSize,
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
@@ -119,7 +120,7 @@ internal sealed class TextStyles : IDisposable
 {
     private static WordStyleFormat Initial { get; } = new(new()
     {
-        Font = "Liberation Serif", HalfPoints = 24, Bold = false, Italic = false, Strike = false,
+        Font = "Liberation Serif", Size = new(24, FontSizeKind.Absolute), Bold = false, Italic = false, Strike = false,
         Color = "000000", UnderlineEnabled = false, UnderlineType = "single"
     }, new() { Before = 0, After = 0 });
     private readonly ConversionContext context;
@@ -231,12 +232,18 @@ internal sealed class TextStyles : IDisposable
         {
             var item = path[index];
             var patch = item.Patch;
+            var part = context.Part; context.Part = item.Part;
             if (item.FontAliases.Any)
             {
-                var part = context.Part; context.Part = item.Part;
                 patch = patch with { Run = ResolveFonts(patch.Run, item.FontAliases, item.StylesDocument) };
-                context.Part = part;
             }
+            if (patch.Run.HasRelativeSizes)
+            {
+                var fallback = defaults.TryGetValue(item.Key.Paragraph, out var standard) && !ReferenceEquals(standard, item)
+                    ? Resolve(standard).Run : Initial.Run;
+                patch = patch with { Run = ResolveSizes(patch.Run, result.Run, fallback) };
+            }
+            context.Part = part;
             result = result.Overlay(patch);
             item.Resolved = result;
         }
@@ -268,5 +275,12 @@ internal sealed class TextStyles : IDisposable
         { context.Invalid("A referenced font-face declaration is missing."); }
         return family;
     }
+    public WordRunFormat ResolveSizes(WordRunFormat patch, WordRunFormat parent, WordRunFormat fallback)
+        => !patch.HasRelativeSizes ? patch : patch with
+        {
+            Size = patch.Size?.Resolve(parent.Size ?? fallback.Size, context),
+            AsianSize = patch.AsianSize?.Resolve(parent.AsianSize ?? fallback.AsianSize, context),
+            ComplexSize = patch.ComplexSize?.Resolve(parent.ComplexSize ?? fallback.ComplexSize, context)
+        };
     public void Dispose() => reservation.Dispose();
 }

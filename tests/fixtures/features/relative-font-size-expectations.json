@@ -1,0 +1,22 @@
+{
+  "documents": {
+    "relative-font-sizes": {
+      "paragraphs": ["Percent漢العربية", "Delta字العربية", "Chain文العربية", "OuterSmall小العربيةBack"],
+      "runFormatting": [
+        { "text": "Percent", "size": 36 },
+        { "text": "漢", "size": 24 },
+        { "text": "Percent漢العربية", "complexSize": 14 },
+        { "text": "Delta", "size": 26 },
+        { "text": "字", "size": 16 },
+        { "text": "Delta字العربية", "complexSize": 34 },
+        { "text": "Chain", "size": 18 },
+        { "text": "文", "size": 12 },
+        { "text": "Chain文العربية", "complexSize": 7 },
+        { "text": "Outer", "size": 40, "complexSize": 40 },
+        { "text": "Small", "size": 12, "complexSize": 14 },
+        { "text": "小", "size": 10, "complexSize": 14 },
+        { "text": "Back", "size": 40, "complexSize": 40 }
+      ]
+    }
+  }
+}

@@ -149,13 +149,19 @@ internal sealed class DocumentTableStyles : IDisposable
         {
             var item = path[index];
             var patch = item.Patch;
+            var part = context.Part;
+            context.Part = item.Part;
             if (item.Aliases.Any)
             {
-                var part = context.Part;
-                context.Part = item.Part;
                 patch = patch with { Text = patch.Text with { Run = textStyles.ResolveFonts(patch.Text.Run, item.Aliases, item.Document) } };
-                context.Part = part;
             }
+            if (patch.Text.Run.HasRelativeSizes)
+            {
+                var fallback = defaults.TryGetValue(item.Key.Family, out var standard) && !ReferenceEquals(standard, item)
+                    ? Resolve(standard).Text.Run : WordStyleFormat.Empty.Run;
+                patch = patch with { Text = patch.Text with { Run = textStyles.ResolveSizes(patch.Text.Run, result.Text.Run, fallback) } };
+            }
+            context.Part = part;
             result = result.Overlay(patch);
             item.Resolved = result;
         }

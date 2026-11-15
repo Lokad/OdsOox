@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:text-properties fo:font-family="Arial" fo:font-size="12pt" style:font-family-asian="Arial" style:font-size-asian="10pt" style:font-family-complex="Arial" style:font-size-complex="14pt"/></style:default-style>
+    <style:style style:name="Base" style:family="paragraph"><style:text-properties fo:font-size="12pt" style:font-size-asian="10pt" style:font-size-complex="14pt"/></style:style>
+    <style:style style:name="Percent" style:family="paragraph" style:parent-style-name="Base"><style:text-properties fo:font-size="150%" style:font-size-asian="120%" style:font-size-complex="50%"/></style:style>
+    <style:style style:name="Delta" style:family="paragraph" style:parent-style-name="Base"><style:text-properties style:font-size-rel="1pt" style:font-size-rel-asian="-2pt" style:font-size-rel-complex="3pt"/></style:style>
+    <style:style style:name="Chain" style:family="paragraph" style:parent-style-name="Percent"><style:text-properties fo:font-size="50%" style:font-size-asian="50%" style:font-size-complex="50%"/></style:style>
+    <style:style style:name="Large" style:family="paragraph"><style:text-properties fo:font-size="20pt" style:font-size-asian="20pt" style:font-size-complex="20pt"/></style:style>
+    <style:style style:name="TextBase" style:family="text"><style:text-properties fo:font-size="12pt" style:font-size-asian="10pt" style:font-size-complex="14pt"/></style:style>
+    <style:style style:name="Small" style:family="text" style:parent-style-name="TextBase"><style:text-properties fo:font-size="50%" style:font-size-asian="50%" style:font-size-complex="50%"/></style:style>
+  </office:styles>
+</office:document-styles>

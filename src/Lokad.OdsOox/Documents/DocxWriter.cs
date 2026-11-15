@@ -364,8 +364,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
         if (baseline != 0) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
-        if (format.HalfPoints is { } size) { await Value(writer, "sz", Invariant(size)).ConfigureAwait(false); }
-        if (format.ComplexHalfPoints is { } complexSize) { await Value(writer, "szCs", Invariant(complexSize)).ConfigureAwait(false); }
+        if (format.Size is { } size) { await Value(writer, "sz", Invariant(size.HalfPoints)).ConfigureAwait(false); }
+        if (format.ComplexSize is { } complexSize) { await Value(writer, "szCs", Invariant(complexSize.HalfPoints)).ConfigureAwait(false); }
         if (format.UnderlineEnabled is not null || format.UnderlineType is not null)
         {
             var underline = format.UnderlineEnabled == false || format.UnderlineType == "none" ? "none" : format.UnderlineType ?? "single";

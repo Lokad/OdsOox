@@ -426,5 +426,12 @@
     "source": "tests/fixtures/features/asian-formatting.odt.xml",
     "expectations": "tests/fixtures/features/asian-formatting-expectations.json",
     "intents": ["asian-formatting"]
+  },
+  {
+    "name": "relative-font-sizes",
+    "family": "odt",
+    "source": "tests/fixtures/features/relative-font-sizes.odt.xml",
+    "expectations": "tests/fixtures/features/relative-font-size-expectations.json",
+    "intents": ["relative-font-sizes"]
   }
 ]

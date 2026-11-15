@@ -67,9 +67,16 @@ unmapped scalars inherit the preceding script within the paragraph, initially La
 current text metrics; inactive script properties and future script-dependent typing behavior can
 differ. Mixed Latin/East Asian native list labels or custom note marks with differing metrics need
 diagnosed loss; lossy mode retains Latin metrics. Explicit script-type overrides remain unsupported.
-Numeric weights 400/700 mean normal/bold in all three channels. Invalid enum values fail. Relative/
-percentage sizes, other numeric weights, oblique faces and fallback font lists require diagnosed
-loss. A fallback list retains its first family in lossy mode.
+Named common paragraph, text and cell styles resolve percentage sizes and physical size offsets
+against their named parent, then their family default (12 pt when absent), independently per script.
+Fractional sizes survive inheritance; native output rounds once to half-points within 1–1638 pt.
+Relative sizes in automatic/default styles or list-level properties require diagnosed loss, as do
+concurrent size and nonzero offset attributes; lossy mode retains the size attribute. A zero offset
+with an explicit common-style size is supported. Native styles retain resolved values, not editable
+relative expressions.
+Numeric weights 400/700 mean normal/bold in all three channels. Invalid enum values fail. Other
+numeric weights, oblique faces and fallback font lists require diagnosed loss; a fallback list
+retains its first family in lossy mode.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 
