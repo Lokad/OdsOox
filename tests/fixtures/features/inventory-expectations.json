@@ -1,0 +1,32 @@
+{
+  "license": "MIT; source inventory and content authored independently of converter output.",
+  "spreadsheets": {
+    "inventory": {
+      "sheet": "Inventory",
+      "cells": {
+        "A1": { "type": "string", "value": "Inventory 世界", "bold": true },
+        "B1": { "type": "number", "value": "7" }
+      },
+      "sourceInventory": [
+        ["", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"],
+        ["content.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile"],
+        ["styles.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "content.xml"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "styles.xml"]
+      ]
+    }
+  },
+  "documents": {
+    "inventory": {
+      "paragraphs": ["Inventory source 世界"],
+      "boldSubstring": "source",
+      "sourceInventory": [
+        ["", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"],
+        ["content.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile"],
+        ["styles.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "content.xml"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "styles.xml"]
+      ]
+    }
+  }
+}

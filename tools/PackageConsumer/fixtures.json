@@ -361,5 +361,19 @@
     "intents": [
       "configuration"
     ]
+  },
+  {
+    "name": "spreadsheet-inventory",
+    "family": "ods",
+    "source": "tests/fixtures/features/inventory.ods.xml",
+    "expectations": "tests/fixtures/features/inventory-expectations.json",
+    "intents": ["inventory"]
+  },
+  {
+    "name": "document-inventory",
+    "family": "odt",
+    "source": "tests/fixtures/features/inventory.odt.xml",
+    "expectations": "tests/fixtures/features/inventory-expectations.json",
+    "intents": ["inventory"]
   }
 ]

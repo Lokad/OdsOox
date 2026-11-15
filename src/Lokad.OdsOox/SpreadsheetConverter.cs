@@ -48,7 +48,7 @@ public static class SpreadsheetConverter
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
-            var writer = new XlsxWriter(archive, sheets, styles, formulas, settings, images, properties, scope, context);
+            var writer = new XlsxWriter(archive, sheets, styles, formulas, settings, images, properties, package.Rdf, scope, context);
             await new OdsReader(package, writer, sheets, styles, formulas, validations, filters, images, scope, context).ConvertAsync().ConfigureAwait(false);
             validations.CompleteReferences();
             formulas.Complete();

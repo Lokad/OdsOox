@@ -28,6 +28,13 @@
           "columns": 0, "rows": 0, "origin": "A1", "pane": "topLeft"
         }]
       }],
+      "sourceInventory": [
+        ["", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"],
+        ["content.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile"],
+        ["styles.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "content.xml"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "styles.xml"]
+      ],
       "properties": {
         "title": "Producer corpus scalc",
         "initialCreator": "Lokad.OdsOox contributors",
@@ -39,6 +46,13 @@
     "writer-note": {
       "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
       "boldSubstring": "Purchase note",
+      "sourceInventory": [
+        ["", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"],
+        ["content.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#ContentFile"],
+        ["styles.xml", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/odf#StylesFile"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "content.xml"],
+        ["", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#hasPart", "styles.xml"]
+      ],
       "properties": {
         "title": "Producer corpus swriter",
         "initialCreator": "Lokad.OdsOox contributors",

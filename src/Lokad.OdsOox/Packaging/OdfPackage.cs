@@ -39,6 +39,7 @@ internal sealed class OdfPackage
     }
 
     public bool Contains(string part) => identities.ContainsKey(part);
+    public PackageRdf Rdf { get; } = new();
     public IEnumerable<(string Name, string Media)> Images => identities.Values
         .Where(entry => entry.Media is not null).Select(entry => (entry.Name, entry.Media ?? ""));
 
@@ -78,7 +79,7 @@ internal sealed class OdfPackage
         }
     }
 
-    private async Task ValidateManifestAsync()
+    private async Task<HashSet<string>> ReadManifestAsync()
     {
         await using var stream = await OpenPartAsync("META-INF/manifest.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
@@ -135,6 +136,7 @@ internal sealed class OdfPackage
                 }
                 if (name == "content.xml" && media != "text/xml") { context.Invalid("The content part must be declared as XML."); }
                 if (name == "meta.xml" && media != "text/xml") { context.Invalid("The metadata part must be declared as XML."); }
+                if (name == "manifest.rdf" && media != "application/rdf+xml") { context.Invalid("The RDF metadata manifest must be declared as application/rdf+xml."); }
                 if (mime == SpreadsheetMime && name == "settings.xml" && media != "text/xml") { context.Invalid("The spreadsheet settings part must be declared as XML."); }
             }
             else if (xml.Is(Manifest, "encryption-data"))
@@ -155,12 +157,23 @@ internal sealed class OdfPackage
         {
             context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The manifest lacks the document or content identity.");
         }
+        return declared;
+    }
+
+    private async Task ValidateManifestAsync()
+    {
+        var declared = await ReadManifestAsync().ConfigureAwait(false);
         foreach (var name in identities.Keys)
         {
             if (name is "mimetype" or "META-INF/manifest.xml" || name.EndsWith('/')) { continue; }
             if (!declared.Contains(name))
             {
                 context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A document part is absent from the manifest.");
+            }
+            if (name == "manifest.rdf")
+            {
+                await Rdf.ReadAsync(this, budget, context).ConfigureAwait(false);
+                continue;
             }
             if (name is not ("content.xml" or "styles.xml" or "meta.xml")
                 && !(mime == SpreadsheetMime && name == "settings.xml") && identities[name].Media is null)

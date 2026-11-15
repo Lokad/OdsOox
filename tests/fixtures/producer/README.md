@@ -15,15 +15,17 @@ three formulas/caches, calculation/display policies, paragraph text, bold title 
 
 | Input | Strict | Lossy | Lossy warnings |
 | --- | --- | --- | ---: |
-| calc-default.ods | Unmapped manifest.rdf | Complete; target/declared content checks pass | 100 |
-| writer-default.odt | Unmapped manifest.rdf | Complete; target/declared content checks pass | 119 |
-| calc-odf13.ods | Unmapped manifest.rdf | Complete; target/declared content checks pass | 100 |
-| writer-odf13.odt | Unmapped manifest.rdf | Complete; target/declared content checks pass | 119 |
+| calc-default.ods | Unmapped settings | Complete; target/declared content checks pass | 99 |
+| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 118 |
+| calc-odf13.ods | Unmapped settings | Complete; target/declared content checks pass | 99 |
+| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 118 |
 
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
-properties and pass target validation. Their warnings report omitted RDF/settings, style/layout
+properties and pass target validation. Their warnings report omitted settings, style/layout
 properties and the unsupported outline definition; this is bounded content retention, not full fidelity.
 Calc's automatic calculation and five document display defaults have native mappings.
+The five original RDF inventory statements survive in linked source metadata with live native
+document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML
 parts and both manifests; the other three parts retain producer extensions outside the schema.
 ODF 1.4 uses the existing conversion profile; its new error scalar domain and richer layout/list

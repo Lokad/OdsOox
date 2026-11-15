@@ -25,11 +25,15 @@ public static class ContentExpectations
         var errors = new List<string>();
         if (Path.GetExtension(packagePath) == ".xlsx")
         {
-            CheckSpreadsheet(expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture));
+            var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
+            if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
+            CheckSpreadsheet(intent);
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
-            CheckDocument(expected.RootElement.GetProperty("documents").GetProperty(fixture));
+            var intent = expected.RootElement.GetProperty("documents").GetProperty(fixture);
+            if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
+            CheckDocument(intent);
         }
         else
         {
@@ -88,7 +92,8 @@ public static class ContentExpectations
             }
             var sheet = selected[0];
             var workbookSlash = workbookPart.LastIndexOf('/');
-            var relationship = ReadXml(workbookPart[..(workbookSlash + 1)] + "_rels/" + workbookPart[(workbookSlash + 1)..] + ".rels").Descendants(p + "Relationship")
+            var workbookRelationships = ReadXml(workbookPart[..(workbookSlash + 1)] + "_rels/" + workbookPart[(workbookSlash + 1)..] + ".rels").Descendants(p + "Relationship").ToArray();
+            var relationship = workbookRelationships
                 .Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id"));
             var target = new Uri(workbookUri, (string?)relationship.Attribute("Target") ?? "");
             var worksheet = ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/')));
@@ -133,7 +138,15 @@ public static class ContentExpectations
             }
             var cells = worksheet.Descendants(s + "c").ToDictionary(c => (string?)c.Attribute("r") ?? "");
             var strings = zip.GetEntry("xl/sharedStrings.xml") is null ? [] : ReadXml("xl/sharedStrings.xml").Descendants(s + "si").ToArray();
-            var styles = ReadXml("xl/styles.xml");
+            var styleLinks = workbookRelationships.Where(link => (string?)link.Attribute("Type") == r.NamespaceName + "/styles").ToArray();
+            Require(styleLinks.Length == 1, "The workbook styles relationship is missing or ambiguous.");
+            if (styleLinks.Length != 1) { return; }
+            var internalStyles = (string?)styleLinks[0].Attribute("TargetMode") is null or "Internal"
+                && Uri.TryCreate(workbookUri, (string?)styleLinks[0].Attribute("Target"), out var stylesUri)
+                && stylesUri.Scheme == "https" && stylesUri.Host == "package.invalid" && stylesUri.Query.Length == 0 && stylesUri.Fragment.Length == 0;
+            Require(internalStyles, "The workbook styles relationship is not an internal package target.");
+            if (!internalStyles) { return; }
+            var styles = ReadXml(Uri.UnescapeDataString(new Uri(workbookUri, (string?)styleLinks[0].Attribute("Target") ?? "").AbsolutePath.TrimStart('/')));
             var xfs = styles.Root?.Element(s + "cellXfs")?.Elements().ToArray() ?? [];
             var native = nativeContract && intent.TryGetProperty("native", out var nativeIntent) ? nativeIntent : default;
             if (native.ValueKind == JsonValueKind.Object && native.TryGetProperty("automaticRowHeights", out var automatic) && automatic.GetBoolean())
@@ -242,16 +255,17 @@ public static class ContentExpectations
                     Require(string.Equals(code?.Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal),
                         format.GetString(), StringComparison.OrdinalIgnoreCase), $"{address}: date number format differs.");
                     Require((string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("date1904") is not ("1" or "true"), "Unexpected 1904 date system.");
-                    if (spec.TryGetProperty("bold", out var bold) && bold.GetBoolean())
-                    {
-                        var font = styles.Root?.Element(s + "fonts")?.Elements().ElementAt(int.Parse((string?)xf.Attribute("fontId") ?? "0", CultureInfo.InvariantCulture));
-                        Require(Enabled(font?.Element(s + "b"), "val"), $"{address}: bold cell font differs.");
-                    }
                     if (spec.TryGetProperty("fill", out var fill))
                     {
                         var fillElement = styles.Root?.Element(s + "fills")?.Elements().ElementAt(int.Parse((string?)xf.Attribute("fillId") ?? "0", CultureInfo.InvariantCulture));
                         Require((string?)fillElement?.Element(s + "patternFill")?.Element(s + "fgColor")?.Attribute("rgb") == fill.GetString(), $"{address}: fill differs.");
                     }
+                }
+                if (spec.TryGetProperty("bold", out var bold))
+                {
+                    var xf = xfs[int.Parse((string?)cell?.Attribute("s") ?? "0", CultureInfo.InvariantCulture)];
+                    var font = styles.Root?.Element(s + "fonts")?.Elements().ElementAt(int.Parse((string?)xf.Attribute("fontId") ?? "0", CultureInfo.InvariantCulture));
+                    Require(Enabled(font?.Element(s + "b"), "val") == bold.GetBoolean(), $"{address}: bold cell font differs.");
                 }
             }
             if (intent.TryGetProperty("merges", out var merges))
@@ -328,8 +342,13 @@ public static class ContentExpectations
             }
             if (intent.TryGetProperty("boldSubstring", out var bold))
             {
+                XNamespace relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+                var link = ReadXml("word/_rels/document.xml.rels").Descendants(relationships + "Relationship")
+                    .Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true);
+                var target = new Uri(new Uri("https://package.invalid/word/document.xml"), (string?)link.Attribute("Target") ?? "");
+                var properties = new NativeRunProperties(ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/'))));
                 Require(document.Descendants(w + "r").Any(run => string.Concat(run.Descendants(w + "t").Select(t => t.Value)) == bold.GetString()
-                    && Enabled(run.Element(w + "rPr")?.Element(w + "b"), w + "val")), "Bold document run differs.");
+                    && properties.Bold(run)), "Bold document run differs.");
             }
             if (intent.TryGetProperty("numberedItems", out var numbered))
             {

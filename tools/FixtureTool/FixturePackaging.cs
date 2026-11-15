@@ -30,7 +30,7 @@ public static class FixturePackaging
         foreach (var path in assets)
         {
             var relative = Path.GetRelativePath(parts, path).Replace('\\', '/');
-            var type = relative is "styles.xml" or "meta.xml" or "settings.xml" ? "text/xml" : Path.GetExtension(path).ToLowerInvariant() switch
+            var type = relative == "manifest.rdf" ? "application/rdf+xml" : relative is "styles.xml" or "meta.xml" or "settings.xml" ? "text/xml" : Path.GetExtension(path).ToLowerInvariant() switch
             { ".png" => "image/png", ".jpg" or ".jpeg" => "image/jpeg", ".svg" => "image/svg+xml", _ => throw new InvalidDataException("Unsupported authored fixture asset type.") };
             manifest.Add(new XElement(ns + "file-entry", new XAttribute(ns + "full-path", Path.GetRelativePath(parts, path).Replace('\\', '/')), new XAttribute(ns + "media-type", type)));
         }

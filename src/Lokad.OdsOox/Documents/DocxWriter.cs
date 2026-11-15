@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -124,10 +124,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
         }
+        await rdf.WritePartsAsync(WritePartAsync).ConfigureAwait(false);
         await WritePartAsync("word/_rels/document.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
+            await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
             if (pages.Stories.Even || notes.Any || variables.HasUserValues) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
@@ -167,6 +169,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteAttributeStringAsync(null, "Extension", null, "rels").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-package.relationships+xml").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
             foreach (var part in properties.Parts)
             {
                 await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);

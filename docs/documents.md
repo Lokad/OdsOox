@@ -42,7 +42,7 @@ unique names and internal remapping. External deep links must use the converted 
 use a synthetic document-start bookmark without an extra paragraph. Duplicate/unbalanced identities
 fail. Ranges cannot cross body/header/footer/note story boundaries.
 
-Unmapped package-member/object/heading fragments, XML-ID/RDF semantics, named anchors, automatic
+Unmapped package-member/object/heading fragments, element-level XML-ID/RDF semantics, named anchors, automatic
 activation and separate visited styles require loss permission. Lossy mode keeps label text and
 supported formatting. Tooltip/frame bounds are 260/255 characters; excess is diagnosed and omitted.
 

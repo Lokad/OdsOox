@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetSettings settings, PackageImages images, DocumentProperties properties, IMemoryBudget budget, ConversionContext context)
+internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook, SpreadsheetStyles styles, SpreadsheetFormulas formulas, SpreadsheetSettings settings, PackageImages images, DocumentProperties properties, PackageRdf rdf, IMemoryBudget budget, ConversionContext context)
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -440,6 +440,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false);
         }
+        await rdf.WritePartsAsync(WritePartAsync).ConfigureAwait(false);
         await WritePartAsync("xl/_rels/workbook.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
@@ -449,6 +450,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await Relationship(writer, "rId" + Invariant(index), "worksheet", "worksheets/sheet" + Invariant(index) + ".xml").ConfigureAwait(false);
             }
             await Relationship(writer, "rIdStyles", "styles", "styles.xml").ConfigureAwait(false);
+            await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("_rels/.rels", async writer =>
@@ -480,6 +482,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Override("/xl/workbook.xml", "sheet").ConfigureAwait(false);
             await Override("/xl/styles.xml", "styles").ConfigureAwait(false);
+            await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
             foreach (var part in properties.Parts)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

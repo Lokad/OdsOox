@@ -58,7 +58,7 @@ public static class TextDocumentConverter
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
             await images.WritePartsAsync(archive, "word").ConfigureAwait(false);
-            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Variables, images, links, properties, scope, context);
+            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Variables, images, links, properties, package.Rdf, scope, context);
             await writer.WriteDocumentAsync(reader).ConfigureAwait(false);
             await writer.WriteStoriesAsync(reader).ConfigureAwait(false);
             await writer.WriteNotesAsync(reader).ConfigureAwait(false);

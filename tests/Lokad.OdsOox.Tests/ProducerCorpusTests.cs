@@ -121,7 +121,7 @@ public sealed class ProducerCorpusTests
             Assert.Equal(UnsupportedContentHandling.Strict, policy);
             Assert.Equal(nameof(ConversionFailure.UnsupportedContent), result.Failure);
             Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, failure.Code);
-            Assert.Equal("manifest.rdf", failure.Part);
+            Assert.Equal("settings.xml", failure.Part);
             Assert.Single(result.Diagnostics);
         }
         finally { File.Delete(target); }
