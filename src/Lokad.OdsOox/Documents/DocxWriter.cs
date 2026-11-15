@@ -332,11 +332,16 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     {
         await Start(writer, "rPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
-        if (format.Font is { } font)
+        if (format.Font is not null || format.AsianFont is not null || format.ComplexFont is not null)
         {
             await Start(writer, "rFonts").ConfigureAwait(false);
-            await Attribute(writer, "ascii", font).ConfigureAwait(false);
-            await Attribute(writer, "hAnsi", font).ConfigureAwait(false);
+            if (format.Font is { } font)
+            {
+                await Attribute(writer, "ascii", font).ConfigureAwait(false);
+                await Attribute(writer, "hAnsi", font).ConfigureAwait(false);
+            }
+            if (format.AsianFont is { } asian) { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
+            if (format.ComplexFont is { } complex) { await Attribute(writer, "cs", complex).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.Bold is { } bold) { await Value(writer, "b", bold ? "1" : "0").ConfigureAwait(false); }

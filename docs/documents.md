@@ -34,7 +34,8 @@ DOCX uses native text/tabs/breaks, without SpreadsheetML escape spelling.
 
 Paragraph/character styles resolve named parents within their family; automatic styles keep
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use
-styles.xml. Missing references, duplicates and cycles fail. Font aliases keep the same scope.
+styles.xml. Missing references, duplicates and cycles fail. Font aliases resolve in the declaring
+part, then styles.xml; styles.xml never borrows content-local declarations.
 Resolved styles and direct run formatting preserve nested inheritance/resets across Word toggle
 rules; the source parent-edit propagation graph is flattened. Font-face declarations retain roman,
 swiss, modern, script and decorative family hints and fixed/variable pitch in a linked font table.
@@ -44,7 +45,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 
 | Formatting | Supported subset |
 | --- | --- |
-| Runs | Font family/alias, 1–1638 pt size, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
+| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt Latin size, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
 | Paragraphs | Physical/logical alignment, before/after spacing, left/right and first-line/hanging indents, keep-next/keep-together |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
@@ -55,8 +56,11 @@ consulting a platform locale or language registry. Active country/script metadat
 code or full tag requires diagnosed omission; shared numbering labels need a complete locale.
 This retains metadata without certifying proofing, shaping or identical editor language selection.
 
-Relative lengths, fallback font lists, complex-script/East Asian font selection and other
-language-specific effects require diagnosed loss. A fallback list retains its first family in lossy mode.
+Font selections inherit independently through paragraphs, spans, cells, notes, stories and list
+labels. Native `rFonts` retains Latin names in both ASCII/high-ANSI slots, plus East Asian and complex
+slots. This records selections without certifying identical glyph assignment or substitution.
+Relative lengths, fallback font lists, script-specific size/weight/slant and other language-specific
+effects require diagnosed loss. A fallback list retains its first family in lossy mode.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 

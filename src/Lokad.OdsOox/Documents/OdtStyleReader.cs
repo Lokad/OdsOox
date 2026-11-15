@@ -100,7 +100,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
-        string? alias = null;
+        TextFontAliases aliases = default;
         var depth = xml.Reader.Depth;
         var seenText = false;
         var seenParagraph = false;
@@ -113,7 +113,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
-                    (run, alias) = ReadText(xml);
+                    (run, aliases) = ReadText(xml);
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -132,18 +132,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
         }
         styles.Add(new(family == "paragraph", scope, name), parent, display,
-            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, alias, document, isDefault);
+            new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
     }
 
-    public (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
+    public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml)
     {
         var format = new WordRunFormat
         {
             LatinLanguage = TextLanguage.Read(xml.Reader, "", context), AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", context),
             ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", context)
         };
-        string? alias = null;
-        if (!xml.Reader.MoveToFirstAttribute()) { return (format, alias); }
+        TextFontAliases aliases = default;
+        if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases); }
         do
         {
             var reader = xml.Reader;
@@ -152,7 +152,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
             if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
-            else if (ns == Style && name == "font-name") { alias = Required(value); }
+            else if (ns == Style && name == "font-name") { aliases = aliases with { Latin = Required(value) }; }
+            else if (ns == Style && name == "font-name-asian") { aliases = aliases with { Asian = Required(value) }; }
+            else if (ns == Style && name == "font-name-complex") { aliases = aliases with { Complex = Required(value) }; }
+            else if (ns == Style && name == "font-family-asian") { format = format with { AsianFont = FontName(value) }; }
+            else if (ns == Style && name == "font-family-complex") { format = format with { ComplexFont = FontName(value) }; }
             else if (ns == Fo && name == "font-size") { format = format with { HalfPoints = Length(value, 2, false) }; }
             else if (ns == Fo && name == "font-weight") { format = format with { Bold = Choice(value, "bold", "normal") }; }
             else if (ns == Fo && name == "font-style") { format = format with { Italic = Choice(value, "italic", "normal") }; }
@@ -171,7 +175,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (!TextLanguage.IsAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
-        return (format, alias);
+        return (format, aliases);
     }
 
     public WordParagraphFormat ReadParagraph(XmlPart xml)

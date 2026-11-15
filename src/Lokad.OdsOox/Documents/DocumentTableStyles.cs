@@ -61,11 +61,11 @@ internal sealed class DocumentTableStyles : IDisposable
         memory = context.Reserve(budget, 0);
     }
 
-    public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, string? alias, bool document, bool isDefault)
+    public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, TextFontAliases aliases, bool document, bool isDefault)
     {
-        Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + (alias?.Length ?? 0) + patch.Text.Run.Characters + (patch.Text.MasterPage?.Length ?? 0)) * 8);
+        Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + aliases.Characters + patch.Text.Run.Characters + (patch.Text.MasterPage?.Length ?? 0)) * 8);
         HasLayoutControls |= key.Family == DocumentTableFamily.Table && patch.Text.ControlsLayout;
-        var definition = new Definition(key, parent, patch, alias, document, context.Part);
+        var definition = new Definition(key, parent, patch, aliases, document, context.Part);
         if (isDefault)
         {
             if (!defaults.TryAdd(key.Family, definition)) { context.Invalid("A default document table style is duplicated."); }
@@ -149,11 +149,11 @@ internal sealed class DocumentTableStyles : IDisposable
         {
             var item = path[index];
             var patch = item.Patch;
-            if (item.Alias is { } alias)
+            if (item.Aliases.Any)
             {
                 var part = context.Part;
                 context.Part = item.Part;
-                patch = patch with { Text = patch.Text with { Run = patch.Text.Run with { Font = textStyles.FontName(item.Document, alias) } } };
+                patch = patch with { Text = patch.Text with { Run = textStyles.ResolveFonts(patch.Text.Run, item.Aliases, item.Document) } };
                 context.Part = part;
             }
             result = result.Overlay(patch);
@@ -170,12 +170,12 @@ internal sealed class DocumentTableStyles : IDisposable
 
     public void Dispose() => memory.Dispose();
 
-    private sealed class Definition(DocumentTableStyleKey key, string? parent, WordTablePatch patch, string? alias, bool document, string part)
+    private sealed class Definition(DocumentTableStyleKey key, string? parent, WordTablePatch patch, TextFontAliases aliases, bool document, string part)
     {
         public DocumentTableStyleKey Key { get; } = key;
         public string? Parent { get; } = parent;
         public WordTablePatch Patch { get; } = patch;
-        public string? Alias { get; } = alias;
+        public TextFontAliases Aliases { get; } = aliases;
         public bool Document { get; } = document;
         public string Part { get; } = part;
         public WordTablePatch? Resolved { get; set; }

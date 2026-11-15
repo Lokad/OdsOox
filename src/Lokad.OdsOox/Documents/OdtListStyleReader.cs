@@ -47,7 +47,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                     if (retained is not null)
                     {
                         characters = checked(characters + retained.Prefix.Length + retained.Suffix.Length + retained.Font.Characters
-                            + (retained.FontAlias?.Length ?? 0) + (retained.CharacterStyle?.Name.Length ?? 0));
+                            + retained.FontAliases.Characters + (retained.CharacterStyle?.Name.Length ?? 0));
                         numbering.AdmitScratch(checked(64 * 1024 + characters * 4));
                     }
                 }
@@ -109,7 +109,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         }
         var layout = new ListLevelLayout(0, 0, null, "nothing", "left");
         var font = new WordRunFormat();
-        string? alias = null;
+        TextFontAliases aliases = default;
         string? layoutAlias = null;
         var seenLayout = false;
         var seenFont = false;
@@ -129,7 +129,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 {
                     if (seenFont) { context.Invalid("List level text properties are duplicated."); }
                     seenFont = true;
-                    (font, alias) = properties.ReadText(xml);
+                    (font, aliases) = properties.ReadText(xml);
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -141,7 +141,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             }
         }
         return new(format, prefix, suffix, displayLevels, start, layout, font,
-            alias ?? (font.Font is null ? layoutAlias : null), characterStyle is null ? null : new(document, characterStyle), document);
+            aliases with { Latin = aliases.Latin ?? (font.Font is null ? layoutAlias : null) }, characterStyle is null ? null : new(document, characterStyle), document);
     }
 
     private async Task<(ListLevelLayout Layout, string? Alias)> ReadLayoutAsync(XmlPart xml)

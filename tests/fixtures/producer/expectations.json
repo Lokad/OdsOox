@@ -52,7 +52,11 @@
         { "text": "Deliver three widgets 世界.", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" },
         { "text": "Keep the quoted price: 12.50.", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" }
       ],
-      "fontFaces": [{ "text": "Purchase note", "font": "Times New Roman", "family": "roman", "pitch": "variable" }],
+      "fontFaces": [
+        { "text": "Purchase note", "font": "Times New Roman", "family": "roman", "pitch": "variable" },
+        { "text": "Purchase note", "script": "asian", "font": "NSimSun", "pitch": "variable" },
+        { "text": "Purchase note", "script": "complex", "font": "Lucida Sans", "pitch": "variable" }
+      ],
       "documentSettings": { "view": "print", "readOnlyRecommended": false, "externalLeading": true, "underlineTrailingSpace": false, "justifyManualBreak": true, "tableLineHeightsUseGrid": true },
       "sourceInventory": [
         ["", "http://www.w3.org/1999/02/22-rdf-syntax-ns#type", "http://docs.oasis-open.org/ns/office/1.2/meta/pkg#Document"],

@@ -18,6 +18,7 @@ public sealed class OdfVersionTests
     [InlineData("print-headers.ods.xml", "features/expectations.json", "print-headers")]
     [InlineData("settings.odt.xml", "features/settings-expectations.json", "settings")]
     [InlineData("languages.odt.xml", "features/language-expectations.json", "languages")]
+    [InlineData("script-fonts.odt.xml", "features/script-font-expectations.json", "script-fonts")]
     public async Task Odf14KeepsTheExistingNativeContentPropertiesStylesAndSettings(string name, string expectations, string intent)
     {
         var baseline = await FeatureFixtureSource.CreateAsync(name);

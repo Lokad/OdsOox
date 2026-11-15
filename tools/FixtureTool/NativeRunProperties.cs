@@ -29,14 +29,32 @@ internal sealed class NativeRunProperties(XDocument styles)
     }
     public string? Color(XElement run) => Scalar(run, "color", "val");
     public string? Size(XElement run) => Scalar(run, "sz", "val");
-    public string? Font(XElement run) => Scalar(run, "rFonts", "ascii");
+    public string? Font(XElement run) => Font(run, "ascii");
+    public string? Font(XElement run, string attribute)
+    {
+        var theme = attribute == "cs" ? "cstheme" : attribute + "Theme";
+        foreach (var properties in Layers(run))
+        {
+            var fonts = properties?.Element(W + "rFonts");
+            // These fixture contracts qualify literal names, not theme resolution.
+            if (fonts?.Attribute(W + theme) is not null) { return null; }
+            if (fonts?.Attribute(W + attribute) is { } name) { return name.Value; }
+        }
+        return null;
+    }
     public string? Language(XElement run, string attribute) => Scalar(run, "lang", attribute);
     private string? Scalar(XElement run, string name, string attribute)
     {
-        if (run.Element(W + "rPr")?.Element(W + name)?.Attribute(W + attribute) is { } direct) { return direct.Value; }
+        foreach (var properties in Layers(run))
+        { if (properties?.Element(W + name)?.Attribute(W + attribute) is { } value) { return value.Value; } }
+        return null;
+    }
+    private IEnumerable<XElement?> Layers(XElement run)
+    {
+        yield return run.Element(W + "rPr");
         foreach (var root in Roots(run).Reverse())
-        { foreach (var style in Chain(root)) { if (style.Element(W + "rPr")?.Element(W + name)?.Attribute(W + attribute) is { } value) { return value.Value; } } }
-        return (string?)Defaults?.Element(W + name)?.Attribute(W + attribute);
+        { foreach (var style in Chain(root)) { yield return style.Element(W + "rPr"); } }
+        yield return Defaults;
     }
     private IEnumerable<string?> Roots(XElement run)
     {

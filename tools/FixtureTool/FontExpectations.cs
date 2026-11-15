@@ -21,22 +21,27 @@ public static class FontExpectations
         if (document)
         {
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-            var tablePart = DocumentPackage.RelatedPart(zip, main, "fontTable", errors, true);
-            if (tablePart is null) { return errors; }
-            var table = Read(tablePart);
-            Require(table.Root?.Name == w + "fonts", "The live font-table root is invalid.");
+            var needsTable = expected.EnumerateArray().Any(item => item.TryGetProperty("family", out _) || item.TryGetProperty("pitch", out _));
+            var tablePart = DocumentPackage.RelatedPart(zip, main, "fontTable", errors, needsTable);
+            if (tablePart is null && needsTable) { return errors; }
+            var table = tablePart is null ? null : Read(tablePart);
+            if (table is not null) { Require(table.Root?.Name == w + "fonts", "The live font-table root is invalid."); }
             var runProperties = new NativeRunProperties(styles);
             foreach (var item in expected.EnumerateArray())
             {
                 var runs = content.Descendants(w + "r").Where(run => string.Concat(run.Descendants(w + "t").Select(node => node.Value)) == item.GetProperty("text").GetString()).ToArray();
                 Require(runs.Length == 1, "An intended font run is missing or ambiguous.");
                 if (runs.Length != 1) { continue; }
-                var name = runProperties.Font(runs[0]);
-                Require(name == item.GetProperty("font").GetString(), "A run's live font name differs.");
-                var faces = table.Root?.Elements(w + "font").Where(font => string.Equals((string?)font.Attribute(w + "name"), name, StringComparison.OrdinalIgnoreCase)).ToArray() ?? [];
+                var script = item.TryGetProperty("script", out var selection) ? selection.GetString() : "latin";
+                var attributes = script switch { "latin" => new[] { "ascii", "hAnsi" }, "asian" => ["eastAsia"], "complex" => ["cs"], _ => throw new InvalidDataException("An intended font script is unknown.") };
+                var name = item.GetProperty("font").GetString();
+                Require(attributes.All(attribute => runProperties.Font(runs[0], attribute) == name), "A run's live font name differs.");
+                if (!item.TryGetProperty("family", out _) && !item.TryGetProperty("pitch", out _)) { continue; }
+                var faces = table?.Root?.Elements(w + "font").Where(font => string.Equals((string?)font.Attribute(w + "name"), name, StringComparison.OrdinalIgnoreCase)).ToArray() ?? [];
                 Require(faces.Length == 1, "A run's font-table binding is missing or ambiguous.");
                 if (faces.Length != 1) { continue; }
-                Require(((string?)faces[0].Element(w + "family")?.Attribute(w + "val") ?? "auto") == item.GetProperty("family").GetString(), "A run's font family differs.");
+                if (item.TryGetProperty("family", out var family))
+                { Require(((string?)faces[0].Element(w + "family")?.Attribute(w + "val") ?? "auto") == family.GetString(), "A run's font family differs."); }
                 if (item.TryGetProperty("pitch", out var pitch))
                 { Require(((string?)faces[0].Element(w + "pitch")?.Attribute(w + "val") ?? "default") == pitch.GetString(), "A run's font pitch differs."); }
             }

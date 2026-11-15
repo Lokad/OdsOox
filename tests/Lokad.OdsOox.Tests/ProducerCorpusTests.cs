@@ -94,6 +94,12 @@ public sealed class ProducerCorpusTests
         {
             XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
             var textProperties = sourceStyles.Descendants(fontStyle + "default-style").Single(node => (string?)node.Attribute(fontStyle + "family") == "paragraph").Element(fontStyle + "text-properties");
+            XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+            foreach (var (property, alias, family) in new[] { ("font-name-asian", "NSimSun", "NSimSun"), ("font-name-complex", "Lucida Sans1", "'Lucida Sans'") })
+            {
+                Assert.Equal(alias, (string?)textProperties?.Attribute(fontStyle + property));
+                Assert.Equal(family, (string?)sourceStyles.Descendants(fontStyle + "font-face").Single(node => (string?)node.Attribute(fontStyle + "name") == alias).Attribute(svg + "font-family"));
+            }
             foreach (var (propertyName, value) in new[] { (fo + "language", "en"), (fo + "country", "US"), (fontStyle + "language-asian", "zh"), (fontStyle + "country-asian", "CN"), (fontStyle + "language-complex", "hi"), (fontStyle + "country-complex", "IN") })
             { Assert.Equal(value, (string?)textProperties?.Attribute(propertyName)); }
         }

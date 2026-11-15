@@ -1,0 +1,22 @@
+{
+  "documents": {
+    "script-fonts": {
+      "paragraphs": ["Base 中文 العربية.", "Outer亞洲العربية回Latin.Tail."],
+      "fontFaces": [
+        { "text": "Base 中文 العربية.", "font": "Times New Roman", "family": "roman", "pitch": "variable" },
+        { "text": "Base 中文 العربية.", "script": "asian", "font": "Arial", "family": "swiss" },
+        { "text": "Base 中文 العربية.", "script": "complex", "font": "Courier New", "family": "modern", "pitch": "fixed" },
+        { "text": "Outer", "font": "Times New Roman" },
+        { "text": "亞洲", "script": "asian", "font": "Comic Sans MS", "family": "script" },
+        { "text": "العربية", "script": "asian", "font": "Comic Sans MS" },
+        { "text": "العربية", "script": "complex", "font": "Times New Roman", "family": "roman" },
+        { "text": "回", "script": "asian", "font": "Comic Sans MS" },
+        { "text": "回", "script": "complex", "font": "Courier New" },
+        { "text": "Latin.", "font": "Courier New", "family": "modern" },
+        { "text": "Tail.", "font": "Times New Roman" },
+        { "text": "Tail.", "script": "asian", "font": "Arial" },
+        { "text": "Tail.", "script": "complex", "font": "Courier New" }
+      ]
+    }
+  }
+}

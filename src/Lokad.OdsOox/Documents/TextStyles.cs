@@ -5,6 +5,8 @@ namespace Lokad.OdsOox;
 internal sealed record WordRunFormat
 {
     public string? Font { get; init; }
+    public string? AsianFont { get; init; }
+    public string? ComplexFont { get; init; }
     public int? HalfPoints { get; init; }
     public bool? Bold { get; init; }
     public bool? Italic { get; init; }
@@ -13,7 +15,8 @@ internal sealed record WordRunFormat
     public TextLanguage LatinLanguage { get; init; }
     public TextLanguage AsianLanguage { get; init; }
     public TextLanguage ComplexLanguage { get; init; }
-    public long Characters => (long)(Font?.Length ?? 0) + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters;
+    public long Characters => (long)(Font?.Length ?? 0) + (AsianFont?.Length ?? 0) + (ComplexFont?.Length ?? 0)
+        + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters;
     public void ValidateLanguages(ConversionContext context)
     { LatinLanguage.ValidateActive(context); AsianLanguage.ValidateActive(context); ComplexLanguage.ValidateActive(context); }
     public bool? Hidden { get; init; }
@@ -21,7 +24,8 @@ internal sealed record WordRunFormat
     public string? UnderlineType { get; init; }
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
-        Font = child.Font ?? Font, HalfPoints = child.HalfPoints ?? HalfPoints,
+        Font = child.Font ?? Font, AsianFont = child.AsianFont ?? AsianFont, ComplexFont = child.ComplexFont ?? ComplexFont,
+        HalfPoints = child.HalfPoints ?? HalfPoints,
         Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic, Strike = child.Strike ?? Strike,
         Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
@@ -67,13 +71,18 @@ internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Pa
 internal sealed record TextStyleReference(bool StylesDocument, string Name);
 internal enum TextStyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct TextStyleKey(bool Paragraph, TextStyleScope Scope, string Name);
-internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string displayName, WordStyleFormat patch, string? fontAlias, bool stylesDocument, string id, string part)
+internal readonly record struct TextFontAliases(string? Latin, string? Asian, string? Complex)
+{
+    public bool Any => Latin is not null || Asian is not null || Complex is not null;
+    public long Characters => (long)(Latin?.Length ?? 0) + (Asian?.Length ?? 0) + (Complex?.Length ?? 0);
+}
+internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string displayName, WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part)
 {
     public TextStyleKey Key { get; } = key;
     public string? Parent { get; } = parent;
     public string DisplayName { get; } = displayName;
     public WordStyleFormat Patch { get; } = patch;
-    public string? FontAlias { get; } = fontAlias;
+    public TextFontAliases FontAliases { get; } = fontAliases;
     public bool StylesDocument { get; } = stylesDocument;
     public string Id { get; } = id;
     public string Part { get; } = part;
@@ -124,12 +133,12 @@ internal sealed class TextStyles : IDisposable
         fontHints[family] = hints;
     }
 
-    public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, string? alias, bool document, bool isDefault)
+    public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault)
     {
-        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + patch.Run.Characters + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
-        var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, alias, document,
+        var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)
         {
@@ -194,10 +203,11 @@ internal sealed class TextStyles : IDisposable
         {
             var item = path[index];
             var patch = item.Patch;
-            if (item.FontAlias is { } alias)
+            if (item.FontAliases.Any)
             {
-                if (!fonts.TryGetValue((item.StylesDocument, alias), out var family)) { context.Part = item.Part; context.Invalid("A referenced font-face declaration is missing."); }
-                patch = patch with { Run = patch.Run with { Font = family } };
+                var part = context.Part; context.Part = item.Part;
+                patch = patch with { Run = ResolveFonts(patch.Run, item.FontAliases, item.StylesDocument) };
+                context.Part = part;
             }
             result = result.Overlay(patch);
             item.Resolved = result;
@@ -218,9 +228,16 @@ internal sealed class TextStyles : IDisposable
         => Default.Overlay(inherited).Overlay(value is null ? WordStyleFormat.Empty : Resolve(value));
     public WordRunFormat ParagraphSourceFont(TextStyleDefinition? value, WordRunFormat inherited)
         => SourceDefault.Run.Overlay(inherited).Overlay(value is null ? WordStyleFormat.Empty.Run : Resolve(value).Run);
-    public string FontName(bool document, string alias)
+    public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => !aliases.Any ? run : run with
     {
-        if (!fonts.TryGetValue((document, alias), out var family)) { context.Invalid("A referenced font-face declaration is missing."); }
+        Font = aliases.Latin is { } latin ? FontName(document, latin) : run.Font,
+        AsianFont = aliases.Asian is { } asian ? FontName(document, asian) : run.AsianFont,
+        ComplexFont = aliases.Complex is { } complex ? FontName(document, complex) : run.ComplexFont
+    };
+    private string FontName(bool document, string alias)
+    {
+        if (!fonts.TryGetValue((document, alias), out var family) && (document || !fonts.TryGetValue((true, alias), out family)))
+        { context.Invalid("A referenced font-face declaration is missing."); }
         return family;
     }
     public void Dispose() => reservation.Dispose();

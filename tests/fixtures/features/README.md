@@ -54,6 +54,7 @@ Names below use the suffix `.odt.xml`.
 | inventory | Original RDF inventory terms, native document/styles bindings and styled paragraph text; separate `inventory-expectations.json` |
 | fonts | Five family hints and fixed/variable pitch through live font-table/run bindings; separate `font-expectations.json` |
 | languages | Three script-language slots, property inheritance, full/script/variant tags and live style bindings; separate `language-expectations.json` |
+| script-fonts | Three font selections, declaring-part/common aliases, nested inheritance/restoration and live style/font-table bindings; separate `script-font-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Asian" style:family="text"><style:text-properties style:font-family-asian="'Comic Sans MS'"/></style:style>
+    <style:style style:name="Complex" style:family="text"><style:text-properties style:font-name-complex="Latin"/></style:style>
+    <style:style style:name="Latin" style:family="text"><style:text-properties fo:font-family="'Courier New'"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p>Base 中文 العربية.</text:p>
+    <text:p text:style-name="Base">Outer<text:span text:style-name="Asian">亞洲<text:span text:style-name="Complex">العربية</text:span>回</text:span><text:span text:style-name="Latin">Latin.</text:span>Tail.</text:p>
+  </office:text></office:body>
+</office:document-content>

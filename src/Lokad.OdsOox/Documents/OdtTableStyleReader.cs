@@ -25,7 +25,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
         else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "master-page-name")); }
         var patch = new WordTablePatch();
-        string? alias = null;
+        TextFontAliases aliases = default;
         var depth = xml.Reader.Depth;
         var seen = new HashSet<string>(StringComparer.Ordinal);
         if (!xml.Reader.IsEmptyElement)
@@ -39,8 +39,8 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     if (!seen.Add(group)) { context.Invalid("A document table style property group is duplicated."); }
                     if (family == DocumentTableFamily.Cell && xml.Is(Style, "text-properties"))
                     {
-                        var (font, fontAlias) = properties.ReadText(xml);
-                        alias = fontAlias;
+                        var (font, fontAliases) = properties.ReadText(xml);
+                        aliases = fontAliases;
                         patch = patch with { Text = patch.Text with { Run = font } };
                     }
                     else if (family == DocumentTableFamily.Cell && xml.Is(Style, "paragraph-properties"))
@@ -64,7 +64,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             }
         }
         patch = patch with { Text = patch.Text with { MasterPage = master } };
-        styles.Add(new(family, scope, name), parent, patch, alias, document, isDefault);
+        styles.Add(new(family, scope, name), parent, patch, aliases, document, isDefault);
     }
 
     private WordTablePatch ReadProperties(XmlPart xml, DocumentTableFamily family)

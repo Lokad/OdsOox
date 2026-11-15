@@ -5,7 +5,7 @@ namespace Lokad.OdsOox;
 
 internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment);
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
-    ListLevelLayout Layout, WordRunFormat Font, string? FontAlias, TextStyleReference? CharacterStyle, bool StylesDocument);
+    ListLevelLayout Layout, WordRunFormat Font, TextFontAliases FontAliases, TextStyleReference? CharacterStyle, bool StylesDocument);
 internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, string DisplayName, ListLevelSpec?[] Levels, bool StylesDocument, string Part)
 {
     public bool Outline { get; init; }
@@ -57,7 +57,7 @@ internal sealed record WordListParagraph(int? NumberingId, int Level, ListLevelL
 
 internal sealed class TextNumbering : IDisposable
 {
-    private static ListLevelSpec DefaultLevel { get; } = new("none", "", "", 1, 1, new(0, 0, null, "nothing", "left"), new(), null, null, false);
+    private static ListLevelSpec DefaultLevel { get; } = new("none", "", "", 1, 1, new(0, 0, null, "nothing", "left"), new(), default, null, false);
     private readonly IMemoryReservation reservation;
     private readonly IMemoryReservation scratch;
     private readonly ConversionContext context;
@@ -87,7 +87,7 @@ internal sealed class TextNumbering : IDisposable
         foreach (var level in definition.Levels)
         {
             if (level is null) { continue; }
-            characters = checked(characters + level.Prefix.Length + level.Suffix.Length + (level.FontAlias?.Length ?? 0)
+            characters = checked(characters + level.Prefix.Length + level.Suffix.Length + level.FontAliases.Characters
                 + level.Font.Characters + (level.CharacterStyle?.Name.Length ?? 0));
         }
         Admit(8192 + characters * 4);
@@ -118,14 +118,13 @@ internal sealed class TextNumbering : IDisposable
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 if (definition.Levels[index] is not { } level) { continue; }
-                var font = level.Font;
-                if (level.FontAlias is { } alias) { font = font with { Font = styles.FontName(level.StylesDocument, alias) }; }
+                var font = styles.ResolveFonts(level.Font, level.FontAliases, level.StylesDocument);
                 if (level.CharacterStyle is { } reference)
                 {
                     var style = styles.Find(false, reference.Name, reference.StylesDocument);
                     if (style is not null) { font = styles.Format(style).Run.Overlay(font); }
                 }
-                definition.Levels[index] = level with { Font = font, FontAlias = null };
+                definition.Levels[index] = level with { Font = font, FontAliases = default };
             }
         }
         context.Part = part;
