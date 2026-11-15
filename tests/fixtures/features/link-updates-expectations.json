@@ -1,0 +1,11 @@
+{
+  "license": "MIT; original stored link-update policy and cell-state intent, independent of editor updates.",
+  "spreadsheets": {
+    "links": {
+      "sheet": "Links", "sheetCount": 2, "linkUpdates": "never", "workbookCodeName": "BookCode", "sheetCodeName": "LinksCode",
+      "cells": {"A1": {"type": "number", "value": "7"}, "B1": {"type": "number", "value": "99", "formula": "A1*2"}, "C1": {"type": "number", "value": "0"}},
+      "calculation": {"mode": "manual", "fullOnLoad": false, "forceFull": false, "onSave": false}
+    },
+    "other": {"sheet": "Other", "sheetCount": 2, "cells": {"A1": {"type": "string", "value": "Keep other sheet"}}}
+  }
+}

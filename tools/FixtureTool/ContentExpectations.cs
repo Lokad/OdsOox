@@ -85,6 +85,8 @@ public static class ContentExpectations
             if (!internalWorkbook) { return; }
             var workbookPart = Uri.UnescapeDataString(workbookUri.AbsolutePath.TrimStart('/'));
             var workbook = ReadXml(workbookPart);
+            if (intent.TryGetProperty("linkUpdates", out var linkUpdates))
+            { Require(((string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("updateLinks") ?? "userSet") == linkUpdates.GetString(), "The workbook link-update policy differs."); }
             if (intent.TryGetProperty("workbookCodeName", out var workbookCodeName))
             { Require((string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("codeName") == workbookCodeName.GetString(), "The workbook code name differs."); }
             if (intent.TryGetProperty("fileSharing", out var sharing))

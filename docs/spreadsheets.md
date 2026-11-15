@@ -342,6 +342,12 @@ loss permission and are omitted without renaming. Missing sheet bindings, duplic
 and malformed scalars fail.
 These are code identities; conversion does not preserve or execute macro projects.
 
+`LinkUpdateMode` values `0`, `2` and `3` map stored never-update, automatic-update and application-selected
+workbook flags. Forced prompting (`1`) requires loss permission and falls back to the native
+application-selected policy. This does not enable external formula support or make the converter
+fetch/update links. Editor enforcement is unqualified: pinned Calc imports report application-selected
+state for every saved mode.
+
 `LoadReadonly` maps the workbook's read-only recommendation. `ModifyPasswordHash` preserves a
 nonzero legacy 16-bit password-to-modify verifier; zero means no verifier. The two settings are
 independent of sheet protection and calculation. Office requires a reservation name with a legacy

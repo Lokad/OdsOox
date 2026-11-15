@@ -375,6 +375,15 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await writer.WriteStartElementAsync(null, "workbookPr", Main).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "date1904", null, "0").ConfigureAwait(false);
             if (settings.WorkbookCodeName is { } codeName) { await writer.WriteAttributeStringAsync(null, "codeName", null, codeName).ConfigureAwait(false); }
+            if (settings.LinkUpdate is { } update)
+            {
+                var value = update switch
+                {
+                    SpreadsheetLinkUpdate.Application => "userSet", SpreadsheetLinkUpdate.Never => "never", SpreadsheetLinkUpdate.Always => "always",
+                    _ => throw new InvalidOperationException("The link-update policy is not mapped.")
+                };
+                await writer.WriteAttributeStringAsync(null, "updateLinks", null, value).ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await XlsxViewWriter.WorkbookAsync(writer, settings, context).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "sheets", Main).ConfigureAwait(false);

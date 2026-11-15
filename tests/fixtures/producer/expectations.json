@@ -5,6 +5,7 @@
       "sheet": "Orders",
       "sheetCount": 1,
       "sheetCodeName": "Sheet1",
+      "linkUpdates": "userSet",
       "cells": {
         "A1": { "type": "string", "value": "Item" },
         "B1": { "type": "string", "value": "Quantity" },

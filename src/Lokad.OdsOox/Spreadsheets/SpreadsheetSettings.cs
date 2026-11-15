@@ -22,6 +22,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public bool? AutomaticCalculation { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
+    public SpreadsheetLinkUpdate? LinkUpdate { get; private set; }
     public string? WorkbookCodeName => CodeName("*doc*");
     public string? CodeName(string sheet) => scripts.TryGetValue(sheet, out var identity) ? identity.Name : null;
     public SpreadsheetViewport Viewport { get; } = new(context);
@@ -183,7 +184,14 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
-        if (!xml.Is(Config, "config-item") || name is not ("AutoCalculate" or "GridColor" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ModifyPasswordHash"))
+        var type = name switch
+        {
+            "AutoCalculate" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" => "boolean",
+            "GridColor" or "ModifyPasswordHash" => "int",
+            "LinkUpdateMode" => "short",
+            _ => null
+        };
+        if (!xml.Is(Config, "config-item") || name is null || type is null)
         {
             if (!configurationLoss)
             {
@@ -196,11 +204,24 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (configurationSeen.Count == 0) { Retain(0); }
         if (!configurationSeen.Add(name)) { context.Invalid("A spreadsheet configuration property is duplicated."); }
         var hash = name == "ModifyPasswordHash";
-        if (xml.Reader.GetAttribute("type", Config) != (hash || name == "GridColor" ? "int" : "boolean"))
+        if (xml.Reader.GetAttribute("type", Config) != type)
         { context.Invalid("A spreadsheet configuration property has the wrong scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         using var text = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
         var scalar = text.Value.AsSpan().Trim(" \t\r\n");
+        if (name == "LinkUpdateMode")
+        {
+            if (!short.TryParse(scalar, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var mode) || mode is < 0 or > 3)
+            { context.Invalid("A link-update mode is invalid for its declared scalar type or source enumeration."); }
+            switch (mode)
+            {
+                case 0: LinkUpdate = SpreadsheetLinkUpdate.Never; break;
+                case 2: LinkUpdate = SpreadsheetLinkUpdate.Always; break;
+                case 3: LinkUpdate = SpreadsheetLinkUpdate.Application; break;
+                case 1: context.Unsupported("Forced prompting for link updates has no qualified XLSX mapping and is omitted; the native application-selected update policy applies."); break;
+            }
+            return;
+        }
         if (name == "GridColor")
         {
             if (ParseGridColor(scalar) is { } color) { defaults ??= new(); defaults.GridColor = color; }
@@ -413,6 +434,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     }
     private enum Group { None, Document, Settings, Configuration, Scripts, Script, ViewSet, Views, View, Tables, Table }
 }
+
+internal enum SpreadsheetLinkUpdate { Application, Never, Always }
 
 internal class ViewProperties
 {
