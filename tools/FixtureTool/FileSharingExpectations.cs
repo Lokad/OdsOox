@@ -33,7 +33,7 @@ public static class FileSharingExpectations
     }
 
     // Independent fixture verifier for ASCII passwords under the legacy XLSX
-    // fileSharing algorithm. Runtime conversion only preserves the stored value.
+    // fileSharing/sheetProtection algorithm. Runtime conversion only preserves the stored value.
     public static ushort LegacyVerifier(string password)
     {
         if (password.Length == 0 || password.Any(c => c > 127)) { throw new ArgumentException("A nonempty ASCII fixture password is required.", nameof(password)); }

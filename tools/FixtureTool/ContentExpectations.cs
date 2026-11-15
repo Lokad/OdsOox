@@ -172,7 +172,10 @@ public static class ContentExpectations
             var styles = ReadXml(Uri.UnescapeDataString(new Uri(workbookUri, (string?)styleLinks[0].Attribute("Target") ?? "").AbsolutePath.TrimStart('/')));
             var xfs = styles.Root?.Element(s + "cellXfs")?.Elements().ToArray() ?? [];
             if (intent.TryGetProperty("sheetProtection", out var protection))
-            { errors.AddRange(ProtectionExpectations.Sheet(worksheet, protection.GetBoolean())); }
+            {
+                var password = intent.TryGetProperty("sheetPassword", out var sheetPassword) ? sheetPassword.GetString() : null;
+                errors.AddRange(ProtectionExpectations.Sheet(worksheet, protection.GetBoolean(), password));
+            }
             var native = nativeContract && intent.TryGetProperty("native", out var nativeIntent) ? nativeIntent : default;
             if (native.ValueKind == JsonValueKind.Object && native.TryGetProperty("automaticRowHeights", out var automatic) && automatic.GetBoolean())
             { Require(!worksheet.Descendants(s + "row").Any(row => BooleanAttribute(row, "customHeight")), "Automatic row sizing became fixed."); }

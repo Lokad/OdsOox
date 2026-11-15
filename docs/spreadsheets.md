@@ -111,14 +111,19 @@ Arial 10, General; supported source defaults override it. Native consumers handl
 
 ### Protection
 
-Password-free protected sheets retain the default editing restrictions and permit selection of
+Protected sheets retain the default editing restrictions and permit selection of
 locked and unlocked cells. Cell styles preserve locked/unlocked and hidden/visible formulas,
 including inheritance, resets, row/column defaults and blank cells. These flags take effect when
 the sheet is protected; formula results remain visible.
 
-Password verifiers and extended permission options require loss permission. Lossy conversion
-retains sheet protection without its password requirement. Whole-cell hiding also requires loss
-permission: the cell stays locked with its formula hidden, but displayed content remains visible.
+Two-byte base64 keys with `table:protection-key-digest-algorithm` set to
+`http://docs.oasis-open.org/office/ns/table/legacy-hash-excel` map directly to the XLSX legacy
+verifier, including zero and stored verifiers on unprotected sheets. No password is recovered.
+Other algorithms (including ODF's default SHA-1), second digests and incompatible key shapes
+require loss permission; the warning states that the password requirement is omitted.
+
+Extended permission options and whole-cell hiding also require loss permission. For whole-cell
+hiding, the cell stays locked with its formula hidden, but displayed content remains visible.
 Conditional protection changes are unsupported. Protection is an editing policy, not encryption.
 
 ### Conditional styles

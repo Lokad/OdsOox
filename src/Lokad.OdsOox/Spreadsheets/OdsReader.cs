@@ -99,7 +99,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 SpreadsheetPrintAreas.Read(xml.Reader.GetAttribute("print-ranges", Table), sheets.Names[index - 1], sheets, index, budget, context);
                 var protection = SheetProtection.Read(xml, context);
                 xml.CheckAttributes((Table, "name"), (Table, "style-name"), (Table, "print-ranges"), (Table, "print"),
-                    (Table, "protected"), (Table, "protection-key"), (Table, "protection-key-digest-algorithm"));
+                    (Table, "protected"), (Table, "protection-key"), (Table, "protection-key-digest-algorithm"),
+                    (Table, "protection-key-digest-algorithm-2"), (SheetProtection.Extension, "protection-key-digest-algorithm-2"));
                 using var bindings = new SheetValidations(validations, budget, context);
                 var filter = filters.Match(sheets.Names[index - 1]);
                 await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter,

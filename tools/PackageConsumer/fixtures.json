@@ -569,5 +569,12 @@
       "viewport",
       "viewport-other"
     ]
+  },
+  {
+    "name": "sheet-password",
+    "family": "ods",
+    "source": "tests/fixtures/features/sheet-password.ods.xml",
+    "expectations": "tests/fixtures/features/sheet-password-expectations.json",
+    "intents": ["secret", "public", "zero", "inactive"]
   }
 ]

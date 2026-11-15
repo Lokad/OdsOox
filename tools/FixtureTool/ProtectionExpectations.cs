@@ -10,15 +10,25 @@ public static class ProtectionExpectations
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
 
-    public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled)
+    public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled) => Sheet(worksheet, enabled, null);
+
+    public static IReadOnlyList<string> Sheet(XDocument worksheet, bool enabled, string? password)
     {
         var errors = new List<string>();
         var nodes = worksheet.Root?.Elements(S + "sheetProtection").ToArray() ?? [];
         if (nodes.Length > 1) { errors.Add("Worksheet protection is duplicated."); return errors; }
         var protection = nodes.SingleOrDefault();
         if (Flag(protection, "sheet", false) != enabled) { errors.Add("Worksheet protection differs."); }
-        if (protection?.Attributes().Any(a => a.Name.LocalName is "password" or "hashValue" or "algorithmName" or "saltValue" or "spinCount") == true)
-        { errors.Add("Password-free worksheet acquired a password verifier."); }
+        var verifier = (string?)protection?.Attribute("password");
+        if (password is not null)
+        {
+            var expected = password.Length == 0 ? 0 : FileSharingExpectations.LegacyVerifier(password);
+            if (verifier is not { Length: 4 } || !ushort.TryParse(verifier, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var hash)
+                || hash != expected) { errors.Add("Worksheet password verifier differs."); }
+        }
+        else if (verifier is not null) { errors.Add("Password-free worksheet acquired a password verifier."); }
+        if (protection?.Attributes().Any(a => a.Name.LocalName is "hashValue" or "algorithmName" or "saltValue" or "spinCount") == true)
+        { errors.Add("Worksheet acquired an unrequested password algorithm."); }
         if (enabled)
         {
             foreach (var name in new[] { "objects", "scenarios", "formatCells", "formatColumns", "formatRows", "insertColumns", "insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables" })
