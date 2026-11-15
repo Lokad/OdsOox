@@ -398,5 +398,12 @@
     "source": "tests/fixtures/features/fonts.odt.xml",
     "expectations": "tests/fixtures/features/font-expectations.json",
     "intents": ["fonts"]
+  },
+  {
+    "name": "languages",
+    "family": "odt",
+    "source": "tests/fixtures/features/languages.odt.xml",
+    "expectations": "tests/fixtures/features/language-expectations.json",
+    "intents": ["languages"]
   }
 ]

@@ -47,6 +47,11 @@
     "writer-note": {
       "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
       "boldSubstring": "Purchase note",
+      "languages": [
+        { "text": "Purchase note", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "Deliver three widgets 世界.", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "Keep the quoted price: 12.50.", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" }
+      ],
       "fontFaces": [{ "text": "Purchase note", "font": "Times New Roman", "family": "roman", "pitch": "variable" }],
       "documentSettings": { "view": "print", "readOnlyRecommended": false, "externalLeading": true, "underlineTrailingSpace": false, "justifyManualBreak": true, "tableLineHeightsUseGrid": true },
       "sourceInventory": [

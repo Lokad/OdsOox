@@ -352,7 +352,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "u", underline).ConfigureAwait(false);
         }
         if (superscript) { await Value(writer, "vertAlign", "superscript").ConfigureAwait(false); }
-        if (format.Language is { } language) { await Value(writer, "lang", language).ConfigureAwait(false); }
+        if (format.LatinLanguage.Value is not null || format.AsianLanguage.Value is not null || format.ComplexLanguage.Value is not null)
+        {
+            await Start(writer, "lang").ConfigureAwait(false);
+            if (format.LatinLanguage.Value is { } latin) { await Attribute(writer, "val", latin).ConfigureAwait(false); }
+            if (format.AsianLanguage.Value is { } asian) { await Attribute(writer, "eastAsia", asian).ConfigureAwait(false); }
+            if (format.ComplexLanguage.Value is { } complex) { await Attribute(writer, "bidi", complex).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

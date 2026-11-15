@@ -46,7 +46,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                     var retained = levels[level];
                     if (retained is not null)
                     {
-                        characters = checked(characters + retained.Prefix.Length + retained.Suffix.Length + (retained.Font.Font?.Length ?? 0)
+                        characters = checked(characters + retained.Prefix.Length + retained.Suffix.Length + retained.Font.Characters
                             + (retained.FontAlias?.Length ?? 0) + (retained.CharacterStyle?.Name.Length ?? 0));
                         numbering.AdmitScratch(checked(64 * 1024 + characters * 4));
                     }

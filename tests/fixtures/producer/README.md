@@ -9,7 +9,7 @@ Default saves declare ODF 1.4; a separate pair selects ODF 1.3 Extended in the p
 [corpus.json](corpus.json) pins original ZIP hashes, every entry, producer identity, save options
 and read-only producer readback. No metadata, settings, RDF, extensions, thumbnail or default
 style is removed. [expectations.json](expectations.json) independently specifies all 13 cells,
-three formulas/caches, calculation/display policies, paragraph text, bold title, six Writer settings
+three formulas/caches, calculation/display policies, paragraph text, bold title, three language slots, six Writer settings
 and authored properties.
 
 ## Current acceptance
@@ -17,9 +17,9 @@ and authored properties.
 | Input | Strict | Lossy | Lossy warnings |
 | --- | --- | --- | ---: |
 | calc-default.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
-| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 102 |
+| writer-default.odt | Unmapped settings | Complete; target/declared content checks pass | 96 |
 | calc-odf13.ods | Unmapped settings | Complete; target/declared content checks pass | 97 |
-| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 102 |
+| writer-odf13.odt | Unmapped settings | Complete; target/declared content checks pass | 96 |
 
 All four lossy targets retain the declared cells/formulas, paragraphs, bold title and authored
 properties and pass target validation. Their warnings report omitted settings, style/layout
@@ -27,7 +27,8 @@ properties and the unsupported outline definition; this is bounded content reten
 Calc's automatic calculation and five document display defaults have native mappings. Writer retains
 its print view, read-only recommendation and four mapped compatibility flags; other settings remain
 diagnosed exclusions. Native fonts also retain supported family hints and DOCX pitch; system-family
-selection and spreadsheet pitch remain diagnosed exclusions.
+selection and spreadsheet pitch remain diagnosed exclusions. Writer text retains Latin `en-US`,
+East Asian `zh-CN` and complex-script `hi-IN` language metadata.
 The five original RDF inventory statements survive in linked source metadata with live native
 document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML

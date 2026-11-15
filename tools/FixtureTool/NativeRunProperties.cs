@@ -30,6 +30,7 @@ internal sealed class NativeRunProperties(XDocument styles)
     public string? Color(XElement run) => Scalar(run, "color", "val");
     public string? Size(XElement run) => Scalar(run, "sz", "val");
     public string? Font(XElement run) => Scalar(run, "rFonts", "ascii");
+    public string? Language(XElement run, string attribute) => Scalar(run, "lang", attribute);
     private string? Scalar(XElement run, string name, string attribute)
     {
         if (run.Element(W + "rPr")?.Element(W + name)?.Attribute(W + attribute) is { } direct) { return direct.Value; }

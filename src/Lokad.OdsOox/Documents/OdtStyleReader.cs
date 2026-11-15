@@ -137,7 +137,11 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
 
     public (WordRunFormat Format, string? Alias) ReadText(XmlPart xml)
     {
-        var format = new WordRunFormat();
+        var format = new WordRunFormat
+        {
+            LatinLanguage = TextLanguage.Read(xml.Reader, "", context), AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", context),
+            ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", context)
+        };
         string? alias = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return (format, alias); }
         do
@@ -164,7 +168,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else { format = format with { UnderlineType = value }; }
             }
             else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
-            else { context.Unsupported("This text property has no preservation mapping."); }
+            else if (!TextLanguage.IsAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         return (format, alias);

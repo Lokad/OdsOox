@@ -128,7 +128,7 @@ internal sealed class WordParagraph : IDisposable
     {
         await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style, frame.Baseline).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false).ConfigureAwait(false);
         links.UseImage(frame.Image);
         await WordImageWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -176,7 +176,7 @@ internal sealed class WordParagraph : IDisposable
         await FlushAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -189,7 +189,7 @@ internal sealed class WordParagraph : IDisposable
         await FlushAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont.Overlay(patch), citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont.Overlay(patch), citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
         if (!body || note.Mark is null)
         {
             await DocxWriter.Start(writer, (note.Endnote ? "endnote" : "footnote") + (body ? "Ref" : "Reference")).ConfigureAwait(false);
@@ -219,7 +219,7 @@ internal sealed class WordParagraph : IDisposable
         {
             await FieldMarkerAsync("begin", field).ConfigureAwait(false);
             await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-            await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
+            await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
             await DocxWriter.Start(writer, "instrText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(" ").ConfigureAwait(false);
@@ -252,7 +252,7 @@ internal sealed class WordParagraph : IDisposable
     private async Task FieldMarkerAsync(string type, WordField field)
     {
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await DocxWriter.WriteRunPropertiesAsync(writer, EffectiveFont, style).ConfigureAwait(false);
+        await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
         await DocxWriter.Start(writer, "fldChar").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "fldCharType", type).ConfigureAwait(false);
         if (type == "begin")
@@ -295,7 +295,7 @@ internal sealed class WordParagraph : IDisposable
         if (buffer.Length == 0 || bufferedFont is null) { return; }
         await SwitchLinkAsync(bufferedLink).ConfigureAwait(false);
         await DocxWriter.Start(writer, "r").ConfigureAwait(false);
-        await DocxWriter.WriteRunPropertiesAsync(writer, bufferedFont, bufferedStyle).ConfigureAwait(false);
+        await WritePropertiesAsync(bufferedFont, bufferedStyle, 0, false).ConfigureAwait(false);
         await DocxWriter.Start(writer, "t").ConfigureAwait(false);
         await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
         await writer.WriteStringAsync(buffer.ToString()).ConfigureAwait(false);
@@ -366,6 +366,11 @@ internal sealed class WordParagraph : IDisposable
     {
         foreach (var marker in markers) { marker.Image?.Dispose(); }
         reservation.Dispose();
+    }
+    private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript)
+    {
+        value.ValidateLanguages(context);
+        return DocxWriter.WriteRunPropertiesAsync(writer, value, id, baseline, superscript);
     }
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }

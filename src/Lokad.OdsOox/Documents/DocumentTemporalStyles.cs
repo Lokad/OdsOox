@@ -35,7 +35,7 @@ internal sealed class DocumentTemporalStyles(IMemoryBudget budget, ConversionCon
         if (language is null && isoLanguage is not null)
         { language = isoLanguage + (script is null ? "" : "-" + script) + (country is null ? "" : "-" + country); }
         else if (language is null && (country is not null || script is not null)) { Unsupported("A temporal locale requires its language; the cached display is retained."); }
-        if (language is not null && !Language(language)) { context.Invalid("A temporal data style has an invalid language tag."); }
+        if (language is not null && !TextLanguage.IsTag(language)) { context.Invalid("A temporal data style has an invalid language tag."); }
         if (xml.Reader.GetAttribute("format-source", Number) is { } source)
         {
             if (source is not ("fixed" or "language")) { context.Invalid("A temporal format source must be fixed or language."); }
@@ -46,7 +46,7 @@ internal sealed class DocumentTemporalStyles(IMemoryBudget budget, ConversionCon
         if (xml.Reader.GetAttribute("volatile", OdtStyleReader.Style) is { } volatileValue) { Boolean(volatileValue); }
         CheckAttributes((OdtStyleReader.Style, "name"), (OdtStyleReader.Style, "volatile"), (Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"),
             (Number, "format-source"), (Number, "automatic-order"), (Number, "truncate-on-overflow"));
-        var run = new WordRunFormat { Language = language };
+        var run = new WordRunFormat { LatinLanguage = new(null, null, null, language) };
         var textProperties = false; var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -163,16 +163,5 @@ internal sealed class DocumentTemporalStyles(IMemoryBudget budget, ConversionCon
         return result;
     }
     private bool Boolean(string value) => Boolean(value, context);
-    private static bool Language(string value)
-    {
-        var span = value.AsSpan(); if (span.IsEmpty || span[0] == '-' || span[^1] == '-') { return false; }
-        var first = true; var count = 0;
-        foreach (var c in span)
-        {
-            if (c == '-') { if (count == 0) { return false; } count = 0; first = false; }
-            else if (++count > 8 || (first ? !char.IsAsciiLetter(c) : !char.IsAsciiLetterOrDigit(c))) { return false; }
-        }
-        return true;
-    }
     public void Dispose() => retained.Dispose();
 }

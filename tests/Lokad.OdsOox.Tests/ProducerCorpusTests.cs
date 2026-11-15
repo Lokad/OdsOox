@@ -90,6 +90,13 @@ public sealed class ProducerCorpusTests
         var face = Assert.Single(sourceStyles.Descendants(fontStyle + "font-face"), node => (string?)node.Attribute(fontStyle + "name") == defaultFont);
         Assert.Equal(spreadsheet ? "swiss" : "roman", (string?)face.Attribute(fontStyle + "font-family-generic"));
         Assert.Equal("variable", (string?)face.Attribute(fontStyle + "font-pitch"));
+        if (!spreadsheet)
+        {
+            XNamespace fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
+            var textProperties = sourceStyles.Descendants(fontStyle + "default-style").Single(node => (string?)node.Attribute(fontStyle + "family") == "paragraph").Element(fontStyle + "text-properties");
+            foreach (var (propertyName, value) in new[] { (fo + "language", "en"), (fo + "country", "US"), (fontStyle + "language-asian", "zh"), (fontStyle + "country-asian", "CN"), (fontStyle + "language-complex", "hi"), (fontStyle + "country-complex", "IN") })
+            { Assert.Equal(value, (string?)textProperties?.Attribute(propertyName)); }
+        }
         var metadata = Read(zip, "meta.xml");
         XNamespace dc = "http://purl.org/dc/elements/1.1/";
         XNamespace meta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";

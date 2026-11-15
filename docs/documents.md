@@ -48,8 +48,15 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Paragraphs | Physical/logical alignment, before/after spacing, left/right and first-line/hanging indents, keep-next/keep-together |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
-Relative lengths, fallback font lists, complex-script/East Asian fonts and language-specific
-properties require diagnosed loss. A fallback list retains its first family in lossy mode.
+Text language metadata maps Latin, East Asian and complex-script slots independently to native
+`w:lang`. Language/script/country components inherit per property; full RFC language tags take
+precedence over legacy components, including inherited ones. Parsing checks lexical forms, without
+consulting a platform locale or language registry. Active country/script metadata without a language
+code or full tag requires diagnosed omission; shared numbering labels need a complete locale.
+This retains metadata without certifying proofing, shaping or identical editor language selection.
+
+Relative lengths, fallback font lists, complex-script/East Asian font selection and other
+language-specific effects require diagnosed loss. A fallback list retains its first family in lossy mode.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 

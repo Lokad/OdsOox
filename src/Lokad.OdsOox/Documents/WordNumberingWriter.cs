@@ -41,7 +41,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private static async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level)
+    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level)
     {
         await Start(writer, "lvl").ConfigureAwait(false);
         await Attribute(writer, "ilvl", Invariant(index)).ConfigureAwait(false);
@@ -54,6 +54,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await Value(writer, "lvlText", level.Text).ConfigureAwait(false);
         await Value(writer, "lvlJc", level.Layout.Alignment).ConfigureAwait(false);
         await WriteParagraphPropertiesAsync(writer, null, new() { Left = level.Layout.Left, FirstLine = level.Layout.FirstLine }, new(null, index, level.Layout)).ConfigureAwait(false);
+        level.Font.ValidateLanguages(context);
         await WriteRunPropertiesAsync(writer, level.Font, null).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }

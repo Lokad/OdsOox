@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "languages": {
+      "paragraphs": ["Default.", "Français Canada", "Srpski.", "Schweizerisch.", "日本語 العربية.", "Unchanged tail."],
+      "languages": [
+        { "text": "Default.", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "Français ", "latin": "fr-FR", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "Canada", "latin": "fr-CA", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "Srpski.", "latin": "sr-Latn-RS", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "Schweizerisch.", "latin": "de-CH-1996", "asian": "zh-CN", "complex": "hi-IN" },
+        { "text": "日本語 العربية.", "latin": "en-US", "asian": "ja-JP", "complex": "ar-EG" }
+      ]
+    }
+  }
+}

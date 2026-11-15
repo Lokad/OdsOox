@@ -298,8 +298,11 @@ public static class ContentExpectations
         void CheckDocument(JsonElement intent)
         {
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
-            var document = ReadXml("word/document.xml");
+            var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
+            if (main is null) { return; }
+            var document = ReadXml(main);
             var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
+            if (intent.TryGetProperty("languages", out var languages)) { errors.AddRange(LanguageExpectations.Check(packagePath, languages)); }
             if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
             if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
@@ -345,19 +348,19 @@ public static class ContentExpectations
             }
             if (intent.TryGetProperty("boldSubstring", out var bold))
             {
-                XNamespace relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
-                var link = ReadXml("word/_rels/document.xml.rels").Descendants(relationships + "Relationship")
-                    .Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true);
-                var target = new Uri(new Uri("https://package.invalid/word/document.xml"), (string?)link.Attribute("Target") ?? "");
-                var properties = new NativeRunProperties(ReadXml(Uri.UnescapeDataString(target.AbsolutePath.TrimStart('/'))));
+                var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
+                if (stylePart is null) { return; }
+                var properties = new NativeRunProperties(ReadXml(stylePart));
                 Require(document.Descendants(w + "r").Any(run => string.Concat(run.Descendants(w + "t").Select(t => t.Value)) == bold.GetString()
                     && properties.Bold(run)), "Bold document run differs.");
             }
             if (intent.TryGetProperty("numberedItems", out var numbered))
             {
-                var properties = new NativeParagraphProperties(ReadXml("word/styles.xml"));
+                var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
+                if (stylePart is null) { return; }
+                var properties = new NativeParagraphProperties(ReadXml(stylePart));
                 Require(document.Descendants(w + "p").Count(p => (string?)properties.Find(p, "numPr", "numId")?.Attribute(w + "val") is { } id && id != "0") == numbered.GetInt32(), "Numbered item count differs.");
-                Require(zip.GetEntry("word/numbering.xml") is not null, "Missing numbering definitions.");
+                _ = DocumentPackage.RelatedPart(zip, main, "numbering", errors, true);
             }
             if (intent.TryGetProperty("labels", out var labels))
             {

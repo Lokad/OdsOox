@@ -88,7 +88,7 @@ internal sealed class TextNumbering : IDisposable
         {
             if (level is null) { continue; }
             characters = checked(characters + level.Prefix.Length + level.Suffix.Length + (level.FontAlias?.Length ?? 0)
-                + (level.Font.Font?.Length ?? 0) + (level.CharacterStyle?.Name.Length ?? 0));
+                + level.Font.Characters + (level.CharacterStyle?.Name.Length ?? 0));
         }
         Admit(8192 + characters * 4);
         if (!definitions.TryAdd((definition.Scope, definition.Name), definition)) { context.Invalid("A list style identity is duplicated."); }

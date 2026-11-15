@@ -10,7 +10,12 @@ internal sealed record WordRunFormat
     public bool? Italic { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
-    public string? Language { get; init; }
+    public TextLanguage LatinLanguage { get; init; }
+    public TextLanguage AsianLanguage { get; init; }
+    public TextLanguage ComplexLanguage { get; init; }
+    public long Characters => (long)(Font?.Length ?? 0) + LatinLanguage.Characters + AsianLanguage.Characters + ComplexLanguage.Characters;
+    public void ValidateLanguages(ConversionContext context)
+    { LatinLanguage.ValidateActive(context); AsianLanguage.ValidateActive(context); ComplexLanguage.ValidateActive(context); }
     public bool? Hidden { get; init; }
     public bool? UnderlineEnabled { get; init; }
     public string? UnderlineType { get; init; }
@@ -18,7 +23,8 @@ internal sealed record WordRunFormat
     {
         Font = child.Font ?? Font, HalfPoints = child.HalfPoints ?? HalfPoints,
         Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic, Strike = child.Strike ?? Strike,
-        Color = child.Color ?? Color, Language = child.Language ?? Language, Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
+        Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
+        AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
     };
 }
@@ -120,7 +126,7 @@ internal sealed class TextStyles : IDisposable
 
     public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, string? alias, bool document, bool isDefault)
     {
-        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + (patch.Run.Font?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + (alias?.Length ?? 0) + patch.Run.Characters + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
         var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, alias, document,
