@@ -55,6 +55,7 @@ Names below use the suffix `.odt.xml`.
 | fonts | Five family hints and fixed/variable pitch through live font-table/run bindings; separate `font-expectations.json` |
 | languages | Three script-language slots, property inheritance, full/script/variant tags and live style bindings; separate `language-expectations.json` |
 | script-fonts | Three font selections, declaring-part/common aliases, nested inheritance/restoration and live style/font-table bindings; separate `script-font-expectations.json` |
+| complex-formatting | Independent Latin/complex sizes, bold/slant, inherited resets and numeric weight aliases; separate `complex-formatting-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
@@ -77,6 +78,7 @@ dotnet $tool semantic artifacts/fixtures/filters.xlsx tests/fixtures/features/ex
 ```
 
 Use a fresh output path; conversion does not overwrite an existing target. ODT uses `convert-odt`.
+Expected conversion failures report diagnostics to stderr and exit 1; discard their partial targets.
 Use the corresponding net10.0 tool for that framework. Source schemas are checked separately:
 target validation does not establish valid ODF input.
 

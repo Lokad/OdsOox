@@ -157,9 +157,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Style && name == "font-name-complex") { aliases = aliases with { Complex = Required(value) }; }
             else if (ns == Style && name == "font-family-asian") { format = format with { AsianFont = FontName(value) }; }
             else if (ns == Style && name == "font-family-complex") { format = format with { ComplexFont = FontName(value) }; }
-            else if (ns == Fo && name == "font-size") { format = format with { HalfPoints = Length(value, 2, false) }; }
-            else if (ns == Fo && name == "font-weight") { format = format with { Bold = Choice(value, "bold", "normal") }; }
-            else if (ns == Fo && name == "font-style") { format = format with { Italic = Choice(value, "italic", "normal") }; }
+            else if (ns == Fo && name == "font-size") { format = format with { HalfPoints = FontSize(value) }; }
+            else if (ns == Fo && name == "font-weight") { format = format with { Bold = FontWeight(value) }; }
+            else if (ns == Fo && name == "font-style") { format = format with { Italic = FontStyle(value) }; }
+            else if (ns == Style && name == "font-size-complex") { format = format with { ComplexHalfPoints = FontSize(value) }; }
+            else if (ns == Style && name == "font-weight-complex") { format = format with { ComplexBold = FontWeight(value) }; }
+            else if (ns == Style && name == "font-style-complex") { format = format with { ComplexItalic = FontStyle(value) }; }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }
@@ -237,6 +240,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     }
 
     public int? Length(string value, int unitsPerPoint, bool negative)
+        => Length(value.AsSpan(), unitsPerPoint, negative);
+
+    private int? Length(ReadOnlySpan<char> value, int unitsPerPoint, bool negative)
     {
         if (value.Length < 3) { context.Invalid("A physical text length is invalid."); }
         var factor = OdfLexical.LengthUnit(value) switch
@@ -245,7 +251,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             OdfLengthUnit.Millimeter => 72m / 25.4m, OdfLengthUnit.Pica => 12m, _ => 0m
         };
         if (factor == 0) { context.Unsupported("Relative or unsupported text lengths have no preservation mapping."); return null; }
-        if (!decimal.TryParse(value.AsSpan(0, value.Length - 2), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+        if (!decimal.TryParse(value[..^2], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out var number) || (!negative && number < 0))
         {
             context.Invalid("A physical text length is invalid or out of range.");
@@ -266,6 +272,39 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (value == enabled) { return true; }
         if (value == disabled) { return false; }
         context.Unsupported("This text property value has no preservation mapping.");
+        return null;
+    }
+
+    private int? FontSize(string value)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        if (token.EndsWith("%", StringComparison.Ordinal))
+        {
+            if (!decimal.TryParse(token[..^1], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var percentage) || percentage < 0) { context.Invalid("A percentage font size is invalid."); }
+            context.Unsupported("Percentage font sizes require parent-size resolution and have no preservation mapping.");
+            return null;
+        }
+        return Length(token, 2, false);
+    }
+
+    private bool? FontWeight(string value)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        if (token is "normal" or "400") { return false; }
+        if (token is "bold" or "700") { return true; }
+        if (token is not ("100" or "200" or "300" or "500" or "600" or "800" or "900")) { context.Invalid("A font weight is invalid."); }
+        context.Unsupported("This numeric font weight has no native bold/normal representation.");
+        return null;
+    }
+
+    private bool? FontStyle(string value)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        if (token is "normal") { return false; }
+        if (token is "italic") { return true; }
+        if (token is not "oblique") { context.Invalid("A font style is invalid."); }
+        context.Unsupported("Oblique font style has no qualified native italic mapping.");
         return null;
     }
 

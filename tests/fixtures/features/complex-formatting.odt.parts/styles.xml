@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:text-properties fo:font-family="'Times New Roman'" fo:font-size="10pt" fo:font-weight="normal" fo:font-style="normal" style:font-family-complex="Arial" style:font-size-complex="18pt" style:font-weight-complex="bold" style:font-style-complex="italic"/></style:default-style>
+    <style:style style:name="Reset" style:family="text"><style:text-properties style:font-size-complex="12pt" style:font-weight-complex="normal" style:font-style-complex="normal"/></style:style>
+  </office:styles>
+</office:document-styles>

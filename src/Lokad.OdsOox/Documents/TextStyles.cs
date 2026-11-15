@@ -8,8 +8,11 @@ internal sealed record WordRunFormat
     public string? AsianFont { get; init; }
     public string? ComplexFont { get; init; }
     public int? HalfPoints { get; init; }
+    public int? ComplexHalfPoints { get; init; }
     public bool? Bold { get; init; }
+    public bool? ComplexBold { get; init; }
     public bool? Italic { get; init; }
+    public bool? ComplexItalic { get; init; }
     public bool? Strike { get; init; }
     public string? Color { get; init; }
     public TextLanguage LatinLanguage { get; init; }
@@ -25,8 +28,9 @@ internal sealed record WordRunFormat
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
         Font = child.Font ?? Font, AsianFont = child.AsianFont ?? AsianFont, ComplexFont = child.ComplexFont ?? ComplexFont,
-        HalfPoints = child.HalfPoints ?? HalfPoints,
-        Bold = child.Bold ?? Bold, Italic = child.Italic ?? Italic, Strike = child.Strike ?? Strike,
+        HalfPoints = child.HalfPoints ?? HalfPoints, ComplexHalfPoints = child.ComplexHalfPoints ?? ComplexHalfPoints,
+        Bold = child.Bold ?? Bold, ComplexBold = child.ComplexBold ?? ComplexBold,
+        Italic = child.Italic ?? Italic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         Color = child.Color ?? Color, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType

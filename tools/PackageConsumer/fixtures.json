@@ -412,5 +412,12 @@
     "source": "tests/fixtures/features/script-fonts.odt.xml",
     "expectations": "tests/fixtures/features/script-font-expectations.json",
     "intents": ["script-fonts"]
+  },
+  {
+    "name": "complex-formatting",
+    "family": "odt",
+    "source": "tests/fixtures/features/complex-formatting.odt.xml",
+    "expectations": "tests/fixtures/features/complex-formatting-expectations.json",
+    "intents": ["complex-formatting"]
   }
 ]

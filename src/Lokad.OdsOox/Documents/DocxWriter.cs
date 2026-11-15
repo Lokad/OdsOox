@@ -345,12 +345,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (format.Bold is { } bold) { await Value(writer, "b", bold ? "1" : "0").ConfigureAwait(false); }
+        if (format.ComplexBold is { } complexBold) { await Value(writer, "bCs", complexBold ? "1" : "0").ConfigureAwait(false); }
         if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
+        if (format.ComplexItalic is { } complexItalic) { await Value(writer, "iCs", complexItalic ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.Color is { } color) { await Value(writer, "color", color).ConfigureAwait(false); }
         if (baseline != 0) { await Value(writer, "position", Invariant(baseline)).ConfigureAwait(false); }
         if (format.HalfPoints is { } size) { await Value(writer, "sz", Invariant(size)).ConfigureAwait(false); }
+        if (format.ComplexHalfPoints is { } complexSize) { await Value(writer, "szCs", Invariant(complexSize)).ConfigureAwait(false); }
         if (format.UnderlineEnabled is not null || format.UnderlineType is not null)
         {
             var underline = format.UnderlineEnabled == false || format.UnderlineType == "none" ? "none" : format.UnderlineType ?? "single";

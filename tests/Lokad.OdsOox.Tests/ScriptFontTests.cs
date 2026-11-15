@@ -260,7 +260,6 @@ public sealed class ScriptFontTests
 
     [Theory]
     [InlineData("font-size-asian", "10.5pt")]
-    [InlineData("font-size-complex", "14pt")]
     public async Task FontSelectionNeverHidesOtherUnmappedScriptProperties(string property, string value)
     {
         using var input = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>", ParagraphStyle("font-family-asian=\"Arial\" style:" + property + "=\"" + value + "\""), "");

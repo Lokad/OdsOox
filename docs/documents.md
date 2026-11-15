@@ -45,7 +45,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 
 | Formatting | Supported subset |
 | --- | --- |
-| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt Latin size, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
+| Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt Latin/complex sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
 | Paragraphs | Physical/logical alignment, before/after spacing, left/right and first-line/hanging indents, keep-next/keep-together |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
@@ -59,8 +59,11 @@ This retains metadata without certifying proofing, shaping or identical editor l
 Font selections inherit independently through paragraphs, spans, cells, notes, stories and list
 labels. Native `rFonts` retains Latin names in both ASCII/high-ANSI slots, plus East Asian and complex
 slots. This records selections without certifying identical glyph assignment or substitution.
-Relative lengths, fallback font lists, script-specific size/weight/slant and other language-specific
-effects require diagnosed loss. A fallback list retains its first family in lossy mode.
+Complex-script size, normal/bold weight and normal/italic slant inherit and reset independently
+of Latin formatting, using native `szCs`, `bCs` and `iCs`. Numeric weights 400/700 mean normal/bold
+in either channel. Invalid enum values fail. East Asian metrics, relative/percentage sizes, other
+numeric weights, oblique faces and fallback font lists require diagnosed loss. A fallback list
+retains its first family in lossy mode.
 Absent source values use Liberation Serif 12 pt, black, ordinary text and zero paragraph spacing.
 Font availability, shaping, line breaking and pagination belong to the reader.
 

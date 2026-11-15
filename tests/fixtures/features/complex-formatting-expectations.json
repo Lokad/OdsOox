@@ -1,0 +1,20 @@
+{
+  "documents": {
+    "complex-formatting": {
+      "paragraphs": ["Base العربية.", "OuterLatinreset العربيةrestoredTail", "Size العربية."],
+      "fontFaces": [
+        { "text": "Base العربية.", "font": "Times New Roman" },
+        { "text": "Base العربية.", "script": "complex", "font": "Arial" }
+      ],
+      "runFormatting": [
+        { "text": "Base العربية.", "size": 20, "bold": false, "italic": false, "complexSize": 36, "complexBold": true, "complexItalic": true },
+        { "text": "Outer", "size": 20, "bold": false, "italic": false, "complexSize": 36, "complexBold": true, "complexItalic": true },
+        { "text": "Latin", "size": 28, "bold": true, "italic": true, "complexSize": 36, "complexBold": true, "complexItalic": true },
+        { "text": "reset العربية", "size": 28, "bold": true, "italic": true, "complexSize": 24, "complexBold": false, "complexItalic": false },
+        { "text": "restored", "size": 28, "bold": true, "italic": true, "complexSize": 36, "complexBold": true, "complexItalic": true },
+        { "text": "Tail", "size": 20, "bold": false, "italic": false, "complexSize": 36, "complexBold": true, "complexItalic": true },
+        { "text": "Size العربية.", "size": 20, "bold": false, "italic": false, "complexSize": 27, "complexBold": true, "complexItalic": true }
+      ]
+    }
+  }
+}

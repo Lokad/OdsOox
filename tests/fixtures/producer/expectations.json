@@ -47,6 +47,11 @@
     "writer-note": {
       "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
       "boldSubstring": "Purchase note",
+      "runFormatting": [
+        { "text": "Purchase note", "complexSize": 24 },
+        { "text": "Deliver three widgets 世界.", "complexSize": 24 },
+        { "text": "Keep the quoted price: 12.50.", "complexSize": 24 }
+      ],
       "languages": [
         { "text": "Purchase note", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" },
         { "text": "Deliver three widgets 世界.", "latin": "en-US", "asian": "zh-CN", "complex": "hi-IN" },
