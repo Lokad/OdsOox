@@ -1,0 +1,24 @@
+{
+  "license": "MIT; original fixed and value-type alignment intent. Stored values are checked separately.",
+  "spreadsheets": {
+    "alignment": {
+      "sheet": "Alignment",
+      "alignments": {"A1":"left", "A2":"right", "A3":"right", "A4":"right", "A5":"left", "A6":"right", "A7":"right", "A8":"left", "A9":"left", "A10":"left"}
+    },
+    "content": {
+      "sheet": "Alignment", "sheetCount": 1,
+      "cells": {
+        "A1": {"type":"string", "value":"String"},
+        "A2": {"type":"number", "value":"42"},
+        "A3": {"type":"boolean", "value":"1"},
+        "A4": {"type":"error", "value":"#DIV/0!"},
+        "A5": {"type":"number", "value":"42"},
+        "A6": {"type":"string", "value":"Fixed inherited right"},
+        "A7": {"type":"number", "value":"42"},
+        "A8": {"type":"string", "value":"Type inherited from column"},
+        "A9": {"type":"boolean", "value":"0"},
+        "A10": {"type":"number", "value":"99", "formula":"1+1"}
+      }
+    }
+  }
+}

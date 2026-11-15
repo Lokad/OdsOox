@@ -646,5 +646,12 @@
     "source": "tests/fixtures/features/spreadsheet-script-fonts.ods.xml",
     "expectations": "tests/fixtures/features/spreadsheet-script-fonts-expectations.json",
     "intents": ["fonts", "content"]
+  },
+  {
+    "name": "spreadsheet-alignment",
+    "family": "ods",
+    "source": "tests/fixtures/features/spreadsheet-alignment.ods.xml",
+    "expectations": "tests/fixtures/features/spreadsheet-alignment-expectations.json",
+    "intents": ["alignment", "content"]
   }
 ]

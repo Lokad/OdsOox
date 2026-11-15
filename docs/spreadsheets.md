@@ -108,6 +108,12 @@ remain. Blank intersections materialize only when combined formatting differs fr
 
 Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
 Padding, language, fallback-font lists and other properties are unsupported.
+Explicit `style:text-align-source="fix"` uses inherited paragraph alignment (left when absent).
+`value-type` aligns strings left and other fixed scalar types right, including booleans/errors.
+The selector and paragraph alignment inherit independently. Formula value-type alignment requires
+loss permission and uses native general alignment; caches cannot establish the recalculated type.
+Conditional selector changes remain diagnosed exclusions. Without a selector, the existing
+paragraph/native general alignment applies. Dormant type-dependent alignment is not kept for edits.
 Rich numeric/boolean display text requires loss permission; its typed cache survives. Nested spans
 inherit/reset font properties against the effective cell font. Underline type/style inherit separately.
 

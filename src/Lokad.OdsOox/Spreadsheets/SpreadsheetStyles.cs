@@ -11,6 +11,7 @@ internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wr
 internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, CellProtection Protection, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat)
 {
     public FontSet? ScriptFonts { get; init; }
+    public bool ValueTypeAlignment { get; init; }
 }
 internal readonly record struct CellStyleReference(int Id);
 internal readonly record struct NamedCellStyle(string Name, int Format);
@@ -24,6 +25,7 @@ internal sealed record StylePatch
     public BorderSide? Top { get; init; }
     public BorderSide? Bottom { get; init; }
     public string? Horizontal { get; init; }
+    public bool? ValueTypeAlignment { get; init; }
     public string? Vertical { get; init; }
     public bool? Wrap { get; init; }
     public bool? Shrink { get; init; }
@@ -44,6 +46,7 @@ internal sealed record StylePatch
         Font = Font.Overlay(child.Font), Fill = child.Fill ?? Fill,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         Horizontal = child.Horizontal ?? Horizontal, Vertical = child.Vertical ?? Vertical,
+        ValueTypeAlignment = child.ValueTypeAlignment ?? ValueTypeAlignment,
         Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
         Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
         Protection = child.Protection ?? Protection,
@@ -71,6 +74,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private readonly Dictionary<int, int> multilineIds = [];
     private readonly Dictionary<(int Style, CellKind Kind, string? Currency), int> valueIds = [];
     private readonly Dictionary<(int Style, CellKind Kind, bool Formula), int> scalarFontIds = [];
+    private readonly Dictionary<(int Style, CellKind Kind, bool Formula), int> alignmentIds = [];
     private readonly StyleTable<FontSpec> fonts;
     private readonly StyleTable<string> fills;
     private readonly StyleTable<BorderSpec> borders;
@@ -238,6 +242,27 @@ internal sealed class SpreadsheetStyles : IDisposable
         }
     }
 
+    public int AlignmentStyle(int style, CellKind kind, bool formula)
+    {
+        var format = formats.Values[style];
+        if (!format.ValueTypeAlignment || kind == CellKind.Blank && !formula) { return style; }
+        var key = (style, formula ? CellKind.Blank : kind, formula);
+        if (alignmentIds.TryGetValue(key, out var id)) { return id; }
+        if (formula)
+        {
+            context.Unsupported("Value-type alignment of a recalculated formula has no qualified native mapping; native general alignment is retained.");
+            id = style;
+        }
+        else
+        {
+            // ODF strings align left; every other value type, including booleans/errors,
+            // aligns right. Native general alignment does not have the same rule.
+            id = InternFormat(format with { Alignment = format.Alignment with { Horizontal = kind == CellKind.String ? "left" : "right" } });
+        }
+        Retain(0); alignmentIds.Add(key, id);
+        return id;
+    }
+
     public int ValueStyle(int style, CellKind kind, string? currency, string value)
     {
         var format = formats.Values[style];
@@ -376,24 +401,26 @@ internal sealed class SpreadsheetStyles : IDisposable
         var initial = InitialBorder;
         var border = borders.Intern(new(patch.Left ?? initial.Left, patch.Right ?? initial.Right,
             patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom));
-        var alignment = new AlignmentSpec(patch.Horizontal ?? "general", patch.Vertical ?? "bottom",
+        var horizontal = patch.ValueTypeAlignment == true ? "general" : patch.Horizontal ?? (patch.ValueTypeAlignment == false ? "left" : "general");
+        var alignment = new AlignmentSpec(horizontal, patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
         return InternFormat(new(font, fill, border, alignment, patch.Protection ?? CellProtection.Default, basis, patch.Wrap == false,
-            patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null) { ScriptFonts = resolved.HasProfiles ? resolved : null });
+            patch.DataStyle is { } reference ? Numbers.Resolve(reference) : null)
+        { ScriptFonts = resolved.HasProfiles ? resolved : null, ValueTypeAlignment = patch.ValueTypeAlignment == true });
     }
 
     private int InternFormat(CellFormat format)
     {
-        if (nativeFormats is null && format.ScriptFonts is not null)
+        if (nativeFormats is null && (format.ScriptFonts is not null || format.ValueTypeAlignment))
         {
-            // Previously emitted IDs stay unchanged when script metadata first appears.
+            // Previously emitted IDs stay unchanged when source-only metadata first appears.
             // Rendering identities can differ while sharing one native cell format.
             nativeFormats = new(this);
             foreach (var previous in formats.Values)
             { context.CancellationToken.ThrowIfCancellationRequested(); nativeFormatIds.Add(nativeFormats.Intern(previous)); }
         }
         var table = nativeFormats ?? formats;
-        var native = format.ScriptFonts is null ? format : format with { ScriptFonts = null };
+        var native = format.ScriptFonts is null && !format.ValueTypeAlignment ? format : format with { ScriptFonts = null, ValueTypeAlignment = false };
         if (table.Values.Count >= 65490 && !table.Contains(native))
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The workbook exceeds the supported XLSX cell-format count.");
@@ -502,7 +529,10 @@ internal sealed class SpreadsheetStyles : IDisposable
         if (targetAsian.Bold != (font.Latin.Bold ?? asian.Bold) || targetComplex.Bold != (font.Latin.Bold ?? complex.Bold)
             || targetAsian.Italic != (font.Latin.Italic ?? asian.Italic) || targetComplex.Italic != (font.Latin.Italic ?? complex.Italic))
         { context.Unsupported("Different conditional script font effects cannot be represented by one native font override; Latin effects are retained."); }
-        if (patch.Horizontal is { } horizontal && horizontal != alignment.Horizontal
+        var valueTypeAlignment = patch.ValueTypeAlignment ?? original.ValueTypeAlignment;
+        var horizontal = valueTypeAlignment ? "general" : patch.Horizontal ?? (patch.ValueTypeAlignment == false ? "left" : alignment.Horizontal);
+        if (horizontal != alignment.Horizontal
+            || valueTypeAlignment != original.ValueTypeAlignment
             || patch.Vertical is { } vertical && vertical != alignment.Vertical
             || patch.Wrap is { } wrap && wrap != alignment.Wrap
             || patch.Shrink is { } shrink && shrink != alignment.Shrink

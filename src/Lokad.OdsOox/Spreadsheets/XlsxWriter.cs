@@ -234,6 +234,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteStartElementAsync(null, "c", Main).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "r", null, address).ConfigureAwait(false);
                 var style = styles.CellFormat(cell.Style, format.Style, geometry.ColumnStyle(cell.Column + repeat));
+                style = styles.AlignmentStyle(style, cell.Kind, cell.Formula is not null);
                 style = styles.ValueStyle(style, cell.Kind, cell.Currency, cell.Value);
                 style = styles.ScalarFontStyle(style, cell.Kind, cell.Formula is not null);
                 if (multiline) { style = styles.MultilineStyle(style); }

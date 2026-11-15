@@ -28,8 +28,9 @@ public static class ContentExpectations
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
-            // A font-only intent keeps color/face checks independent from scalar content.
-            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _)) { CheckSpreadsheet(intent); }
+            if (intent.TryGetProperty("alignments", out _)) { errors.AddRange(AlignmentExpectations.Check(packagePath, intent)); }
+            // Formatting-only intents stay independent from scalar content.
+            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _)) { CheckSpreadsheet(intent); }
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
