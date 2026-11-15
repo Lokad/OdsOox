@@ -606,6 +606,13 @@
     "intents": ["grid", "other"]
   },
   {
+    "name": "native-errors",
+    "family": "ods",
+    "source": "tests/fixtures/features/native-errors.ods.xml",
+    "expectations": "tests/fixtures/features/native-errors-expectations.json",
+    "intents": ["errors", "other"]
+  },
+  {
     "name": "link-updates",
     "family": "ods",
     "source": "tests/fixtures/features/link-updates.ods.xml",

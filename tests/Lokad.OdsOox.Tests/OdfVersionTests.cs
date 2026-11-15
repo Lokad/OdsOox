@@ -111,15 +111,13 @@ public sealed class OdfVersionTests
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
-            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        var diagnostic = Assert.Single(sink.Diagnostics);
-        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
-        Assert.Equal("content.xml", diagnostic.Part);
-        Assert.Equal("Errors", diagnostic.Sheet);
-        Assert.Equal("A1", diagnostic.Cell);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics);
         Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(SpreadsheetPrintTests.S + "c").Single();
+        Assert.Equal("e", (string?)cell.Attribute("t")); Assert.Equal("#DIV/0!", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
     }
 
     private static async Task RejectVersion(MemoryStream input, bool document, UnsupportedContentHandling policy, string part)

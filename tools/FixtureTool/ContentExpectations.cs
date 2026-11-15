@@ -54,8 +54,8 @@ public static class ContentExpectations
         void CheckSpreadsheet(JsonElement intent)
         {
             if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("criteriaCalculations", out var criteria)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, criteria)); }
-            if (intent.TryGetProperty("lookupCalculations", out var lookups)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, lookups)); }
+            foreach (var group in new[] { "criteriaCalculations", "lookupCalculations", "errorCalculations" })
+            { if (intent.TryGetProperty(group, out var calculations)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations)); } }
             if (intent.TryGetProperty("liveLists", out _) || intent.TryGetProperty("liveBounds", out _))
             { errors.AddRange(ReferencedValidationExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("namedReferences", out _)) { errors.AddRange(RelativeNameExpectations.Check(packagePath, intent)); return; }
@@ -224,6 +224,9 @@ public static class ContentExpectations
                         break;
                     case "boolean":
                         Require(kind == "b" && value == expectedValue, $"{address}: boolean differs.");
+                        break;
+                    case "error":
+                        Require(kind == "e" && value == expectedValue, $"{address}: error type/value differs.");
                         break;
                     case "blank":
                         Require(cell is null || kind is null && value.Length == 0 && !cell.Descendants(s + "t").Any(), $"{address}: blank became a value.");

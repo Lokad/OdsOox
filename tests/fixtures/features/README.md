@@ -4,6 +4,7 @@ Original MIT-licensed ODF sources supplement the frozen corpus. They specify sup
 intent and diagnosed exclusions; they are not reference-generated expected outputs.
 `expectations.json` contains independent content expectations. Optional `<name>.ods.parts/` or
 `<name>.odt.parts/` sidecars supply styles, settings, metadata and original analytic PNG/JPEG assets.
+The generated manifest uses the source content's declared ODF version.
 
 ## Spreadsheet sources
 
@@ -13,6 +14,7 @@ Names below use the suffix `.ods.xml`.
 | --- | --- |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
+| native-errors | ODF 1.4 errors versus identical text, unchanged stale caches and independent calculation/operand edits; separate `native-errors-expectations.json` |
 | criteria | Typed COUNTIF/SUMIF predicates, escaped literals, errors, sum-area geometry and recalculation independent of stale caches; separate `criteria-expectations.json` |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | hyperlinks | External/internal targets, exact linked text/fonts, relative package escapes and repeated bindings |

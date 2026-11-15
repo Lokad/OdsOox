@@ -17,9 +17,11 @@ public static class FixturePackaging
             _ => throw new ArgumentException("Expected .ods or .odt output.", nameof(outputPath))
         };
         XNamespace ns = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
-        var manifest = new XElement(ns + "manifest", new XAttribute(ns + "version", "1.3"),
+        XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+        var version = (string?)XElement.Load(sourcePath).Attribute(office + "version") ?? "1.3";
+        var manifest = new XElement(ns + "manifest", new XAttribute(ns + "version", version),
             new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "/"),
-                new XAttribute(ns + "media-type", media), new XAttribute(ns + "version", "1.3")),
+                new XAttribute(ns + "media-type", media), new XAttribute(ns + "version", version)),
             new XElement(ns + "file-entry", new XAttribute(ns + "full-path", "content.xml"),
                 new XAttribute(ns + "media-type", "text/xml")));
         // Optional authored style/media parts live beside a fixture, independently of the

@@ -136,6 +136,15 @@ footnote's red reference glyph agrees exactly in text/font/size/color/origin; wh
 Native properties follow ODF's declared style roles and insertion-only default semantics. Future
 insertion associations and overlapping position/style precedence remain unqualified.
 
+ODF 1.4 error scalars expose a standards disagreement: the RNG uses `office:string-value`,
+Part 3 table 14 names `office:error`, and OpenFormula §4.6 retains the legacy string description.
+The native-error fixture qualifies the explicit RNG encoding. Pinned Calc imports its error
+constants as blanks, and the calcext compatibility encoding as text. Actual XLSX imports need
+explicit recalculation to expose error values, and lose some saved display caches. Recalculation
+recovers six codes but changes the constant `#REF!` to `#NAME?`. The target's unchanged `t="e"`
+values and formula caches pass independent native checks; these reference mismatches remain.
+Typed text/error operand edits agree across all three imports. No editor/visual parity follows.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

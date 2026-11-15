@@ -124,6 +124,7 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 "ISNUMBER" => argument.Number is not null,
                 "ISLOGICAL" => argument.Logical is not null,
                 "ISTEXT" => argument.Text is not null,
+                "ISERROR" => argument.Error is not null,
                 _ => throw new FormatException("Unexpected native calculation function.")
             });
         }

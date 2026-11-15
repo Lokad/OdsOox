@@ -13,6 +13,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
     private const int MaxRows = 1_048_576;
     private const int MaxColumns = 16_384;
     private const int MaxText = 32_767;
+    private bool nativeErrors;
 
     public async Task ConvertAsync()
     {
@@ -39,7 +40,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             {
                 if (!xml.Is(Office, stylesOnly ? "document-styles" : "document-content")) { context.Invalid("The OpenDocument XML root is invalid."); }
                 rootSeen = true;
-                OdfPackage.CheckVersion(reader.GetAttribute("version", Office), context);
+                var version = reader.GetAttribute("version", Office);
+                OdfPackage.CheckVersion(version, context);
+                if (!stylesOnly) { nativeErrors = version == "1.4"; }
                 xml.CheckAttributes((Office, "version"));
             }
             else if (!stylesOnly && xml.Is(Office, "body") && reader.Depth == 1)
@@ -324,17 +327,22 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
         var type = xml.Reader.GetAttribute("value-type", Office);
         var extendedType = xml.Reader.GetAttribute("value-type", CalcExtension);
-        var errorCache = extendedType == "error";
-        if (extendedType is not null && !errorCache && extendedType != type) { context.Unsupported("This extended cell value type has no preservation mapping."); }
-        if (errorCache && type != "string") { context.Invalid("An explicit error cache must use the ODF string representation."); }
-        if (type is not (null or "void" or "float" or "boolean" or "string" or "date" or "time" or "percentage" or "currency"))
+        var extendedError = extendedType == "error";
+        var errorValue = type == "error" || extendedError;
+        if (extendedType is not null && !extendedError && extendedType != type) { context.Unsupported("This extended cell value type has no preservation mapping."); }
+        if (extendedError && type is not ("string" or "error")) { context.Invalid("An explicit error cache must use an error or ODF string representation."); }
+        if (type == "error" && !nativeErrors)
+        { context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "Native error scalars are supported only for ODF 1.4 content."); }
+        if (type == "error" && (xml.Reader.GetAttribute("string-value", Office) is null || xml.Reader.GetAttribute("error", Office) is not null))
+        { context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "Native error cells require the schema's explicit string-value; display-only or prose error-attribute encodings have no qualified mapping."); }
+        if (type is not (null or "void" or "float" or "boolean" or "string" or "error" or "date" or "time" or "percentage" or "currency"))
         {
             context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
                 "This cell value type has no implemented preservation mapping.");
         }
         if (type is not ("float" or "percentage" or "currency") && xml.Reader.GetAttribute("value", Office) is not null
             || type != "boolean" && xml.Reader.GetAttribute("boolean-value", Office) is not null
-            || type != "string" && xml.Reader.GetAttribute("string-value", Office) is not null
+            || type is not ("string" or "error") && xml.Reader.GetAttribute("string-value", Office) is not null
             || type != "date" && xml.Reader.GetAttribute("date-value", Office) is not null
             || type != "time" && xml.Reader.GetAttribute("time-value", Office) is not null
             || type != "currency" && xml.Reader.GetAttribute("currency", Office) is not null)
@@ -345,7 +353,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         {
             "float" or "percentage" or "currency" => xml.Reader.GetAttribute("value", Office),
             "boolean" => xml.Reader.GetAttribute("boolean-value", Office),
-            "string" => xml.Reader.GetAttribute("string-value", Office),
+            "string" or "error" => xml.Reader.GetAttribute("string-value", Office),
             "date" => xml.Reader.GetAttribute("date-value", Office),
             "time" => xml.Reader.GetAttribute("time-value", Office),
             _ => null
@@ -397,11 +405,12 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
         CellKind kind;
         string? sourceValue = null;
-        if ((type is not (null or "void" or "string") || errorCache) && text.HasFormatting)
+        if ((type is not (null or "void" or "string") || errorValue) && text.HasFormatting)
         {
-            context.Unsupported("Rich formatting of a numeric or boolean display string has no preservation mapping.");
+            context.Unsupported(errorValue ? "Rich formatting of an error display has no preservation mapping."
+                : "Rich formatting of a numeric or boolean display string has no preservation mapping.");
         }
-        if (formula is not null && !errorCache && text.HasFormatting && type is null or "string")
+        if (formula is not null && !errorValue && text.HasFormatting && type is null or "string")
         {
             context.Unsupported("A formula string cache cannot retain rich text runs in XLSX.");
             keepRuns = false;
@@ -452,7 +461,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     if (value.Length > MaxText) { FormatLimit("The string exceeds the XLSX cell text bound."); }
                     if (paragraphs != 0 && !text.EqualsValue(value))
                     {
-                        context.Unsupported("The string's display text differs from its scalar value; only the scalar value is preserved.");
+                        context.Unsupported(errorValue ? "The error display text differs from its scalar value; only the native error value is preserved."
+                            : "The string's display text differs from its scalar value; only the scalar value is preserved.");
                         keepRuns = false;
                     }
                     row.Retain(value.Length);
@@ -461,11 +471,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 kind = CellKind.String;
                 break;
         }
-        if (errorCache)
+        if (errorValue)
         {
             if (!OpenFormula.IsError(value))
             {
-                context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "This explicit source error cache has no XLSX error mapping.");
+                context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "This explicit source error value has no XLSX error mapping.");
             }
             kind = CellKind.Error;
         }

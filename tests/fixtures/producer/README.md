@@ -40,8 +40,8 @@ The five original RDF inventory statements survive in linked source metadata wit
 document/styles bindings. Broader RDF remains outside the [supported profile](../../../docs/properties.md#rdf-package-inventory).
 Strict acceptance remains zero. Each version's published RNG accepts five of eight document XML
 parts and both manifests; the other three parts retain producer extensions outside the schema.
-ODF 1.4 uses the existing conversion profile; its new error scalar domain and richer layout/list
-features remain exclusions. Editor/visual equality is unqualified.
+ODF 1.4 uses the existing conversion profile, including explicit schema error scalars. Ambiguous
+error encodings and richer layout/list features remain exclusions. Editor/visual equality is unqualified.
 
 After a Release build, record both policies without Office installed:
 

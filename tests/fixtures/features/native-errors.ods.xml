@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <!-- Original MIT fixture: explicit schema errors, identical text and deliberately stale formula caches. -->
+  <office:body><office:spreadsheet>
+  <table:table table:name="Errors"><table:table-column table:number-columns-repeated="6"/>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#DIV/0!"/>
+      <table:table-cell office:value-type="string" office:string-value="#DIV/0!"/>
+      <table:table-cell table:formula="of:=IFERROR([.A1];41)" office:value-type="float" office:value="941"/>
+      <table:table-cell table:formula="of:=IFERROR([.B1];41)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A1]" office:value-type="error" office:string-value="#DIV/0!"/>
+      <table:table-cell table:formula="of:=ISERROR([.A1])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#NAME?"/>
+      <table:table-cell office:value-type="string" office:string-value="#NAME?"/>
+      <table:table-cell table:formula="of:=IFERROR([.A2];42)" office:value-type="float" office:value="942"/>
+      <table:table-cell table:formula="of:=IFERROR([.B2];42)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A2]" office:value-type="error" office:string-value="#NAME?"/>
+      <table:table-cell table:formula="of:=ISERROR([.A2])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#N/A"/>
+      <table:table-cell office:value-type="string" office:string-value="#N/A"/>
+      <table:table-cell table:formula="of:=IFERROR([.A3];43)" office:value-type="float" office:value="943"/>
+      <table:table-cell table:formula="of:=IFERROR([.B3];43)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A3]" office:value-type="error" office:string-value="#N/A"/>
+      <table:table-cell table:formula="of:=ISERROR([.A3])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#NULL!"/>
+      <table:table-cell office:value-type="string" office:string-value="#NULL!"/>
+      <table:table-cell table:formula="of:=IFERROR([.A4];44)" office:value-type="float" office:value="944"/>
+      <table:table-cell table:formula="of:=IFERROR([.B4];44)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A4]" office:value-type="error" office:string-value="#NULL!"/>
+      <table:table-cell table:formula="of:=ISERROR([.A4])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#NUM!"/>
+      <table:table-cell office:value-type="string" office:string-value="#NUM!"/>
+      <table:table-cell table:formula="of:=IFERROR([.A5];45)" office:value-type="float" office:value="945"/>
+      <table:table-cell table:formula="of:=IFERROR([.B5];45)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A5]" office:value-type="error" office:string-value="#NUM!"/>
+      <table:table-cell table:formula="of:=ISERROR([.A5])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#REF!"/>
+      <table:table-cell office:value-type="string" office:string-value="#REF!"/>
+      <table:table-cell table:formula="of:=IFERROR([.A6];46)" office:value-type="float" office:value="946"/>
+      <table:table-cell table:formula="of:=IFERROR([.B6];46)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A6]" office:value-type="error" office:string-value="#REF!"/>
+      <table:table-cell table:formula="of:=ISERROR([.A6])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+    <table:table-row>
+      <table:table-cell office:value-type="error" office:string-value="#VALUE!"/>
+      <table:table-cell office:value-type="string" office:string-value="#VALUE!"/>
+      <table:table-cell table:formula="of:=IFERROR([.A7];47)" office:value-type="float" office:value="947"/>
+      <table:table-cell table:formula="of:=IFERROR([.B7];47)" office:value-type="string" office:string-value="stale"/>
+      <table:table-cell table:formula="of:=[.A7]" office:value-type="error" office:string-value="#VALUE!"/>
+      <table:table-cell table:formula="of:=ISERROR([.A7])" office:value-type="boolean" office:boolean-value="false"/>
+    </table:table-row>
+  </table:table>
+  <table:table table:name="Other"><table:table-column/><table:table-row><table:table-cell office:value-type="string" office:string-value="Keep other sheet"/></table:table-row></table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

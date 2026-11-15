@@ -25,6 +25,7 @@ unrepresentable names and case-insensitive duplicates fail rather than being ren
 | Strings and Unicode | Inline strings; leading `=` never creates a formula; literal OOXML escapes remain literal |
 | Finite numbers | Trimmed lexical value, without a double round trip |
 | Booleans | Native booleans, including false |
+| Errors | ODF 1.4 explicit `error` scalars and legacy Calc error caches; seven XLSX codes |
 | Dates / clock values | Explicit XLSX 1900 date system and native numeric values |
 | Fixed nonnegative durations | Numeric days and elapsed formats, including more than 24 hours |
 | Percentages / currencies | Original numeric value and supported formats; currency code retains three uppercase letters |
@@ -33,8 +34,15 @@ unrepresentable names and case-insensitive duplicates fail rather than being ren
 | Hidden rows/columns | Preserved, including blank hidden rows and compact column ranges |
 
 Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 code units per cell/note text.
-Repeat arithmetic is checked before loops. Unknown scalar types, the native ODF 1.4 `error` type
-and unmapped temporal domains fail under both policies.
+Repeat arithmetic is checked before loops. Unknown scalar types and unmapped temporal domains
+fail under both policies.
+
+ODF 1.4 `office:value-type="error"` requires an explicit `office:string-value` in this profile.
+Constants and formula caches map `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and
+`#VALUE!` to native errors. Identical ordinary strings stay text. Unknown codes, display-only errors
+and the prose-only `office:error` attribute fail under both policies: ODF 1.4's schema and prose
+disagree on the payload attribute. Earlier content versions cannot use the native error type.
+Error display captions or rich formatting that cannot survive need diagnosed loss permission.
 
 Paragraph raw tabs/CR/LF become spaces; raw space runs collapse across spans and lose leading/
 trailing spaces. Explicit `text:s`, tabs and breaks retain significance; NBSP remains unchanged.
@@ -207,11 +215,9 @@ Numeric/boolean/string/empty/missing caches remain distinct. Missing caches are 
 rich string formula caches require diagnosed loss. Formula workbooks request automatic full
 recalculation unless Calc's `AutoCalculate` configuration flag selects manual calculation. Manual
 mode clears load/full/save recalculation requests and retains stored caches. The forced formula
-marker still sets the cell calculate flag. Explicit Calc error caches map the seven
-native errors (`#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!`, `#VALUE!`) when marked
-by `calcext:value-type="error"` in
-`urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0`. Ordinary strings beginning
-with `#` remain strings. Unmapped explicit errors fail.
+marker still sets the cell calculate flag. Legacy Calc error caches use the same seven-code
+mapping when a string scalar carries `calcext:value-type="error"` in
+`urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0`.
 
 ## Links, pictures and notes
 
