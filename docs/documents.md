@@ -63,8 +63,11 @@ references, self-links and cycles. A named child without a link continues with i
 paragraphs use their common parent's link; explicit links on automatic/nonparagraph styles require
 loss permission. These links preserve editing intent without certifying every editor's behavior.
 Resolved styles and direct run formatting preserve nested inheritance/resets across Word toggle
-rules; the source parent-edit propagation graph is flattened. Font-face declarations retain roman,
-swiss, modern, script and decorative family hints and fixed/variable pitch in a linked font table.
+rules; the source parent-edit propagation graph is flattened. Font-face declarations and direct
+Latin/East Asian/complex family properties retain roman, swiss, modern, script and decorative hints
+and fixed/variable pitch in a linked font table. Direct hints require a face on the same property
+element; hints without one are ignored. Combining direct hints with an alias needs loss permission
+and retains the alias declaration, because their precedence is unqualified.
 Aliases with case-insensitively equal native names merge complementary hints; conflicting hints
 require loss permission and retain the first value. System-family selection remains unsupported.
 Stored hints do not certify identical font substitution or editor rendering.

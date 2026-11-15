@@ -236,6 +236,17 @@ internal sealed class TextStyles : IDisposable
     {
         Admit(name.Length + (long)family.Length);
         if (!fonts.TryAdd((document, name), family)) { context.Invalid("A font-face name is duplicated."); }
+        MergeFontHints(family, hints);
+    }
+
+    public void AddFontHints(string family, FontHints hints)
+    {
+        if (hints.Any && !fontHints.ContainsKey(family)) { Admit(family.Length); }
+        MergeFontHints(family, hints);
+    }
+
+    private void MergeFontHints(string family, FontHints hints)
+    {
         if (!hints.Any) { return; }
         if (fontHints.TryGetValue(family, out var existing))
         {

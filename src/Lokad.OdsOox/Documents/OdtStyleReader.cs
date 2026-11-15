@@ -206,11 +206,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else { format = format with { UnderlineType = value }; }
             }
             else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
-            else if (!TextLanguage.IsAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
+            else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
+        ReadHints(format.Font, ""); ReadHints(format.AsianFont, "-asian"); ReadHints(format.ComplexFont, "-complex");
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
         return (format, aliases);
+
+        void ReadHints(string? family, string suffix)
+        {
+            var hints = FontHints.ReadText(xml, suffix, true, context);
+            if (family is not null) { styles.AddFontHints(family, hints); }
+        }
     }
 
     private WordBackground BackgroundColor(string value)

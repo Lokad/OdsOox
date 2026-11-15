@@ -205,6 +205,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         }
         // A font-face alias and side-specific borders take precedence over their fallbacks,
         // independently of XML attribute order.
+        if (property == "text-properties")
+        {
+            font = font with
+            {
+                Latin = font.Latin with { Family = FontHints.ReadText(xml, "", false, context).Family },
+                Asian = font.Asian with { Family = FontHints.ReadText(xml, "-asian", false, context).Family },
+                Complex = font.Complex with { Family = FontHints.ReadText(xml, "-complex", false, context).Family }
+            };
+        }
         font = font.PreferAliases();
         return patch with
         {
@@ -216,6 +225,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
 
         bool ReadFontProfile(string ns, string name, string value)
         {
+            if (FontHints.IsTextAttribute(ns, name)) { return true; }
             var script = TextScript.Latin;
             if (ns == Style && name.EndsWith("-asian", StringComparison.Ordinal)) { name = name[..^6]; script = TextScript.Asian; }
             else if (ns == Style && name.EndsWith("-complex", StringComparison.Ordinal)) { name = name[..^8]; script = TextScript.Complex; }

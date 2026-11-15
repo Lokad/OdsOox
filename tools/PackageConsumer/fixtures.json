@@ -400,6 +400,20 @@
     "intents": ["fonts"]
   },
   {
+    "name": "direct-spreadsheet-fonts",
+    "family": "ods",
+    "source": "tests/fixtures/features/fonts-direct.ods.xml",
+    "expectations": "tests/fixtures/features/font-expectations.json",
+    "intents": ["fonts"]
+  },
+  {
+    "name": "direct-document-fonts",
+    "family": "odt",
+    "source": "tests/fixtures/features/fonts-direct.odt.xml",
+    "expectations": "tests/fixtures/features/font-expectations.json",
+    "intents": ["fonts"]
+  },
+  {
     "name": "languages",
     "family": "odt",
     "source": "tests/fixtures/features/languages.odt.xml",

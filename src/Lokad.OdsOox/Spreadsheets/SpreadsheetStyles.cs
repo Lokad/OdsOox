@@ -452,7 +452,7 @@ internal sealed class SpreadsheetStyles : IDisposable
     private (string? Name, FontFamilyKind? Family) Face(string? originalName, FontFamilyKind? originalFamily, FontProfile patch)
     {
         var name = patch.Name;
-        var family = name is null ? originalFamily : null;
+        var family = name is null ? originalFamily : patch.Family;
         if (patch.Alias is { } alias)
         {
             if (!fontNames.TryGetValue((patch.StylesDocument, alias), out var face)

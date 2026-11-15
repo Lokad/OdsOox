@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 
@@ -20,6 +21,203 @@ public sealed class FontHintTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
         await Inspect(fixture.Output, document, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DirectFamiliesAndHintsHaveTheSameNativeMeaningAsFontDeclarations(bool document)
+    {
+        var direct = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        var aliases = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        Assert.Equal(aliases.Output, direct.Output);
+        await Inspect(direct.Output, document, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts")));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DirectHintAttributeOrderPrefixesAndXmlTokenWhitespaceDoNotChangeOutput(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            foreach (var properties in xml.Descendants(Style + "text-properties"))
+            {
+                foreach (var attribute in properties.Attributes().Where(attribute => attribute.Name.Namespace == Style))
+                { attribute.Value = " \t" + attribute.Value + "\n "; }
+                var attributes = properties.Attributes().Reverse().Select(attribute => new XAttribute(attribute)).ToArray();
+                properties.RemoveAttributes(); properties.Add(attributes);
+            }
+            xml.Root?.SetAttributeValue(XNamespace.Xmlns + "alias", Style.NamespaceName);
+            xml.Root?.Attribute(XNamespace.Xmlns + "style")?.Remove();
+        });
+        Assert.Equal(fixture.Output, await Convert(input, document, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+    }
+
+    [Theory]
+    [InlineData(false, "asian", "東")]
+    [InlineData(true, "asian", "東")]
+    [InlineData(false, "complex", "אב")]
+    [InlineData(true, "complex", "אב")]
+    public async Task DirectScriptHintsBindToTheirOwnFaceAndActualText(bool document, string script, string text)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            var properties = xml.Descendants(Style + "text-properties").First();
+            properties.SetAttributeValue(Style + ("font-family-" + script), "Tahoma");
+            properties.SetAttributeValue(Style + ("font-family-generic-" + script), "swiss");
+            if (document) { properties.SetAttributeValue(Style + ("font-pitch-" + script), "variable"); }
+            xml.Descendants(XName.Get("p", "urn:oasis:names:tc:opendocument:xmlns:text:1.0")).First().Value = text;
+        });
+        var output = await Convert(input, document, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        using var intent = JsonDocument.Parse("{\"sheet\":\"Fonts\",\"fontFaces\":[{\"cell\":\"A1\",\"text\":\"" + text
+            + "\",\"script\":\"" + script + "\",\"font\":\"Tahoma\",\"family\":\"swiss\"" + (document ? ",\"pitch\":\"variable\"" : "") + "}]}");
+        await Inspect(output, document, path => Assert.Empty(FontExpectations.Check(path, intent.RootElement, document)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DirectHintsFollowNamedParentsAndInactiveChildHintsDoNotOverrideThem(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        AddStyles(input, "<office:styles><style:style style:name=\"Parent\" style:family=\"" + (document ? "paragraph" : "table-cell")
+            + "\"><style:text-properties fo:font-family=\"Times New Roman\" style:font-family-generic=\"roman\""
+            + (document ? " style:font-pitch=\"variable\"" : "") + "/></style:style></office:styles>");
+        Change(input, "content.xml", xml =>
+        {
+            var style = xml.Descendants(Style + "style").First();
+            style.SetAttributeValue(Style + "parent-style-name", "Parent");
+            style.Element(Style + "text-properties")?.ReplaceWith(new XElement(Style + "text-properties",
+                new XAttribute(Style + "font-family-generic", "system"), new XAttribute(Style + "font-pitch", "fixed")));
+        });
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, document, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        await Inspect(output, document, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "fonts")));
+    }
+
+    [Fact]
+    public async Task DirectAndDeclaredHintsForOneWordFaceShareTheSameConflictPolicy()
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.odt.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml => xml.Root?.AddFirst(new XElement(Office + "font-face-decls",
+            new XElement(Style + "font-face", new XAttribute(Style + "name", "Unused"),
+                new XAttribute(Svg + "font-family", "Times New Roman"), new XAttribute(Style + "font-family-generic", "swiss")))));
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, true, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, true, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("Conflicting hints", Assert.Single(sink.Diagnostics).Message);
+        using var intent = JsonDocument.Parse("{\"fontFaces\":[{\"text\":\"Roman\",\"font\":\"Times New Roman\",\"family\":\"swiss\",\"pitch\":\"variable\"}]}");
+        await Inspect(output, true, path => Assert.Empty(FontExpectations.Check(path, intent.RootElement, true)));
+    }
+
+    [Theory]
+    [InlineData(false, "")]
+    [InlineData(true, "")]
+    [InlineData(false, "-asian")]
+    [InlineData(true, "-asian")]
+    [InlineData(false, "-complex")]
+    [InlineData(true, "-complex")]
+    public async Task DirectHintsWithoutTheirOwnFaceNeverChangeInheritedOrAliasedFonts(bool document, string suffix)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            var properties = xml.Descendants(Style + "text-properties").First();
+            properties.SetAttributeValue(Style + ("font-family-generic" + suffix), "system");
+            properties.SetAttributeValue(Style + ("font-pitch" + suffix), "fixed");
+        });
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, document, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData(false, "generic", true)]
+    [InlineData(true, "generic", true)]
+    [InlineData(false, "pitch", true)]
+    [InlineData(true, "pitch", true)]
+    [InlineData(false, "generic", false)]
+    [InlineData(true, "generic", false)]
+    [InlineData(false, "pitch", false)]
+    [InlineData(true, "pitch", false)]
+    public async Task MalformedDirectHintsFailEvenWhenTheyWouldBeInactive(bool document, string invalid, bool active)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            var properties = xml.Descendants(Style + "text-properties").First();
+            if (!active) { properties.Attribute(XName.Get("font-family", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"))?.Remove(); }
+            properties.SetAttributeValue(Style + (invalid == "generic" ? "font-family-generic" : "font-pitch"), "invalid");
+        });
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, document, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal("content.xml", error.Diagnostic.Part);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AliasesCombinedWithDirectHintsRequireExplicitLossPermission(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts.odt.xml" : "fonts.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml =>
+        {
+            var properties = xml.Descendants(Style + "text-properties").First();
+            properties.SetAttributeValue(XName.Get("font-family", "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"), "Arial");
+            properties.SetAttributeValue(Style + "font-family-generic", "swiss");
+        });
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, document, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(fixture.Output, await Convert(input, document, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Contains("no qualified precedence", Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DirectHintsShareExistingSystemFamilyAndSpreadsheetPitchLossPolicies(bool system)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("fonts-direct.ods.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml => xml.Descendants(Style + "text-properties").First()
+            .SetAttributeValue(Style + (system ? "font-family-generic" : "font-pitch"), system ? "system" : "fixed"));
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, false, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(input, false, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains(system ? "System generic" : "no native pitch", Assert.Single(sink.Diagnostics).Message);
+        if (!system) { Assert.Equal(fixture.Output, output); }
+        using var intent = JsonDocument.Parse("{\"sheet\":\"Fonts\",\"fontFaces\":[{\"cell\":\"A1\",\"font\":\"Times New Roman\",\"family\":\"" + (system ? "none" : "roman") + "\"}]}");
+        await Inspect(output, false, path => Assert.Empty(FontExpectations.Check(path, intent.RootElement, false)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DirectHintAdmissionAndCancellationRefundTheBorrowedRoot(bool document)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync(document ? "fonts-direct.odt.xml" : "fonts-direct.ods.xml");
+        await ConversionAdmissionAssertions.SweepAsync(fixture.Input, document ? TextDocumentConversionTests.Convert : SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
     [Theory]
