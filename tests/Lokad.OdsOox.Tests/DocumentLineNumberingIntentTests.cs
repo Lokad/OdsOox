@@ -59,6 +59,14 @@ public sealed class DocumentLineNumberingIntentTests(DocumentLineNumberingIntent
     });
 
     [Fact]
+    public Task RemovingThePageBreakFailsNumberingIntentWithoutChangingStoredText() => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        { const string part = "word/document.xml"; var document = TextDocumentConversionTests.Read(zip, part); document.Descendants(W + "pageBreakBefore").Single().Remove(); Write(zip, part, document); }
+        Changed(path, expected);
+    });
+
+    [Fact]
     public Task StoredTextChangesLeaveTheNumberingIntentValid() => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))

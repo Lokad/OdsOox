@@ -4,16 +4,15 @@
     "numbering": {
       "lineNumbering": {
         "sections": [
-          {"enabled":true,"countBy":1,"distance":144,"restart":"continuous"},
           {"enabled":true,"countBy":1,"distance":144,"restart":"continuous"}
         ],
         "font":{"name":"Arial","color":"006600","halfPoints":16},
         "paragraphFormatting":[
-          {"index":0,"suppressLineNumbers":false}, {"index":1,"suppressLineNumbers":true},
-          {"index":2,"suppressLineNumbers":true}, {"index":3,"suppressLineNumbers":false},
-          {"index":4,"suppressLineNumbers":false}, {"index":5,"suppressLineNumbers":false},
-          {"index":6,"suppressLineNumbers":false}, {"index":7,"suppressLineNumbers":false},
-          {"index":8,"suppressLineNumbers":false}, {"index":9,"suppressLineNumbers":false}
+          {"index":0,"suppressLineNumbers":false,"pageBreakBefore":false}, {"index":1,"suppressLineNumbers":true,"pageBreakBefore":false},
+          {"index":2,"suppressLineNumbers":true,"pageBreakBefore":false}, {"index":3,"suppressLineNumbers":false,"pageBreakBefore":false},
+          {"index":4,"suppressLineNumbers":false,"pageBreakBefore":false}, {"index":5,"suppressLineNumbers":false,"pageBreakBefore":false},
+          {"index":6,"suppressLineNumbers":false,"pageBreakBefore":false}, {"index":7,"suppressLineNumbers":false,"pageBreakBefore":false},
+          {"index":8,"suppressLineNumbers":false,"pageBreakBefore":true}, {"index":9,"suppressLineNumbers":false,"pageBreakBefore":false}
         ]
       }
     },

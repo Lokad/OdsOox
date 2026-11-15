@@ -7,7 +7,9 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, (NativeSection Section, bool Table)> ends = [];
     private readonly HashSet<XmlSourcePosition> columnBreaks = [];
+    private readonly HashSet<XmlSourcePosition> pageBreaks = [];
     public bool ColumnBreakAt(XmlSourcePosition position) => columnBreaks.Contains(position);
+    public bool PageBreakAt(XmlSourcePosition position) => pageBreaks.Contains(position);
     public NativeSection? Final { get; private set; }
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
@@ -90,6 +92,12 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             }
             var number = jump == "nextPage" && format.Paragraph.PageNumber is >= 0 ? format.Paragraph.PageNumber : null;
             enabled |= number is not null;
+            if (hasBlock && jump == "nextPage" && !different && master is not { Length: > 0 } && number is null && !table)
+            {
+                // A page break does not end a section. Keeping the existing section
+                // also leaves an authored empty preceding paragraph as a counted line.
+                AdmitBoundary(); pageBreaks.Add(xml.Position); jump = null; enabled = true;
+            }
             if (!hasBlock) { current = new(nextPage, columns, "nextPage", number) { FirstPage = firstPage }; }
             else if (different || jump is not null)
             { End(); current = new(nextPage, columns, jump ?? "continuous", number) { FirstPage = firstPage }; enabled = true; }
@@ -103,7 +111,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             AdmitBoundary();
             if (!ends.TryAdd(previous, (current, previousTable))) { context.Invalid("A native layout boundary was planned twice."); }
         }
-        void AdmitBoundary() => context.Grow(memory, checked(((ends.Count + columnBreaks.Count + 1L) * 4096 + 65535) / 65536 * 65536));
+        void AdmitBoundary() => context.Grow(memory, checked(((ends.Count + columnBreaks.Count + pageBreaks.Count + 1L) * 4096 + 65535) / 65536 * 65536));
         static string? Break(string? value) => value switch { "page" => "nextPage", "column" => "nextColumn", _ => null };
         static string? Merge(string? first, string? second) => first == "nextPage" || second == "nextPage" ? "nextPage" : first ?? second;
     }

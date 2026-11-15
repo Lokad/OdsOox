@@ -332,6 +332,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var format = styles.ParagraphFormat(definition, inherited);
         var end = cellDepth == 0 && !stylesDocument ? layouts.EndAt(xml.Position, false) : null;
         var columnBreak = cellDepth == 0 && !stylesDocument && layouts.ColumnBreakAt(xml.Position);
+        var pageBreak = cellDepth == 0 && !stylesDocument && layouts.PageBreakAt(xml.Position);
         (format, list) = ReadParagraphStructure(xml, definition, format, list);
         // ODF requires both paragraphs to enable contextual spacing and compares
         // automatic styles by their common parent. Separate native style identities
@@ -345,6 +346,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, nativeStyle, format.Paragraph, list, nativeBase, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
+            pageBreak,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, context), context).ConfigureAwait(false);
         if (columnBreak)
         {

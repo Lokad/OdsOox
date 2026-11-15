@@ -30,7 +30,10 @@ public static class DocumentSections
     public static IReadOnlyList<SectionLayout> Read(string path)
     {
         using var zip = ZipFile.OpenRead(path);
-        using var stream = (zip.GetEntry("word/document.xml") ?? throw new InvalidDataException()).Open();
+        var errors = new List<string>();
+        var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true)
+            ?? throw new InvalidDataException(string.Join(" ", errors));
+        using var stream = (zip.GetEntry(main) ?? throw new InvalidDataException()).Open();
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var document = XDocument.Load(stream);
         var result = new List<SectionLayout>();

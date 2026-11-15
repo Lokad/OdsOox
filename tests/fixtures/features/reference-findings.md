@@ -41,11 +41,13 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 ## Text-document observations
 
 Line-number controls retain native interval/distance/restart properties and inherited inclusion.
-Four source/native controls match exact glyphs and unmasked pixels, including continuous/page
-restarts and intervals of five; a real appended line also matches. Embedded font bytes differ.
-Writer applies an otherwise ignored paragraph start value and skips an empty section-ending
-paragraph on native import. Its empty native character-style getter does not describe actual
-number painting: rendered font/color and role-name/inheritance mutations qualify that binding.
+Ordinary page breaks preserve the preceding empty line through a paragraph break. Seven controls
+match glyphs/pixels, including bold/italic body defaults with normal number fonts; an appended
+line also matches. Header variants match pixels across four pages, with raw glyph differences.
+Font bytes can differ despite matching pixels. Writer applies an otherwise ignored paragraph
+start value and displays 2 instead of the declared page reset 7. Real section-ending empty lines
+remain unqualified. Its empty native character-style getter does not describe actual number
+painting; rendered font/color and role-name/inheritance mutations qualify that binding.
 
 Automatic text color preserves a selector separately from its inherited RGB value. Pinned Writer
 source import can discard that dormant RGB when a child disables the selector, or interpret a new

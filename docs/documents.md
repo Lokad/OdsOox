@@ -82,8 +82,8 @@ or per-page restarts, and a named character style. Paragraph inclusion inherits 
 Missing intervals use 1; missing offsets use native automatic spacing. Active paragraph-local
 restarts, other margins/formats, skipping empty lines, counting text boxes, separators and colliding
 native role names require loss permission. Disabled numbering keeps no inactive parameters.
-`text:line-number` is ignored unless the same property group enables numbering. Reader line layout
-still matters: empty section-ending paragraphs can count differently. No pagination is calculated.
+`text:line-number` is ignored unless the same property group enables numbering. Empty paragraphs
+at section changes can still count differently. No pagination is calculated.
 
 Custom tab sets inherit as a whole; a child set replaces its parent, including an empty reset.
 Stops use physical positions, translated from the paragraph's leading indent by default. The
@@ -281,7 +281,9 @@ Page sections map explicit dimensions/margins/orientation, vertical alignment an
 counter formats. An explicit default-page-layout supplies defaults; defining a master alone does
 not select it. Paragraph/table master assignments start pages, even for the same master; assignments
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
-break/restart controls. Dimensions fit Word’s 22-inch/twip limits; column count is at most 32,767.
+break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
+geometry changes, page-number resets and table boundaries retain section handling.
+Dimensions fit Word’s 22-inch/twip limits; column count is at most 32,767.
 
 Named sections retain bookmark ranges and region links. Equal columns/gaps or positive weighted
 columns/adjacent indents become sequential native sections. Nested unstyled sections use one column

@@ -329,14 +329,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, null, context).ConfigureAwait(false);
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, ConversionContext context)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, null, context).ConfigureAwait(false);
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, false, null, context).ConfigureAwait(false);
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, Func<XmlWriter, Task>? ending, ConversionContext context)
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending, ConversionContext context)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
         if (format.KeepNext is { } keepNext) { await Value(writer, "keepNext", keepNext ? "1" : "0").ConfigureAwait(false); }
         if (format.KeepLines is { } keepLines) { await Value(writer, "keepLines", keepLines ? "1" : "0").ConfigureAwait(false); }
+        if (pageBreakBefore) { await Value(writer, "pageBreakBefore", "1").ConfigureAwait(false); }
         if (format.PaginationControl(context) is { } pagination) { await Value(writer, "widowControl", pagination ? "1" : "0").ConfigureAwait(false); }
         if (list?.NumberingId is { } number)
         {

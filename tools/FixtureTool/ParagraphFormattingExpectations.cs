@@ -32,6 +32,7 @@ public static class ParagraphFormattingExpectations
             { errors.Add("Paragraph background differs."); }
             CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
             CheckFlag("bidi", "writing direction", false);
+            CheckFlag("pageBreakBefore", "page break", false);
             CheckFlag("suppressLineNumbers", "line-number suppression", false);
             CheckFlag("kinsoku", "East Asian line-breaking policy", true);
             CheckFlag("overflowPunct", "hanging punctuation", true);

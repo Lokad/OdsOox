@@ -2,6 +2,7 @@ using System.IO.Compression;
 using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.DocumentOutputAssertions;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -14,7 +15,7 @@ public sealed class DocumentLineNumberingTests
     {
         using var source = Package("text:increment=\"5\" text:offset=\"0.1in\" text:restart-on-page=\"true\"", "");
         var output = await TextDocumentConversionTests.ConvertBytes(source);
-        await InspectDocument(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 5, distance = 144, restart = "newPage" } } } }))));
+        await Inspect(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 5, distance = 144, restart = "newPage" } } } }))));
     }
 
     [Theory]
@@ -22,7 +23,7 @@ public sealed class DocumentLineNumberingTests
     public async Task NativeIncrementsRetainTheirDeclaredValue(string increment, int expected)
     {
         using var source = Package("text:increment=\"" + increment + "\"", ""); var output = await TextDocumentConversionTests.ConvertBytes(source);
-        await InspectDocument(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = expected, restart = "continuous" } } } }))));
+        await Inspect(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = expected, restart = "continuous" } } } }))));
     }
 
     [Theory]
@@ -47,7 +48,7 @@ public sealed class DocumentLineNumberingTests
     public async Task UnmappedPoliciesAreDiagnosedAndKeepTheQualifiedFallback(string attributes)
     {
         using var source = Package(attributes, ""); var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics);
-        await InspectDocument(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 1, restart = "continuous" } } } }))));
+        await Inspect(output, path => Assert.Empty(LineNumberingExpectations.Check(path, JsonSerializer.SerializeToElement(new { lineNumbering = new { sections = new[] { new { enabled = true, countBy = 1, restart = "continuous" } } } }))));
         source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
     }
 
@@ -84,7 +85,7 @@ public sealed class DocumentLineNumberingTests
     public async Task AStartValueWithoutAnEnabledFlagOnTheSamePropertyGroupIsIgnored(string attributes)
     {
         using var source = Package("", attributes); var output = await TextDocumentConversionTests.ConvertBytes(source);
-        await InspectDocument(output, path => { });
+        await Inspect(output, path => { });
     }
 
     [Theory]
@@ -108,7 +109,7 @@ public sealed class DocumentLineNumberingTests
     {
         using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "", "<office:styles><style:style style:name=\"Existing\" style:display-name=\"Line Number\" style:family=\"text\"><style:text-properties fo:font-family=\"Tahoma\" fo:font-size=\"12pt\"/></style:style><text:linenumbering-configuration/></office:styles>");
         var (output, sink) = await Lossy(source); Assert.Single(sink.Diagnostics); Assert.Contains("collides", sink.Diagnostics[0].Message, StringComparison.Ordinal); Assert.Equal("styles.xml", sink.Diagnostics[0].Part);
-        await InspectDocument(output, path => { using var zip = ZipFile.OpenRead(path); Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "style"), style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Line Number"); });
+        await Inspect(output, path => { using var zip = ZipFile.OpenRead(path); Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "style"), style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "Line Number"); });
         source.Position = 0; await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(source));
     }
 
@@ -118,7 +119,7 @@ public sealed class DocumentLineNumberingTests
         using var source = TextDocumentConversionTests.Package("<text:p text:style-name=\"Child\">Keep</text:p>",
             "<style:style style:name=\"Child\" style:family=\"paragraph\" style:parent-style-name=\"Parent\"><style:paragraph-properties text:line-number=\"41\"/></style:style>",
             "<office:styles><style:style style:name=\"Parent\" style:family=\"paragraph\"><style:paragraph-properties text:number-lines=\"true\"/></style:style><text:linenumbering-configuration/></office:styles>");
-        await InspectDocument(await TextDocumentConversionTests.ConvertBytes(source), path => Assert.Empty(ParagraphFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { index = 0, suppressLineNumbers = false } }))));
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(source), path => Assert.Empty(ParagraphFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { index = 0, suppressLineNumbers = false } }))));
     }
 
     [Fact]
@@ -142,11 +143,5 @@ public sealed class DocumentLineNumberingTests
     {
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
         var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None)); Assert.Equal(failure, error.Failure); Assert.Equal(0, budget.Current);
-    }
-    internal static async Task InspectDocument(byte[] output, Action<string> inspect)
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
-        try { await File.WriteAllBytesAsync(path, output); Assert.Empty(TargetValidation.Validate(path)); inspect(path); }
-        finally { File.Delete(path); }
     }
 }
