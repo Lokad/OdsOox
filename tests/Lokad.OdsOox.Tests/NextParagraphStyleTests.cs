@@ -1,0 +1,222 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class NextParagraphStyleFixture() : SemanticFeatureFixture("next-paragraph-style.odt.xml", "features/next-paragraph-style-expectations.json", ["next-paragraph-style"]) { }
+
+public sealed class NextParagraphStyleTests(NextParagraphStyleFixture fixture) : IClassFixture<NextParagraphStyleFixture>
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+
+    [Fact]
+    public async Task ForwardCyclicSelfAndDefaultLinksRetainTheirLiveParagraphBindings()
+    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "next-paragraph-style"))); }
+
+    [Theory]
+    [InlineData("missing", "")]
+    [InlineData("", "")]
+    [InlineData("B", "<style:style style:name=\"B\" style:family=\"text\"/>")]
+    public async Task MissingOrWrongFamilyTargetsFailUnderBothPoliciesEvenWhenUnused(string next, string target)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Package("<style:style style:name=\"A\" style:family=\"paragraph\" style:next-style-name=\"" + next + "\"/>" + target, "", "<text:p>keep</text:p>");
+            using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure); Assert.Equal("styles.xml", error.Diagnostic.Part); Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Fact]
+    public async Task AutomaticShadowNamesCannotRetargetNamedEditingLinks()
+    {
+        using var input = Package("<style:style style:name=\"A\" style:family=\"paragraph\" style:next-style-name=\"B\"/><style:style style:name=\"B\" style:display-name=\"Named target\" style:family=\"paragraph\"/>",
+            "<style:style style:name=\"B\" style:family=\"paragraph\"/>", "<text:p text:style-name=\"A\">keep</text:p>");
+        var bytes = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(bytes, path => Assert.Empty(NextParagraphStyleExpectations.Check(path,
+            JsonSerializer.SerializeToElement(new[] { new { index = 0, style = "A", next = "Named target" } }))));
+    }
+
+    [Fact]
+    public async Task AutomaticFormattingKeepsItsNamedParentsNextStyle()
+    {
+        using var input = Package("<style:style style:name=\"A\" style:family=\"paragraph\" style:next-style-name=\"B\"/><style:style style:name=\"B\" style:family=\"paragraph\"/>",
+            "<style:style style:name=\"Automatic\" style:family=\"paragraph\" style:parent-style-name=\"A\"><style:paragraph-properties fo:margin-left=\"12pt\"/></style:style>", "<text:p text:style-name=\"Automatic\">keep</text:p>");
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(input), path => Assert.Empty(NextParagraphStyleExpectations.Check(path,
+            JsonSerializer.SerializeToElement(new[] { new { index = 0, style = "Automatic", next = "B" } }))));
+    }
+
+    [Fact]
+    public async Task AnUnusedNextStyleStillGetsItsRequiredContextualSpacingIdentity()
+    {
+        using var input = Package("<style:style style:name=\"A\" style:family=\"paragraph\" style:next-style-name=\"B\"/><style:style style:name=\"B\" style:family=\"paragraph\"><style:paragraph-properties style:contextual-spacing=\"true\"/></style:style>",
+            "", "<text:p text:style-name=\"A\">keep</text:p>");
+        await Inspect(await TextDocumentConversionTests.ConvertBytes(input), path => Assert.Empty(NextParagraphStyleExpectations.Check(path,
+            JsonSerializer.SerializeToElement(new[] { new { index = 0, style = "A", next = "B (contextual spacing)" } }))));
+    }
+
+    [Fact]
+    public async Task AnAutomaticOnlyTargetCannotReplaceTheMissingNamedStyle()
+    {
+        using var input = Package("<style:style style:name=\"A\" style:family=\"paragraph\" style:next-style-name=\"B\"/>",
+            "<style:style style:name=\"B\" style:family=\"paragraph\"/>", "<text:p text:style-name=\"A\">keep</text:p>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure); Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("text", false)]
+    [InlineData("paragraph", true)]
+    public async Task UnsupportedLinkOwnersRequireAnExplicitLossDiagnostic(string family, bool automatic)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            var owner = "<style:style style:name=\"A\" style:family=\"" + family + "\" style:next-style-name=\"B\"/>";
+            using var input = Package(automatic ? "" : owner, automatic ? owner : "", "<text:p>keep</text:p>");
+            using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var conversion = TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict) { Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => conversion)).Failure); }
+            else
+            {
+                await conversion; Assert.Single(sink.Diagnostics); await Inspect(output.ToArray(), _ => { });
+                using var zip = new ZipArchive(new MemoryStream(output.ToArray())); Assert.Empty(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(W + "next"));
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Fact]
+    public async Task NamespaceAliasesDoNotChangeOutputBytes()
+    {
+        const string target = "<style:style style:name=\"B\" style:family=\"paragraph\"/>";
+        using var plain = Package("<style:style style:name=\"A\" style:family=\"paragraph\" style:next-style-name=\"B\"/>" + target, "", "<text:p text:style-name=\"A\">keep</text:p>");
+        using var alias = Package("<style:style xmlns:s=\"urn:oasis:names:tc:opendocument:xmlns:style:1.0\" style:name=\"A\" style:family=\"paragraph\" s:next-style-name=\"B\"/>" + target, "", "<text:p text:style-name=\"A\">keep</text:p>");
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(plain), await TextDocumentConversionTests.ConvertBytes(alias));
+    }
+
+    [Theory]
+    [InlineData("omit")]
+    [InlineData("self")]
+    [InlineData("missing")]
+    [InlineData("character")]
+    public async Task SchemaValidEditingLinkLossFailsIntentDespiteUnchangedText(string mutation)
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml"); var first = Style(styles, "First style (contextual spacing)");
+                var link = first.Element(W + "next") ?? throw new InvalidDataException();
+                if (mutation == "omit") { link.Remove(); }
+                else if (mutation == "self") { link.SetAttributeValue(W + "val", (string?)first.Attribute(W + "styleId")); }
+                else
+                {
+                    link.SetAttributeValue(W + "val", "Missing");
+                    if (mutation == "character") { styles.Root?.Add(new XElement(W + "style", new XAttribute(W + "type", "character"), new XAttribute(W + "styleId", "Missing"), new XElement(W + "name", new XAttribute(W + "val", "Second style")))); }
+                }
+                Replace(zip, "word/styles.xml", styles);
+            }
+            Assert.Empty(TargetValidation.Validate(path)); Assert.Contains("The next paragraph style differs.", ContentExpectations.Check(path, expected, "next-paragraph-style"));
+        });
+    }
+
+    [Fact]
+    public async Task LiveMainAndStyleRelationshipsCannotBeHiddenByCanonicalDecoys()
+    {
+        using var output = new MemoryStream(); output.Write(fixture.CopyOutput()); output.Position = 0;
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles");
+        NativeDocumentMutation.Redirect(output, "document.xml", "active-document.xml", "officeDocument");
+        var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/next-paragraph-style-expectations.json");
+        await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, expected, "next-paragraph-style")));
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
+        {
+            var styles = TextDocumentConversionTests.Read(zip, "word/active-styles.xml"); Style(styles, "First style (contextual spacing)").Element(W + "next")?.Remove(); Replace(zip, "word/active-styles.xml", styles);
+        }
+        await Inspect(output.ToArray(), path => Assert.Contains("The next paragraph style differs.", ContentExpectations.Check(path, expected, "next-paragraph-style")));
+    }
+
+    [Fact]
+    public async Task RebindingOnlyTheActiveMainParagraphFailsIntent()
+    {
+        using var output = new MemoryStream(); output.Write(fixture.CopyOutput()); output.Position = 0;
+        NativeDocumentMutation.Redirect(output, "document.xml", "active-document.xml", "officeDocument");
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
+        {
+            var document = TextDocumentConversionTests.Read(zip, "word/active-document.xml");
+            var paragraphs = document.Descendants(W + "p").ToArray();
+            paragraphs[0].Element(W + "pPr")?.Element(W + "pStyle")?.SetAttributeValue(W + "val", (string?)paragraphs[5].Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val"));
+            Replace(zip, "word/active-document.xml", document);
+        }
+        var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/next-paragraph-style-expectations.json");
+        await Inspect(output.ToArray(), path => Assert.Contains("The live paragraph style differs.", ContentExpectations.Check(path, expected, "next-paragraph-style")));
+    }
+
+    [Fact]
+    public async Task ConsistentNativeStyleRenamingRetainsMeaning()
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                foreach (var part in new[] { "word/styles.xml", "word/document.xml" })
+                {
+                    var xml = TextDocumentConversionTests.Read(zip, part);
+                    foreach (var node in xml.Descendants().Where(n => n.Name == W + "style" || n.Name == W + "pStyle" || n.Name == W + "next"))
+                    {
+                        var attribute = node.Attribute(W + (node.Name == W + "style" ? "styleId" : "val"));
+                        if (attribute is not null) { attribute.Value = "Renamed" + attribute.Value; }
+                    }
+                    Replace(zip, part, xml);
+                }
+            }
+            Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "next-paragraph-style"));
+        });
+    }
+
+    [Fact]
+    public async Task SameNamedDecoysCannotHideAChangedNextStyleIdentity()
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+                var decoy = new XElement(Style(styles, "Second style")); decoy.SetAttributeValue(W + "styleId", "Decoy"); decoy.Element(W + "next")?.Remove(); styles.Root?.Add(decoy);
+                Style(styles, "First style (contextual spacing)").Element(W + "next")?.SetAttributeValue(W + "val", "Decoy"); Replace(zip, "word/styles.xml", styles);
+            }
+            Assert.Empty(TargetValidation.Validate(path)); Assert.Contains("The next paragraph style binding differs.", ContentExpectations.Check(path, expected, "next-paragraph-style"));
+        });
+    }
+
+    [Fact]
+    public async Task RefusalCancellationAndReplayReleaseTheWholeStyleGraph()
+    { var source = await FeatureFixtureSource.CreateAsync("next-paragraph-style.odt.xml"); await ConversionAdmissionAssertions.SweepAsync(source.Input, TextDocumentConversionTests.Convert, 32 * 1024 * 1024); }
+
+    [Fact]
+    public async Task PendingNativeStyleWritesRetainAdmissionUntilCancellationCompletes()
+    {
+        var source = await FeatureFixtureSource.CreateAsync("next-paragraph-style.odt.xml"); using var input = new MemoryStream(source.Input); using var backing = new MemoryStream();
+        using var output = new ZipPartGateStream(backing, "word/styles.xml"); using var budget = new TrackingBudget(32 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        var conversion = TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        await Task.WhenAny(conversion, output.Entered.Task).WaitAsync(TimeSpan.FromSeconds(30)); if (conversion.IsCompleted) { await conversion; }
+        var held = budget.Current; Assert.True(held > 0); cancellation.Cancel(); Assert.False(conversion.IsCompleted); Assert.Equal(held, budget.Current);
+        output.Release.SetResult(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); Assert.Equal(0, budget.Current);
+        input.Position = 0; using var replay = new MemoryStream(); await TextDocumentConversionTests.Convert(input, replay, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        Assert.Equal(fixture.CopyOutput(), replay.ToArray()); Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream Package(string named, string automatic, string body)
+        => TextDocumentConversionTests.Package(body, automatic, "<office:styles>" + named + "</office:styles>");
+    private static XElement Style(XDocument styles, string name) => styles.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == name);
+    private static void Replace(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+    private static async Task Inspect(byte[] bytes, Action<string> check)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
+        try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); check(path); }
+        finally { File.Delete(path); }
+    }
+}

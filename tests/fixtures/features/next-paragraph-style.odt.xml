@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="First"><style:paragraph-properties fo:margin-left="12pt"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="First">First paragraph</text:p>
+    <text:p text:style-name="Second">Second paragraph</text:p>
+    <text:p text:style-name="Child">Child paragraph</text:p>
+    <text:p text:style-name="Self">Self paragraph</text:p>
+    <text:p text:style-name="Automatic">Automatic paragraph</text:p>
+    <text:p text:style-name="Plain">Plain paragraph</text:p>
+  </office:text></office:body>
+</office:document-content>

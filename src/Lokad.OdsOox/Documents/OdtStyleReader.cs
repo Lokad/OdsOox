@@ -84,6 +84,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         var isDefault = xml.Is(Style, "default-style");
         var name = isDefault ? "" : Required(xml.Reader.GetAttribute("name", Style));
         var parent = xml.Reader.GetAttribute("parent-style-name", Style);
+        var next = isDefault ? null : xml.Reader.GetAttribute("next-style-name", Style);
+        if (next is not null && (family != "paragraph" || scope != TextStyleScope.Named))
+        { context.Unsupported("Next paragraph styles on this style family or automatic style require loss permission."); next = null; }
         var display = xml.Reader.GetAttribute("display-name", Style);
         var list = xml.Reader.GetAttribute("list-style-name", Style);
         var outline = xml.Reader.GetAttribute("default-outline-level", Style);
@@ -97,7 +100,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         if (list is not null && family != "paragraph") { context.Unsupported("List styles on non-paragraph styles have no preservation mapping."); }
         if (isDefault) { xml.CheckAttributes((Style, "family")); }
-        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
+        else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
         TextFontAliases aliases = default;
@@ -131,7 +134,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style."); }
             }
         }
-        styles.Add(new(family == "paragraph", scope, name), parent, display,
+        styles.Add(new(family == "paragraph", scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
     }
 

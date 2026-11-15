@@ -74,6 +74,11 @@ has exact glyph origins/fonts/sizes and unmasked 96 dpi pixels. Empty source chi
 on; an explicit inherited-value equivalent restores off on source import and produces identical
 converter bytes. These limits do not establish general script shaping or Word editing parity.
 
+Next-paragraph style links survive native import and six actual paragraph-break insertions,
+including cycles, self-links, named-child defaults and contextual-spacing identities. Pinned Writer
+source import instead resets the authored links to self, even without display names or cycles;
+the source/native disagreement remains. This does not establish behavior in other editors.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "next-paragraph-style": {
+      "paragraphs": ["First paragraph", "Second paragraph", "Child paragraph", "Self paragraph", "Automatic paragraph", "Plain paragraph"],
+      "nextParagraphStyles": [
+        { "index": 0, "style": "First style (contextual spacing)", "next": "Second style", "nextIndex": 1 },
+        { "index": 1, "style": "Second style", "next": "First style (contextual spacing)", "nextIndex": 0 },
+        { "index": 2, "style": "Child style (contextual spacing)", "next": "Child style (contextual spacing)", "nextIndex": 2 },
+        { "index": 3, "style": "Self style", "next": "Self style", "nextIndex": 3 },
+        { "index": 4, "style": "First style (contextual spacing)", "next": "Second style", "nextIndex": 1 },
+        { "index": 5, "style": "Plain style", "next": "Plain style", "nextIndex": 5 }
+      ]
+    }
+  }
+}

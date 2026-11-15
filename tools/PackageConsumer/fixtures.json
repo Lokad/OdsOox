@@ -482,5 +482,12 @@
     "source": "tests/fixtures/features/text-autospace.odt.xml",
     "expectations": "tests/fixtures/features/text-autospace-expectations.json",
     "intents": ["text-autospace"]
+  },
+  {
+    "name": "next-paragraph-style",
+    "family": "odt",
+    "source": "tests/fixtures/features/next-paragraph-style.odt.xml",
+    "expectations": "tests/fixtures/features/next-paragraph-style-expectations.json",
+    "intents": ["next-paragraph-style"]
   }
 ]

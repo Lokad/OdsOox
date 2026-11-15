@@ -34,8 +34,12 @@ DOCX uses native text/tabs/breaks, without SpreadsheetML escape spelling.
 
 Paragraph/character styles resolve named parents within their family; automatic styles keep
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use
-styles.xml. Missing references, duplicates and cycles fail. Font aliases resolve in the declaring
+styles.xml. Missing references, duplicates and inheritance cycles fail. Font aliases resolve in the declaring
 part, then styles.xml; styles.xml never borrows content-local declarations.
+Named paragraph `next-style-name` links map to native next-paragraph styles, including forward
+references, self-links and cycles. A named child without a link continues with itself. Automatic
+paragraphs use their common parent's link; explicit links on automatic/nonparagraph styles require
+loss permission. These links preserve editing intent without certifying every editor's behavior.
 Resolved styles and direct run formatting preserve nested inheritance/resets across Word toggle
 rules; the source parent-edit propagation graph is flattened. Font-face declarations retain roman,
 swiss, modern, script and decorative family hints and fixed/variable pitch in a linked font table.

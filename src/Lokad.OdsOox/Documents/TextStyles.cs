@@ -129,10 +129,11 @@ internal readonly record struct TextFontAliases(string? Latin, string? Asian, st
     public bool Any => Latin is not null || Asian is not null || Complex is not null;
     public long Characters => (long)(Latin?.Length ?? 0) + (Asian?.Length ?? 0) + (Complex?.Length ?? 0);
 }
-internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string displayName, WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part)
+internal sealed class TextStyleDefinition(TextStyleKey key, string? parent, string? next, string displayName, WordStyleFormat patch, TextFontAliases fontAliases, bool stylesDocument, string id, string part)
 {
     public TextStyleKey Key { get; } = key;
     public string? Parent { get; } = parent;
+    public string? Next { get; } = next;
     public string DisplayName { get; } = displayName;
     public WordStyleFormat Patch { get; } = patch;
     public TextFontAliases FontAliases { get; } = fontAliases;
@@ -191,12 +192,12 @@ internal sealed class TextStyles : IDisposable
         fontHints[family] = hints;
     }
 
-    public void Add(TextStyleKey key, string? parent, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault)
+    public void Add(TextStyleKey key, string? parent, string? next, string? displayName, WordStyleFormat patch, TextFontAliases aliases, bool document, bool isDefault)
     {
-        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
+        Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
-        var value = new TextStyleDefinition(key, parent, displayName ?? key.Name, patch, aliases, document,
+        var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)
         {
@@ -208,7 +209,17 @@ internal sealed class TextStyles : IDisposable
     public void Prepare()
     {
         foreach (var value in defaults.Values) { Resolve(value); }
-        foreach (var value in definitions.Values) { context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value); }
+        foreach (var value in definitions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested(); Resolve(value);
+            if (value.Next is not null)
+            {
+                var part = context.Part; context.Part = value.Part;
+                if (FindNamed(true, value.Next) is { } next && ParagraphFormat(next).Paragraph.ContextualSpacing == true)
+                { UseContextualSpacing(); }
+                context.Part = part;
+            }
+        }
     }
 
     public TextStyleDefinition? Find(bool paragraph, string? name)
@@ -224,6 +235,11 @@ internal sealed class TextStyles : IDisposable
 
     public TextStyleDefinition? CommonParagraphStyle(TextStyleDefinition? value)
         => value?.Key.Scope == TextStyleScope.Named ? value : FindNamed(true, value?.Parent);
+
+    // Next-paragraph links are editing metadata, not inherited formatting. An automatic
+    // style's named parent supplies its editor identity; a named child defaults to itself.
+    public TextStyleDefinition? NextParagraphStyle(TextStyleDefinition value)
+        => FindNamed(true, CommonParagraphStyle(value)?.Next);
 
     public TextStyleDefinition? Find(bool paragraph, string? name, bool stylesDocument)
     {
