@@ -1,0 +1,19 @@
+{
+  "documents": {
+    "custom-tabs": {
+      "paragraphs": ["X\tDefault", "X\tOne\tTwo", "X\tInherited", "X\tReset", "X\tCentered", "X\tAutomatic", "X\t12.34", "X\tIndented", "X\t12.34"],
+      "paragraphTabs": [
+        { "index": 0, "stops": [{ "position": 1080, "alignment": "left", "leader": "none" }] },
+        { "index": 1, "stops": [{ "position": 2880, "alignment": "left", "leader": "dot" }, { "position": 4320, "alignment": "right", "leader": "underscore" }] },
+        { "index": 2, "stops": [{ "position": 2880, "alignment": "left", "leader": "dot" }, { "position": 4320, "alignment": "right", "leader": "underscore" }] },
+        { "index": 3, "stops": [] },
+        { "index": 4, "stops": [{ "position": 2160, "alignment": "center", "leader": "dot" }] },
+        { "index": 5, "stops": [{ "position": 5040, "alignment": "left", "leader": "none" }] },
+        { "index": 6, "stops": [{ "position": 3600, "alignment": "decimal", "leader": "none" }] },
+        { "index": 7, "stops": [{ "position": 3600, "alignment": "left", "leader": "none" }] },
+        { "index": 8, "stops": [{ "position": 3600, "alignment": "right", "leader": "none" }] }
+      ],
+      "documentSettings": { "defaultTabStop": 720 }
+    }
+  }
+}

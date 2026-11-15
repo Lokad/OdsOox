@@ -41,18 +41,24 @@ internal sealed class NativeParagraphProperties(XDocument styles)
 
     private XElement? Find(XElement paragraph, ReadOnlySpan<string> path, Func<XElement, bool> accept)
     {
-        if (At(paragraph.Element(W + "pPr"), path) is { } direct && accept(direct)) { return direct; }
+        foreach (var layer in Layers(paragraph))
+        { if (At(layer, path) is { } property && accept(property)) { return property; } }
+        return null;
+        static XElement? At(XElement? element, ReadOnlySpan<string> names)
+        { foreach (var name in names) { element = element?.Element(W + name); } return element; }
+    }
+
+    public IEnumerable<XElement> Layers(XElement paragraph)
+    {
+        if (paragraph.Element(W + "pPr") is { } direct) { yield return direct; }
         var id = StyleId(paragraph);
         var seen = new HashSet<string>();
         while (id is not null)
         {
             if (!seen.Add(id) || !definitions.TryGetValue(id, out var style)) { throw new InvalidDataException("Native paragraph style graph is cyclic or incomplete."); }
-            if (At(style.Element(W + "pPr"), path) is { } inherited && accept(inherited)) { return inherited; }
+            if (style.Element(W + "pPr") is { } inherited) { yield return inherited; }
             id = (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
         }
-        var initial = At(styles.Root?.Element(W + "docDefaults")?.Element(W + "pPrDefault")?.Element(W + "pPr"), path);
-        return initial is not null && accept(initial) ? initial : null;
-        static XElement? At(XElement? element, ReadOnlySpan<string> names)
-        { foreach (var name in names) { element = element?.Element(W + name); } return element; }
+        if (styles.Root?.Element(W + "docDefaults")?.Element(W + "pPrDefault")?.Element(W + "pPr") is { } initial) { yield return initial; }
     }
 }

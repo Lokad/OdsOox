@@ -45,7 +45,9 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     }
                     else if (family == DocumentTableFamily.Cell && xml.Is(Style, "paragraph-properties"))
                     {
-                        patch = patch with { Text = patch.Text with { Paragraph = properties.ReadParagraph(xml) } };
+                        patch = patch with { Text = patch.Text with { Paragraph = await properties.ReadParagraphAsync(xml,
+                            isDefault ? ParagraphPropertyScope.DefaultCell : ParagraphPropertyScope.Style).ConfigureAwait(false) } };
+                        continue;
                     }
                     else if (xml.Reader.NamespaceURI == Style && group == (family switch
                     {

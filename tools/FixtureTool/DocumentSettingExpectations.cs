@@ -20,6 +20,13 @@ public static class DocumentSettingExpectations
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "defaultTabStop")
+            {
+                var value = (string?)Single(root, "defaultTabStop")?.Attribute(w + "val") ?? "720";
+                if (!int.TryParse(value, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out var interval)
+                    || interval != property.Value.GetInt32()) { errors.Add("The default tab interval differs."); }
+                continue;
+            }
             if (property.Name == "view")
             {
                 var node = Single(root, "view");

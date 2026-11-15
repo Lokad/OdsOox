@@ -85,7 +85,7 @@ public sealed class OdfVersionTests
     }
 
     [Fact]
-    public async Task NewParagraphAttributesRequireLossPermissionAndKeepTheBodyText()
+    public async Task NondefaultRelativeTabAttributesAreIgnoredAsSpecifiedInOdf14()
     {
         using var original = TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">keep</text:p>",
             "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties text:relative-tab-stop-position=\"true\"/></style:style>", "");
@@ -93,17 +93,9 @@ public sealed class OdfVersionTests
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(input, output,
-            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
-        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
-        Assert.Equal("content.xml", Assert.Single(sink.Diagnostics).Part);
+        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
         Assert.Equal(0, budget.Current);
-        input.Position = 0;
-        output.SetLength(0);
-        sink.Diagnostics.Clear();
-        await TextDocumentConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Equal(0, budget.Current);
-        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        Assert.Empty(sink.Diagnostics);
         await TextDocumentHeadingTests.Inspect(output.ToArray(), path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -169,7 +161,7 @@ public sealed class OdfVersionTests
         return Versioned(source.ToArray());
     }
 
-    private static MemoryStream Versioned(byte[] bytes)
+    internal static MemoryStream Versioned(byte[] bytes)
     {
         var input = new MemoryStream();
         input.Write(bytes);

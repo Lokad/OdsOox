@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="paragraph">
+      <style:paragraph-properties style:tab-stop-distance="0.5in" fo:line-height="24pt"><style:tab-stops><style:tab-stop style:position="0.75in" style:type="left"/></style:tab-stops></style:paragraph-properties>
+      <style:text-properties fo:font-family="Arial" fo:font-size="12pt" style:font-family-asian="Arial" style:font-size-asian="12pt" style:font-family-complex="Arial" style:font-size-complex="12pt" fo:language="en" fo:country="US"/>
+    </style:default-style>
+    <style:style style:name="Start" style:family="paragraph" style:master-page-name="Page"/>
+    <style:style style:name="Base" style:family="paragraph"><style:paragraph-properties style:contextual-spacing="true"><style:tab-stops>
+      <style:tab-stop style:position="2in" style:type="left" style:leader-style="dotted"/>
+      <style:tab-stop style:position="3in" style:type="right" style:leader-style="solid"/>
+    </style:tab-stops></style:paragraph-properties></style:style>
+    <style:style style:name="Inherited" style:family="paragraph" style:parent-style-name="Base"/>
+    <style:style style:name="Reset" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties><style:tab-stops/></style:paragraph-properties></style:style>
+    <style:style style:name="Replacement" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position="1.5in" style:type="center" style:leader-style="dotted"/></style:tab-stops></style:paragraph-properties></style:style>
+    <style:style style:name="Decimal" style:family="paragraph"><style:paragraph-properties><style:tab-stops><style:tab-stop style:position="2.5in" style:type="char" style:char="."/></style:tab-stops></style:paragraph-properties></style:style>
+    <style:style style:name="Indented" style:family="paragraph"><style:paragraph-properties fo:margin-left="0.5in"><style:tab-stops><style:tab-stop style:position="2in" style:type="left"/></style:tab-stops></style:paragraph-properties></style:style>
+    <style:style style:name="Rtl" style:family="paragraph"><style:paragraph-properties fo:margin-left="0.5in" style:writing-mode="rl-tb"><style:tab-stops><style:tab-stop style:position="2in" style:type="right"/></style:tab-stops></style:paragraph-properties></style:style>
+  </office:styles>
+  <office:automatic-styles><style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in" style:writing-mode="lr-tb"/></style:page-layout></office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+</office:document-styles>

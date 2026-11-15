@@ -15,7 +15,12 @@ internal static class NativeDocumentMutation
             var types = Read(zip, "[Content_Types].xml"); var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/" + original) ?? throw new InvalidDataException());
             declaration.SetAttributeValue("PartName", "/word/" + active); types.Root?.Add(declaration); Write(zip, "[Content_Types].xml", types);
             var path = kind == "officeDocument" ? "_rels/.rels" : "word/_rels/document.xml.rels";
-            var links = Read(zip, path); links.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true).SetAttributeValue("Target", kind == "officeDocument" ? "word/" + active : active); Write(zip, path, links);
+            var links = Read(zip, path);
+            var source = kind == "officeDocument" ? "word/" + original : original;
+            var selected = links.Descendants().Where(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true && (string?)node.Attribute("Target") == source).ToArray();
+            if (selected.Length == 0) { throw new InvalidDataException("The original mutation relationship is missing."); }
+            foreach (var link in selected) { link.SetAttributeValue("Target", kind == "officeDocument" ? "word/" + active : active); }
+            Write(zip, path, links);
         }
         output.Position = 0;
     }

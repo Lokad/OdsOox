@@ -1,0 +1,56 @@
+using System.Xml;
+using static Lokad.OdsOox.DocxWriter;
+
+namespace Lokad.OdsOox;
+
+internal static class WordParagraphTabsWriter
+{
+    public static async Task WriteAsync(XmlWriter writer, WordParagraphFormat format, WordParagraphFormat? nativeBase,
+        WordListParagraph? list, bool relative, ConversionContext context)
+    {
+        var current = format.Tabs; var numbered = list?.Layout.Tab;
+        if (current is null && numbered is null) { return; }
+        var inherited = current is null ? null : nativeBase?.Tabs;
+        if ((current?.Count ?? 0) == 0 && (inherited?.Count ?? 0) == 0 && numbered is null) { return; }
+        int? implicitStop = (current?.Count ?? 0) != 0 && (format.FirstLine ?? list?.Layout.FirstLine ?? 0) < 0 ? format.LeadingIndent(list) : null;
+        var sourceIndex = 0; var inheritedIndex = 0;
+        await Start(writer, "tabs").ConfigureAwait(false);
+        while (sourceIndex < (current?.Count ?? 0) || inheritedIndex < (inherited?.Count ?? 0) || numbered is not null || implicitStop is not null)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            long source = current is not null && sourceIndex < current.Count ? Position(current[sourceIndex], format.LeadingIndent(list)) : long.MaxValue;
+            long previous = inherited is not null && inheritedIndex < inherited.Count && nativeBase is not null ? Position(inherited[inheritedIndex], nativeBase.LeadingIndent(null)) : long.MaxValue;
+            var position = Math.Min(Math.Min(source, previous), Math.Min(numbered ?? long.MaxValue, implicitStop ?? long.MaxValue));
+            if (position == source && current is not null)
+            {
+                var stop = current[sourceIndex++];
+                if (numbered == position && (stop.Alignment != (format.Direction == ParagraphDirection.RightToLeft ? "right" : "left") || stop.Leader != "none"))
+                { context.Unsupported("A differently aligned custom stop shares the list tab position; the custom stop is retained."); }
+                var alignment = numbered == position && stop.Alignment == (format.Direction == ParagraphDirection.RightToLeft ? "right" : "left") && stop.Leader == "none" ? "num" : stop.Alignment;
+                await Tab(alignment, position, stop.Leader).ConfigureAwait(false);
+            }
+            else if (numbered == position) { await Tab("num", position, "none").ConfigureAwait(false); }
+            else { await Tab("clear", position, "none").ConfigureAwait(false); }
+            if (previous == position) { inheritedIndex++; }
+            if (numbered == position) { numbered = null; }
+            if (implicitStop == position) { implicitStop = null; }
+        }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        long Position(WordTabStop tab, int leadingIndent)
+        {
+            var value = (long)tab.Position + (relative ? leadingIndent : 0);
+            if (value is < int.MinValue or > int.MaxValue)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The resolved tab-stop position exceeds native Word units."); }
+            return value;
+        }
+        async Task Tab(string alignment, long position, string leader)
+        {
+            await Start(writer, "tab").ConfigureAwait(false);
+            await Attribute(writer, "val", alignment).ConfigureAwait(false);
+            await Attribute(writer, "pos", position.ToString(System.Globalization.CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            if (leader != "none") { await Attribute(writer, "leader", leader).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+    }
+}

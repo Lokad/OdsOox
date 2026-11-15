@@ -5,8 +5,8 @@ diagnostic sink and cancellation token. Both converters share the
 [stream, failure and ownership contract](memory.md). Inputs use ODF 1.2/1.3/1.4 ZIP32 packages
 with matching mimetype/manifest identities, safe XML and checked paths/CRCs. Encryption,
 ZIP64 fails; non-seekable input requires explicit admitted buffering. The runtime does not require an office application.
-ODF 1.4 uses the same feature profile; background fills, custom list-label templates and relative
-tab-stop positions remain outside it.
+ODF 1.4 uses the same feature profile; background fills and custom list-label templates remain
+outside it.
 
 ## Document settings
 
@@ -25,6 +25,7 @@ sets to one linked native DOCX settings part:
 | `AddParaTableSpacing` | Paragraph/table spacing compatibility, through `doNotUseHTMLParagraphAutoSpacing` |
 | `GutterAtTop` | Place a gutter at the top; no gutter width is invented |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
+| `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
 
 The flags are Boolean; `PrinterIndependentLayout` is a string. `low-resolution` needs loss
 permission: device-independent layout survives, but its virtual-printer resolution has no native
@@ -58,7 +59,23 @@ Stored hints do not certify identical font substitution or editor rendering.
 | --- | --- |
 | Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
 | Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, mixed-script autospace, keep controls and paired widow/orphan limits |
+| Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
+
+Custom tab sets inherit as a whole; a child set replaces its parent, including an empty reset.
+Stops use physical positions, translated from the paragraph's leading indent by default. The
+ODF 1.4 paragraph-default `text:relative-tab-stop-position` can select the outer margin instead;
+a conflicting legacy setting requires loss permission and retains the ODF declaration. The
+default paragraph `style:tab-stop-distance` maps to the native global interval. These default
+attributes on ordinary styles are ignored as ODF specifies; a cell-family default interval
+requires diagnosed loss.
+
+Dot, hyphen, underscore and middle-dot textual leaders survive; textual leaders override line
+style. Single solid/dotted/dash lines map to native leaders. Other delimiters, patterns, double
+lines and independent leader color/width require diagnosed loss. An active tab with a declared
+zero interval or an indent-relative automatic grid out of phase with the native grid also requires
+loss permission. The converter preserves explicit stops and the stored interval in those cases;
+it does not synthesize a page-wide automatic grid or promise editing-time indent propagation.
 
 Paragraph `text-autospace` retains `none`/`ideograph-alpha` inheritance and resets through both
 native letter/number boundary flags. Pinned Writer import ignores native off requests;

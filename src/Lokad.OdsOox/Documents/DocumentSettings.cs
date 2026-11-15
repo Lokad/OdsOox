@@ -9,7 +9,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
     private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
     private Property seen;
-    public bool Any => seen != Property.None;
+    public bool? TabsRelativeToIndent { get; private set; }
+    public bool Any => (seen & ~Property.RelativeTabs) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -62,6 +63,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
+                    (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -105,6 +107,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
+                    case Property.RelativeTabs: TabsRelativeToIndent = value; break;
                 }
             }
         }
@@ -144,5 +147,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
-        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512 }
+        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024 }
 }

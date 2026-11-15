@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Base"><style:paragraph-properties fo:margin-left="1in"><style:tab-stops><style:tab-stop style:position="2.5in" style:type="left"/></style:tab-stops></style:paragraph-properties></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="Start">X<text:tab/>Default</text:p>
+    <text:p text:style-name="Base">X<text:tab/>One<text:tab/>Two</text:p>
+    <text:p text:style-name="Inherited">X<text:tab/>Inherited</text:p>
+    <text:p text:style-name="Reset">X<text:tab/>Reset</text:p>
+    <text:p text:style-name="Replacement">X<text:tab/>Centered</text:p>
+    <text:p text:style-name="Automatic">X<text:tab/>Automatic</text:p>
+    <text:p text:style-name="Decimal">X<text:tab/>12.34</text:p>
+    <text:p text:style-name="Indented">X<text:tab/>Indented</text:p>
+    <text:p text:style-name="Rtl">X<text:tab/>12.34</text:p>
+  </office:text></office:body>
+</office:document-content>

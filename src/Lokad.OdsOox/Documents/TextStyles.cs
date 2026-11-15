@@ -63,9 +63,12 @@ internal sealed record WordRunFormat
 internal enum WordLineSpacingRule { Auto, Exact, AtLeast }
 internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule);
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
+internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
 
 internal sealed record WordParagraphFormat
 {
+    public int LeadingIndent(WordListParagraph? list) => Left ?? list?.Layout.Left ?? 0;
+    public IReadOnlyList<WordTabStop>? Tabs { get; init; }
     public bool? AutoSpace { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
@@ -86,6 +89,7 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        Tabs = child.Tabs ?? Tabs,
         AutoSpace = child.AutoSpace ?? AutoSpace,
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
@@ -111,6 +115,16 @@ internal sealed record WordParagraphFormat
 
 internal sealed record WordStyleFormat(WordRunFormat Run, WordParagraphFormat Paragraph)
 {
+    public void ValidateTabDelimiters(ConversionContext context)
+    {
+        if (Paragraph.Tabs is null) { return; }
+        foreach (var tab in Paragraph.Tabs)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (tab.Alignment == "decimal" && (tab.Delimiter != "." || !string.Equals(Run.LatinLanguage.Value, "en-US", StringComparison.OrdinalIgnoreCase)))
+            { context.Unsupported("Character-aligned tabs outside an explicit dot/en-US context have no qualified native delimiter; native decimal alignment is retained."); }
+        }
+    }
     public TextStyleReference? ListStyle { get; init; }
     public int? DefaultOutline { get; init; }
     public string? MasterPage { get; init; }
@@ -159,6 +173,13 @@ internal sealed class TextStyles : IDisposable
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
     public bool HasFontHints => fontHints.Count != 0;
     private long retained;
+    private bool? declaredRelativeTabs;
+    private bool hasTabOrigin;
+    public bool RelativeTabs { get; private set; } = true;
+    public int? DefaultTabStop { get; private set; }
+    public void SetDefaultTabStop(int value) => DefaultTabStop = value;
+    public void SetRelativeTabs(bool value) => declaredRelativeTabs = value;
+    public void AdmitTabStorage() => Retain(512);
     public bool HasListReferences { get; private set; }
     public bool HasLayoutControls { get; private set; }
     public bool HasAsianFormatting { get; private set; }
@@ -206,8 +227,12 @@ internal sealed class TextStyles : IDisposable
         else if (!definitions.TryAdd(key, value)) { context.Invalid("A text style identity is duplicated."); }
     }
 
-    public void Prepare()
+    public void Prepare(bool? configuredRelativeTabs)
     {
+        RelativeTabs = declaredRelativeTabs ?? configuredRelativeTabs ?? true;
+        hasTabOrigin = declaredRelativeTabs is not null || configuredRelativeTabs is not null;
+        if (declaredRelativeTabs is { } declared && configuredRelativeTabs is { } configured && declared != configured)
+        { context.Part = DefaultSourcePart; context.Unsupported("Conflicting paragraph and application tab origins require loss permission; the default paragraph declaration is retained."); }
         foreach (var value in defaults.Values) { Resolve(value); }
         foreach (var value in definitions.Values)
         {
@@ -299,9 +324,22 @@ internal sealed class TextStyles : IDisposable
     }
 
     private void Admit(long characters)
+        => Retain(checked(4096 + characters * 8));
+
+    private void Retain(long bytes)
     {
-        retained = checked(retained + 4096 + characters * 8);
+        retained = checked(retained + bytes);
         context.Grow(reservation, checked((retained + 65535) / 65536 * 65536));
+    }
+
+    public void CheckAutomaticTabGrid(int leadingIndent)
+    {
+        // An absent source interval/origin leaves editor defaults unspecified. Diagnose
+        // a declared periodic grid rather than guessing its phase from those defaults.
+        if (DefaultTabStop == 0)
+        { context.Unsupported("Zero-distance automatic tab advance has no qualified native layout; the stored interval is retained."); }
+        else if (RelativeTabs && (DefaultTabStop is not null || hasTabOrigin) && leadingIndent % (DefaultTabStop ?? 720) != 0)
+        { context.Unsupported("An indent-relative automatic tab grid with this phase has no native paragraph origin; explicit stops and the global interval are retained."); }
     }
 
     public WordStyleFormat Format(TextStyleDefinition value) => Resolve(value);

@@ -25,11 +25,11 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     public DocumentVariables Variables { get; } = new(links, budget, context);
     private DocumentNote? noteBody;
     private bool noteMarkerPending;
-    public async Task ReadStylesAsync()
+    public async Task ReadStylesAsync(bool? configuredRelativeTabs)
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
-        styles.Prepare();
+        styles.Prepare(configuredRelativeTabs);
         Notes.Prepare(styles);
         numbering.Prepare();
         tables.Prepare();
@@ -313,9 +313,10 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private async Task EmptyParagraphAsync(XmlWriter writer, WordStyleFormat cell)
     {
+        var format = styles.Default.Overlay(cell); format.ValidateTabDelimiters(context);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph.Overlay(cell.Paragraph), null,
-            styles.Default.Run.Overlay(cell.Run), context).ConfigureAwait(false);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
+            styles.Default.Paragraph, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -336,9 +337,12 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         // for enabled paragraphs preserve that conjunction without a paragraph prepass.
         var contextual = format.Paragraph.ContextualSpacing == true;
         var nativeStyle = contextual ? DocxWriter.ContextualStyleId(styles.CommonParagraphStyle(definition)?.Id) : definition?.Id;
+        var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : definition;
+        var nativeBase = nativeDefinition is null ? styles.Default.Paragraph : styles.ParagraphFormat(nativeDefinition).Paragraph;
+        format.ValidateTabDelimiters(context);
         var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, nativeStyle, format.Paragraph, list,
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, nativeStyle, format.Paragraph, list, nativeBase, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, context), context).ConfigureAwait(false);
         if (columnBreak)
@@ -353,7 +357,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
-        await WriteParagraphContentAsync(xml, paragraph, format.Paragraph).ConfigureAwait(false);
+        await WriteParagraphContentAsync(xml, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list)).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -392,9 +396,10 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         return (format, list);
     }
 
-    private async Task WriteParagraphContentAsync(XmlPart xml, WordParagraph paragraph, WordParagraphFormat format)
+    private async Task WriteParagraphContentAsync(XmlPart xml, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent)
     {
         var depth = xml.Reader.Depth;
+        var checkedTabGrid = false;
         int? anchorDepth = null;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -459,6 +464,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 else if (xml.Is(OdfPackage.Text, "tab") || xml.Is(OdfPackage.Text, "line-break"))
                 {
                     var token = reader.LocalName == "tab" ? "tab" : "br";
+                    if (token == "tab" && !checkedTabGrid) { styles.CheckAutomaticTabGrid(leadingIndent); checkedTabGrid = true; }
                     xml.CheckAttributes();
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);

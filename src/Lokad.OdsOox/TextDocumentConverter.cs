@@ -67,7 +67,7 @@ public static class TextDocumentConverter
         using var images = new PackageImages(package, scope, context);
         using var links = new DocumentLinks(scope, context);
         using var reader = new OdtReader(package, styles, numbering, tables, graphics, pages, images, links, properties, scope, context);
-        await reader.ReadStylesAsync().ConfigureAwait(false);
+        await reader.ReadStylesAsync(settings.TabsRelativeToIndent).ConfigureAwait(false);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {

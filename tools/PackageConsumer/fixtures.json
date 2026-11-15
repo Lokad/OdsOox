@@ -496,5 +496,12 @@
     "source": "tests/fixtures/features/layout-settings.odt.xml",
     "expectations": "tests/fixtures/features/layout-settings-expectations.json",
     "intents": ["layout-settings"]
+  },
+  {
+    "name": "custom-tabs",
+    "family": "odt",
+    "source": "tests/fixtures/features/custom-tabs.odt.xml",
+    "expectations": "tests/fixtures/features/custom-tabs-expectations.json",
+    "intents": ["custom-tabs"]
   }
 ]

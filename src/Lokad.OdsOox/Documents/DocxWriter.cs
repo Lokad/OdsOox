@@ -10,7 +10,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
-    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any;
+    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -63,13 +63,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         await WritePartAsync("word/styles.xml", async writer =>
         {
             var sourcePart = context.Part; context.Part = styles.DefaultSourcePart;
+            styles.Default.ValidateTabDelimiters(context);
             await Start(writer, "styles").ConfigureAwait(false);
             await Start(writer, "docDefaults").ConfigureAwait(false);
             await Start(writer, "rPrDefault").ConfigureAwait(false);
             await WriteRunPropertiesAsync(writer, styles.Default.Run, null).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await Start(writer, "pPrDefault").ConfigureAwait(false);
-            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null, context).ConfigureAwait(false);
+            await WriteParagraphPropertiesAsync(writer, null, styles.Default.Paragraph, null, null, styles.RelativeTabs, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
@@ -86,8 +87,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
                 if (definition.Key.Paragraph)
                 {
+                    format.ValidateTabDelimiters(context);
                     await WriteNextStyleAsync(styles.NextParagraphStyle(definition)).ConfigureAwait(false);
-                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null, context).ConfigureAwait(false);
+                    await WriteParagraphPropertiesAsync(writer, null, paragraph, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
                 }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -121,7 +123,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "styleId", ContextualStyleId(id)).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
                 await WriteNextStyleAsync(next).ConfigureAwait(false);
-                await WriteParagraphPropertiesAsync(writer, null, paragraph with { ContextualSpacing = true }, null, context).ConfigureAwait(false);
+                await WriteParagraphPropertiesAsync(writer, null, paragraph with { ContextualSpacing = true }, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
                 await WriteRunPropertiesAsync(writer, font, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
@@ -163,6 +165,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             {
                 await Start(writer, "settings").ConfigureAwait(false);
                 await settings.WriteViewAsync(writer).ConfigureAwait(false);
+                if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
                 foreach (var endnote in new[] { false, true })
                 {
@@ -310,13 +313,13 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         links.SelectPart("document");
     }
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, ConversionContext context)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, null, context).ConfigureAwait(false);
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, ConversionContext context)
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, null, context).ConfigureAwait(false);
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont, ConversionContext context)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, markFont, null, context).ConfigureAwait(false);
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, ConversionContext context)
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, null, context).ConfigureAwait(false);
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordRunFormat? markFont, Func<XmlWriter, Task>? ending, ConversionContext context)
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, Func<XmlWriter, Task>? ending, ConversionContext context)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
@@ -330,15 +333,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "numId", Invariant(number)).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        if (list?.Layout.Tab is { } tab)
-        {
-            await Start(writer, "tabs").ConfigureAwait(false);
-            await Start(writer, "tab").ConfigureAwait(false);
-            await Attribute(writer, "val", "num").ConfigureAwait(false);
-            await Attribute(writer, "pos", Invariant(tab)).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
-        }
+        await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
         if (format.AutoSpace is { } autoSpace)
         {
             await Value(writer, "autoSpaceDE", autoSpace ? "1" : "0").ConfigureAwait(false);

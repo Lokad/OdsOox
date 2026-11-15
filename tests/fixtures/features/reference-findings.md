@@ -85,6 +85,15 @@ states. Low-resolution source layout imports as high-resolution device-independe
 conversion requires loss permission for that distinction. These are property checks, without
 printer-device or rendered-layout equality claims.
 
+Custom-tab controls retain alignment, leaders, replacement/reset sets and translated positions.
+Three explicit-layout equivalents have identical embedded fonts, glyph origins/sizes and unmasked
+96 dpi pixels for source/actual converter output, including outer-margin and hanging-indent cases.
+Raw source import ignores a default custom stop and the ODF 1.4 origin attribute; equivalent
+explicit stops/legacy configuration restore agreement without changing converter bytes. A separate
+named-child import also resets inherited stops. Reference export loses comma alignment under en-US,
+and an indent-relative automatic grid can shift after the last custom stop. These differences remain
+visible; arbitrary delimiters, zero/shifted automatic grids and general editor behavior are unqualified.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

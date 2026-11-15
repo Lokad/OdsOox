@@ -8,6 +8,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private readonly OdtParagraphTabsReader tabs = new(styles, context);
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
 
     public async Task ReadContainerAsync(XmlPart xml, bool document, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
@@ -123,8 +124,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenParagraph) { context.Invalid("Paragraph properties are duplicated."); }
                     seenParagraph = true;
-                    paragraph = ReadParagraph(xml);
-                    await ReadEmptyAsync(xml).ConfigureAwait(false);
+                    paragraph = await ReadParagraphAsync(xml, isDefault ? ParagraphPropertyScope.DefaultParagraph : ParagraphPropertyScope.Style).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
@@ -193,8 +193,29 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return (format, aliases);
     }
 
-    public WordParagraphFormat ReadParagraph(XmlPart xml)
+    public async Task<WordParagraphFormat> ReadParagraphAsync(XmlPart xml, ParagraphPropertyScope scope)
     {
+        var format = ReadParagraph(xml, scope);
+        if (xml.Reader.IsEmptyElement) { return format; }
+        var depth = xml.Reader.Depth; var seen = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (xml.Is(Style, "tab-stops"))
+            {
+                if (seen) { context.Invalid("A paragraph tab-stop set is duplicated."); }
+                seen = true; format = format with { Tabs = await tabs.ReadAsync(xml, this).ConfigureAwait(false) };
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            { context.Unsupported("This paragraph property child has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in paragraph properties."); }
+        }
+        return format;
+    }
+
+    private WordParagraphFormat ReadParagraph(XmlPart xml, ParagraphPropertyScope scope)
+    {
+        tabs.ReadDefaults(xml, scope, this);
         var format = new WordParagraphFormat { LineSpacing = ReadLineSpacing(xml.Reader) };
         var before = false; var after = false;
         if (!xml.Reader.MoveToFirstAttribute()) { return format; }
@@ -204,6 +225,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
             var name = reader.LocalName;
             var value = reader.Value;
+            if (reader.NamespaceURI == Style && name == "tab-stop-distance"
+                || reader.NamespaceURI == OdfPackage.Text && name == "relative-tab-stop-position") { continue; }
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
             if (reader.NamespaceURI == Style && name == "text-autospace")
@@ -372,10 +395,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         };
         if (factor == 0) { context.Unsupported("Relative or unsupported text lengths have no preservation mapping."); return null; }
         if (!decimal.TryParse(value[..^2], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var number) || (!negative && number < 0))
+            CultureInfo.InvariantCulture, out var number))
         {
+            if (OdfLexical.SignedDecimal(value[..^2], context.CancellationToken) == DecimalSyntax.Valid && (negative || !value.StartsWith("-", StringComparison.Ordinal)))
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The physical length exceeds native Word units."); }
             context.Invalid("A physical text length is invalid or out of range.");
         }
+        if (!negative && number < 0) { context.Invalid("A physical text length is negative."); }
         var scale = factor * unitsPerPoint;
         if (number > int.MaxValue / scale || number < int.MinValue / scale)
         {
