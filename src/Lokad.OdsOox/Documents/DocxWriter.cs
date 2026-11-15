@@ -334,6 +334,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
+        if (format.ForbiddenLineBreaks is { } forbidden) { await Value(writer, "kinsoku", forbidden ? "1" : "0").ConfigureAwait(false); }
+        if (format.HangingPunctuation is { } hanging) { await Value(writer, "overflowPunct", hanging ? "1" : "0").ConfigureAwait(false); }
         if (format.AutoSpace is { } autoSpace)
         {
             await Value(writer, "autoSpaceDE", autoSpace ? "1" : "0").ConfigureAwait(false);

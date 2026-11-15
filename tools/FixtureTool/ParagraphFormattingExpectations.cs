@@ -21,6 +21,8 @@ public static class ParagraphFormattingExpectations
             if (index < 0 || index >= paragraphs.Length) { errors.Add("An intended paragraph is missing."); continue; }
             CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
             CheckFlag("bidi", "writing direction", false);
+            CheckFlag("kinsoku", "East Asian line-breaking policy", true);
+            CheckFlag("overflowPunct", "hanging punctuation", true);
             CheckFlag("autoSpaceDE", "Latin/East Asian spacing", true);
             CheckFlag("autoSpaceDN", "numeric/East Asian spacing", true);
             if (expected.TryGetProperty("alignment", out var alignment))

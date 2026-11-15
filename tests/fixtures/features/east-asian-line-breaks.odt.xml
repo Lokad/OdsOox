@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Automatic" style:family="paragraph" style:parent-style-name="Hanging"><style:paragraph-properties style:line-break="normal" style:punctuation-wrap="simple"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="Start">一二三四五六七八九、十「十一」十二。</text:p>
+    <text:p text:style-name="Strict">一二三四五六七八九、十「十一」十二。</text:p>
+    <text:p text:style-name="Hanging">一二三四五六七八九、十「十一」十二。</text:p>
+    <text:p text:style-name="Inherited">一二三四五六七八九、十「十一」十二。</text:p>
+    <text:p text:style-name="Reset">一二三四五六七八九、十「十一」十二。</text:p>
+    <text:p text:style-name="Automatic">一二三四五六七八九、十「十一」十二。</text:p>
+  </office:text></office:body>
+</office:document-content>

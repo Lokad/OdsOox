@@ -252,6 +252,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 { context.Unsupported("Vertical or sideways paragraph writing modes have no preservation mapping."); }
                 else { context.Invalid("The paragraph writing mode is invalid."); }
             }
+            else if (reader.NamespaceURI == Style && name == "line-break")
+            {
+                var mode = value.AsSpan().Trim(" \t\r\n");
+                if (mode is not ("normal" or "strict")) { context.Invalid("The paragraph line-break policy is invalid."); }
+                format = format with { ForbiddenLineBreaks = mode is "strict" };
+            }
+            else if (reader.NamespaceURI == Style && name == "punctuation-wrap")
+            {
+                var mode = value.AsSpan().Trim(" \t\r\n");
+                if (mode is not ("simple" or "hanging")) { context.Invalid("The paragraph punctuation-wrap policy is invalid."); }
+                format = format with { HangingPunctuation = mode is "hanging" };
+            }
             else if (reader.NamespaceURI == Style && name == "contextual-spacing")
             {
                 var token = value.AsSpan().Trim(" \t\r\n");

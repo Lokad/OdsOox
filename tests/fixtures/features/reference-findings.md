@@ -94,6 +94,12 @@ named-child import also resets inherited stops. Reference export loses comma ali
 and an indent-relative automatic grid can shift after the last custom stop. These differences remain
 visible; arbitrary delimiters, zero/shifted automatic grids and general editor behavior are unqualified.
 
+East Asian paragraph controls retain strict/normal line-breaking and hanging/simple punctuation
+policies. Pinned Writer ignores native `kinsoku` off requests and reverses `overflowPunct`, including
+equivalent numeric/word Boolean spellings. The raw mixed-policy and normal-opening glyph/raster
+differences remain. A strict opening-punctuation control matches embedded fonts, exact glyphs and
+unmasked 96 dpi pixels; it does not qualify hanging punctuation or other readers' character lists.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

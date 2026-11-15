@@ -70,6 +70,8 @@ internal sealed record WordParagraphFormat
     public int LeadingIndent(WordListParagraph? list) => Left ?? list?.Layout.Left ?? 0;
     public IReadOnlyList<WordTabStop>? Tabs { get; init; }
     public bool? AutoSpace { get; init; }
+    public bool? ForbiddenLineBreaks { get; init; }
+    public bool? HangingPunctuation { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
@@ -91,6 +93,8 @@ internal sealed record WordParagraphFormat
     {
         Tabs = child.Tabs ?? Tabs,
         AutoSpace = child.AutoSpace ?? AutoSpace,
+        ForbiddenLineBreaks = child.ForbiddenLineBreaks ?? ForbiddenLineBreaks,
+        HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,

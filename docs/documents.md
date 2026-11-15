@@ -81,6 +81,13 @@ Paragraph `text-autospace` retains `none`/`ideograph-alpha` inheritance and rese
 native letter/number boundary flags. Pinned Writer import ignores native off requests;
 the retained flags do not establish universal rendered spacing.
 
+Paragraph `style:line-break` (`normal`/`strict`) and `style:punctuation-wrap`
+(`simple`/`hanging`) inherit independently and map to native `kinsoku`/`overflowPunct` flags.
+Explicit resets survive. Forbidden-character sets and eligible hanging punctuation depend on the
+reader and text language; conversion supplies no custom character list. Pinned Writer import
+ignores native line-break off requests and reverses hanging-punctuation flags, so stored policy
+retention does not certify identical wrapping in that reader.
+
 Text language metadata maps Latin, East Asian and complex-script slots independently to native
 `w:lang`. Language/script/country components inherit per property; full RFC language tags take
 precedence over legacy components, including inherited ones. Parsing checks lexical forms, without

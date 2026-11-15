@@ -503,5 +503,12 @@
     "source": "tests/fixtures/features/custom-tabs.odt.xml",
     "expectations": "tests/fixtures/features/custom-tabs-expectations.json",
     "intents": ["custom-tabs"]
+  },
+  {
+    "name": "east-asian-line-breaks",
+    "family": "odt",
+    "source": "tests/fixtures/features/east-asian-line-breaks.odt.xml",
+    "expectations": "tests/fixtures/features/east-asian-line-breaks-expectations.json",
+    "intents": ["east-asian-line-breaks"]
   }
 ]

@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "east-asian-line-breaks": {
+      "paragraphs": ["一二三四五六七八九、十「十一」十二。", "一二三四五六七八九、十「十一」十二。", "一二三四五六七八九、十「十一」十二。", "一二三四五六七八九、十「十一」十二。", "一二三四五六七八九、十「十一」十二。", "一二三四五六七八九、十「十一」十二。"],
+      "paragraphFormatting": [
+        { "index": 0, "kinsoku": false, "overflowPunct": false },
+        { "index": 1, "kinsoku": true, "overflowPunct": false },
+        { "index": 2, "kinsoku": true, "overflowPunct": true },
+        { "index": 3, "kinsoku": true, "overflowPunct": true },
+        { "index": 4, "kinsoku": false, "overflowPunct": false },
+        { "index": 5, "kinsoku": false, "overflowPunct": false }
+      ]
+    }
+  }
+}
