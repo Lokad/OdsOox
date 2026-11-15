@@ -48,10 +48,10 @@
       "paragraphs": ["Purchase note", "Deliver three widgets 世界.", "Keep the quoted price: 12.50.", ""],
       "boldSubstring": "Purchase note",
       "paragraphFormatting": [
-        { "index": 0, "widowControl": true },
-        { "index": 1, "widowControl": true },
-        { "index": 2, "widowControl": true },
-        { "index": 3, "widowControl": true }
+        { "index": 0, "widowControl": true, "contextualSpacing": false },
+        { "index": 1, "widowControl": true, "contextualSpacing": false },
+        { "index": 2, "widowControl": true, "contextualSpacing": false },
+        { "index": 3, "widowControl": true, "contextualSpacing": false }
       ],
       "runFormatting": [
         { "text": "Purchase note", "complexSize": 24 },

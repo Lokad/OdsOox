@@ -62,6 +62,7 @@ internal sealed record WordRunFormat
 
 internal sealed record WordParagraphFormat
 {
+    public bool? ContextualSpacing { get; init; }
     public byte? Orphans { get; init; }
     public byte? Widows { get; init; }
     public int? OutlineLevel { get; init; }
@@ -78,6 +79,7 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
         Orphans = child.Orphans ?? Orphans, Widows = child.Widows ?? Widows,
         Alignment = child.Alignment ?? Alignment, Before = child.Before ?? Before, After = child.After ?? After,
         Left = child.Left ?? Left, Right = child.Right ?? Right, FirstLine = child.FirstLine ?? FirstLine,
@@ -150,6 +152,8 @@ internal sealed class TextStyles : IDisposable
     public bool HasLayoutControls { get; private set; }
     public bool HasAsianFormatting { get; private set; }
     public void UseAsianFormatting() => HasAsianFormatting = true;
+    public bool HasContextualSpacing { get; private set; }
+    public void UseContextualSpacing() => HasContextualSpacing = true;
     public IEnumerable<TextStyleDefinition> Definitions => definitions.Values;
     public string DefaultSourcePart => defaults.TryGetValue(true, out var value) ? value.Part : "styles.xml";
     private WordStyleFormat SourceDefault => defaults.TryGetValue(true, out var value) ? Resolve(value) : WordStyleFormat.Empty;
@@ -207,6 +211,9 @@ internal sealed class TextStyles : IDisposable
         context.Invalid("A referenced named text style is missing or belongs to another family.");
         return null;
     }
+
+    public TextStyleDefinition? CommonParagraphStyle(TextStyleDefinition? value)
+        => value?.Key.Scope == TextStyleScope.Named ? value : FindNamed(true, value?.Parent);
 
     public TextStyleDefinition? Find(bool paragraph, string? name, bool stylesDocument)
     {

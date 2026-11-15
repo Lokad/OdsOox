@@ -1,0 +1,22 @@
+{
+  "documents": {
+    "contextual-spacing": {
+      "paragraphs": ["First blue", "Second red", "Reset off", "Common on", "Different common", "Disabled"],
+      "paragraphFormatting": [
+        { "index": 0, "contextualSpacing": true, "before": 120, "after": 240 },
+        { "index": 1, "contextualSpacing": true, "before": 120, "after": 240 },
+        { "index": 2, "contextualSpacing": false, "before": 120, "after": 240 },
+        { "index": 3, "contextualSpacing": true, "before": 120, "after": 240 },
+        { "index": 4, "contextualSpacing": true, "before": 120, "after": 240 },
+        { "index": 5, "contextualSpacing": false, "before": 120, "after": 240 }
+      ],
+      "paragraphSpacingPairs": [
+        { "first": 0, "second": 1, "suppressed": true },
+        { "first": 1, "second": 2, "suppressed": false },
+        { "first": 2, "second": 3, "suppressed": false },
+        { "first": 3, "second": 4, "suppressed": false },
+        { "first": 4, "second": 5, "suppressed": false }
+      ]
+    }
+  }
+}

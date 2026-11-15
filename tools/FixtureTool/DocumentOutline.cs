@@ -31,17 +31,27 @@ internal sealed class NativeParagraphProperties(XDocument styles)
         && (string?)s.Attribute(W + "default") is "1" or "true" or "on")?.Attribute(W + "styleId");
 
     public XElement? Find(XElement paragraph, params ReadOnlySpan<string> path)
+        => Find(paragraph, path, static _ => true);
+
+    public string? Attribute(XElement paragraph, string attribute, params ReadOnlySpan<string> path)
+        => (string?)Find(paragraph, path, node => node.Attribute(W + attribute) is not null)?.Attribute(W + attribute);
+
+    public string? StyleId(XElement paragraph)
+        => (string?)paragraph.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val") ?? standard;
+
+    private XElement? Find(XElement paragraph, ReadOnlySpan<string> path, Func<XElement, bool> accept)
     {
-        if (At(paragraph.Element(W + "pPr"), path) is { } direct) { return direct; }
-        var id = (string?)paragraph.Element(W + "pPr")?.Element(W + "pStyle")?.Attribute(W + "val") ?? standard;
+        if (At(paragraph.Element(W + "pPr"), path) is { } direct && accept(direct)) { return direct; }
+        var id = StyleId(paragraph);
         var seen = new HashSet<string>();
         while (id is not null)
         {
             if (!seen.Add(id) || !definitions.TryGetValue(id, out var style)) { throw new InvalidDataException("Native paragraph style graph is cyclic or incomplete."); }
-            if (At(style.Element(W + "pPr"), path) is { } inherited) { return inherited; }
+            if (At(style.Element(W + "pPr"), path) is { } inherited && accept(inherited)) { return inherited; }
             id = (string?)style.Element(W + "basedOn")?.Attribute(W + "val");
         }
-        return At(styles.Root?.Element(W + "docDefaults")?.Element(W + "pPrDefault")?.Element(W + "pPr"), path);
+        var initial = At(styles.Root?.Element(W + "docDefaults")?.Element(W + "pPrDefault")?.Element(W + "pPr"), path);
+        return initial is not null && accept(initial) ? initial : null;
         static XElement? At(XElement? element, ReadOnlySpan<string> names)
         { foreach (var name in names) { element = element?.Element(W + name); } return element; }
     }

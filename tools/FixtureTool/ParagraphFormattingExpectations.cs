@@ -19,13 +19,22 @@ public static class ParagraphFormattingExpectations
         {
             var index = expected.GetProperty("index").GetInt32();
             if (index < 0 || index >= paragraphs.Length) { errors.Add("An intended paragraph is missing."); continue; }
-            var flag = resolver.Find(paragraphs[index], "widowControl");
-            var value = (string?)flag?.Attribute(NativeParagraphProperties.W + "val");
-            if (value is not (null or "true" or "false" or "on" or "off" or "1" or "0"))
-            { errors.Add("A paragraph widow-control flag is malformed."); continue; }
-            // Native default is enabled, including an omitted element or val.
-            var enabled = value is not ("false" or "off" or "0");
-            if (enabled != expected.GetProperty("widowControl").GetBoolean()) { errors.Add("Paragraph widow control differs."); }
+            CheckFlag("widowControl", "widow control", true); CheckFlag("contextualSpacing", "contextual spacing", false);
+            foreach (var name in new[] { "before", "after" })
+            {
+                if (expected.TryGetProperty(name, out var spacing)
+                    && (!int.TryParse(resolver.Attribute(paragraphs[index], name, "spacing") ?? "0", System.Globalization.NumberStyles.None,
+                        System.Globalization.CultureInfo.InvariantCulture, out var actual) || actual != spacing.GetInt32()))
+                { errors.Add("Paragraph spacing differs: " + name); }
+            }
+            void CheckFlag(string name, string label, bool fallback)
+            {
+                if (!expected.TryGetProperty(name, out var intent)) { return; }
+                var flag = resolver.Find(paragraphs[index], name); var value = (string?)flag?.Attribute(NativeParagraphProperties.W + "val");
+                if (value is not (null or "true" or "false" or "on" or "off" or "1" or "0")) { errors.Add("A paragraph " + label + " flag is malformed."); return; }
+                var enabled = flag is null ? fallback : value is not ("false" or "off" or "0");
+                if (enabled != intent.GetBoolean()) { errors.Add("Paragraph " + label + " differs."); }
+            }
         }
         return errors;
         XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }

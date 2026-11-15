@@ -201,7 +201,15 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (reader.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
             var name = reader.LocalName;
             var value = reader.Value;
-            if (reader.NamespaceURI == Fo && name is "orphans" or "widows")
+            if (reader.NamespaceURI == Style && name == "contextual-spacing")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                if (token is not ("true" or "false")) { context.Invalid("Paragraph contextual spacing is not an ODF boolean."); }
+                var enabled = token is "true";
+                format = format with { ContextualSpacing = enabled };
+                if (enabled) { styles.UseContextualSpacing(); }
+            }
+            else if (reader.NamespaceURI == Fo && name is "orphans" or "widows")
             {
                 var lines = PaginationLines(value);
                 format = name == "orphans" ? format with { Orphans = lines } : format with { Widows = lines };

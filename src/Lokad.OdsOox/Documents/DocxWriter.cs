@@ -73,6 +73,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
+            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, "Default (contextual spacing)", styles.Default.Paragraph, styles.Default.Run).ConfigureAwait(false); }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -82,14 +83,16 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Attribute(writer, "styleId", definition.Id).ConfigureAwait(false);
                 await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
+                var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
                 if (definition.Key.Paragraph)
                 {
-                    var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
                     await WriteParagraphPropertiesAsync(writer, null, paragraph, null, context).ConfigureAwait(false);
                 }
                 await WriteRunPropertiesAsync(writer, format.Run, null).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
+                if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
+                { await ContextualStyleAsync(definition.Id, definition.DisplayName + " (contextual spacing)", paragraph, format.Run).ConfigureAwait(false); }
             }
             foreach (var table in tables.Instances)
             {
@@ -102,6 +105,17 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             context.Part = sourcePart;
+
+            async Task ContextualStyleAsync(string? id, string name, WordParagraphFormat paragraph, WordRunFormat font)
+            {
+                await Start(writer, "style").ConfigureAwait(false);
+                await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
+                await Attribute(writer, "styleId", ContextualStyleId(id)).ConfigureAwait(false);
+                await Value(writer, "name", name).ConfigureAwait(false);
+                await WriteParagraphPropertiesAsync(writer, null, paragraph with { ContextualSpacing = true }, null, context).ConfigureAwait(false);
+                await WriteRunPropertiesAsync(writer, font, null).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
 
             async Task AsianStyleAsync(string? id, string name, WordRunFormat format)
             {
@@ -331,6 +345,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (format.FirstLine is { } first) { await Attribute(writer, first < 0 ? "hanging" : "firstLine", Math.Abs((long)first).ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (format.ContextualSpacing is { } contextual) { await Value(writer, "contextualSpacing", contextual ? "1" : "0").ConfigureAwait(false); }
         if (format.Alignment is { } alignment) { await Value(writer, "jc", alignment).ConfigureAwait(false); }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
         if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null).ConfigureAwait(false); }
@@ -389,6 +404,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public static Task Start(XmlWriter writer, string element) => writer.WriteStartElementAsync("w", element, Main);
     public static string AsianStyleId(string? id) => id is null ? "ADefault" : "A" + id;
+    public static string ContextualStyleId(string? id) => id is null ? "CDefault" : "C" + id;
     public static Task Attribute(XmlWriter writer, string name, string value) => writer.WriteAttributeStringAsync("w", name, Main, value);
     public static async Task Value(XmlWriter writer, string name, string value)
     {

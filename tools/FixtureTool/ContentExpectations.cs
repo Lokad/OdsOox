@@ -305,6 +305,7 @@ public static class ContentExpectations
             if (intent.TryGetProperty("languages", out var languages)) { errors.AddRange(LanguageExpectations.Check(packagePath, languages)); }
             if (intent.TryGetProperty("runFormatting", out var runFormatting)) { errors.AddRange(RunFormattingExpectations.Check(packagePath, runFormatting)); }
             if (intent.TryGetProperty("paragraphFormatting", out var paragraphFormatting)) { errors.AddRange(ParagraphFormattingExpectations.Check(packagePath, paragraphFormatting)); }
+            if (intent.TryGetProperty("paragraphSpacingPairs", out var paragraphPairs)) { errors.AddRange(ParagraphSpacingPairExpectations.Check(packagePath, paragraphPairs)); }
             if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
             if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }

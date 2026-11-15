@@ -23,6 +23,7 @@ public sealed class OdfVersionTests
     [InlineData("asian-formatting.odt.xml", "features/asian-formatting-expectations.json", "asian-formatting")]
     [InlineData("relative-font-sizes.odt.xml", "features/relative-font-size-expectations.json", "relative-font-sizes")]
     [InlineData("paragraph-pagination.odt.xml", "features/paragraph-pagination-expectations.json", "paragraph-pagination")]
+    [InlineData("contextual-spacing.odt.xml", "features/contextual-spacing-expectations.json", "contextual-spacing")]
     public async Task Odf14KeepsTheExistingNativeContentPropertiesStylesAndSettings(string name, string expectations, string intent)
     {
         var baseline = await FeatureFixtureSource.CreateAsync(name);

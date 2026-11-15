@@ -331,9 +331,15 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var end = cellDepth == 0 && !stylesDocument ? layouts.EndAt(xml.Position, false) : null;
         var columnBreak = cellDepth == 0 && !stylesDocument && layouts.ColumnBreakAt(xml.Position);
         (format, list) = ReadParagraphStructure(xml, definition, format, list);
+        // ODF requires both paragraphs to enable contextual spacing and compares
+        // automatic styles by their common parent. Separate native style identities
+        // for enabled paragraphs preserve that conjunction without a paragraph prepass.
+        var contextual = format.Paragraph.ContextualSpacing == true;
+        var nativeStyle = contextual ? DocxWriter.ContextualStyleId(styles.CommonParagraphStyle(definition)?.Id) : definition?.Id;
+        var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, list,
-            inherited == WordStyleFormat.Empty ? null : styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)),
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, nativeStyle, format.Paragraph, list,
+            directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, context), context).ConfigureAwait(false);
         if (columnBreak)
         {

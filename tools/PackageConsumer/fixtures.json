@@ -440,5 +440,12 @@
     "source": "tests/fixtures/features/paragraph-pagination.odt.xml",
     "expectations": "tests/fixtures/features/paragraph-pagination-expectations.json",
     "intents": ["paragraph-pagination"]
+  },
+  {
+    "name": "contextual-spacing",
+    "family": "odt",
+    "source": "tests/fixtures/features/contextual-spacing.odt.xml",
+    "expectations": "tests/fixtures/features/contextual-spacing-expectations.json",
+    "intents": ["contextual-spacing"]
   }
 ]

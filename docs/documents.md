@@ -46,7 +46,7 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Formatting | Supported subset |
 | --- | --- |
 | Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
-| Paragraphs | Physical/logical alignment, before/after spacing, left/right and first-line/hanging indents, keep-next/keep-together, paired widow/orphan control |
+| Paragraphs | Physical/logical alignment, before/after and contextual spacing, left/right and first-line/hanging indents, keep-next/keep-together, paired widow/orphan control |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
 Text language metadata maps Latin, East Asian and complex-script slots independently to native
@@ -84,6 +84,11 @@ Widow/orphan limits inherit independently, with an implicit two-line default. A 
 limits enables native widow control; both limits at zero or one disable it. Counts above two and
 one-sided constraints require diagnosed loss. Mixed limits retain inherited native behavior in
 lossy mode; arbitrary independent counts have no single DOCX flag.
+
+Contextual spacing ignores adjoining margins only when both paragraphs enable it and share a common
+paragraph style. Automatic styles compare by their named parent. Native style groups preserve this
+two-sided rule; automatic run and paragraph-mark formatting stays direct. Conditional styles remain
+unsupported. Authored margins are retained; general pagination and future editing remain unqualified.
 
 Run hyperlinks retain text, formatting, tabs/breaks, target boundaries, tooltip/frame metadata
 and supported on-request/new/replace behavior. Equal external destinations share relationships;
