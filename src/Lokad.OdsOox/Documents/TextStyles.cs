@@ -66,6 +66,7 @@ internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 
 internal sealed record WordParagraphFormat
 {
+    public bool? AutoSpace { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
@@ -85,6 +86,7 @@ internal sealed record WordParagraphFormat
     public int? FirstLine { get; init; }
     public WordParagraphFormat Overlay(WordParagraphFormat child) => new()
     {
+        AutoSpace = child.AutoSpace ?? AutoSpace,
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,

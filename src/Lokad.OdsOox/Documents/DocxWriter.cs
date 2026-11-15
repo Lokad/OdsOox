@@ -330,6 +330,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (format.AutoSpace is { } autoSpace)
+        {
+            await Value(writer, "autoSpaceDE", autoSpace ? "1" : "0").ConfigureAwait(false);
+            await Value(writer, "autoSpaceDN", autoSpace ? "1" : "0").ConfigureAwait(false);
+        }
         // Containing layouts in this profile are LTR; keep that source reset
         // distinct from explicit LTR throughout style inheritance.
         if (format.Direction is { } direction) { await Value(writer, "bidi", direction == ParagraphDirection.RightToLeft ? "1" : "0").ConfigureAwait(false); }

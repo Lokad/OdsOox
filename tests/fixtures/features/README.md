@@ -64,6 +64,7 @@ Names below use the suffix `.odt.xml`.
 | contextual-spacing | Two-sided spacing suppression, common/automatic style identity, mixed resets and direct mark formatting; separate `contextual-spacing-expectations.json` |
 | line-height | Normal, proportional, fixed and minimum modes, grouped inheritance/resets and live native spacing intent; separate `line-height-expectations.json` |
 | paragraph-direction | Horizontal writing modes, common/automatic inheritance and page resets, with live native direction intent; separate `paragraph-direction-expectations.json` |
+| text-autospace | Mixed-script boundary spacing, named/default/automatic inheritance and resets; separate `text-autospace-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |

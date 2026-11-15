@@ -46,8 +46,12 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Formatting | Supported subset |
 | --- | --- |
 | Runs | Latin/East Asian/complex font families or aliases, 1–1638 pt sizes, bold/italic and resets, RGB, solid single/double underline, solid strike/removal |
-| Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, keep controls and paired widow/orphan limits |
+| Paragraphs | Horizontal LTR/RTL direction, alignment, spacing, indents, mixed-script autospace, keep controls and paired widow/orphan limits |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
+
+Paragraph `text-autospace` retains `none`/`ideograph-alpha` inheritance and resets through both
+native letter/number boundary flags. Pinned Writer import ignores native off requests;
+the retained flags do not establish universal rendered spacing.
 
 Text language metadata maps Latin, East Asian and complex-script slots independently to native
 `w:lang`. Language/script/country components inherit per property; full RFC language tags take

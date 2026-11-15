@@ -475,5 +475,12 @@
     "source": "tests/fixtures/features/validation-operands.ods.xml",
     "expectations": "tests/fixtures/features/validation-operands-expectations.json",
     "intents": ["validation-operands"]
+  },
+  {
+    "name": "text-autospace",
+    "family": "odt",
+    "source": "tests/fixtures/features/text-autospace.odt.xml",
+    "expectations": "tests/fixtures/features/text-autospace-expectations.json",
+    "intents": ["text-autospace"]
   }
 ]

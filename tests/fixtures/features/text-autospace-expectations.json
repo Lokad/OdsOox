@@ -1,0 +1,15 @@
+{
+  "documents": {
+    "text-autospace": {
+      "paragraphs": ["Default 漢A漢1漢ह", "Off 漢A漢1漢ह", "Inherited 漢A漢1漢ह", "On 漢A漢1漢ह", "Automatic on 漢A漢1漢ह", "Automatic off 漢A漢1漢ह"],
+      "paragraphFormatting": [
+        { "index": 0, "autoSpaceDE": true, "autoSpaceDN": true },
+        { "index": 1, "autoSpaceDE": false, "autoSpaceDN": false },
+        { "index": 2, "autoSpaceDE": false, "autoSpaceDN": false },
+        { "index": 3, "autoSpaceDE": true, "autoSpaceDN": true },
+        { "index": 4, "autoSpaceDE": true, "autoSpaceDN": true },
+        { "index": 5, "autoSpaceDE": false, "autoSpaceDN": false }
+      ]
+    }
+  }
+}

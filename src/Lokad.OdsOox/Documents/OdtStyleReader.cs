@@ -203,7 +203,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
-            if (reader.NamespaceURI == Style && name == "writing-mode")
+            if (reader.NamespaceURI == Style && name == "text-autospace")
+            {
+                var mode = value.AsSpan().Trim(" \t\r\n");
+                if (mode is not ("none" or "ideograph-alpha")) { context.Invalid("The paragraph text-autospace mode is invalid."); }
+                format = format with { AutoSpace = mode is "ideograph-alpha" };
+            }
+            else if (reader.NamespaceURI == Style && name == "writing-mode")
             {
                 var mode = value.AsSpan().Trim(" \t\r\n");
                 if (mode is "lr-tb" or "lr" or "page" or "rl-tb" or "rl")

@@ -68,6 +68,12 @@ run into a pass. No completed repeat is established for that study.
 
 ## Schema and fidelity interpretation
 
+Autospace controls retain both native boundary flags. Writer import ignores off requests in three
+equivalent Boolean spellings; the off glyph/raster mismatch remains. An explicit-layout on control
+has exact glyph origins/fonts/sizes and unmasked 96 dpi pixels. Empty source child styles reset to
+on; an explicit inherited-value equivalent restores off on source import and produces identical
+converter bytes. These limits do not establish general script shaping or Word editing parity.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.
