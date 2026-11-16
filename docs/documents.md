@@ -335,7 +335,8 @@ and typed date remain authored values. Character styles are resolved to direct f
 comments; subsequent edits to those native styles do not restyle the comment text. Absent
 attribution stays empty/absent. The Word-compatible profile bounds authors to 255 UTF-16 units,
 initials to nine and dates to four-digit positive years;
-excess values fail without truncation. Date offsets/fractions are retained, without timezone guesses
+excess values fail without truncation. End-of-day hour 24 maps to the equivalent next-day midnight;
+date offsets/fractions are retained, without timezone guesses
 or a promise that editors display them identically.
 
 Named range pairs must be unique; point names need not be. An unmatched end is ignored under ODF

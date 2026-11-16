@@ -53,14 +53,18 @@ public sealed class DocumentCommentTests
     }
 
     [Theory]
-    [InlineData("2026-11-16T12:00:00Z")]
-    [InlineData("2026-11-16T12:00:00")]
-    [InlineData("2026-11-16T24:00:00Z")]
-    public async Task ValidAuthoredDateTimesAreRetainedWithoutAClockOrTimezoneGuess(string date)
+    [InlineData("2026-11-16T12:00:00Z", "2026-11-16T12:00:00Z")]
+    [InlineData("2026-11-16T12:00:00", "2026-11-16T12:00:00")]
+    [InlineData("2026-11-16T24:00:00Z", "2026-11-17T00:00:00Z")]
+    [InlineData("2024-02-28T24:00:00.000+02:30", "2024-02-29T00:00:00.000+02:30")]
+    [InlineData("2024-02-29T24:00:00Z", "2024-03-01T00:00:00Z")]
+    [InlineData("2026-12-31T24:00:00", "2027-01-01T00:00:00")]
+    [InlineData("0001-01-01T24:00:00-14:00", "0001-01-02T00:00:00-14:00")]
+    public async Task ValidAuthoredDateTimesAreRetainedWithoutAClockOrTimezoneGuess(string date, string native)
     {
         using var input = Source("<text:p>" + Annotation(null, "<dc:date>" + date + "</dc:date>", "<text:p>date</text:p>") + "x</text:p>");
         var output = await Convert(input);
-        await DocumentOutputAssertions.Inspect(output, path => Assert.Equal(date, Assert.Single(DocumentAnnotations.Read(path).Annotations).Date));
+        await DocumentOutputAssertions.Inspect(output, path => Assert.Equal(native, Assert.Single(DocumentAnnotations.Read(path).Annotations).Date));
     }
 
     [Fact]
@@ -259,6 +263,7 @@ public sealed class DocumentCommentTests
 
     [Theory]
     [InlineData("10000-11-16T12:00:00Z")] [InlineData("-0001-11-16T12:00:00Z")]
+    [InlineData("9999-12-31T24:00:00Z")]
     public async Task ValidDatesOutsideTheNativeCalendarDomainFailWithoutClamping(string date)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

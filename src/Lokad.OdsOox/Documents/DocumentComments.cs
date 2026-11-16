@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 using System.Xml;
 
@@ -128,6 +129,15 @@ internal sealed class DocumentComments(IMemoryBudget budget, ConversionContext c
                         if (date.IndexOf('T') < 0 || !TemporalFieldValues.Valid(date, false)) { context.Invalid("An annotation date is not an XML date-time."); }
                         if (date.IndexOf('T') != 10)
                         { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An annotation date exceeds the native four-digit calendar domain."); }
+                        if (date.AsSpan(11, 2).SequenceEqual("24"))
+                        {
+                            // XML Schema permits end-of-day midnight. Emit its equivalent
+                            // next-day spelling for readers that reject hour 24.
+                            var day = DateOnly.ParseExact(date.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture);
+                            if (day == DateOnly.MaxValue)
+                            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The annotation's end-of-day midnight exceeds the native calendar domain."); }
+                            date = day.AddDays(1).ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) + "T00" + date[13..];
+                        }
                     }
                     else
                     {
