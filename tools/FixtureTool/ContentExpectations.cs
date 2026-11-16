@@ -39,7 +39,8 @@ public static class ContentExpectations
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, true)); }
             if (intent.TryGetProperty("lineNumbering", out _)) { errors.AddRange(LineNumberingExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("annotations", out var annotations)) { errors.AddRange(DocumentAnnotations.Check(packagePath, annotations)); }
-            if (intent.TryGetProperty("paragraphs", out _) || !intent.TryGetProperty("lineNumbering", out _) && !intent.TryGetProperty("annotations", out _)) { CheckDocument(intent); }
+            if (intent.TryGetProperty("hyphenation", out var hyphenation)) { errors.AddRange(DocumentHyphenation.Check(packagePath, hyphenation)); }
+            if (intent.TryGetProperty("paragraphs", out _) || !intent.TryGetProperty("lineNumbering", out _) && !intent.TryGetProperty("annotations", out _) && !intent.TryGetProperty("hyphenation", out _)) { CheckDocument(intent); }
         }
         else
         {

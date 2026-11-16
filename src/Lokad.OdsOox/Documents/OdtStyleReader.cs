@@ -109,6 +109,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
+        bool? hyphenate = null;
         TextFontAliases aliases = default;
         var depth = xml.Reader.Depth;
         var seenText = false;
@@ -122,7 +123,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
-                    (run, aliases) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault);
+                    (run, aliases, hyphenate) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault, family == "paragraph");
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -139,12 +140,20 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style."); }
             }
         }
+        paragraph = paragraph with { Hyphenate = hyphenate };
         styles.Add(new(family == "paragraph", scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
     }
 
-    public (WordRunFormat Format, TextFontAliases Aliases) ReadText(XmlPart xml, bool document, bool relativeSizes)
+    public (WordRunFormat Format, TextFontAliases Aliases, bool? Hyphenate) ReadText(XmlPart xml, bool document, bool relativeSizes, bool paragraph)
     {
+        bool? hyphenate = null;
+        if (xml.Reader.GetAttribute("hyphenate", Fo) is { } hyphenation)
+        {
+            if (!OdfLexical.TryBoolean(hyphenation.AsSpan().Trim(" \t\r\n"), out var enabled)) { context.Invalid("The automatic hyphenation policy is not an ODF boolean."); }
+            if (paragraph) { hyphenate = enabled; }
+            else { context.Unsupported("Hyphenation in character, table or label styles has no paragraph-wide native mapping and is omitted."); }
+        }
         var format = new WordRunFormat
         {
             Size = FontSize(xml.Reader, "", relativeSizes), AsianSize = FontSize(xml.Reader, "-asian", relativeSizes),
@@ -153,7 +162,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", context)
         };
         TextFontAliases aliases = default;
-        if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases); }
+        if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases, hyphenate); }
         do
         {
             var reader = xml.Reader;
@@ -161,6 +170,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var name = reader.LocalName;
             var value = reader.Value;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
+            if (ns == Fo && name == "hyphenate") { continue; }
             if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
             else if (ns == Style && name == "font-name") { aliases = aliases with { Latin = Required(value) }; }
             else if (ns == Style && name == "font-name-asian") { aliases = aliases with { Asian = Required(value) }; }
@@ -208,7 +218,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         ReadHints(format.Font, aliases.Latin, ""); ReadHints(format.AsianFont, aliases.Asian, "-asian"); ReadHints(format.ComplexFont, aliases.Complex, "-complex");
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
-        return (format, aliases);
+        return (format, aliases, hyphenate);
 
         void ReadHints(string? family, string? alias, string suffix)
         {

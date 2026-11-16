@@ -129,7 +129,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                 {
                     if (seenFont) { context.Invalid("List level text properties are duplicated."); }
                     seenFont = true;
-                    (font, aliases) = properties.ReadText(xml, document, false);
+                    (font, aliases, _) = properties.ReadText(xml, document, false, false);
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)

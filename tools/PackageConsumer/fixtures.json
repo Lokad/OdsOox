@@ -709,5 +709,12 @@
     "source": "tests/fixtures/features/document-comments.odt.xml",
     "expectations": "tests/fixtures/features/document-comments-expectations.json",
     "intents": ["comments", "content"]
+  },
+  {
+    "name": "document-hyphenation",
+    "family": "odt",
+    "source": "tests/fixtures/features/hyphenation.odt.xml",
+    "expectations": "tests/fixtures/features/hyphenation-expectations.json",
+    "intents": ["hyphenation", "content"]
   }
 ]

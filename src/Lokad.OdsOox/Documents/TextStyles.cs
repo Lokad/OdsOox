@@ -96,6 +96,7 @@ internal sealed record WordParagraphFormat
     public bool? AutoSpace { get; init; }
     public bool? ForbiddenLineBreaks { get; init; }
     public bool? HangingPunctuation { get; init; }
+    public bool? Hyphenate { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
@@ -121,6 +122,7 @@ internal sealed record WordParagraphFormat
         AutoSpace = child.AutoSpace ?? AutoSpace,
         ForbiddenLineBreaks = child.ForbiddenLineBreaks ?? ForbiddenLineBreaks,
         HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
+        Hyphenate = child.Hyphenate ?? Hyphenate,
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
@@ -203,6 +205,7 @@ internal sealed class TextStyles : IDisposable
     private readonly Dictionary<string, FontHints> fontHints = new(StringComparer.OrdinalIgnoreCase);
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
     public bool HasFontHints => fontHints.Count != 0;
+    public bool AutomaticHyphenation { get; private set; }
     private long retained;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;
@@ -263,6 +266,7 @@ internal sealed class TextStyles : IDisposable
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
+        AutomaticHyphenation |= patch.Paragraph.Hyphenate == true;
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)

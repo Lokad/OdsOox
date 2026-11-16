@@ -80,6 +80,11 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
+Automatic hyphenation supports paragraph-style `fo:hyphenate`, inheritance and explicit resets in
+all text stories. Unselected paragraphs remain disabled when another style enables it. Character,
+table and list-label policies, character-count limits and other hyphenation controls require loss
+permission. Readers choose break positions using their language dictionaries; stored text is retained.
+
 Line numbering supports left decimal labels, intervals 1–100, offsets up to 22 inches, continuous
 or per-page restarts, and a named character style. Paragraph inclusion inherits with explicit resets.
 Missing intervals use 1; missing offsets use native automatic spacing. Active paragraph-local

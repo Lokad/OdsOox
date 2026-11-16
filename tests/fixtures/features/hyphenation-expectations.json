@@ -1,0 +1,14 @@
+{
+  "license":"MIT; original hyphenation and separate stored paragraph intent.",
+  "documents": {
+    "hyphenation": {"hyphenation":{"automatic":true,"paragraphs":[false,true,true,false,false,false]}},
+    "content": {"paragraphs":[
+      "Default scope.",
+      "Internationalization interoperability documentation consideration representation hyphenation.",
+      "Internationalization interoperability documentation consideration representation hyphenation.",
+      "Internationalization interoperability documentation consideration representation hyphenation.",
+      "Internationalization interoperability documentation consideration representation hyphenation.",
+      "Internationalization interoperability documentation consideration representation hyphenation."
+    ]}
+  }
+}
