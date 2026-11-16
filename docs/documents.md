@@ -36,6 +36,8 @@ permission: device-independent layout survives, but its virtual-printer resoluti
 equivalent. `UseOldPrinterMetrics` is a separate legacy setting and remains unsupported.
 Missing settings invent no source policy. Duplicate/malformed mapped settings fail; other settings
 require diagnosed omission. Notes, headers and static variables share the same settings part.
+`FieldAutoUpdate` requires omission: DOCX's `updateFields` requests refresh on open and does not
+retain Writer's automatic editing policy. Field instructions and saved caches remain independent.
 Native settings retention does not certify identical editor view selection or rendered layout.
 Punctuation permission leaves disabled run kerning disabled. Compression and kerning remain
 independent; eligible characters and font effects depend on the reader. Pinned Writer ignores both

@@ -2,8 +2,7 @@
 
 These observations concern the pinned Windows LibreOffice 26.8.2.2 studies, not universal behavior
 of office applications or fresh qualification of the current build. Original ODF sources and
-independent expectations remain authoritative. Full chronological notes are preserved in Git;
-raw local runs, failures, controls and renderings remain under `artifacts/conversion/`.
+independent expectations remain authoritative.
 The fixture [index](README.md) describes current intent and commands.
 
 ## Spreadsheet observations
@@ -95,6 +94,7 @@ Word editor/visual parity follows.
 | Page/reference fields | The renderer ignores an authored fixed cache; export also drops its lock. Repeated-letter formats differ. Duplicate note-reference ranges can be unclosed/empty despite passing SDK checks. |
 | Date/time fields | Source import mis-scopes a header picture into body/notes. Native rendering reparses locked French/ambiguous caches and mishandles some literal escapes; XML still retains caches, locks, language and instructions. Live timestamps vary with render time. |
 | Metadata | Source/reference loses a custom-date field display and mis-scopes a modification picture. Native properties/field caches remain distinct; keyword separators and page/text appearance differ. |
+| Automatic field updates | Writer's `FieldAutoUpdate` controls variable/reference refresh after edits. The pinned DOCX importer behaves identically for false/true/absent `updateFields`; explicit refresh updates stale results. Title/user fields can update independently. These policies are not interchangeable. |
 | Variables | Native rendering truncates quoted/backslash SET literals; plain Unicode controls work. Complete instructions/values/caches remain in XML. Source rendering also misses a header sequence target. |
 | Tables of contents | Reference selectors/cache content can retain intent, but named index/title identities are lost. A native-to-ODF parser recovers outline bounds; this is not Word regeneration evidence. Source rendering times out, so visual comparison is unavailable. |
 
