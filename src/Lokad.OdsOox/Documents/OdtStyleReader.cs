@@ -66,7 +66,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
-                context.Unsupported("This document style family or layout has no preservation mapping.");
+                xml.Unsupported("This document style family or layout has no preservation mapping.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style container."); }
@@ -89,7 +89,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         if (family is not ("text" or "paragraph"))
         {
-            context.Unsupported("This document style family has no preservation mapping.");
+            xml.Unsupported("This document style family has no preservation mapping.");
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
@@ -140,7 +140,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
-                    context.Unsupported("This document style property group has no preservation mapping.");
+                    xml.Unsupported("This document style property group has no preservation mapping.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style."); }
@@ -256,7 +256,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else { format = format with { UnderlineType = value }; }
             }
             else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
-            else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { context.Unsupported("This text property has no preservation mapping."); }
+            else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { xml.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         ReadHints(format.Font, aliases.Latin, ""); ReadHints(format.AsianFont, aliases.Asian, "-asian"); ReadHints(format.ComplexFont, aliases.Complex, "-complex");
@@ -305,7 +305,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 seen = true; format = format with { Tabs = await tabs.ReadAsync(xml, this).ConfigureAwait(false) };
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
-            { context.Unsupported("This paragraph property child has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            { xml.Unsupported("This paragraph property child has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in paragraph properties."); }
         }
         return format;
@@ -422,7 +422,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (keep is not ("auto" or "always")) { context.Invalid("A paragraph keep property is invalid."); }
                 format = name == "keep-with-next" ? format with { KeepNext = keep == "always" } : format with { KeepLines = keep == "always" };
             }
-            else { context.Unsupported("This paragraph property has no preservation mapping."); }
+            else { xml.Unsupported("This paragraph property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }

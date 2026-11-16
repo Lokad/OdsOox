@@ -101,7 +101,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                     patch = footer ? patch with { Footer = area } : patch with { Header = area };
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
-                { context.Unsupported("This spreadsheet page-layout content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                { xml.Unsupported("This spreadsheet page-layout content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a page layout."); }
             }
         }
@@ -140,7 +140,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                     };
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
-                { context.Unsupported("This spreadsheet master-page content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                { xml.Unsupported("This spreadsheet master-page content has no mapping in this profile."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a master page."); }
             }
         }
@@ -221,7 +221,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                             }
                             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom" or "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom"
                                 && (Measure(value, false)?.Inches ?? 0) == 0) { }
-                            else { context.Unsupported("This print header/footer geometry has no preservation mapping."); }
+                            else { xml.Unsupported("This print header/footer geometry has no preservation mapping."); }
                         } while (r.MoveToNextAttribute()); r.MoveToElement();
                     }
                     if (fixedHeight && minimumHeight) { context.Invalid("Fixed and minimum header/footer heights are mutually exclusive."); }
@@ -334,7 +334,7 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 else if (ns == Style && name is "scale-to-X" or "scale-to-Y")
                 { scaling |= 4; var count = Count(value, false, context); patch = name == "scale-to-X" ? patch with { FitWidth = count } : patch with { FitHeight = count }; }
                 else if (ns == Style && name == "print") { patch = PrintOptions(value, patch); }
-                else { context.Unsupported("This spreadsheet page-layout property has no preservation mapping."); }
+                else { xml.Unsupported("This spreadsheet page-layout property has no preservation mapping."); }
             } while (r.MoveToNextAttribute()); r.MoveToElement();
         }
         if ((scaling & (scaling - 1)) != 0) { context.Invalid("Print scaling modes are mutually exclusive."); }

@@ -42,7 +42,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             else if (container == "master-styles" && xml.Is(Style, "master-page")) { await styles.Printing.ReadMasterAsync(xml, stylesDocument).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
-                context.Unsupported("This style family, number format or page layout has no preservation mapping.");
+                xml.Unsupported("This style family, number format or page layout has no preservation mapping.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style container."); }
@@ -59,7 +59,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         };
         if (family is null)
         {
-            context.Unsupported("This source style family has no preservation mapping.");
+            xml.Unsupported("This source style family has no preservation mapping.");
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
@@ -101,7 +101,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     };
                     if (!supported)
                     {
-                        context.Unsupported("This style property group has no preservation mapping.");
+                        xml.Unsupported("This style property group has no preservation mapping.");
                         await xml.SkipElementAsync().ConfigureAwait(false);
                         continue;
                     }
@@ -220,7 +220,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             Top = patch.Top ?? allBorders, Bottom = patch.Bottom ?? allBorders
         };
 
-        void UnsupportedProperty() => context.Unsupported("This source style property has no preservation mapping.");
+        void UnsupportedProperty() => xml.Unsupported("This source style property has no preservation mapping.");
 
         FontProfile ReadHints(FontProfile profile, string suffix)
         {
@@ -264,7 +264,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
             if (xml.Reader.NodeType == XmlNodeType.Element)
             {
-                context.Unsupported("Nested style properties have no preservation mapping.");
+                xml.Unsupported("Nested style properties have no preservation mapping.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in style properties."); }

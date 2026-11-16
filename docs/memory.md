@@ -34,6 +34,8 @@ or cancellation. Caller-owned storage, including output `MemoryStream` growth, b
 The sink receives an error before a conversion exception. Diagnostics contain bounded messages,
 stable codes and source part/sheet/cell locations where available. ODT diagnostics have no sheet
 or cell coordinates. The sink owns retained messages; a sink exception stops conversion.
+Unmapped XML attributes and style/layout groups carry expanded source names independently of
+prefixes; long names are visibly truncated, and namespace line breaks are escaped.
 
 ## Host adapter contract
 

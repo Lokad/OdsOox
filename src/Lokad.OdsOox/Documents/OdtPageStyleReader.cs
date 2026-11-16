@@ -173,7 +173,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 || ns == Fo && name == "background-color" && value == "transparent"
                 || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
                 || ns == Style && name == "layout-grid-mode" && value == "none") { }
-            else { context.Unsupported("This page layout property and its behavior have no mapping and are omitted."); }
+            else { xml.Unsupported("This page layout property and its behavior have no mapping and are omitted."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         if (gutter is not null && legacyGutter is not null && gutter != legacyGutter)
@@ -242,7 +242,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 columns = new(count, weights.Count == 0 ? gap : 0, weights.ToArray());
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
-            { context.Unsupported("This page/section property group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            { xml.Unsupported("This page/section property group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected page/section property text."); }
         }
         return columns;

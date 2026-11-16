@@ -33,7 +33,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
-                { context.Unsupported("This graphic style group and its content have no image mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                { xml.Unsupported("This graphic style group and its content have no image mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a graphic style."); }
             }
         }
@@ -97,7 +97,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
         return value;
-        void Unsupported() => context.Unsupported("This graphic effect or layout property has no native preservation mapping and is omitted.");
+        void Unsupported() => xml.Unsupported("This graphic effect or layout property has no native preservation mapping and is omitted.");
         string Choice(string candidate, params ReadOnlySpan<string> choices)
         {
             foreach (var option in choices) { if (candidate == option) { return candidate; } }
