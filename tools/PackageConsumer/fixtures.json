@@ -751,7 +751,7 @@
     "family": "odt",
     "source": "tests/fixtures/features/capital-hyphenation.odt.xml",
     "expectations": "tests/fixtures/features/capital-hyphenation-expectations.json",
-    "intents": ["content", "hyphenation", "caps", "ladder"]
+    "intents": ["content", "hyphenation", "caps", "ladder", "zone"]
   },
   {
     "name": "document-insertions",

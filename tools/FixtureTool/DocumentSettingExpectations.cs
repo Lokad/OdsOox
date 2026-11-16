@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Numerics;
 using System.Text.Json;
 using System.Xml.Linq;
 
@@ -34,6 +35,13 @@ public static class DocumentSettingExpectations
                 var value = (string?)Single(root, "consecutiveHyphenLimit")?.Attribute(w + "val") ?? "0";
                 if (!int.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var count)
                     || count < 0 || count != property.Value.GetInt32()) { errors.Add("The consecutive hyphenation limit differs."); }
+                continue;
+            }
+            if (property.Name == "hyphenationZone")
+            {
+                var node = Single(root, "hyphenationZone");
+                if (!Zone(node is null ? "360" : (string?)node.Attribute(w + "val"), property.Value.GetInt32()))
+                { errors.Add("The hyphenation zone differs."); }
                 continue;
             }
             if (property.Name == "showRevisionChanges")
@@ -83,6 +91,24 @@ public static class DocumentSettingExpectations
             if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }
         }
         return errors;
+
+        static bool Zone(string? text, int expected)
+        {
+            if (text is null) { return false; }
+            var unit = text.Length >= 2 ? text[^2..] : "";
+            var physical = unit is "pt" or "in" or "mm" or "cm" or "pc" or "pi";
+            var digits = physical ? text.AsSpan(0, text.Length - 2) : text.AsSpan();
+            if (!digits.IsEmpty && digits[0] == '+') { digits = digits[1..]; }
+            var point = digits.IndexOf('.');
+            var whole = point < 0 ? digits : digits[..point];
+            var fraction = point < 0 ? ReadOnlySpan<char>.Empty : digits[(point + 1)..];
+            if (whole.IsEmpty || whole.IndexOfAnyExceptInRange('0', '9') >= 0 || point >= 0
+                && (!physical || fraction.IsEmpty || fraction.IndexOfAnyExceptInRange('0', '9') >= 0)) { return false; }
+            var number = BigInteger.Parse(string.Concat(whole, fraction), System.Globalization.CultureInfo.InvariantCulture);
+            var numerator = unit switch { "pt" => 20, "in" => 1440, "mm" => 7200, "cm" => 72000, "pc" or "pi" => 240, _ => 1 };
+            var denominator = unit is "mm" or "cm" ? 127 : 1;
+            return number * numerator == (BigInteger)expected * denominator * BigInteger.Pow(10, fraction.Length);
+        }
 
         XElement? Single(XElement parent, string name)
         {

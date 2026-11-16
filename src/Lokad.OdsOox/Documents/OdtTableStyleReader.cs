@@ -39,7 +39,7 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                     if (!seen.Add(group)) { context.Invalid("A document table style property group is duplicated."); }
                     if (family == DocumentTableFamily.Cell && xml.Is(Style, "text-properties"))
                     {
-                        var (font, fontAliases, _, _) = properties.ReadText(xml, document, scope == TextStyleScope.Named && !isDefault, false);
+                        var (font, fontAliases, _) = properties.ReadText(xml, document, scope == TextStyleScope.Named && !isDefault, false);
                         aliases = fontAliases;
                         patch = patch with { Text = patch.Text with { Run = font } };
                     }

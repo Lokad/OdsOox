@@ -96,13 +96,19 @@ Automatic hyphenation supports paragraph-style `fo:hyphenate`, inheritance and e
 all text stories. Unselected paragraphs remain disabled when another style enables it.
 `fo:hyphenation-ladder-count` retains `no-limit` or positive counts through 65,535 lines.
 `loext:hyphenation-no-caps` independently prevents or allows hyphenating all-capital words.
-Word stores both policies per document: used declarations and enabled source paragraphs must agree.
+`loext:hyphenation-zone` retains `no-limit` (zero) or 1–31,680 twips of permitted line-end whitespace.
+Enabled paragraphs without a zone declaration retain native zero instead of DOCX's absent-value
+default of 360 twips. Word stores these policies per document: used declarations and enabled
+source paragraphs must agree.
 Conflicts require loss permission and omit only the affected policy. An enabled paragraph without
 declarations requires no consecutive-line limit and permits capital-word hyphenation. Unused styles
 and generated paragraphs do not select document policies; per-style settings have no
 independent native storage. Character, table and list-label policies, character-count limits
 and other hyphenation controls require loss permission. Readers choose break positions using their
 language dictionaries; stored text is retained.
+Word substitutes its 360-twip default for stored zero and drops that value on reexport. Positive
+zones work in modes 12/14; mode 15 ignores them. These consumer limits remain separate from the
+retained native measurements and paragraph masks.
 
 Line numbering supports left decimal labels, intervals 1–100, offsets up to 22 inches, continuous
 or per-page restarts, and a named character style. Paragraph inclusion inherits with explicit resets.

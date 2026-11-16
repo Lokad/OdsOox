@@ -95,6 +95,11 @@ internal enum WordLineSpacingRule { Auto, Exact, AtLeast }
 internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule);
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
+internal readonly record struct WordHyphenation(bool? Enabled, int? ConsecutiveLineLimit, bool? DoNotCaps, int? Zone)
+{
+    public WordHyphenation Overlay(WordHyphenation child) => new(child.Enabled ?? Enabled,
+        child.ConsecutiveLineLimit ?? ConsecutiveLineLimit, child.DoNotCaps ?? DoNotCaps, child.Zone ?? Zone);
+}
 
 internal sealed record WordParagraphFormat
 {
@@ -104,9 +109,7 @@ internal sealed record WordParagraphFormat
     public bool? AutoSpace { get; init; }
     public bool? ForbiddenLineBreaks { get; init; }
     public bool? HangingPunctuation { get; init; }
-    public bool? Hyphenate { get; init; }
-    public int? ConsecutiveHyphenLimit { get; init; }
-    public bool? DoNotHyphenateCaps { get; init; }
+    public WordHyphenation Hyphenation { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
@@ -132,9 +135,7 @@ internal sealed record WordParagraphFormat
         AutoSpace = child.AutoSpace ?? AutoSpace,
         ForbiddenLineBreaks = child.ForbiddenLineBreaks ?? ForbiddenLineBreaks,
         HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
-        Hyphenate = child.Hyphenate ?? Hyphenate,
-        ConsecutiveHyphenLimit = child.ConsecutiveHyphenLimit ?? ConsecutiveHyphenLimit,
-        DoNotHyphenateCaps = child.DoNotHyphenateCaps ?? DoNotHyphenateCaps,
+        Hyphenation = Hyphenation.Overlay(child.Hyphenation),
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
@@ -220,15 +221,20 @@ internal sealed class TextStyles : IDisposable
     public bool AutomaticHyphenation { get; private set; }
     private HyphenationPolicy<int> hyphenLimit;
     private HyphenationPolicy<bool> hyphenCaps;
+    private HyphenationPolicy<int> hyphenZone;
     public int? ConsecutiveHyphenLimit => hyphenLimit.Value;
     public bool? DoNotHyphenateCaps => hyphenCaps.Value;
+    public int? HyphenationZone => hyphenZone.UniformValue;
     public void ObserveHyphenation(WordParagraphFormat paragraph)
     {
-        var enabled = paragraph.Hyphenate == true;
-        if (!hyphenLimit.Observe(paragraph.ConsecutiveHyphenLimit, 0, enabled))
+        var policy = paragraph.Hyphenation;
+        var enabled = policy.Enabled == true;
+        if (!hyphenLimit.Observe(policy.ConsecutiveLineLimit, 0, enabled))
         { context.Unsupported("Different paragraph hyphenation ladder counts have no single document-wide native mapping; the consecutive-line limit is omitted."); }
-        if (!hyphenCaps.Observe(paragraph.DoNotHyphenateCaps, false, enabled))
+        if (!hyphenCaps.Observe(policy.DoNotCaps, false, enabled))
         { context.Unsupported("Different paragraph capital-word hyphenation policies have no single document-wide native mapping; the capital-word restriction is omitted."); }
+        if (!hyphenZone.Observe(policy.Zone, 0, enabled))
+        { context.Unsupported("Different paragraph hyphenation zones have no single document-wide native mapping; the zone is omitted and the native default applies."); }
     }
 
     // Word has independent document-wide policies. A conflict in one must not erase another.
@@ -236,7 +242,8 @@ internal sealed class TextStyles : IDisposable
     {
         private T? observed;
         private bool declared, conflicting;
-        public readonly T? Value => declared && !conflicting ? observed : null;
+        public readonly T? UniformValue => conflicting ? null : observed;
+        public readonly T? Value => declared ? UniformValue : null;
         public bool Observe(T? declaration, T fallback, bool enabled)
         {
             if (conflicting || !enabled && declaration is null) { return true; }
@@ -309,7 +316,7 @@ internal sealed class TextStyles : IDisposable
         Admit(key.Name.Length + (long)(parent?.Length ?? 0) + (next?.Length ?? 0) + (displayName?.Length ?? 0) + aliases.Characters + patch.Run.Characters + (patch.Paragraph.Background?.Color?.Length ?? 0) + (patch.ListStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));
         HasListReferences |= patch.ListStyle is { Name.Length: > 0 };
         HasLayoutControls |= patch.ControlsLayout;
-        AutomaticHyphenation |= patch.Paragraph.Hyphenate == true;
+        AutomaticHyphenation |= patch.Paragraph.Hyphenation.Enabled == true;
         var value = new TextStyleDefinition(key, parent, next, displayName ?? key.Name, patch, aliases, document,
             "S" + definitions.Count.ToString(CultureInfo.InvariantCulture), context.Part);
         if (isDefault)

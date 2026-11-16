@@ -31,6 +31,11 @@
       "documentSettings": {
         "consecutiveHyphenLimit": 2
       }
+    },
+    "zone": {
+      "documentSettings": {
+        "hyphenationZone": 0
+      }
     }
   }
 }

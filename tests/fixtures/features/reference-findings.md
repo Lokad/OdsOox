@@ -57,6 +57,11 @@ Writer reads those source policies but ignores the native settings. These import
 separate from stored case, paragraph masks and rendered breaks. Adding only a capital-word policy
 to a child text-property group can also make Writer drop inherited automatic hyphenation.
 
+The producer's integer hyphenation zone is in twips. Word applies positive native zones in modes
+12/14, but ignores them in mode 15. Stored zero instead reads as Word's 360-twip default and is
+dropped on reexport; the automation API rejects zero as an edit. The converter retains native zero
+without substituting a nonzero value or inferring visual equality from that declaration.
+
 Line-number controls retain native interval/distance/restart properties and inherited inclusion.
 Ordinary page breaks preserve the preceding empty line through a paragraph break. Seven controls
 match glyphs/pixels, including bold/italic body defaults with normal number fonts; an appended

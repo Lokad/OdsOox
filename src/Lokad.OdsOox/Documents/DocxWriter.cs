@@ -14,7 +14,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     internal const int MaximumBaselineHalfPoints = 3168;
     private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
-        || styles.DoNotHyphenateCaps is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
+        || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -67,7 +67,8 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Start(writer, "pPrDefault").ConfigureAwait(false);
             // Enabling the document switch must not enable unselected source paragraphs.
             var paragraphDefault = styles.Default.Paragraph;
-            if (styles.AutomaticHyphenation && paragraphDefault.Hyphenate is null) { paragraphDefault = paragraphDefault with { Hyphenate = false }; }
+            if (styles.AutomaticHyphenation && paragraphDefault.Hyphenation.Enabled is null)
+            { paragraphDefault = paragraphDefault with { Hyphenation = paragraphDefault.Hyphenation with { Enabled = false } }; }
             await WriteParagraphPropertiesAsync(writer, null, paragraphDefault, null, null, styles.RelativeTabs, context).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -178,6 +179,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (styles.AutomaticHyphenation) { await Value(writer, "autoHyphenation", "1").ConfigureAwait(false); }
                 if (styles.ConsecutiveHyphenLimit is { } hyphenLimit) { await Value(writer, "consecutiveHyphenLimit", Invariant(hyphenLimit)).ConfigureAwait(false); }
+                if (styles.HyphenationZone is { } zone) { await Value(writer, "hyphenationZone", Invariant(zone)).ConfigureAwait(false); }
                 if (styles.DoNotHyphenateCaps is { } noCaps) { await Value(writer, "doNotHyphenateCaps", noCaps ? "1" : "0").ConfigureAwait(false); }
                 if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
                 await settings.WriteTypographyAsync(writer).ConfigureAwait(false);
@@ -383,7 +385,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.SuppressLineNumbers is { } suppress) { await Value(writer, "suppressLineNumbers", suppress ? "1" : "0").ConfigureAwait(false); }
         if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         await WordParagraphTabsWriter.WriteAsync(writer, format, nativeBase, list, relativeTabs, context).ConfigureAwait(false);
-        if (format.Hyphenate is { } hyphenate) { await Value(writer, "suppressAutoHyphens", hyphenate ? "0" : "1").ConfigureAwait(false); }
+        if (format.Hyphenation.Enabled is { } hyphenate) { await Value(writer, "suppressAutoHyphens", hyphenate ? "0" : "1").ConfigureAwait(false); }
         if (format.ForbiddenLineBreaks is { } forbidden) { await Value(writer, "kinsoku", forbidden ? "1" : "0").ConfigureAwait(false); }
         if (format.HangingPunctuation is { } hanging) { await Value(writer, "overflowPunct", hanging ? "1" : "0").ConfigureAwait(false); }
         if (format.AutoSpace is { } autoSpace)
