@@ -8,6 +8,13 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class RunFormattingExpectations
 {
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
+        => Check(path, intent, false);
+
+    // Uses physical native paragraphs and stored text, including deleted runs.
+    public static IReadOnlyList<string> CheckHistorical(string path, JsonElement intent)
+        => Check(path, intent, true);
+
+    private static IReadOnlyList<string> Check(string path, JsonElement intent, bool historical)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
@@ -16,6 +23,7 @@ public static class RunFormattingExpectations
         if (styles is null) { return errors; }
         var resolver = new NativeRunProperties(Read(styles));
         var content = Read(main);
+        if (historical) { DocumentText.DecodeDeletedText(content); }
         foreach (var item in intent.EnumerateArray())
         {
             var found = NativeTextSelections.Find(content, item.GetProperty("text").GetString() ?? "", item.TryGetProperty("paragraph", out var paragraph) ? paragraph.GetInt32() : null);

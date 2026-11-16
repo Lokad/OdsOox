@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" office:version="1.3">
+  <office:automatic-styles><style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style></office:automatic-styles>
+  <office:body><office:text>
+    <text:tracked-changes text:track-changes="false">
+      <text:changed-region xml:id="inline" text:id="inline"><text:deletion><office:change-info><dc:creator>Zoë 🧮</dc:creator><dc:date>2026-11-16T12:34:56Z</dc:date></office:change-info><text:p><text:s/>old <text:span text:style-name="Strong">bold</text:span><text:s/></text:p></text:deletion></text:changed-region>
+      <text:changed-region xml:id="split" text:id="split"><text:deletion><office:change-info><dc:creator>Ada</dc:creator><dc:date>2026-11-16T13:00:00Z</dc:date></office:change-info><text:p><text:s/>first</text:p><text:p>middle</text:p><text:p>last<text:s/></text:p></text:deletion></text:changed-region>
+      <text:changed-region xml:id="block" text:id="block"><text:deletion><office:change-info><dc:creator>Bob</dc:creator><dc:date>2026-11-16T14:00:00Z</dc:date></office:change-info><text:p>Deleted block one.</text:p><text:p>Deleted block two.</text:p></text:deletion></text:changed-region>
+    </text:tracked-changes>
+    <text:p>Before<text:change text:change-id="inline"/>after.</text:p>
+    <text:p>Left<text:change text:change-id="split"/>right.</text:p>
+    <text:change text:change-id="block"/>
+    <text:p>Tail.</text:p>
+    <table:table table:name="Repeated deletions"><table:table-column/><table:table-row table:number-rows-repeated="2"><table:table-cell><text:p>a<text:change text:change-id="inline"/>b</text:p></table:table-cell></table:table-row></table:table>
+  </office:text></office:body>
+</office:document-content>

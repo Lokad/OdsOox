@@ -1,0 +1,42 @@
+{
+  "license": "MIT; original deleted bodies, attribution, active text and independently authored reconstructed paragraphs.",
+  "documents": {
+    "history": {
+      "revisions": {
+        "tracking": false,
+        "runFormatting": [{"text":"bold","paragraph":0,"bold":true},{"text":" old ","paragraph":0,"bold":false}],
+        "accepted": ["Beforeafter.", "Leftright.", "Tail.", "ab", "ab"],
+        "rejected": ["Before old bold after.", "Left first", "middle", "last right.", "Deleted block one.", "Deleted block two.", "Tail.", "a old bold b", "a old bold b"],
+        "atoms": [
+          {"kind":"text","text":"Before","changes":[]},
+          {"kind":"text","text":" old bold ","changes":[{"kind":"del","author":"Zoë 🧮","date":"2026-11-16T12:34:56Z"}]},
+          {"kind":"text","text":"after.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"Left","changes":[]},
+          {"kind":"text","text":" first","changes":[{"kind":"del","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"paragraph","changes":[{"kind":"del","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"text","text":"middle","changes":[{"kind":"del","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"paragraph","changes":[{"kind":"del","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"text","text":"last ","changes":[{"kind":"del","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"text","text":"right.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"Deleted block one.","changes":[{"kind":"del","author":"Bob","date":"2026-11-16T14:00:00Z"}]},
+          {"kind":"paragraph","changes":[{"kind":"del","author":"Bob","date":"2026-11-16T14:00:00Z"}]},
+          {"kind":"text","text":"Deleted block two.","changes":[{"kind":"del","author":"Bob","date":"2026-11-16T14:00:00Z"}]},
+          {"kind":"paragraph","changes":[{"kind":"del","author":"Bob","date":"2026-11-16T14:00:00Z"}]},
+          {"kind":"text","text":"Tail.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"a","changes":[]},
+          {"kind":"text","text":" old bold ","changes":[{"kind":"del","author":"Zoë 🧮","date":"2026-11-16T12:34:56Z"}]},
+          {"kind":"text","text":"b","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"a","changes":[]},
+          {"kind":"text","text":" old bold ","changes":[{"kind":"del","author":"Zoë 🧮","date":"2026-11-16T12:34:56Z"}]},
+          {"kind":"text","text":"b","changes":[]},
+          {"kind":"paragraph","changes":[]}
+        ]
+      }
+    },
+    "content": {"paragraphs":["Beforeafter.", "Leftright.", "Tail.", "ab", "ab"]}
+  }
+}

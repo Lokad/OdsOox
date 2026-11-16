@@ -10,15 +10,19 @@ internal sealed class RevisionSource(string name, string kind, RevisionAttributi
     public string Name { get; } = name;
     public string Kind { get; } = kind;
     public RevisionAttribution? Attribution { get; } = attribution;
+    public DeletedParagraphs? Deletion { get; set; }
     public bool Used { get; set; }
     public bool Produced { get; set; }
 }
 
-internal readonly record struct WordRevision(int Id, RevisionAttribution Attribution)
+internal sealed record DeletedParagraphs(OdtSourceSnapshot Source, int Count);
+internal sealed record TerminalDeletion(XmlSourcePosition Previous, RevisionSource? Next);
+
+internal readonly record struct WordRevision(int Id, bool Deletion, RevisionAttribution Attribution)
 {
     public async Task StartAsync(XmlWriter writer)
     {
-        await DocxWriter.Start(writer, "ins").ConfigureAwait(false);
+        await DocxWriter.Start(writer, Deletion ? "del" : "ins").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "id", Id.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "author", Attribution.Author).ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "date", Attribution.Date).ConfigureAwait(false);
@@ -37,6 +41,14 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
     private readonly Dictionary<string, RevisionSource> definitions = new(StringComparer.Ordinal);
     private readonly Dictionary<int, SourceStory> sourceStories = [];
     private readonly Dictionary<XmlSourcePosition, string[]> paragraphMarks = [];
+    private readonly Dictionary<XmlSourcePosition, List<(XmlSourcePosition Position, string Name)>> deletionAnchors = [];
+    private readonly Dictionary<XmlSourcePosition, RevisionSource> deletionMarks = [];
+    private readonly Dictionary<XmlSourcePosition, string> mixedDeletions = [];
+    private readonly List<TerminalBatch> terminalBatches = [];
+    private readonly Dictionary<XmlSourcePosition, RevisionSource> terminalBeforeMarks = [];
+    private readonly Dictionary<XmlSourcePosition, TerminalDeletion> terminalDeletions = [];
+    private readonly HashSet<XmlSourcePosition> omittedTerminals = [];
+    private readonly List<OdtSourceSnapshot> deletedBodies = [];
     private readonly LinkedList<RevisionSource> active = [];
     private readonly Dictionary<RevisionSource, LinkedListNode<RevisionSource>> activeNodes = [];
     private int activeCapacity;
@@ -73,12 +85,33 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         }
         if (paragraph)
         {
-            var state = Story(story); state.Paragraph = xml.ParagraphPosition; state.Depth = reader.Depth;
+            // A following paragraph supplies the natural join for preceding deleted blocks.
+            var state = Story(story); state.PendingBlocks.Clear();
+            state.Paragraph = xml.ParagraphPosition; state.Depth = reader.Depth;
             if (reader.IsEmptyElement) { EndParagraph(story, reader.Depth); }
         }
-        if (!marker || reader.NamespaceURI != OdfPackage.Text || reader.LocalName is not ("change-start" or "change-end")) { return; }
+        if (!marker || reader.NamespaceURI != OdfPackage.Text || reader.LocalName is not ("change" or "change-start" or "change-end")) { return; }
         var id = ResolveName(reader.GetAttribute("change-id", OdfPackage.Text)); var current = Story(story);
-        if (reader.LocalName == "change-start")
+        if (reader.LocalName == "change")
+        {
+            if (current.Active.Count != 0) { Admit(2048); mixedDeletions.Add(xml.Position, id); }
+            if (current.Depth >= 0)
+            {
+                if (!deletionAnchors.TryGetValue(current.Paragraph, out var anchors))
+                { Admit(4096); anchors = []; deletionAnchors.Add(current.Paragraph, anchors); }
+                Admit(256); anchors.Add((xml.Position, id));
+            }
+            else
+            {
+                if (current.PendingBlocks.Count == current.PendingBlocks.Capacity)
+                {
+                    var capacity = current.PendingBlocks.Capacity == 0 ? 4 : checked(current.PendingBlocks.Capacity * 2);
+                    Admit((capacity - current.PendingBlocks.Capacity) * 128L); current.PendingBlocks.Capacity = capacity;
+                }
+                current.PendingBlocks.Add((xml.Position, id));
+            }
+        }
+        else if (reader.LocalName == "change-start")
         {
             if (current.Open.ContainsKey(id)) { context.Invalid("A change range starts while the same source change is already open."); }
             if (current.Active.Count == current.Capacity)
@@ -101,12 +134,13 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             paragraphMarks.Add(state.Paragraph, state.Active.ToArray());
         }
         state.Depth = -1;
+        state.Previous = state.Paragraph;
     }
 
     public void Prepare()
     {
         foreach (var state in sourceStories.Values)
-        { context.CancellationToken.ThrowIfCancellationRequested(); if (state.Active.Count != 0) { context.Invalid("A tracked range crosses independent text stories or has no end."); } }
+        { context.CancellationToken.ThrowIfCancellationRequested(); FlushTerminal(state); if (state.Active.Count != 0) { context.Invalid("A tracked range crosses independent text stories or has no end."); } }
     }
 
     public void ObserveStructure(int story)
@@ -114,6 +148,17 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         if (!sourceStories.TryGetValue(story, out var state)) { return; }
         foreach (var name in state.Active)
         { context.CancellationToken.ThrowIfCancellationRequested(); if (structural.Add(name)) { Admit(2048); } }
+        FlushTerminal(state);
+    }
+
+    private void FlushTerminal(SourceStory state)
+    {
+        if (state.PendingBlocks.Count != 0)
+        {
+            Admit(4096 + state.PendingBlocks.Count * 128L);
+            terminalBatches.Add(new(state.Previous, state.PendingBlocks.ToArray())); state.PendingBlocks.Clear();
+        }
+        state.Previous = null;
     }
 
     public async Task ReadDefinitionsAsync(XmlPart xml)
@@ -139,6 +184,55 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
             if (definitions.TryGetValue(name, out var source) && source.Kind == "insertion")
             { context.Unsupported("Insertion tracking of table, cell or section structure has no qualified native mapping; text fragments alone are retained."); }
         }
+        foreach (var (position, anchors) in deletionAnchors)
+        {
+            RevisionSource? next = null;
+            for (var i = anchors.Count - 1; i >= 0; i--)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested(); var anchor = anchors[i];
+                if (next is not null) { Admit(2048); deletionMarks.Add(anchor.Position, next); }
+                if (!mixedDeletions.ContainsKey(anchor.Position) && definitions.TryGetValue(anchor.Name, out var source) && source.Deletion?.Count > 1) { next = source; }
+            }
+            if (next is not null) { Admit(2048); deletionMarks.Add(position, next); }
+        }
+        foreach (var name in mixedDeletions.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (definitions.TryGetValue(name, out var source) && source.Deletion is not null)
+            { context.Unsupported("A deletion overlapping an insertion has no qualified combined history mapping and is omitted."); }
+        }
+        foreach (var batch in terminalBatches)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (batch.Previous is not { } previous) { continue; }
+            using var scratch = context.Reserve(budget, checked(4096 + batch.Anchors.Count * 128L));
+            var points = new List<(XmlSourcePosition Position, string Name)>(batch.Anchors.Count);
+            foreach (var point in batch.Anchors)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!mixedDeletions.ContainsKey(point.Position) && definitions.TryGetValue(point.Name, out var source) && source.Deletion is not null) { points.Add(point); }
+            }
+            if (points.Count == 0) { continue; }
+            var inserted = false;
+            if (paragraphMarks.TryGetValue(previous, out var marks))
+            {
+                foreach (var mark in marks)
+                { context.CancellationToken.ThrowIfCancellationRequested(); if (definitions[mark].Kind == "insertion") { inserted = true; break; } }
+            }
+            if (inserted)
+            {
+                context.Unsupported("This terminal deletion shares an inserted paragraph mark; combined history is omitted.");
+                foreach (var point in points) { Admit(2048); omittedTerminals.Add(point.Position); }
+                continue;
+            }
+            // At an ending boundary keep the final paragraph mark, and let the
+            // preceding current paragraph absorb the deleted blocks on acceptance.
+            Admit(2048); terminalBeforeMarks.Add(previous, definitions[points[0].Name]);
+            for (var i = 0; i < points.Count; i++)
+            {
+                Admit(2048); terminalDeletions.Add(points[i].Position, new(previous, i == points.Count - 1 ? null : definitions[points[i + 1].Name]));
+            }
+        }
     }
 
     private async Task RegionAsync(XmlPart xml)
@@ -156,9 +250,10 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
                     if (source is not null) { context.Invalid("A changed region has multiple change definitions."); }
                     var kind = xml.Reader.NamespaceURI == OdfPackage.Text ? xml.Reader.LocalName : "unknown";
                     if (kind == "insertion") { source = new(name, kind, await InsertionAsync(xml).ConfigureAwait(false)); }
+                    else if (kind == "deletion") { source = await DeletionAsync(xml, name).ConfigureAwait(false); }
                     else
                     {
-                        context.Unsupported("This deletion or formatting history has no qualified native revision mapping and is omitted.");
+                        context.Unsupported("This formatting history has no qualified native revision mapping and is omitted.");
                         source = new(name, kind, null); await xml.SkipElementAsync().ConfigureAwait(false);
                     }
                 }
@@ -167,6 +262,43 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         }
         if (source is null || !definitions.TryAdd(name, source)) { context.Invalid("A changed region is empty or duplicated."); }
         HasInsertions |= source.Kind == "insertion";
+    }
+
+    private async Task<RevisionSource> DeletionAsync(XmlPart xml, string name)
+    {
+        xml.CheckAttributes(); RevisionAttribution? attribution = null;
+        Admit(2048); var snapshot = new OdtSourceSnapshot(budget, context); deletedBodies.Add(snapshot);
+        await snapshot.CaptureAsync(xml, async source =>
+        {
+            if (attribution is not null) { context.Invalid("Change attribution is duplicated."); }
+            attribution = await AttributionAsync(source).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        if (attribution is null) { context.Invalid("A tracked deletion requires change attribution."); }
+        var parsed = await ReadAsync().ConfigureAwait(false);
+        if (parsed.Supported && parsed.Count == 0) { context.Unsupported("This deletion contains no reconstructible paragraph history and is omitted."); }
+        var retain = parsed.Supported && parsed.Count != 0;
+        if (!retain) { deletedBodies.RemoveAt(deletedBodies.Count - 1); snapshot.Dispose(); }
+        return new(name, "deletion", attribution) { Deletion = retain ? new(snapshot, parsed.Count) : null };
+
+        async Task<(int Count, bool Supported)> ReadAsync()
+        {
+            await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
+            await replay.ReadAsync().ConfigureAwait(false);
+            var count = 0; var supported = true; var depth = replay.Reader.Depth;
+            if (!replay.Reader.IsEmptyElement)
+            {
+                while (await replay.ReadAsync().ConfigureAwait(false))
+                {
+                    if (replay.Reader.NodeType == XmlNodeType.EndElement && replay.Reader.Depth == depth) { break; }
+                    if (replay.Is(OdfPackage.Text, "p") || replay.Is(OdfPackage.Text, "h"))
+                    { count = checked(count + 1); await replay.SkipElementAsync().ConfigureAwait(false); }
+                    else if (replay.Reader.NodeType == XmlNodeType.Element)
+                    { supported = false; context.Unsupported("This deleted block structure has no qualified native history mapping; the deletion body is omitted."); await replay.SkipElementAsync().ConfigureAwait(false); }
+                    else if (replay.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Deleted character data requires a paragraph."); }
+                }
+            }
+            return (count, supported);
+        }
     }
 
     private async Task<RevisionAttribution> InsertionAsync(XmlPart xml)
@@ -219,6 +351,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         if (!definitions.TryGetValue(name, out var source)) { context.Invalid("A change marker references a missing definition."); }
         var kind = xml.Reader.LocalName;
         if (source.Kind == "deletion" && kind != "change" || source.Kind == "insertion" && kind == "change") { context.Invalid("A change marker and its definition have different change types."); }
+        if (source.Kind == "deletion") { source.Used = true; return source.Deletion is null ? null : source; }
         if (source.Kind != "insertion") { return null; }
         source.Used = true;
         if (kind == "change-start")
@@ -238,10 +371,26 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         context.CancellationToken.ThrowIfCancellationRequested();
         if (nextId == int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native revision identities are exhausted."); }
         source.Produced = true;
-        return new(nextId++, source.Attribution ?? throw new InvalidOperationException("Only attributed insertions produce native revisions."));
+        return new(nextId++, source.Kind == "deletion", source.Attribution ?? throw new InvalidOperationException("Only attributed changes produce native revisions."));
     }
 
     public WordRevision? ParagraphMark(XmlSourcePosition position)
+    {
+        if (deletionMarks.TryGetValue(position, out var deletion)) { return Next(deletion); }
+        return FinalMark(position);
+    }
+
+    public WordRevision? ContinuationMark(XmlSourcePosition anchor, XmlSourcePosition paragraph)
+        => deletionMarks.TryGetValue(anchor, out var deletion) ? Next(deletion) : FinalMark(paragraph);
+
+    public bool OmittedDeletion(XmlSourcePosition position) => mixedDeletions.ContainsKey(position) || omittedTerminals.Contains(position);
+    public TerminalDeletion? TerminalAt(XmlSourcePosition position) => terminalDeletions.GetValueOrDefault(position);
+    public bool NeedsTerminalProperties(XmlSourcePosition position) => terminalBeforeMarks.ContainsKey(position);
+
+    private WordRevision? FinalMark(XmlSourcePosition position)
+        => terminalBeforeMarks.TryGetValue(position, out var deletion) ? Next(deletion) : InsertionMark(position);
+
+    private WordRevision? InsertionMark(XmlSourcePosition position)
     {
         if (!paragraphMarks.TryGetValue(position, out var names)) { return null; }
         RevisionSource? selected = null;
@@ -263,7 +412,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
     public void Finish()
     {
         foreach (var source in definitions.Values)
-        { context.CancellationToken.ThrowIfCancellationRequested(); if (source.Kind == "insertion" && (!source.Used || !source.Produced)) { context.Unsupported("An insertion has no converted content attachment; its unattached history is omitted."); } }
+        { context.CancellationToken.ThrowIfCancellationRequested(); if ((source.Kind == "insertion" || source.Deletion is not null) && (!source.Used || !source.Produced)) { context.Unsupported("A change has no converted content attachment; its unattached history is omitted."); } }
     }
     private SourceStory Story(int story)
     {
@@ -292,7 +441,7 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         return value;
     }
     private void Admit(long amount) { var next = checked(bytes + amount); context.Grow(memory, next); bytes = next; }
-    public void Dispose() => memory.Dispose();
+    public void Dispose() { foreach (var body in deletedBodies) { body.Dispose(); } memory.Dispose(); }
     private sealed class SourceStory
     {
         public LinkedList<string> Active { get; } = [];
@@ -300,5 +449,8 @@ internal sealed class DocumentRevisions(IMemoryBudget budget, ConversionContext 
         public int Capacity { get; set; }
         public XmlSourcePosition Paragraph { get; set; }
         public int Depth { get; set; } = -1;
+        public XmlSourcePosition? Previous { get; set; }
+        public List<(XmlSourcePosition Position, string Name)> PendingBlocks { get; } = [];
     }
+    private sealed record TerminalBatch(XmlSourcePosition? Previous, IReadOnlyList<(XmlSourcePosition Position, string Name)> Anchors);
 }

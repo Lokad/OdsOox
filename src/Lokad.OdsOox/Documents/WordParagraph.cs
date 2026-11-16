@@ -12,8 +12,10 @@ internal sealed class WordParagraph : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
-    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image, DocumentComment? Comment, RevisionSource? Revision)> markers = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image, DocumentComment? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
+    private readonly IMemoryBudget budget;
     private readonly DocumentRevisions? revisions;
+    private readonly RevisionSource? deletion;
     private readonly RevisionMembership? revisionMembership;
     private readonly WordRunFormat paragraphDefault;
     private readonly WordRunFormat textDefault;
@@ -28,9 +30,11 @@ internal sealed class WordParagraph : IDisposable
     private WordHyperlink? openLink;
     private (WordRunFormat Font, string? Style, WordHyperlink? Link)? pendingSpace;
     private bool content;
+    private bool fragmentWritten;
+    private bool fragmentRawSpace;
     private TextScript textScript = TextScript.Latin;
 
-    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, RevisionSource? deletion, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
     {
         this.writer = writer;
         this.font = font;
@@ -41,10 +45,12 @@ internal sealed class WordParagraph : IDisposable
         this.context = context;
         this.links = links;
         this.revisions = revisions;
+        this.deletion = deletion;
+        this.budget = budget;
         if (revisions?.HasInsertions == true) { revisionMembership = new(); }
         reservation = context.Reserve(budget, 64 * 1024);
         buffer = new(4097);
-        if (revisions is not null) { foreach (var source in revisions.Active) { AddRevision(source); } }
+        if (deletion is null && revisions is not null) { foreach (var source in revisions.Active) { AddRevision(source); } }
     }
 
     public void Enter(int depth, WordRunFormat patch, string? id)
@@ -95,13 +101,43 @@ internal sealed class WordParagraph : IDisposable
         }
         // A raw space before a marker may still be discarded at paragraph end.
         // Keep zero-width boundaries until that space's fate is known.
-        if (markers.Count == markers.Capacity)
+        GrowMarkers(); markers.Add((bookmark, end, hyperlink, null, comment, revision, null));
+    }
+
+    public async Task DeletedAsync(RevisionSource source, Func<WordParagraph, Task> write)
+    {
+        var sourceFont = EffectiveFont; var sourceStyle = style; var sourceLink = link; var sourceContent = content; var sourceScript = textScript;
+        if (pendingSpace is null) { await FlushAsync().ConfigureAwait(false); await WriteAsync(RawSpaceState.None).ConfigureAwait(false); }
+        else { GrowMarkers(); markers.Add((null, false, null, null, null, null, WriteAsync)); }
+        async Task WriteAsync(RawSpaceState precedingRawSpace)
         {
-            var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
-            Admit(frames.Capacity, capacity);
-            markers.Capacity = capacity;
+            if (revisionMembership?.Active.Count > 0) { context.Unsupported("Expanded repeat boundaries leave this deletion inside an insertion; its history fragments retain no insertion membership."); }
+            await SwitchLinkAsync(null).ConfigureAwait(false);
+            using var history = new WordParagraph(writer, sourceFont, paragraphDefault, textDefault, trackScripts, bindStyles, revisions, source, links, budget, context);
+            history.style = sourceStyle; history.link = sourceLink; history.content = sourceContent && precedingRawSpace != RawSpaceState.Written; history.textScript = sourceScript;
+            if (precedingRawSpace == RawSpaceState.Trimmed) { history.pendingSpace = (sourceFont, sourceStyle, sourceLink); }
+            await write(history).ConfigureAwait(false); await history.FinishAsync().ConfigureAwait(false);
         }
-        markers.Add((bookmark, end, hyperlink, null, comment, revision));
+    }
+
+    public async Task NextDeletedParagraphAsync()
+    {
+        await FinishAsync().ConfigureAwait(false); content = false; fragmentWritten = false; fragmentRawSpace = false; textScript = TextScript.Latin;
+    }
+
+    public async Task FinishDeletedFragmentAsync()
+    {
+        // The last deletion paragraph is a fragment whose closing tag is stripped
+        // by ODF reconstruction; its final raw space is not a paragraph terminator.
+        if (buffer.Length != 0 || fragmentWritten || fragmentRawSpace) { await FlushSpaceAsync().ConfigureAwait(false); }
+        await FinishAsync().ConfigureAwait(false);
+    }
+
+    private void GrowMarkers()
+    {
+        if (markers.Count != markers.Capacity) { return; }
+        var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
+        Admit(frames.Capacity, capacity); markers.Capacity = capacity;
     }
 
     public async Task DrawingAsync(ImageFrame frame)
@@ -126,12 +162,7 @@ internal sealed class WordParagraph : IDisposable
         {
             try
             {
-                if (markers.Count == markers.Capacity)
-                {
-                    var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
-                    Admit(frames.Capacity, capacity); markers.Capacity = capacity;
-                }
-                markers.Add((null, false, link, frame, null, null));
+                GrowMarkers(); markers.Add((null, false, link, frame, null, null, null));
             }
             catch { frame.Dispose(); throw; }
         }
@@ -154,6 +185,7 @@ internal sealed class WordParagraph : IDisposable
         {
             if (text[index] is not (' ' or '\t' or '\r' or '\n')) { continue; }
             await LiteralAsync(text.AsMemory(start, index - start)).ConfigureAwait(false);
+            if (deletion is not null && content) { fragmentRawSpace = true; }
             if (content && pendingSpace is null) { pendingSpace = (EffectiveFont, style, link); }
             start = index + 1;
         }
@@ -238,7 +270,7 @@ internal sealed class WordParagraph : IDisposable
             await FieldMarkerAsync("begin", field).ConfigureAwait(false);
             await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
-            await DocxWriter.Start(writer, "instrText").ConfigureAwait(false);
+            await DocxWriter.Start(writer, deletion is null ? "instrText" : "delInstrText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(" ").ConfigureAwait(false);
             await writer.WriteStringAsync(field.Instruction).ConfigureAwait(false);
@@ -286,7 +318,7 @@ internal sealed class WordParagraph : IDisposable
         if (pendingSpace is not { } pending) { return; }
         pendingSpace = null;
         await AppendAsync(" ".AsMemory(), pending.Font, pending.Style, pending.Link).ConfigureAwait(false);
-        await FlushMarkersAsync().ConfigureAwait(false);
+        await FlushMarkersAsync(RawSpaceState.Written).ConfigureAwait(false);
     }
 
     private async Task AppendAsync(ReadOnlyMemory<char> text, WordRunFormat value, string? id, WordHyperlink? hyperlink)
@@ -356,7 +388,7 @@ internal sealed class WordParagraph : IDisposable
         {
             await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(format, id, 0, false).ConfigureAwait(false);
-            await DocxWriter.Start(writer, "t").ConfigureAwait(false);
+            await DocxWriter.Start(writer, deletion is null ? "t" : "delText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
@@ -367,18 +399,19 @@ internal sealed class WordParagraph : IDisposable
     {
         pendingSpace = null;
         await FlushAsync().ConfigureAwait(false);
-        await FlushMarkersAsync().ConfigureAwait(false);
+        await FlushMarkersAsync(RawSpaceState.Trimmed).ConfigureAwait(false);
         await SwitchLinkAsync(null).ConfigureAwait(false);
     }
 
-    private async Task FlushMarkersAsync()
+    private async Task FlushMarkersAsync(RawSpaceState precedingRawSpace)
     {
         if (markers.Count == 0) { return; }
         await FlushAsync().ConfigureAwait(false);
         foreach (var marker in markers)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (marker.Image is { } image)
+            if (marker.History is { } history) { await history(precedingRawSpace).ConfigureAwait(false); precedingRawSpace = RawSpaceState.None; }
+            else if (marker.Image is { } image)
             {
                 try { await DrawAsync(image, marker.Link).ConfigureAwait(false); }
                 finally { image.Dispose(); }
@@ -463,14 +496,15 @@ internal sealed class WordParagraph : IDisposable
     }
     private async Task StartRevisionScopeAsync()
     {
+        if (deletion is not null) { await (revisions ?? throw new InvalidOperationException("Deletion history requires its owner.")).Next(deletion).StartAsync(writer).ConfigureAwait(false); }
         if (revisionMembership is null) { return; }
         foreach (var source in revisionMembership.Active)
         { await (revisions ?? throw new InvalidOperationException("Revision membership requires its owner.")).Next(source).StartAsync(writer).ConfigureAwait(false); }
     }
     private async Task EndRevisionScopeAsync()
-    { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
+    { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0) + (deletion is null ? 0 : 1); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
     private async Task StartRunAsync()
-    { await StartRevisionScopeAsync().ConfigureAwait(false); await DocxWriter.Start(writer, "r").ConfigureAwait(false); }
+    { await StartRevisionScopeAsync().ConfigureAwait(false); await DocxWriter.Start(writer, "r").ConfigureAwait(false); fragmentWritten = true; }
     private async Task EndRunAsync()
     { await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRevisionScopeAsync().ConfigureAwait(false); }
 
@@ -480,6 +514,7 @@ internal sealed class WordParagraph : IDisposable
         public Dictionary<RevisionSource, LinkedListNode<RevisionSource>> Nodes { get; } = [];
         public int Capacity { get; set; }
     }
+    private enum RawSpaceState { None, Written, Trimmed }
 
     public void Dispose()
     {

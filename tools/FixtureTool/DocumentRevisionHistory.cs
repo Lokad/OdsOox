@@ -32,6 +32,7 @@ public static class DocumentRevisionHistory
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         var found = Read(path); var errors = found.Errors.ToList();
+        if (intent.TryGetProperty("runFormatting", out var formatting)) { errors.AddRange(RunFormattingExpectations.CheckHistorical(path, formatting)); }
         if (found.Tracking != intent.GetProperty("tracking").GetBoolean()) { errors.Add("Future-edit revision tracking differs."); }
         if (!found.AcceptedParagraphs.SequenceEqual(Strings("accepted"))) { errors.Add("Accepted revision text/paragraph boundaries differ."); }
         if (!found.RejectedParagraphs.SequenceEqual(Strings("rejected"))) { errors.Add("Rejected revision text/paragraph boundaries differ."); }
@@ -71,8 +72,7 @@ public static class DocumentRevisionHistory
         foreach (var original in content.Descendants(W + "p"))
         {
             var paragraph = new XElement(original);
-            foreach (var text in paragraph.Descendants(W + "delText")) { text.Name = W + "t"; }
-            foreach (var instruction in paragraph.Descendants(W + "delInstrText")) { instruction.Name = W + "instrText"; }
+            DocumentText.DecodeDeletedText(paragraph);
             foreach (var item in DocumentText.Walk(paragraph))
             {
                 var node = item.Node;

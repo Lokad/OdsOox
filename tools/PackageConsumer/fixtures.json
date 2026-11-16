@@ -723,5 +723,12 @@
     "source": "tests/fixtures/features/document-insertions.odt.xml",
     "expectations": "tests/fixtures/features/document-insertions-expectations.json",
     "intents": ["history", "content"]
+  },
+  {
+    "name": "document-deletions",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-deletions.odt.xml",
+    "expectations": "tests/fixtures/features/document-deletions-expectations.json",
+    "intents": ["history", "content"]
   }
 ]

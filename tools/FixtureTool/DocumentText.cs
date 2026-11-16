@@ -7,6 +7,15 @@ namespace Lokad.OdsOox.FixtureTool;
 // explicitly vanished text remain in field dumps, but do not move visible anchors.
 public static class DocumentText
 {
+    // Inspect stored history with the same field/visibility rules. Native revision
+    // wrappers and paragraph marks stay intact for the caller's view projection.
+    internal static void DecodeDeletedText(XContainer content)
+    {
+        XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+        foreach (var text in content.Descendants(w + "delText")) { text.Name = w + "t"; }
+        foreach (var instruction in content.Descendants(w + "delInstrText")) { instruction.Name = w + "instrText"; }
+    }
+
     public static string Read(XElement paragraph) => string.Concat(Walk(paragraph).Select(n => n.Text));
     public static IEnumerable<(XElement Node, int Offset, string Text)> Walk(XElement paragraph)
     {

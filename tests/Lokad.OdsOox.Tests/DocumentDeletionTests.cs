@@ -1,0 +1,159 @@
+using Lokad.OdsOox.FixtureTool;
+using System.Security.Cryptography;
+using static Lokad.OdsOox.Tests.DocumentInsertionTests;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentDeletionTests
+{
+    [Theory]
+    [InlineData("A {d}<text:s/>C", "B", "A  C", "A B C")]
+    [InlineData("A{d} C", "<text:s/>B", "A C", "A B C")]
+    [InlineData("A {d}C", "B ", "A C", "A B C")]
+    [InlineData("{d}C", "B ", "C", "B C")]
+    [InlineData("A{d}", "<text:s/>B", "A", "A B")]
+    [InlineData("A {d}", "B", "A", "A B")]
+    [InlineData("A{d}C", " B ", "AC", "A B C")]
+    [InlineData("A{d}C", " ", "AC", "A C")]
+    public async Task ParagraphFragmentsPreserveDeletedBoundarySpacesIndependentlyOfCurrentWhitespace(string active, string deleted, string current, string prior)
+    {
+        using var input = Source("<text:p>" + active.Replace("{d}", "<text:change text:change-id=\"d\"/>", StringComparison.Ordinal) + "</text:p>", Deletion("<text:p>" + deleted + "</text:p>"), null);
+        await Inspect(input, history => { Assert.Equal(new[] { current }, history.AcceptedParagraphs); Assert.Equal(new[] { prior }, history.RejectedParagraphs); });
+    }
+
+    [Fact]
+    public async Task DeletedCharactersRemainInactiveAndRestoreTheirAuthoredAttribution()
+    {
+        using var input = Source("<text:p>before<text:change text:change-id=\"d\"/>after</text:p>", Deletion("<text:p><text:s/>removed<text:s/></text:p>"), null);
+        await Inspect(input, history =>
+        {
+            Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs); Assert.Equal(new[] { "before removed after" }, history.RejectedParagraphs);
+            var deleted = Assert.Single(history.Atoms, a => a.Changes.Count != 0);
+            Assert.Equal(new RevisionAnnotation("del", "Zoë 🧮", "2026-11-16T12:34:56+02:30"), Assert.Single(deleted.Changes));
+        });
+    }
+
+    [Theory]
+    [InlineData(2)] [InlineData(3)]
+    public async Task DeletedParagraphMarksJoinTheCurrentViewAndRestoreEveryPriorBreak(int count)
+    {
+        var deleted = string.Concat(Enumerable.Range(1, count).Select(i => "<text:p>part" + i + "</text:p>"));
+        using var input = Source("<text:p>left<text:change text:change-id=\"d\"/>right</text:p><text:p>tail</text:p>", Deletion(deleted), null);
+        await Inspect(input, history =>
+        {
+            Assert.Equal(new[] { "leftright", "tail" }, history.AcceptedParagraphs);
+            Assert.Equal(new[] { "leftpart1" }.Concat(Enumerable.Range(2, count - 2).Select(i => "part" + i)).Concat(new[] { "part" + count + "right", "tail" }), history.RejectedParagraphs);
+            Assert.Equal(count - 1, history.Atoms.Count(a => a.Kind == "paragraph" && a.Changes.Any(c => c.Kind == "del")));
+        });
+    }
+
+    [Fact]
+    public async Task ABlockDeletionRestoresWholeParagraphsAtItsBodyPosition()
+    {
+        using var input = Source("<text:p>before</text:p><text:change text:change-id=\"d\"/><text:p>after</text:p>", Deletion("<text:p>first</text:p><text:p>last</text:p>"), null);
+        await Inspect(input, history =>
+        { Assert.Equal(new[] { "before", "after" }, history.AcceptedParagraphs); Assert.Equal(new[] { "before", "first", "last", "after" }, history.RejectedParagraphs); });
+    }
+
+    [Fact]
+    public async Task TerminalDeletedBlocksKeepTheCurrentParagraphAndItsCellBoundary()
+    {
+        foreach (var cell in new[] { false, true })
+        {
+            const string content = "<text:p>before</text:p><text:change text:change-id=\"d\"/>";
+            var body = cell ? "<table:table><table:table-column table:number-columns-repeated=\"2\"/><table:table-row><table:table-cell>" + content + "</table:table-cell><table:table-cell><text:p>after</text:p></table:table-cell></table:table-row></table:table>" : content;
+            using var input = Source(body, Deletion("<text:p>first</text:p><text:p>last</text:p>"), null);
+            await Inspect(input, history =>
+            {
+                Assert.Equal(cell ? new[] { "before", "after" } : ["before"], history.AcceptedParagraphs);
+                Assert.Equal(cell ? new[] { "before", "first", "last", "after" } : ["before", "first", "last"], history.RejectedParagraphs);
+            });
+        }
+    }
+
+    [Fact]
+    public async Task TerminalPlansComposeWithInlineSplitsAndConsecutiveDeletedBodies()
+    {
+        var definitions = Deletion("<text:p>first</text:p><text:p>last</text:p>")
+            + Deletion("<text:p>block one</text:p>").Replace("\"d\"", "\"one\"", StringComparison.Ordinal)
+            + Deletion("<text:p>block two</text:p>").Replace("\"d\"", "\"two\"", StringComparison.Ordinal);
+        using var input = Source("<text:p>a<text:change text:change-id=\"d\"/>b</text:p><text:change text:change-id=\"one\"/><text:change text:change-id=\"two\"/>", definitions, null);
+        await Inspect(input, history =>
+        { Assert.Equal(new[] { "ab" }, history.AcceptedParagraphs); Assert.Equal(new[] { "afirst", "lastb", "block one", "block two" }, history.RejectedParagraphs); });
+    }
+
+    [Fact]
+    public async Task ReusedDeletedBodiesPlanAllInlineSplitsWithoutSharingNativeIdentities()
+    {
+        using var input = Source("<text:p>left<text:change text:change-id=\"d\"/>middle<text:change text:change-id=\"d\"/>right</text:p>", Deletion("<text:p>first</text:p><text:p>last</text:p>"), null);
+        await Inspect(input, history =>
+        { Assert.Equal(new[] { "leftmiddleright" }, history.AcceptedParagraphs); Assert.Equal(new[] { "leftfirst", "lastmiddlefirst", "lastright" }, history.RejectedParagraphs); });
+    }
+
+    [Fact]
+    public async Task RepeatedCellsReplayDeletionBodiesAndTheirParagraphMarkPlans()
+    {
+        using var input = Source("<table:table><table:table-column table:number-columns-repeated=\"2\"/><table:table-row table:number-rows-repeated=\"2\"><table:table-cell table:number-columns-repeated=\"2\"><text:p>left<text:change text:change-id=\"d\"/>right</text:p></table:table-cell></table:table-row></table:table>", Deletion("<text:p>first</text:p><text:p>last</text:p>"), null);
+        await Inspect(input, history =>
+        { Assert.Equal(Enumerable.Repeat("leftright", 4), history.AcceptedParagraphs); Assert.Equal(Enumerable.Range(0, 4).SelectMany(_ => new[] { "leftfirst", "lastright" }), history.RejectedParagraphs); });
+    }
+
+    [Fact]
+    public async Task DeletionsInsideNotesPreserveTheLiveCallAndUntrackedCitation()
+    {
+        var note = TextDocumentNoteTests.Note("footnote", "1", "<text:p>a<text:change text:change-id=\"d\"/>c</text:p>", "");
+        using var input = Source("<text:p>main" + note + "tail</text:p>", Deletion("<text:p>first</text:p><text:p>last</text:p>"), null);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var main = DocumentRevisionHistory.Read(path); Assert.Empty(main.Errors); Assert.Equal(new[] { "maintail" }, main.AcceptedParagraphs); Assert.Equal(main.AcceptedParagraphs, main.RejectedParagraphs);
+            var history = DocumentRevisionHistory.Read(path, "word/footnotes.xml"); Assert.Empty(history.Errors);
+            Assert.Equal(new[] { "", "", "ac" }, history.AcceptedParagraphs); Assert.Equal(new[] { "", "", "afirst", "lastc" }, history.RejectedParagraphs);
+            Assert.Empty(Assert.Single(history.Atoms, a => a.Kind == "footnoteRef").Changes);
+        });
+    }
+
+    [Fact]
+    public async Task DeletedFieldsLinksUnicodeAndWhitespaceUseTheOrdinaryContentWriter()
+    {
+        var deleted = "<text:p>🧮<text:tab/><text:page-number>7</text:page-number><text:line-break/><text:a xlink:href=\"https://example.invalid/history\">世界</text:a><text:s/></text:p>";
+        using var input = Source("<text:p>before<text:change text:change-id=\"d\"/>after</text:p>", Deletion(deleted), null);
+        await Inspect(input, history =>
+        {
+            Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs); Assert.Equal(new[] { "before🧮\t7\n世界 after" }, history.RejectedParagraphs);
+            foreach (var kind in new[] { "field-begin", "field-separate", "field-end" })
+            { Assert.Equal("del", Assert.Single(Assert.Single(history.Atoms, a => a.Kind == kind).Changes).Kind); }
+        });
+    }
+
+    [Fact]
+    public async Task DeletedPicturesKeepEncodedBytesAndInactiveDrawingMembership()
+    {
+        var deleted = "<text:p>old" + TextDocumentImageTests.Frame("svg:width=\"30pt\" svg:height=\"18pt\"") + "</text:p>";
+        var body = Content("<text:p>before<text:change text:change-id=\"d\"/>after</text:p>", Deletion(deleted), null);
+        using var input = TextDocumentImageTests.ImagePackage(body, TextDocumentImageTests.InlineStyle, "", TextDocumentImageTests.Png, "image/png");
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
+        {
+            var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors); Assert.Equal(new[] { "beforeafter" }, history.AcceptedParagraphs); Assert.Equal(new[] { "beforeoldafter" }, history.RejectedParagraphs);
+            Assert.Equal("del", Assert.Single(Assert.Single(history.Atoms, a => a.Kind == "drawing").Changes).Kind);
+            var pictures = DocumentPictures.Read(path); Assert.Empty(pictures.Errors); Assert.Equal(System.Convert.ToHexString(SHA256.HashData(TextDocumentImageTests.Png)), Assert.Single(pictures.Placements).Sha256);
+        });
+    }
+
+    [Fact]
+    public async Task OmittingMixedHistoryDoesNotDeleteAnyCurrentParagraphBreak()
+    {
+        var definitions = Deletion("<text:p>old first</text:p><text:p>old last</text:p>") + Definition("i", "Ada", "2026-11-16T13:00:00Z");
+        var body = "<text:p>before" + Start("i") + "new<text:change text:change-id=\"d\"/>" + End("i") + "after</text:p><text:p>tail</text:p>";
+        using var input = Source(body, definitions, null); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await DocumentInsertionBoundaryTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
+        { var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors); Assert.Equal(new[] { "beforenewafter", "tail" }, history.AcceptedParagraphs); });
+        Assert.NotEmpty(sink.Diagnostics);
+    }
+
+    internal static string Deletion(string body)
+        => Definition("d", "Zoë 🧮", "2026-11-16T12:34:56+02:30").Replace("text:insertion", "text:deletion", StringComparison.Ordinal).Replace("</text:deletion>", body + "</text:deletion>", StringComparison.Ordinal);
+
+    private static async Task Inspect(MemoryStream input, Action<RevisionHistory> inspect)
+        => await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path => { var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors); inspect(history); });
+}

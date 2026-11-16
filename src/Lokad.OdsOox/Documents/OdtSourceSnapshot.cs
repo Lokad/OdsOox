@@ -29,62 +29,77 @@ internal sealed class OdtSourceSnapshot : IDisposable
 
     public Stream Open() => bytes.Open();
 
-    public async Task CaptureAsync(XmlPart source)
+    public Task CaptureAsync(XmlPart source) => CaptureAsync(source, null);
+
+    // Deleted content needs one retained body, while its attribution is parsed once
+    // from the live source rather than copied and reparsed with every body.
+    public async Task CaptureAsync(XmlPart source, Func<XmlPart, Task>? attribution)
     {
         await using var writer = XmlWriter.Create(bytes, new XmlWriterSettings
         {
             Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false,
             Indent = false, NewLineHandling = NewLineHandling.Entitize, OmitXmlDeclaration = true
         });
-        var depth = source.Reader.Depth;
-        while (true)
+        try
         {
-            var reader = source.Reader;
-            if (reader.NodeType == XmlNodeType.Element)
+            var depth = source.Reader.Depth;
+            while (true)
             {
-                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "section" or "table-of-content" or "index-title") { HasIdentities = true; }
-                if (source.Is(OdfPackage.Text, "sequence") && reader.GetAttribute("ref-name", OdfPackage.Text) is not null) { HasIdentities = true; }
-                if (source.Is(OdfPackage.Text, "list"))
-                { Add(lists, source.ListPosition); }
-                if (source.Is(OdfPackage.Text, "note"))
-                { Add(notes, source.NotePosition); }
-                if (reader.NamespaceURI == OdfPackage.Office && reader.LocalName is "annotation" or "annotation-end")
-                { Add(annotations, source.AnnotationPosition); }
-                if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "p" or "h")
-                { Add(paragraphs, source.ParagraphPosition); }
-                await writer.WriteStartElementAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI).ConfigureAwait(false);
-                if (reader.MoveToFirstAttribute())
+                var reader = source.Reader;
+                if (attribution is not null && source.Is(OdfPackage.Office, "change-info") && reader.Depth == depth + 1)
+                { await attribution(source).ConfigureAwait(false); }
+                else if (reader.NodeType == XmlNodeType.Element)
                 {
-                    do
+                    if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "section" or "table-of-content" or "index-title") { HasIdentities = true; }
+                    if (source.Is(OdfPackage.Text, "sequence") && reader.GetAttribute("ref-name", OdfPackage.Text) is not null) { HasIdentities = true; }
+                    if (source.Is(OdfPackage.Text, "list"))
+                    { Add(lists, source.ListPosition); }
+                    if (source.Is(OdfPackage.Text, "note"))
+                    { Add(notes, source.NotePosition); }
+                    if (reader.NamespaceURI == OdfPackage.Office && reader.LocalName is "annotation" or "annotation-end")
+                    { Add(annotations, source.AnnotationPosition); }
+                    if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "p" or "h")
+                    { Add(paragraphs, source.ParagraphPosition); }
+                    await writer.WriteStartElementAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI).ConfigureAwait(false);
+                    if (reader.MoveToFirstAttribute())
                     {
-                        if (reader.NamespaceURI == "http://www.w3.org/XML/1998/namespace" && reader.LocalName == "id") { HasIdentities = true; }
-                        await writer.WriteAttributeStringAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI, reader.Value).ConfigureAwait(false);
-                    } while (reader.MoveToNextAttribute());
-                    reader.MoveToElement();
+                        do
+                        {
+                            if (reader.NamespaceURI == "http://www.w3.org/XML/1998/namespace" && reader.LocalName == "id") { HasIdentities = true; }
+                            await writer.WriteAttributeStringAsync(reader.Prefix, reader.LocalName, reader.NamespaceURI, reader.Value).ConfigureAwait(false);
+                        } while (reader.MoveToNextAttribute());
+                        reader.MoveToElement();
+                    }
+                    await WriteFormulaNamespaceAsync(reader, writer).ConfigureAwait(false);
+                    if (reader.IsEmptyElement)
+                    {
+                        await writer.WriteEndElementAsync().ConfigureAwait(false);
+                        if (reader.Depth == depth) { break; }
+                    }
                 }
-                await WriteFormulaNamespaceAsync(reader, writer).ConfigureAwait(false);
-                if (reader.IsEmptyElement)
+                else if (reader.NodeType == XmlNodeType.EndElement)
                 {
-                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    await writer.WriteFullEndElementAsync().ConfigureAwait(false);
                     if (reader.Depth == depth) { break; }
                 }
-            }
-            else if (reader.NodeType == XmlNodeType.EndElement)
-            {
-                await writer.WriteFullEndElementAsync().ConfigureAwait(false);
-                if (reader.Depth == depth) { break; }
-            }
-            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
-            {
-                int count;
-                while ((count = await source.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
                 {
-                    await writer.WriteStringAsync(new string(source.TextChunk(count))).ConfigureAwait(false);
+                    int count;
+                    while ((count = await source.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                    {
+                        await writer.WriteStringAsync(new string(source.TextChunk(count))).ConfigureAwait(false);
+                    }
                 }
+                if (!await source.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated source element is incomplete."); }
             }
-            if (!await source.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated source element is incomplete."); }
+            await writer.FlushAsync().ConfigureAwait(false);
         }
-        await writer.FlushAsync().ConfigureAwait(false);
+        catch
+        {
+            // Discard buffered XmlWriter cleanup after failure; it must not admit
+            // more storage or replace the original exception.
+            bytes.Abort(); throw;
+        }
     }
 
     private async Task WriteFormulaNamespaceAsync(XmlReader reader, XmlWriter writer)
@@ -121,10 +136,13 @@ internal sealed class OdtSourceSnapshot : IDisposable
     {
         private byte[] buffer = [];
         private int length;
+        private bool aborted;
         public int Capacity => buffer.Length;
+        public void Abort() => aborted = true;
         public Stream Open() => new MemoryStream(buffer, 0, length, false, false);
         public override ValueTask WriteAsync(ReadOnlyMemory<byte> value, CancellationToken token)
         {
+            if (aborted) { return ValueTask.CompletedTask; }
             owner.context.CancellationToken.ThrowIfCancellationRequested();
             if (value.Length > int.MaxValue - length)
             {
@@ -144,7 +162,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
             return ValueTask.CompletedTask;
         }
         public override Task WriteAsync(byte[] value, int offset, int count, CancellationToken token) => WriteAsync(value.AsMemory(offset, count), token).AsTask();
-        public override Task FlushAsync(CancellationToken token) { owner.context.CancellationToken.ThrowIfCancellationRequested(); return Task.CompletedTask; }
+        public override Task FlushAsync(CancellationToken token) { if (!aborted) { owner.context.CancellationToken.ThrowIfCancellationRequested(); } return Task.CompletedTask; }
         public override bool CanRead => false;
         public override bool CanWrite => true;
         public override bool CanSeek => false;

@@ -347,7 +347,9 @@ public static class ContentExpectations
             var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
             if (main is null) { return; }
             var document = ReadXml(main);
-            var paragraphs = document.Descendants(w + "p").Select(ParagraphText).ToArray();
+            var paragraphs = document.Descendants(w + "del").Any()
+                ? DocumentRevisionHistory.Read(packagePath).AcceptedParagraphs.ToArray()
+                : document.Descendants(w + "p").Select(ParagraphText).ToArray();
             if (intent.TryGetProperty("languages", out var languages)) { errors.AddRange(LanguageExpectations.Check(packagePath, languages)); }
             if (intent.TryGetProperty("runFormatting", out var runFormatting)) { errors.AddRange(RunFormattingExpectations.Check(packagePath, runFormatting)); }
             if (intent.TryGetProperty("paragraphFormatting", out var paragraphFormatting)) { errors.AddRange(ParagraphFormattingExpectations.Check(packagePath, paragraphFormatting)); }

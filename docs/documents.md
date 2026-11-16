@@ -350,22 +350,26 @@ diagnosed fallback: extra starts become points and extra ends are omitted. Comme
 headers/footers or other comments, block content beyond paragraphs/lists, box geometry, initially
 open boxes and authored date display captions require diagnosed omission.
 
-## Tracked insertions
+## Tracked changes
 
-Insertions in the main story and note bodies retain authored creator/date attribution and editable
-native revisions. Paragraph-mark tracking preserves joins when an insertion crosses paragraphs or
-contains whole paragraphs. Repeated cells receive fresh native records. Attribution uses the
+Insertions and paragraph-based deletions in the main story and note bodies retain authored
+creator/date attribution and editable native revisions. Paragraph marks preserve current joins and
+restored breaks, including whole paragraphs and repeated cells. Deleted text remains inactive;
+supported spans, links, fields and PNG/JPEG pictures use the ordinary content writer. Each deletion
+body is retained once under admission and replayed for its occurrences. Attribution uses the
 [comment metadata limits](#comments), without invented authors or timezones.
 
 One source change can produce several native records for runs and paragraph marks; editing them
 individually does not preserve the source change as one atomic operation. The authored
 `text:track-changes` flag controls future edits, independently of existing history; its ODF default
 is true. Change marks without declarations in their enclosing text scope are ignored under ODF rules.
+Editors may add their required caret paragraph when the entire current story is empty.
 
-Deletions, formatting history, comments on changes, tracking in comments/header/footer scopes,
-table/cell/section structure and inserted paragraph layout history require diagnosed omission.
-Ranges must balance within an independent story. Repeats crossing range boundaries, overlapping
-paragraph-mark attributions and empty/unattached insertion definitions require diagnosed fallback.
+Formatting history, comments on changes, tracking in comments/header/footer scopes, nested or
+overlapping insertion/deletion history, structural table/list/section history, heading/layout history
+and distinct historical paragraph formats require diagnosed fallback. Deleted bookmark, note and
+variable bindings require omission. Ranges must balance within an independent story; ranges crossing
+repeats, overlapping paragraph-mark attributions and empty/unattached definitions require fallback.
 
 ## Fields, properties and indexes
 
@@ -421,7 +425,7 @@ page-continuation and database fields instead retain literal caches with loss wa
 misleading live instruction. Their caches preserve exact characters and surrounding formatting;
 nested markup and invalid fixed flags still fail. Do not use lossy mode when arbitrary text
 retention is required.
-Deletion/formatting history, equations, embedded objects, user-context/database fields and general computed
+Formatting history, equations, embedded objects, user-context/database fields and general computed
 dataflow remain unsupported. Safe rejection does not establish feature support.
 
 Styles, numbering, bookmarks, layouts, stories, note/revision identities, properties and field plans have
