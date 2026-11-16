@@ -79,6 +79,32 @@ public sealed class DocumentDeletionIntentTests(DocumentDeletionIntentFixture fi
     });
 
     [Fact]
+    public async Task ADeletedFinalMarkExposesTheUnwantedCaretParagraphWithinItsOwnScope()
+    {
+        foreach (var cell in new[] { false, true })
+        {
+            const string content = "<text:p>before</text:p><text:change text:change-id=\"d\"/>";
+            var body = cell ? "<table:table><table:table-column table:number-columns-repeated=\"2\"/><table:table-row><table:table-cell>" + content + "</table:table-cell><table:table-cell><text:p>after</text:p></table:table-cell></table:table-row></table:table>" : content;
+            using var input = DocumentInsertionTests.Source(body, DocumentDeletionTests.Deletion("<text:p>first</text:p><text:p>last</text:p>"), null);
+            await DocumentOutputAssertions.Inspect(await TextDocumentConversionTests.ConvertBytes(input), path =>
+            {
+                var prior = DocumentRevisionHistory.Read(path).RejectedParagraphs;
+                using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+                {
+                    var xml = TextDocumentConversionTests.Read(zip, "word/document.xml");
+                    var mark = xml.Descendants(W + "p").First().Element(W + "pPr")?.Element(W + "rPr")?.Element(W + "del") ?? throw new InvalidDataException(); mark.Remove();
+                    var last = xml.Descendants(W + "p").Single(p => p.Descendants(W + "delText").Any(t => t.Value == "last"));
+                    var properties = last.Element(W + "pPr") ?? throw new InvalidDataException();
+                    if (properties.Element(W + "rPr") is not { } run) { run = new(W + "rPr"); properties.Add(run); }
+                    run.Add(mark); Write(zip, "word/document.xml", xml);
+                }
+                Assert.Empty(TargetValidation.Validate(path)); var history = DocumentRevisionHistory.Read(path); Assert.Empty(history.Errors);
+                Assert.Equal(prior, history.RejectedParagraphs); Assert.Equal(cell ? new[] { "before", "", "after" } : ["before", ""], history.AcceptedParagraphs);
+            });
+        }
+    }
+
+    [Fact]
     public Task FreshIdentityRenumberingAndEquivalentDeletedRunSplitsKeepHistoryMeaning() => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))

@@ -69,8 +69,12 @@ public static class DocumentRevisionHistory
             tracking = value is not ("false" or "0" or "off");
         }
         var atoms = new List<RevisionAtom>(); var pending = new StringBuilder(); IReadOnlyList<RevisionAnnotation>? pendingChanges = null;
+        var scopeEnds = new List<int>(); XElement? scope = null;
         foreach (var original in content.Descendants(W + "p"))
         {
+            var nextScope = original.Ancestors().FirstOrDefault(n => n.Name.Namespace == W && n.Name.LocalName is "tc" or "footnote" or "endnote" or "comment" or "hdr" or "ftr" or "body");
+            if (scope is not null && scope != nextScope) { scopeEnds.Add(atoms.Count); }
+            scope = nextScope;
             var paragraph = new XElement(original);
             DocumentText.DecodeDeletedText(paragraph);
             foreach (var item in DocumentText.Walk(paragraph))
@@ -90,6 +94,7 @@ public static class DocumentRevisionHistory
             }
             Add(new("paragraph", "", Annotations(paragraph.Element(W + "pPr")?.Element(W + "rPr")?.Elements().Where(IsRevision) ?? [])));
         }
+        scopeEnds.Add(atoms.Count);
         return new(tracking, Project("del"), Project("ins"), atoms, errors);
         XDocument Load(string path) { using var stream = (zip.GetEntry(path) ?? throw new InvalidDataException("Missing revision package part.")).Open(); return XDocument.Load(stream); }
         void Add(RevisionAtom atom)
@@ -108,15 +113,23 @@ public static class DocumentRevisionHistory
         }
         string[] Project(string omitted)
         {
-            var result = new List<string>(); var paragraph = new StringBuilder(); var objectRetained = false;
-            foreach (var atom in atoms)
+            var result = new List<string>(); var paragraph = new StringBuilder(); var objectRetained = false; var removedMark = false; var boundary = 0;
+            for (var i = 0; i < atoms.Count; i++)
             {
-                if (atom.Changes.Any(c => c.Kind == omitted)) { continue; }
-                if (atom.Kind == "text") { paragraph.Append(atom.Text); }
-                else if (atom.Kind == "paragraph") { result.Add(paragraph.ToString()); paragraph.Clear(); objectRetained = false; }
-                else { objectRetained = true; }
+                var atom = atoms[i]; var skip = atom.Changes.Any(c => c.Kind == omitted);
+                if (atom.Kind == "paragraph") { removedMark = skip; }
+                if (!skip)
+                {
+                    if (atom.Kind == "text") { paragraph.Append(atom.Text); }
+                    else if (atom.Kind == "paragraph") { result.Add(paragraph.ToString()); paragraph.Clear(); objectRetained = false; }
+                    else { objectRetained = true; }
+                }
+                if (i + 1 != scopeEnds[boundary]) { continue; }
+                // A deleted terminal mark has no following paragraph to absorb it.
+                // Word retains the final caret paragraph, separately in each cell/story.
+                if (paragraph.Length != 0 || objectRetained || omitted == "del" && removedMark) { result.Add(paragraph.ToString()); }
+                paragraph.Clear(); objectRetained = false; removedMark = false; boundary++;
             }
-            if (paragraph.Length != 0 || objectRetained) { result.Add(paragraph.ToString()); }
             return result.ToArray();
         }
     }
