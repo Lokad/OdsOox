@@ -317,8 +317,18 @@ size/aspect fallback is diagnosed and requires raster data. An SVG-only frame wi
 dimensions or explicit cell endpoints is diagnosed and omitted. Names/title/description and inherited mirrors survive.
 Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
 The native multiplier preserves encoded pixel alpha, media bytes and geometry.
-External images, drawing shapes/groups/charts/objects, cropping, transforms, other effects and picture
+External images, drawing groups/charts/objects, cropping, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
+
+Rectangles, circular rounded corners, full ellipses and straight lines map to native vector shapes.
+Sheet, cell and cell-paragraph placements share picture anchoring, stacking and repeat rules.
+Explicit solid/no-fill and solid/no-stroke policies retain RGB, fill opacity and line width;
+unqualified application paint defaults require loss permission. Paragraphs, styled spans, explicit
+spaces, tabs and line breaks retain text, supported script fonts and alignment/insets. Shape
+paragraphs can exceed the cell text bound under admission. Physical corner radii use native guides
+that survive resizing in Excel; Calc misinterprets these guides. Labels use the existing font
+profile; automatic text color needs diagnosed fixed-color fallback. Partial ellipses, elliptical
+corners, text hyperlinks, richer text/layout and additional paint effects remain unmapped.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility and supported paragraph alignment survive. Empty notes do not invent

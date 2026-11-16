@@ -16,7 +16,7 @@ internal sealed record NativeWorksheet(string Main, XDocument Styles, XDocument 
 
     public static XDocument? ReadSheet(ZipArchive zip, string name, List<string> errors) => Bind(zip, name, errors)?.Sheet;
 
-    public static (string Main, XDocument Workbook, XDocument Sheet)? Bind(ZipArchive zip, string name, List<string> errors)
+    public static (string Main, XDocument Workbook, string Part, XDocument Sheet)? Bind(ZipArchive zip, string name, List<string> errors)
     {
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
@@ -26,7 +26,7 @@ internal sealed record NativeWorksheet(string Main, XDocument Styles, XDocument 
         if (selected.Length != 1 || (string?)selected[0].Attribute(r + "id") is not { } id)
         { errors.Add("The intended formatting worksheet is missing or ambiguous."); return null; }
         var part = DocumentPackage.RelatedPart(zip, main, "worksheet", id, errors, true);
-        return part is null ? null : (main, workbook, Part(zip, part));
+        return part is null ? null : (main, workbook, part, Part(zip, part));
     }
 
     private static XDocument Part(ZipArchive zip, string path)

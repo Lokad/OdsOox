@@ -1,0 +1,157 @@
+{
+  "license": "MIT; original authored vector geometry, paint and text intent, independent of converter serialization.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Shapes",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Independent cells"
+        }
+      }
+    },
+    "geometry": {
+      "sheet": "Shapes",
+      "shapes": [
+        {
+          "name": "Box",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            720000
+          ],
+          "fill": {
+            "color": "FFCCCC",
+            "opacity": 50000
+          },
+          "stroke": {
+            "color": "0000FF",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Box label",
+              "alignment": "ctr",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 4,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "112233"
+                },
+                {
+                  "start": 4,
+                  "length": 5,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": true,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "ctr",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "title": "Box title",
+          "description": "Geometry and styled label"
+        },
+        {
+          "name": "Oval",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            2520000,
+            360000
+          ],
+          "extent": [
+            1440000,
+            720000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "Oval",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 4,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Rounded",
+          "anchor": "absolute",
+          "geometry": "roundRect",
+          "position": [
+            360000,
+            1440000
+          ],
+          "extent": [
+            1800000,
+            720000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [],
+          "cornerRadius": 180000
+        },
+        {
+          "name": "Diagonal",
+          "anchor": "absolute",
+          "geometry": "line",
+          "position": [
+            2520000,
+            1440000
+          ],
+          "extent": [
+            1440000,
+            720000
+          ],
+          "fill": null,
+          "stroke": {
+            "color": "FF0000",
+            "opacity": 100000
+          },
+          "strokeWidth": 25400,
+          "paragraphs": []
+        }
+      ]
+    }
+  }
+}

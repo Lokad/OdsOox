@@ -48,6 +48,7 @@ internal sealed record StylePatch
     public bool? PictureFlipHorizontal { get; init; }
     public bool? PictureFlipVertical { get; init; }
     public int? PictureOpacity { get; init; }
+    public SpreadsheetShapeFormat Shape { get; init; } = SpreadsheetShapeFormat.Empty;
 
     public StylePatch Overlay(StylePatch child) => new()
     {
@@ -64,7 +65,7 @@ internal sealed record StylePatch
         Direction = child.Direction ?? Direction,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
-        PictureOpacity = child.PictureOpacity ?? PictureOpacity
+        PictureOpacity = child.PictureOpacity ?? PictureOpacity, Shape = Shape.Overlay(child.Shape)
     };
 }
 

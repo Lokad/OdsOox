@@ -158,7 +158,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection, SheetGeometry geometry, bool rightToLeft)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetDrawings pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection, SheetGeometry geometry, bool rightToLeft)
     {
         context.Part = "content.xml";
         using var conditions = new SheetConditions(styles, geometry, budget, context);
@@ -231,8 +231,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     while (await xml.ReadAsync().ConfigureAwait(false))
                     {
                         if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == shapesDepth) { break; }
-                        if (xml.Is(OdsPictureReader.Draw, "frame"))
-                        { await new OdsPictureReader(images, styles, budget, context).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
+                        if (reader.NamespaceURI == OdsDrawingReader.Draw && reader.LocalName is "frame" or "rect" or "ellipse" or "line")
+                        { await new OdsDrawingReader(images, styles, budget, context).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
                         else if (reader.NodeType == XmlNodeType.Element)
                         { context.Unsupported("This worksheet shape has no native preservation mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                         else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in worksheet shapes."); }
@@ -298,7 +298,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         await conditions.WriteAsync(output).ConfigureAwait(false);
     }
 
-    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetPictures pictures, SheetComments comments, string sheet, SheetValidations bindings)
+    private async Task ReadRowAsync(XmlPart xml, RowBuffer row, int rowNumber, int rowRepeat, SheetDrawings pictures, SheetComments comments, string sheet, SheetValidations bindings)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth;
@@ -335,7 +335,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows, SheetPictures pictures, SheetComments comments, string sheet)
+    private async Task ReadCellAsync(XmlPart xml, RowBuffer row, int column, int repeat, int rowNumber, int rows, SheetDrawings pictures, SheetComments comments, string sheet)
     {
         var formula = formulas.ReadCell(xml);
         if (formula is { } compiled) { row.Retain(compiled.Expression.Length); }
@@ -391,7 +391,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         xml.CheckAttributes((Office, "value-type"), (Office, "value"), (Office, "boolean-value"),
             (Office, "string-value"), (Office, "date-value"), (Office, "time-value"), (Office, "currency"), (Table, "number-columns-repeated"),
             (Table, "number-columns-spanned"), (Table, "number-rows-spanned"), (Table, "style-name"), (Table, "formula"), (Table, "content-validation-name"), (Table, "protected"), (CalcExtension, "value-type"));
-        var text = new CellTextBuilder(row, context);
+        var text = new CellTextBuilder(row, context, 32767);
         var keepRuns = true;
         var paragraphs = 0;
         if (!xml.Reader.IsEmptyElement)
@@ -403,12 +403,12 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 if (xml.Is(Text, "p") && xml.Reader.Depth == depth + 1)
                 {
                     if (paragraphs++ != 0) { text.Append("\n"); }
-                    await ReadParagraphAsync(xml, text, row, comments, column, rowNumber, repeat, rows).ConfigureAwait(false);
+                    await ReadParagraphAsync(xml, text, row, comments, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false);
                 }
                 else if (xml.Is(Office, "annotation") && xml.Reader.Depth == depth + 1)
                 { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, repeat, rows).ConfigureAwait(false); }
-                else if (xml.Is(OdsPictureReader.Draw, "frame") && xml.Reader.Depth == depth + 1)
-                { await new OdsPictureReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
+                else if (xml.Reader.NamespaceURI == OdsDrawingReader.Draw && xml.Reader.LocalName is "frame" or "rect" or "ellipse" or "line" && xml.Reader.Depth == depth + 1)
+                { await new OdsDrawingReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
                     context.Unsupported("A cell feature is outside the supported profile.");
@@ -496,7 +496,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         row.Add(new(column, repeat, kind, value, style, kind == CellKind.String && keepRuns ? text.RetainRuns() : [], currency, sourceValue, formula, text.ResolveLink(kind, value)));
     }
 
-    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments, int column, int rowNumber, int columns, int rows)
+    private async Task ReadParagraphAsync(XmlPart xml, CellTextBuilder text, RowBuffer row, SheetComments comments, SheetDrawings pictures, string sheet, int column, int rowNumber, int columns, int rows)
     {
         text.BeginParagraph();
         xml.CheckAttributes();
@@ -516,27 +516,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, columns, rows).ConfigureAwait(false); }
             else if (xml.Is(Office, "annotation-end"))
             { context.Unsupported("Annotation text ranges have no cell-note mapping; the note remains attached to its starting cell."); await xml.SkipElementAsync().ConfigureAwait(false); }
-            else if (xml.Is(Text, "s"))
-            {
-                var repeat = Repetitions(reader.GetAttribute("c", Text), MaxText);
-                if (repeat > MaxText - text.Length) { FormatLimit("The string exceeds the XLSX cell text bound."); }
-                xml.CheckAttributes((Text, "c"));
-                text.Spaces(repeat);
-                await RequireEmptyAsync(xml).ConfigureAwait(false);
-            }
-            else if (xml.Is(Text, "tab") || xml.Is(Text, "line-break"))
-            {
-                text.Append(xml.Is(Text, "tab") ? "\t" : "\n");
-                xml.CheckAttributes();
-                await RequireEmptyAsync(xml).ConfigureAwait(false);
-            }
-            else if (xml.Is(Text, "span"))
-            {
-                var name = reader.GetAttribute("style-name", Text);
-                xml.CheckAttributes((Text, "style-name"));
-                var patch = name is null ? new FontPatch() : styles.TextPatch(name);
-                if (!reader.IsEmptyElement) { text.Enter(reader.Depth, patch); }
-            }
+            else if (reader.NamespaceURI == OdsDrawingReader.Draw && reader.LocalName is "frame" or "rect" or "ellipse" or "line")
+            { await new OdsDrawingReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, columns, rows).ConfigureAwait(false); }
+            else if (await OdsTextTokens.ReadAsync(xml, text, styles, context).ConfigureAwait(false)) { }
             else if (xml.Is(Text, "a"))
             {
                 const string xlink = "http://www.w3.org/1999/xlink";
@@ -558,34 +540,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task RequireEmptyAsync(XmlPart xml)
-    {
-        if (xml.Reader.IsEmptyElement) { return; }
-        var depth = xml.Reader.Depth;
-        while (await xml.ReadAsync().ConfigureAwait(false))
-        {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("This OpenDocument element must be empty."); }
-        }
-    }
-
-    private int Repetitions(string? value, int maximum)
-    {
-        if (value is null) { return 1; }
-        var digits = value.AsSpan().Trim();
-        if (digits.StartsWith("+")) { digits = digits[1..]; }
-        if (digits.Length == 0 || digits.IndexOfAnyExcept("0123456789") >= 0)
-        {
-            context.Invalid("A repeat count must be a positive integer.");
-        }
-        if (!int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
-        {
-            FormatLimit("A repeat count exceeds an XLSX format bound.");
-        }
-        if (count < 1) { context.Invalid("A repeat count must be positive."); }
-        if (count > maximum) { FormatLimit("A repeat count exceeds an XLSX format bound."); }
-        return count;
-    }
+    private Task RequireEmptyAsync(XmlPart xml) => OdsTextTokens.RequireEmptyAsync(xml, context);
+    private int Repetitions(string? value, int maximum) => OdsTextTokens.Repetitions(value, maximum, context);
 
     private bool ReadVisibility(string? value, bool mappedFilter)
     {

@@ -96,7 +96,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         StyleFamily.Cell => property is "text-properties" or "table-cell-properties" or "paragraph-properties",
                         StyleFamily.Text => property == "text-properties",
                         StyleFamily.Paragraph => property is "text-properties" or "paragraph-properties",
-                        StyleFamily.Graphic => property == "graphic-properties",
+                        StyleFamily.Graphic => property is "graphic-properties" or "text-properties" or "paragraph-properties",
                         StyleFamily.Row => property == "table-row-properties",
                         StyleFamily.Column => property == "table-column-properties", StyleFamily.Table => property == "table-properties", _ => false
                     };
@@ -122,6 +122,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         var patch = new StylePatch();
         var font = new FontPatch { Latin = new() { StylesDocument = document } };
         BorderSide? allBorders = null;
+        long? allShapePadding = null;
         var breakSeen = false;
         if (xml.Reader.MoveToFirstAttribute())
         {
@@ -151,7 +152,35 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 }
                 else if (property == "graphic-properties")
                 {
-                    if (ns == Draw && name == "image-opacity") { patch = patch with { PictureOpacity = OdfOpacity.Read(value, context) }; }
+                    if (ns == Draw && name is "fill" or "stroke")
+                    {
+                        var kind = name == "fill" ? Enum(value, "none", "solid", "bitmap", "gradient", "hatch") : Enum(value, "none", "solid", "dash");
+                        if (kind is not ("none" or "solid")) { UnsupportedProperty(); }
+                        patch = patch with { Shape = name == "fill" ? patch.Shape with { Fill = kind } : patch.Shape with { Stroke = kind } };
+                    }
+                    else if (ns == Draw && name == "fill-color") { patch = patch with { Shape = patch.Shape with { FillColor = Color(value) } }; }
+                    else if (ns == Svg && name == "stroke-color") { patch = patch with { Shape = patch.Shape with { StrokeColor = Color(value) } }; }
+                    else if (ns == Draw && name == "opacity") { patch = patch with { Shape = patch.Shape with { FillOpacity = OdfOpacity.Read(value, context) } }; }
+                    else if (ns == Svg && name == "stroke-width")
+                    {
+                        var width = OdsDrawingLength.Read(value, false, context);
+                        if (width > 20116800) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The shape line exceeds the native width bound."); }
+                        patch = patch with { Shape = patch.Shape with { StrokeWidth = width } };
+                    }
+                    else if (ns == Draw && name == "textarea-vertical-align")
+                    { patch = patch with { Shape = patch.Shape with { Vertical = Enum(value, "top", "middle", "bottom", "justify") } }; }
+                    else if (ns == Fo && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")
+                    {
+                        var size = OdsDrawingLength.Read(value, false, context);
+                        if (size > int.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The shape text inset exceeds the native coordinate bound."); }
+                        if (name == "padding") { allShapePadding = size; }
+                        else { patch = patch with { Shape = name switch
+                        {
+                            "padding-left" => patch.Shape with { Left = size }, "padding-right" => patch.Shape with { Right = size },
+                            "padding-top" => patch.Shape with { Top = size }, _ => patch.Shape with { Bottom = size }
+                        } }; }
+                    }
+                    else if (ns == Draw && name == "image-opacity") { patch = patch with { PictureOpacity = OdfOpacity.Read(value, context) }; }
                     else if (ns == Style && name == "mirror")
                     {
                         if (value is not ("none" or "horizontal" or "vertical" or "horizontal vertical" or "vertical horizontal"))
@@ -159,9 +188,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         patch = patch with { PictureFlipHorizontal = value is "horizontal" or "horizontal vertical" or "vertical horizontal",
                             PictureFlipVertical = value is "vertical" or "horizontal vertical" or "vertical horizontal" };
                     }
-                    else if (ns == Draw && name is "fill" or "stroke" && value == "none"
-                        || ns == Draw && name == "opacity" && value == "100%"
-                        || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
+                    else if (ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
                         || ns == Style && name == "print-content" && Boolean(value)
                         || ns == Style && name == "wrap" && value is "none" or "run-through") { }
                     else { UnsupportedProperty(); }
@@ -232,7 +259,9 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         return patch with
         {
             Font = font, Left = patch.Left ?? allBorders, Right = patch.Right ?? allBorders,
-            Top = patch.Top ?? allBorders, Bottom = patch.Bottom ?? allBorders
+            Top = patch.Top ?? allBorders, Bottom = patch.Bottom ?? allBorders,
+            Shape = allShapePadding is null ? patch.Shape : patch.Shape with
+            { Left = patch.Shape.Left ?? allShapePadding, Right = patch.Shape.Right ?? allShapePadding, Top = patch.Shape.Top ?? allShapePadding, Bottom = patch.Shape.Bottom ?? allShapePadding }
         };
 
         void UnsupportedProperty() => xml.Unsupported("This source style property has no preservation mapping.");

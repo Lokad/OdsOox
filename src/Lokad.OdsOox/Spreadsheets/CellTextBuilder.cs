@@ -2,7 +2,7 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
-internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context)
+internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context, int maximumLength)
 {
     private static readonly FontPatch EmptyFont = FontPatch.Empty;
     private readonly StringBuilder text = new();
@@ -17,6 +17,7 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context)
     private int linkedCharacters;
     private int? linkDepth;
     public int Length => text.Length;
+    public int MaximumLength => maximumLength;
     public bool HasFormatting => runs.Any(r => r.Font != EmptyFont);
 
     public void BeginParagraph() { pendingSpace = null; paragraphContent = false; }
@@ -88,7 +89,15 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context)
         FlushSpace();
         CheckLength(count);
         AddRun(count, font, link);
-        text.Append(' ', count);
+        if (count <= 32767) { text.Append(' ', count); }
+        else
+        {
+            while (count != 0)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var chunk = Math.Min(count, 8192); text.Append(' ', chunk); count -= chunk;
+            }
+        }
         paragraphContent = true;
     }
 
@@ -142,9 +151,11 @@ internal sealed class CellTextBuilder(RowBuffer row, ConversionContext context)
 
     private void CheckLength(int count)
     {
-        if (count > 32767 - text.Length)
+        if (count > maximumLength - text.Length)
         {
-            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The string exceeds the XLSX cell text bound.");
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                maximumLength == 32767 ? "The string exceeds the XLSX cell text bound." : "The drawing paragraph exceeds the managed string bound.");
         }
+        row.AdmitTextBuffer(checked(text.Length + count));
     }
 }

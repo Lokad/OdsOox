@@ -8,7 +8,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
 {
     private const string Dc = "http://purl.org/dc/elements/1.1/";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
-    private const string Draw = OdsPictureReader.Draw;
+    private const string Draw = OdsDrawingReader.Draw;
     private const string Text = OdfPackage.Text;
     private const string Office = OdfPackage.Office;
 
@@ -27,7 +27,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
         xml.CheckAttributes((Office, "display"), (Office, "name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
             (Draw, "style-name"), (Draw, "text-style-name"));
-        var text = new CellTextBuilder(scratch, context);
+        var text = new CellTextBuilder(scratch, context, 32767);
         text.Enter(-1, basePatch.Font);
         string? author = null; string? alignment = null; var paragraphs = 0;
         var depth = r.Depth;

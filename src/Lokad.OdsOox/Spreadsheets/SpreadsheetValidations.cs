@@ -231,7 +231,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         if (error) { xml.CheckAttributes((Table, "display"), (Table, "title"), (Table, "message-type")); }
         else { xml.CheckAttributes((Table, "display"), (Table, "title")); }
         using var buffer = new RowBuffer(budget, context);
-        var text = new CellTextBuilder(buffer, context);
+        var text = new CellTextBuilder(buffer, context, 32767);
         // Office's base SpreadsheetML profile limits errors to 224, prompts to 255.
         var maximum = error ? 224 : 255;
         var depth = reader.Depth; var paragraphs = 0; int? paragraphDepth = null;

@@ -15,6 +15,7 @@ Names below use the suffix `.ods.xml`.
 | Source | Independent intent |
 | --- | --- |
 | empty-scripts | Original cells under empty script/event registries; shared `empty-scripts-expectations.json` |
+| basic-shapes | Native rectangle/ellipse/line geometry, physical rounded corners, paint, metadata and styled labels; independent cell and drawing intents in `basic-shapes-expectations.json` |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |
 | fractions | Fixed/improper/mixed fractions, independent variable limits and alignment; scoped styles, formula caches and percentage/currency units have separate intents |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |

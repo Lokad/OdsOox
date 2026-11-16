@@ -4,26 +4,37 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
-    private const long MaxCoordinate = 27273042316900;
-    private const long MinCoordinate = -27273042329600;
 
-    public async Task ReadAsync(XmlPart xml, SheetPictures pictures, string sheet, int column, int row, int columns, int rows)
+    public async Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
         using var memory = context.Reserve(budget, 65536);
         var r = xml.Reader;
-        var name = r.GetAttribute("name", Draw) ?? "Picture";
+        var source = r.LocalName;
+        var shape = source != "frame";
+        var line = source == "line";
+        var name = r.GetAttribute("name", Draw) ?? (shape ? "Shape" : "Picture");
         var style = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
+        var paragraphStyle = shape ? r.GetAttribute("text-style-name", Draw) : null;
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
         long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L);
         context.Grow(memory, checked(65536 + owned));
         var x = Length("x", true) ?? 0; var y = Length("y", true) ?? 0;
-        PictureMarker? start = column == 0 ? null : new(column - 1, row - 1, x, y);
-        PictureMarker? end = null;
+        long? lineWidth = null, lineHeight = null;
+        var flipHorizontal = !shape && style.PictureFlipHorizontal == true; var flipVertical = !shape && style.PictureFlipVertical == true;
+        if (line)
+        {
+            var x1 = Endpoint("x1"); var y1 = Endpoint("y1"); var x2 = Endpoint("x2"); var y2 = Endpoint("y2");
+            x = Math.Min(x1, x2); y = Math.Min(y1, y2); lineWidth = checked(Math.Max(x1, x2) - x); lineHeight = checked(Math.Max(y1, y2) - y);
+            lineWidth = OdsDrawingLength.Round(lineWidth.Value, false, context); lineHeight = OdsDrawingLength.Round(lineHeight.Value, false, context);
+            flipHorizontal ^= x2 < x1; flipVertical ^= y2 < y1;
+        }
+        DrawingMarker? start = column == 0 ? null : new(column - 1, row - 1, x, y);
+        DrawingMarker? end = null;
         if (endText is not null)
         {
             if (start is null) { context.Unsupported("A sheet-level image has an endpoint without a starting cell; its fixed extent is retained."); }
@@ -32,7 +43,7 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
                 var endX = r.GetAttribute("end-x", OdfPackage.Table);
                 var endY = r.GetAttribute("end-y", OdfPackage.Table);
                 if (endX is null || endY is null) { context.Invalid("A cell-resizing picture requires both endpoint offsets."); }
-                end = new PictureMarker(point.Column - 1, point.Row - 1, Measure(endX, true) ?? 0, Measure(endY, true) ?? 0)
+                end = new DrawingMarker(point.Column - 1, point.Row - 1, Measure(endX, true) ?? 0, Measure(endY, true) ?? 0)
                 { AbsoluteColumn = point.AbsoluteColumn, AbsoluteRow = point.AbsoluteRow };
                 if (end.Value.Column < start.Value.Column || end.Value.Row < start.Value.Row
                     || end.Value.Column == start.Value.Column && end.Value.X < x
@@ -43,8 +54,9 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
         else if (r.GetAttribute("end-x", OdfPackage.Table) is not null || r.GetAttribute("end-y", OdfPackage.Table) is not null)
         { context.Invalid("Image endpoint offsets require an endpoint cell."); }
         // ODF 19.636/19.637: explicit cell endpoints supersede the shape size attributes.
-        var width = end is null ? Length("width", false) : null;
-        var height = end is null ? Length("height", false) : null;
+        var width = end is null ? lineWidth ?? Length("width", false) : null;
+        var height = end is null ? lineHeight ?? Length("height", false) : null;
+        var radius = shape && r.GetAttribute("corner-radius", Draw) is { } corner ? Measure(corner, false) : null;
         var zText = r.GetAttribute("z-index", Draw); uint order = 0;
         if (zText is not null && !uint.TryParse(zText.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out order))
         { Limit("The image stacking order exceeds the native unsigned integer range."); }
@@ -53,11 +65,19 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
         { context.Unsupported("This spreadsheet image anchor policy has no qualified mapping; its physical worksheet anchor is retained."); }
         if (r.GetAttribute("anchor-page-number", OdfPackage.Text) is not null)
         { context.Unsupported("A physical print-page image anchor has no native worksheet mapping; its sheet position is retained."); }
-        xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
-            (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
+        List<(string Namespace, string Name)> attributes = [(Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
             (OdfPackage.Table, "end-cell-address"), (OdfPackage.Table, "end-x"), (OdfPackage.Table, "end-y"),
-            (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"));
-        var representations = new ImageRepresentations(); string? title = null, description = null;
+            (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number")];
+        if (line) { attributes.AddRange([(Svg, "x1"), (Svg, "y1"), (Svg, "x2"), (Svg, "y2")]); }
+        else { attributes.AddRange([(Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height")]); }
+        if (shape) { attributes.Add((Draw, "text-style-name")); }
+        if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
+        xml.CheckAttributes(attributes.ToArray());
+        string? title = null, description = null;
+        if (shape) { await ReadShapeAsync().ConfigureAwait(false); return; }
+        if (style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none"))
+        { context.Unsupported("Graphic fill or stroke on an image frame has no qualified mapping; the original image is retained."); }
+        var representations = new ImageRepresentations();
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -113,35 +133,86 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
         var intrinsicX = metrics.Width * 914400m / metrics.DpiX; var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        pictures.Add(new(image, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
-            style.PictureFlipHorizontal == true, style.PictureFlipVertical == true, style.PictureOpacity ?? 100000), columns, rows);
+        pictures.Add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000), name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+            style.PictureFlipHorizontal == true, style.PictureFlipVertical == true), columns, rows);
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
-        long? Measure(string value, bool negative)
-        {
-            var text = value.AsSpan().Trim();
-            var factor = OdfLexical.LengthUnit(text) switch
-            {
-                OdfLengthUnit.Inch => 914400m, OdfLengthUnit.Centimeter => 360000m, OdfLengthUnit.Millimeter => 36000m,
-                OdfLengthUnit.Point => 12700m, OdfLengthUnit.Pica => 152400m, _ => 0m
-            };
-            if (factor == 0) { context.Unsupported("Relative or unknown image lengths have no qualified mapping; intrinsic sizes or zero offsets are used."); return null; }
-            var lexical = text[..^2];
-            var syntax = OdfLexical.SignedDecimal(lexical, context.CancellationToken);
-            if (syntax == DecimalSyntax.Invalid) { context.Invalid("An image length is malformed."); }
-            if (syntax == DecimalSyntax.MissingDigits) { context.Invalid("An image length requires a number."); }
-            if (!decimal.TryParse(lexical, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
-                || number < MinCoordinate / factor || number > MaxCoordinate / factor)
-            { Limit("An image length exceeds the native coordinate range."); }
-            return Coordinate(number * factor, negative);
-        }
-        long Coordinate(decimal value, bool negative)
-        {
-            if (!negative && value < 0) { context.Invalid("An image size must not be negative."); }
-            if (value < MinCoordinate || value > MaxCoordinate) { Limit("An image length exceeds the native coordinate range."); }
-            return (long)decimal.Round(value, 0, MidpointRounding.AwayFromZero);
-        }
+        long? Measure(string value, bool negative) => OdsDrawingLength.Read(value, negative, context);
+        long Coordinate(decimal value, bool negative) => OdsDrawingLength.Round(value, negative, context);
         void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
+        long Endpoint(string attribute)
+        {
+            var raw = r.GetAttribute(attribute, Svg);
+            if (raw is null) { context.Invalid("A line requires all four endpoint coordinates."); }
+            return Measure(raw, true) ?? 0;
+        }
+        async Task ReadShapeAsync()
+        {
+            using var scratch = new RowBuffer(budget, context);
+            List<DrawingParagraph> paragraphs = [];
+            var baseParagraph = styles.Layout(StyleFamily.Paragraph, paragraphStyle);
+            var depth = r.Depth;
+            if (!r.IsEmptyElement)
+            {
+                while (await xml.ReadAsync().ConfigureAwait(false))
+                {
+                    if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+                    if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
+                    {
+                        var isTitle = xml.Is(Svg, "title");
+                        if (isTitle ? title is not null : description is not null) { context.Invalid("Drawing alternative metadata is duplicated."); }
+                        var text = await MetadataAsync().ConfigureAwait(false);
+                        if (isTitle) { title = text; } else { description = text; }
+                    }
+                    else if (xml.Is(OdfPackage.Text, "p"))
+                    {
+                        scratch.Retain(512);
+                        var local = r.GetAttribute("style-name", OdfPackage.Text);
+                        var paragraph = local is null ? baseParagraph : baseParagraph.Overlay(styles.Layout(StyleFamily.Paragraph, local));
+                        xml.CheckAttributes((OdfPackage.Text, "style-name"));
+                        var text = new CellTextBuilder(scratch, context, int.MaxValue); text.BeginParagraph();
+                        var paragraphDepth = r.Depth;
+                        if (!r.IsEmptyElement)
+                        {
+                            while (await xml.ReadAsync().ConfigureAwait(false))
+                            {
+                                if (r.NodeType == XmlNodeType.EndElement && r.Depth == paragraphDepth) { break; }
+                                if (r.NodeType == XmlNodeType.EndElement) { text.Exit(r.Depth); }
+                                else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                                {
+                                    int count;
+                                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { text.AppendCharacters(xml.TextChunk(count)); }
+                                }
+                                else if (await OdsTextTokens.ReadAsync(xml, text, styles, context).ConfigureAwait(false)) { }
+                                else if (r.NodeType == XmlNodeType.Element)
+                                { context.Unsupported("This shape text element and its content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                            }
+                        }
+                        text.EndParagraph();
+                        paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? "left",
+                            styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns()));
+                    }
+                    else if (r.NodeType == XmlNodeType.Element)
+                    { context.Unsupported("This drawing child and its content have no native shape mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                    else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a drawing shape."); }
+                }
+            }
+            if (end is null && (width is null || height is null))
+            { context.Unsupported("A drawing shape requires explicit dimensions or cell endpoints; the shape is omitted."); return; }
+            var format = style.Shape;
+            if (!line && format.Fill is null || format.Stroke is null)
+            { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
+            if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
+            { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
+            var preset = source switch { "rect" => "rect", "ellipse" => "ellipse", "line" => "line", _ => throw new InvalidOperationException("Unexpected shape source.") };
+            long? cornerRadius = null;
+            if (source == "rect" && radius > 0)
+            {
+                preset = "roundRect"; cornerRadius = radius;
+            }
+            pictures.Add(new(new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs), name, title, description, start, end, x, y,
+                width ?? 0, height ?? 0, order, flipHorizontal, flipVertical), columns, rows);
+        }
         async Task<string> MetadataAsync()
         {
             xml.CheckAttributes(); if (r.IsEmptyElement) { return ""; } var text = new StringBuilder(); var metadataDepth = r.Depth;

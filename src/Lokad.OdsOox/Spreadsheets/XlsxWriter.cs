@@ -12,13 +12,13 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     private readonly List<int> drawings = [];
     private readonly List<int> commentSheets = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetDrawings, SheetComments, Task> writeSheet)
     {
         if (rightToLeft is not null) { settings.RequireView(); }
         settings.Match(name, index);
         settings.ValidateZeros(print?.Layout.Zeros ?? true);
         using var hyperlinks = new SheetHyperlinks(workbook, budget, context);
-        using var pictures = new SheetPictures(images, budget, context);
+        using var pictures = new SheetDrawings(images, budget, context);
         using var comments = new SheetComments(budget, context);
         await WritePartAsync("xl/worksheets/sheet" + Invariant(index) + ".xml", async writer =>
         {
@@ -80,18 +80,21 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             drawings.Add(index); pictures.Sort();
             await WritePartAsync("xl/drawings/drawing" + Invariant(index) + ".xml", async writer =>
             {
-                await writer.WriteStartElementAsync("xdr", "wsDr", XlsxPictureWriter.Xdr).ConfigureAwait(false);
+                await writer.WriteStartElementAsync("xdr", "wsDr", XlsxDrawingWriter.Xdr).ConfigureAwait(false);
                 foreach (var placement in pictures.Placements)
-                { context.CancellationToken.ThrowIfCancellationRequested(); await XlsxPictureWriter.WriteAsync(writer, placement).ConfigureAwait(false); }
+                { context.CancellationToken.ThrowIfCancellationRequested(); await XlsxDrawingWriter.WriteAsync(writer, placement, styles, context).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
-            await WritePartAsync("xl/drawings/_rels/drawing" + Invariant(index) + ".xml.rels", async writer =>
+            if (pictures.Images.Count != 0)
             {
-                await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
-                foreach (var image in pictures.Images)
-                { context.CancellationToken.ThrowIfCancellationRequested(); await Relationship(writer, image.Relationship, "image", "../" + image.Part).ConfigureAwait(false); }
-                await writer.WriteEndElementAsync().ConfigureAwait(false);
-            }).ConfigureAwait(false);
+                await WritePartAsync("xl/drawings/_rels/drawing" + Invariant(index) + ".xml.rels", async writer =>
+                {
+                    await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+                    foreach (var image in pictures.Images)
+                    { context.CancellationToken.ThrowIfCancellationRequested(); await Relationship(writer, image.Relationship, "image", "../" + image.Part).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
         }
         if (comments.Any)
         {

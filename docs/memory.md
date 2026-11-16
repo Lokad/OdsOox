@@ -65,7 +65,7 @@ substantial temporary copies. Coarse owners cover these live working sets:
 | Conversion/package | ZIP indexes, styles/font hints/language tags/tab sets, theme palettes, settings/views in either family, source inventory, names, media identities and output-part metadata through final serialization |
 | Optional input buffering | Source segments, index capacity/growth overlap and pending reads through finalization/cleanup; caller streams remain borrowed |
 | XML part | Input lookahead/name tables and output buffers; grown reader capacity remains charged until disposal |
-| Spreadsheet row/sheet | Current cell text/runs; sheet geometry, links, pictures, notes and control ranges through their awaited writes |
+| Spreadsheet row/sheet | Current cell text/runs; sheet geometry, links, pictures, vector shapes and retained labels, notes and control ranges through their awaited writes |
 | Document content | Bounded paragraph buffers, span/section/table frames, repeat snapshots, distinct deleted bodies and up to two pending rows per active collapsed-border table through their awaited writes/replays |
 | Document indexes/plans | Numbering, bookmarks, layouts, stories, notes/comments, revision attribution/membership/paragraph marks, fields/variables and TOC positions through their final use |
 | Properties, either family | Authored values, statistics and compiled property-field instructions through awaited property-part writes |

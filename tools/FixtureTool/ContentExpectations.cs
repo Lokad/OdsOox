@@ -42,6 +42,7 @@ public static class ContentExpectations
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
+            Formatting("shapes", () => SpreadsheetShapes.Check(packagePath, intent));
             Formatting("themePalette", () => ThemePaletteExpectations.Check(packagePath, intent.GetProperty("themePalette")));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }

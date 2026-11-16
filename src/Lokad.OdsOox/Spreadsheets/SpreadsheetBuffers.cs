@@ -19,6 +19,7 @@ internal sealed class RowBuffer : IDisposable
     private long textBytes;
     private long richBytes;
     private long textScratch;
+    private long largeTextScratch;
     private long hyperlinkScratch;
     private readonly List<CellData> cells = [];
     private readonly List<CellPlacement> placements = [];
@@ -48,6 +49,15 @@ internal sealed class RowBuffer : IDisposable
     public void AdmitTextScratch(int frames, int runs)
     {
         textScratch = Math.Max(textScratch, checked(frames * 512L + runs * 256L));
+        Admit(cells.Capacity);
+    }
+
+    public void AdmitTextBuffer(int characters)
+    {
+        // The base owner already covers a full cell builder. Drawing paragraphs can
+        // exceed that cell limit; admit their chunk/growth overlap before appending.
+        if (characters <= 32767) { return; }
+        largeTextScratch = Math.Max(largeTextScratch, checked((characters - 32767L) * 8));
         Admit(cells.Capacity);
     }
 
@@ -90,7 +100,7 @@ internal sealed class RowBuffer : IDisposable
     {
         // The estimate retains array-growth overlap; no reservations are made per cell.
         capacity = Math.Max(capacity, Math.Max(cells.Capacity, placements.Capacity));
-        var required = checked(256 * 1024L + textBytes + richBytes + textScratch + hyperlinkScratch + capacity * 256L);
+        var required = checked(256 * 1024L + textBytes + richBytes + textScratch + largeTextScratch + hyperlinkScratch + capacity * 256L);
         var rounded = checked((required + 65535) / 65536 * 65536);
         context.Grow(reservation, rounded);
     }

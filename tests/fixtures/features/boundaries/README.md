@@ -6,7 +6,7 @@ SDK/OPC validity, borrowed streams and budget reuse, independently of the omitte
 
 | Fixture | Diagnosed exclusion | Independently retained content |
 | --- | --- | --- |
-| `ods-vector-shape` | Rectangle drawing | Original cell text |
+| `ods-vector-shape` | Unspecified rectangle paint defaults | Original cell text and declared geometry; lossy fallback is unpainted |
 | `ods-vector-media` | Inline character anchor in a worksheet | Original cell text and SVG bytes; lossy mode retains a physical cell anchor |
 | `ods-inline-chart` | Inline two-value bar chart | Surrounding worksheet cell text |
 | `ods-external-object` | External embedded-object target | Original cell text; no target is fetched |

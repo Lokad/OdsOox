@@ -1,0 +1,245 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class PrimitiveShapeFixture() : SemanticFeatureFixture("basic-shapes.ods.xml", "features/basic-shapes-expectations.json", ["geometry", "content"]);
+
+public sealed class SpreadsheetShapeIntentTests(PrimitiveShapeFixture fixture) : IClassFixture<PrimitiveShapeFixture>
+{
+    private static readonly XNamespace X = SpreadsheetImageTests.D;
+    private static readonly XNamespace A = SpreadsheetImageTests.A;
+
+    [Fact]
+    public Task OriginalGeometryPaintTextAndCellsHaveIndependentIntent() => fixture.WithCopyAsync((path, expected) =>
+    {
+        Assert.Empty(ContentExpectations.Check(path, expected, "geometry"));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+    });
+
+    [Theory]
+    [InlineData("geometry")]
+    [InlineData("position")]
+    [InlineData("extent")]
+    [InlineData("fill")]
+    [InlineData("opacity")]
+    [InlineData("stroke")]
+    [InlineData("line-width")]
+    [InlineData("radius")]
+    [InlineData("scaled-radius")]
+    [InlineData("label")]
+    [InlineData("font")]
+    [InlineData("weight")]
+    [InlineData("inset-default")]
+    [InlineData("description")]
+    [InlineData("live-drawing")]
+    public Task SchemaValidDrawingChangesCannotHideBehindUnchangedCells(string mutation) => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var part = "xl/drawings/drawing1.xml"; var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            var first = doc.Root?.Elements().First() ?? throw new InvalidDataException(); var shape = first.Element(X + "sp") ?? throw new InvalidDataException();
+            switch (mutation)
+            {
+                case "geometry": shape.Descendants(A + "prstGeom").Single().SetAttributeValue("prst", "ellipse"); break;
+                case "position": first.Element(X + "pos")?.SetAttributeValue("x", "0"); break;
+                case "extent": first.Element(X + "ext")?.SetAttributeValue("cx", "1"); break;
+                case "fill": shape.Element(X + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.SetAttributeValue("val", "000000"); break;
+                case "opacity": shape.Element(X + "spPr")?.Element(A + "solidFill")?.Descendants(A + "alpha").Single().SetAttributeValue("val", "100000"); break;
+                case "stroke": shape.Element(X + "spPr")?.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.SetAttributeValue("val", "FF0000"); break;
+                case "line-width": shape.Element(X + "spPr")?.Element(A + "ln")?.SetAttributeValue("w", "0"); break;
+                case "radius": doc.Descendants(A + "avLst").Elements(A + "gd").Single().SetAttributeValue("fmla", "val 72000"); break;
+                case "scaled-radius": doc.Descendants(A + "avLst").Elements(A + "gd").Single().SetAttributeValue("fmla", "*/ w 1 10"); break;
+                case "label": shape.Descendants(A + "t").First().Value = "Changed "; break;
+                case "font": shape.Descendants(A + "rPr").First().Element(A + "latin")?.SetAttributeValue("typeface", "Arial"); break;
+                case "weight": shape.Descendants(A + "rPr").Last().SetAttributeValue("b", "0"); break;
+                case "inset-default": shape.Descendants(A + "bodyPr").Single().Attribute("lIns")?.Remove(); break;
+                case "description": shape.Descendants(X + "cNvPr").Single().SetAttributeValue("descr", "Changed"); break;
+                case "live-drawing":
+                    shape.Descendants(A + "t").First().Value = "Changed "; part = "xl/drawings/active-shapes.xml";
+                    var links = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/_rels/sheet1.xml.rels");
+                    links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/drawing", StringComparison.Ordinal) == true).SetAttributeValue("Target", "../drawings/active-shapes.xml");
+                    Write(zip, "xl/worksheets/_rels/sheet1.xml.rels", links);
+                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
+                    types.Root?.Add(new XElement(c + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.drawing+xml")));
+                    Write(zip, "[Content_Types].xml", types); break;
+            }
+            Write(zip, part, doc);
+        }
+        Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "geometry"));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+    });
+
+    [Fact]
+    public Task CellChangesDoNotAlterIndependentDrawingIntent() => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+            sheet.Descendants(SpreadsheetPrintTests.S + "t").Single().Value = "Changed"; Write(zip, "xl/worksheets/sheet1.xml", sheet);
+        }
+        Assert.Empty(ContentExpectations.Check(path, expected, "geometry")); Assert.NotEmpty(ContentExpectations.Check(path, expected, "content"));
+    });
+
+    [Fact]
+    public Task CoherentIdsAndEquivalentNativeDefaultsPreserveMeaning() => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var doc = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml"); var index = 100;
+            foreach (var id in doc.Descendants(X + "cNvPr")) { id.SetAttributeValue("id", index++); }
+            foreach (var transform in doc.Descendants(A + "xfrm").ToArray()) { transform.Remove(); }
+            foreach (var color in doc.Descendants(A + "srgbClr")) { color.SetAttributeValue("val", ((string?)color.Attribute("val"))?.ToLowerInvariant()); }
+            foreach (var element in doc.Descendants(A + "custGeom").DescendantsAndSelf())
+            { foreach (var attribute in element.Attributes()) { attribute.Value = attribute.Value.Replace("OdsOox", "Equivalent", StringComparison.Ordinal); } }
+            Write(zip, "xl/drawings/drawing1.xml", doc);
+        }
+        Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "geometry"));
+    });
+
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    { zip.GetEntry(part)?.Delete(); using var target = zip.CreateEntry(part).Open(); xml.Save(target); }
+}
+
+public sealed class SpreadsheetShapeConversionTests
+{
+    private const string Paint = "<style:style style:name=\"G\" style:family=\"graphic\"><style:graphic-properties draw:fill=\"none\" draw:stroke=\"none\" fo:padding=\"0cm\"/></style:style>";
+    internal static MemoryStream Source(string shape, string automatic, bool inCell)
+    {
+        const string draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+        var content = inCell ? "<table:table-row table:number-rows-repeated=\"2\"><table:table-cell table:number-columns-repeated=\"2\"><text:p>left " + shape + "right</text:p></table:table-cell></table:table-row>" : "<table:shapes>" + shape + "</table:shapes><table:table-column/><table:table-row/>";
+        return SpreadsheetStyleTests.Package("<office:styles xmlns:draw=\"" + draw + "\">" + Paint + "</office:styles>", "<office:automatic-styles xmlns:draw=\"" + draw + "\">" + automatic + "</office:automatic-styles>",
+            "<table:table xmlns:draw=\"" + draw + "\" table:name=\"Shapes\">" + content + "</table:table>");
+    }
+    internal static string Rectangle(string text) => "<draw:rect draw:style-name=\"G\" svg:width=\"2cm\" svg:height=\"1cm\"><text:p>" + text + "</text:p></draw:rect>";
+
+    [Fact]
+    public async Task CellParagraphShapesRepeatIndependentlyFromTheirSurroundingText()
+    {
+        using var input = Source(Rectangle("Inside"), "", true); using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var x = SpreadsheetImageTests.D; var a = SpreadsheetImageTests.A;
+        Assert.Equal(4, drawing.Root?.Elements(x + "oneCellAnchor").Count()); Assert.Equal(4, drawing.Descendants(x + "cNvPr").Select(e => (string?)e.Attribute("id")).Distinct().Count());
+        Assert.All(drawing.Descendants(x + "sp"), s => Assert.Equal("Inside", string.Concat(s.Descendants(a + "t").Select(t => t.Value))));
+        Assert.All(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "t"), t => Assert.Equal("left right", t.Value));
+    }
+
+    [Fact]
+    public async Task ShapeParagraphStorageCanExceedTheCellTextBound()
+    {
+        var text = new string('x', 90000); using var input = Source(Rectangle(text), "", false); using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        Assert.Equal(text, string.Concat(drawing.Descendants(SpreadsheetImageTests.A + "t").Select(t => t.Value)));
+    }
+
+    [Theory]
+    [InlineData("<text:span text:style-name=\"Missing\"/>")]
+    [InlineData("<text:span text:style-name=\"Missing\"></text:span>")]
+    public async Task EmptySpansStillValidateReferencedStyles(string text)
+    {
+        using var input = Source(Rectangle(text), "", false); using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure); Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task EveryRefusalAndCancellationRefundsTheSharedDrawingAndTextOwners()
+    {
+        using var input = Source(Rectangle("Label<text:s text:c=\"3\"/><text:span>text</text:span>"), "", true);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+    }
+
+    [Theory]
+    [InlineData("fo:padding=\"1cm\" fo:padding-left=\"2cm\"")]
+    [InlineData("fo:padding-left=\"2cm\" fo:padding=\"1cm\"")]
+    public async Task SpecificTextInsetsOverrideTheShorthandInEitherAttributeOrder(string attributes)
+    {
+        var style = "<style:style style:name=\"Inset\" style:family=\"graphic\" style:parent-style-name=\"G\"><style:graphic-properties " + attributes + "/></style:style>";
+        var shape = Rectangle("Label").Replace("style-name=\"G\"", "style-name=\"Inset\"", StringComparison.Ordinal)
+            .Replace("width=\"2cm\"", "width=\"8cm\"", StringComparison.Ordinal).Replace("height=\"1cm\"", "height=\"4cm\"", StringComparison.Ordinal);
+        using var input = Source(shape, style, false);
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var body = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml").Descendants(SpreadsheetImageTests.A + "bodyPr").Single();
+        Assert.Equal("720000", (string?)body.Attribute("lIns")); Assert.Equal("360000", (string?)body.Attribute("rIns"));
+    }
+
+    [Theory]
+    [InlineData("2cm", "1cm", "1cm", "2cm", true, false)]
+    [InlineData("1cm", "2cm", "2cm", "1cm", false, true)]
+    [InlineData("2cm", "2cm", "1cm", "1cm", true, true)]
+    public async Task DirectedLinesRetainTheirEndpointsThroughNativeOrientation(string x1, string y1, string x2, string y2, bool flipHorizontal, bool flipVertical)
+    {
+        const string lineStyle = "<style:style style:name=\"Line\" style:family=\"graphic\" style:parent-style-name=\"G\"><style:graphic-properties draw:stroke=\"solid\" svg:stroke-color=\"#112233\" svg:stroke-width=\"1pt\"/></style:style>";
+        var shape = $"<draw:line draw:style-name=\"Line\" svg:x1=\"{x1}\" svg:y1=\"{y1}\" svg:x2=\"{x2}\" svg:y2=\"{y2}\"/>";
+        using var input = Source(shape, lineStyle, false); using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml"); var x = SpreadsheetImageTests.D; var a = SpreadsheetImageTests.A;
+        var transform = drawing.Descendants(a + "xfrm").Single(); Assert.Equal(flipHorizontal, (string?)transform.Attribute("flipH") == "1"); Assert.Equal(flipVertical, (string?)transform.Attribute("flipV") == "1");
+        Assert.Equal("360000", (string?)drawing.Descendants(x + "pos").Single().Attribute("x")); Assert.Equal("360000", (string?)drawing.Descendants(x + "pos").Single().Attribute("y"));
+        Assert.Equal("line", (string?)drawing.Descendants(a + "prstGeom").Single().Attribute("prst"));
+    }
+
+    [Fact]
+    public async Task CellResizingShapesUseTheirLiveMarkersWithoutAConflictingFixedExtent()
+    {
+        var shape = "<draw:ellipse draw:style-name=\"G\" table:end-cell-address=\"Shapes.C3\" table:end-x=\"0.2cm\" table:end-y=\"0.3cm\"/>";
+        using var input = Source(shape, "", true); using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml"); var x = SpreadsheetImageTests.D; var a = SpreadsheetImageTests.A;
+        Assert.Equal(4, drawing.Root?.Elements(x + "twoCellAnchor").Count()); Assert.Empty(drawing.Descendants(a + "ext"));
+        Assert.Equal(new[] { "2", "2", "3", "3" }, drawing.Descendants(x + "to").Select(n => n.Element(x + "row")?.Value ?? "").ToArray());
+    }
+
+    [Fact]
+    public async Task UnqualifiedSizeLossOmitsTheShapeAndPreservesTheSurroundingCell()
+    {
+        var shape = Rectangle("Label").Replace("svg:width=\"2cm\"", "svg:width=\"50%\"", StringComparison.Ordinal);
+        using var input = Source(shape, "", true); using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics); Assert.Equal(0, budget.Current); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(zip.GetEntry("xl/drawings/drawing1.xml")); Assert.All(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "t"), t => Assert.Equal("left right", t.Value));
+    }
+
+    [Fact]
+    public async Task CanceledDrawingWritesKeepRetainedTextAdmittedUntilTheBorrowerReturns()
+    {
+        using var source = Source(Rectangle(new string('x', 90000)), "", false); var bytes = source.ToArray();
+        using var budget = new TrackingBudget(32 * 1024 * 1024); using var input = new MemoryStream(bytes); using var target = new MemoryStream();
+        using var output = new ZipPartGateStream(target, "xl/drawings/drawing1.xml"); using var cancellation = new CancellationTokenSource();
+        var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        await output.Entered.Task.WaitAsync(TimeSpan.FromSeconds(30)); var held = budget.Current; Assert.True(held > 1024 * 1024);
+        cancellation.Cancel(); Assert.False(conversion.IsCompleted); Assert.Equal(held, budget.Current); output.Release.SetResult();
+        await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
+        using var replayInput = new MemoryStream(bytes); using var replay = new MemoryStream();
+        await SpreadsheetConversionTests.Convert(replayInput, replay, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None); Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(replay);
+    }
+
+    [Theory]
+    [InlineData("solid", "none", "none")]
+    [InlineData("none", "double", "none")]
+    [InlineData("solid", "double", "dbl")]
+    public async Task ShapeRunsUseTheSameResolvedUnderlinePolicyAsCells(string style, string type, string expected)
+    {
+        var automatic = $"<style:style style:name=\"U\" style:family=\"text\"><style:text-properties style:text-underline-style=\"{style}\" style:text-underline-type=\"{type}\"/></style:style>";
+        using var input = Source(Rectangle("<text:span text:style-name=\"U\">Label</text:span>"), automatic, false); using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var run = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml").Descendants(SpreadsheetImageTests.A + "rPr").Single();
+        Assert.Equal(expected, (string?)run.Attribute("u"));
+    }
+
+    [Fact]
+    public async Task PicturesAndShapesShareNativeOrderingAndDistinctIdentities()
+    {
+        const string draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+        var shape = Rectangle("Shape").Replace("draw:style-name=\"G\"", "draw:style-name=\"G\" draw:z-index=\"2\"", StringComparison.Ordinal);
+        var frame = SpreadsheetImageTests.Frame("svg:width=\"1cm\" svg:height=\"1cm\" draw:z-index=\"1\"");
+        var paint = Paint.Replace("<style:style ", "<style:style xmlns:draw=\"" + draw + "\" ", StringComparison.Ordinal);
+        using var input = SpreadsheetImageTests.Source("<table:table xmlns:draw=\"" + draw + "\" table:name=\"Shapes\"><table:shapes>" + shape + frame + "</table:shapes><table:table-column/><table:table-row/></table:table>", paint, TextDocumentImageTests.Png, "image/png");
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml"); var x = SpreadsheetImageTests.D;
+        Assert.Equal(new[] { "pic", "sp" }, drawing.Root?.Elements().Select(n => n.Elements().Single(e => e.Name == x + "pic" || e.Name == x + "sp").Name.LocalName).ToArray());
+        Assert.Equal(2, drawing.Descendants(x + "cNvPr").Select(n => (string?)n.Attribute("id")).Distinct().Count());
+        using var media = zip.Entries.Single(e => e.FullName.StartsWith("xl/media/", StringComparison.Ordinal)).Open(); using var bytes = new MemoryStream(); media.CopyTo(bytes);
+        Assert.Equal(TextDocumentImageTests.Png, bytes.ToArray());
+    }
+}

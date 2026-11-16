@@ -1,27 +1,29 @@
 namespace Lokad.OdsOox;
 
-internal readonly record struct PictureMarker(int Column, int Row, long X, long Y)
+internal readonly record struct DrawingMarker(int Column, int Row, long X, long Y)
 {
     public bool AbsoluteColumn { get; init; }
     public bool AbsoluteRow { get; init; }
 }
-internal sealed record SpreadsheetPicture(ImageContent Image, string Name, string? Title, string? Description,
-    PictureMarker? Start, PictureMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical, int Opacity);
-internal readonly record struct PicturePlacement(uint Id, SpreadsheetPicture Picture, PictureMarker? Start, PictureMarker? End);
+internal abstract record SpreadsheetDrawingContent;
+internal sealed record SpreadsheetImageContent(ImageContent Image, int Opacity) : SpreadsheetDrawingContent;
+internal sealed record SpreadsheetDrawing(SpreadsheetDrawingContent Content, string Name, string? Title, string? Description,
+    DrawingMarker? Start, DrawingMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical);
+internal readonly record struct DrawingPlacement(uint Id, SpreadsheetDrawing Picture, DrawingMarker? Start, DrawingMarker? End);
 
 // Retains actual drawing placements and shared source metadata, not ordinary worksheet rows.
-internal sealed class SheetPictures(PackageImages images, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
-    private readonly List<PicturePlacement> pictures = [];
+    private readonly List<DrawingPlacement> pictures = [];
     private readonly HashSet<PackageImage> used = [];
     private readonly List<PackageImage> linked = [];
     private long characters;
-    public IReadOnlyList<PicturePlacement> Placements => pictures;
+    public IReadOnlyList<DrawingPlacement> Placements => pictures;
     public IReadOnlyList<PackageImage> Images => linked;
     public bool Any => pictures.Count != 0;
 
-    public void Add(SpreadsheetPicture picture, int columns, int rows)
+    public void Add(SpreadsheetDrawing picture, int columns, int rows)
     {
         var retained = false;
         for (var row = 0; row < rows; row++)
@@ -36,6 +38,11 @@ internal sealed class SheetPictures(PackageImages images, IMemoryBudget budget, 
                 if (!retained)
                 {
                     characters = checked(characters + picture.Name.Length + (picture.Title?.Length ?? 0) + (picture.Description?.Length ?? 0));
+                    if (picture.Content is SpreadsheetShapeContent shape)
+                    {
+                        foreach (var paragraph in shape.Paragraphs)
+                        { characters = checked(characters + paragraph.Text.Length + 512L + paragraph.Runs.Count * 256L); }
+                    }
                     Admit(pictures.Capacity); retained = true;
                 }
                 if (pictures.Count == pictures.Capacity)
@@ -44,8 +51,11 @@ internal sealed class SheetPictures(PackageImages images, IMemoryBudget budget, 
                     Admit(capacity); pictures.Capacity = capacity;
                 }
                 pictures.Add(new(images.NextDrawingId(), picture, start, end));
-                Link(picture.Image.Primary);
-                if (picture.Image.Fallback is { } fallback) { Link(fallback); }
+                if (picture.Content is SpreadsheetImageContent image)
+                {
+                    Link(image.Image.Primary);
+                    if (image.Image.Fallback is { } fallback) { Link(fallback); }
+                }
             }
         }
     }
@@ -57,7 +67,7 @@ internal sealed class SheetPictures(PackageImages images, IMemoryBudget budget, 
         var order = left.Picture.ZOrder.CompareTo(right.Picture.ZOrder);
         return order != 0 ? order : left.Id.CompareTo(right.Id);
     });
-    private PictureMarker? Shift(PictureMarker? marker, int columns, int rows)
+    private DrawingMarker? Shift(DrawingMarker? marker, int columns, int rows)
     {
         if (marker is not { } point) { return null; }
         if (point.AbsoluteColumn) { columns = 0; } if (point.AbsoluteRow) { rows = 0; }
