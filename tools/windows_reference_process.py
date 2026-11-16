@@ -129,7 +129,8 @@ class WindowsReferenceProcess:
                     api.check(api.UpdateProcThreadAttribute(attributes, 0, key, payload, c.sizeof(payload), None, None))
                 startup = _StartupEx()
                 startup.startup.size = c.sizeof(startup)
-                startup.startup.flags = 0x100  # STARTF_USESTDHANDLES
+                startup.startup.flags = 0x101  # STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW
+                startup.startup.show = 0  # SW_HIDE, including GUI reference processes.
                 startup.startup.stdin, startup.startup.stdout, startup.startup.stderr = stdin, stdout, stdout
                 startup.attributes = c.cast(attributes, c.c_void_p)
                 info = _ProcessInfo()

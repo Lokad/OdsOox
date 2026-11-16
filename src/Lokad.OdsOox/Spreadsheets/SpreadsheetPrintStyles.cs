@@ -24,6 +24,7 @@ internal sealed record PrintLayout
     public double? Bottom { get; init; }
     public string? Orientation { get; init; }
     public string? Order { get; init; }
+    public bool? RightToLeft { get; init; }
     public bool? CenterHorizontal { get; init; }
     public bool? CenterVertical { get; init; }
     public bool? Headings { get; init; }
@@ -41,6 +42,7 @@ internal sealed record PrintLayout
         Width = child.Width ?? Width, Height = child.Height ?? Height,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         Orientation = child.Orientation ?? Orientation, Order = child.Order ?? Order,
+        RightToLeft = child.RightToLeft ?? RightToLeft,
         CenterHorizontal = child.CenterHorizontal ?? CenterHorizontal, CenterVertical = child.CenterVertical ?? CenterVertical,
         Headings = child.Headings ?? Headings, Grid = child.Grid ?? Grid, Annotations = child.Annotations ?? Annotations, Zeros = child.Zeros ?? Zeros,
         Scale = child.Scale ?? (child.FitWidth is not null || child.FitHeight is not null ? null : Scale),
@@ -312,6 +314,12 @@ internal sealed class SpreadsheetPrintStyles(IMemoryBudget budget, ConversionCon
                 { if (value is not ("portrait" or "landscape")) { context.Invalid("A print orientation is invalid."); } patch = patch with { Orientation = value }; }
                 else if (ns == Style && name == "print-page-order")
                 { if (value is not ("ttb" or "ltr")) { context.Invalid("A print page order is invalid."); } patch = patch with { Order = value == "ttb" ? "downThenOver" : "overThenDown" }; }
+                else if (ns == Style && name == "writing-mode")
+                {
+                    var mode = OdsStyleReader.WritingMode(xml, context);
+                    if (mode == OdfWritingMode.ContainingLayout) { context.Invalid("A page layout cannot inherit its own writing mode."); }
+                    if (mode is not null) { patch = patch with { RightToLeft = mode == OdfWritingMode.RightToLeft }; }
+                }
                 else if (ns == Style && name == "table-centering")
                 { if (value is not ("none" or "both" or "horizontal" or "vertical")) { context.Invalid("A table centering mode is invalid."); } patch = patch with { CenterHorizontal = value is "both" or "horizontal", CenterVertical = value is "both" or "vertical" }; }
                 else if (ns == Style && name == "first-page-number") { patch = patch with { Start = Start(value, false, context) }; }

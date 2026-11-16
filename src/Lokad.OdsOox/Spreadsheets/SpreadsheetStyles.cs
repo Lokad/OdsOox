@@ -41,6 +41,7 @@ internal sealed record StylePatch
     public bool? Optimal { get; init; }
     public bool? BreakBefore { get; init; }
     public bool? BreakAfter { get; init; }
+    public OdfWritingMode? Direction { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
@@ -60,6 +61,7 @@ internal sealed record StylePatch
         Protection = child.Protection ?? Protection,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
+        Direction = child.Direction ?? Direction,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity

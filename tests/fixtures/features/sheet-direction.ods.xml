@@ -1,0 +1,615 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Row" style:family="table-row">
+      <style:table-row-properties style:row-height="0.5in" style:use-optimal-row-height="false"/>
+    </style:style>
+    <style:style style:name="C0" style:family="table-column">
+      <style:table-column-properties style:column-width="1in"/>
+    </style:style>
+    <style:style style:name="C1" style:family="table-column">
+      <style:table-column-properties style:column-width="1.25in"/>
+    </style:style>
+    <style:style style:name="C2" style:family="table-column">
+      <style:table-column-properties style:column-width="0.75in"/>
+    </style:style>
+    <style:style style:name="T0" style:family="table" style:master-page-name="Left"/>
+    <style:style style:name="T1" style:family="table" style:master-page-name="Left">
+      <style:table-properties style:writing-mode="lr-tb"/>
+    </style:style>
+    <style:style style:name="T2" style:family="table" style:master-page-name="Left">
+      <style:table-properties style:writing-mode="rl-tb"/>
+    </style:style>
+    <style:style style:name="T3" style:family="table" style:master-page-name="Left">
+      <style:table-properties style:writing-mode="page"/>
+    </style:style>
+    <style:style style:name="T4" style:family="table" style:master-page-name="Right"/>
+    <style:style style:name="T5" style:family="table" style:master-page-name="Right">
+      <style:table-properties style:writing-mode="lr-tb"/>
+    </style:style>
+    <style:style style:name="T6" style:family="table" style:master-page-name="Right">
+      <style:table-properties style:writing-mode="rl-tb"/>
+    </style:style>
+    <style:style style:name="T7" style:family="table" style:master-page-name="Right">
+      <style:table-properties style:writing-mode="page"/>
+    </style:style>
+    <style:style style:name="T8" style:family="table" style:master-page-name="Right">
+      <style:table-properties style:writing-mode="lr"/>
+    </style:style>
+    <style:style style:name="T9" style:family="table" style:master-page-name="Left">
+      <style:table-properties style:writing-mode="rl"/>
+    </style:style>
+    <style:style style:name="T10" style:family="table" style:master-page-name="Left" style:parent-style-name="NamedRight"/>
+    <style:style style:name="T11" style:family="table" style:master-page-name="Right" style:parent-style-name="NamedRight">
+      <style:table-properties style:writing-mode="lr-tb"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="LeftNone" table:style-name="T0" table:print="true" table:print-ranges="LeftNone.A1:LeftNone.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="LeftLTR" table:style-name="T1" table:print="true" table:print-ranges="LeftLTR.A1:LeftLTR.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="LeftRTL" table:style-name="T2" table:print="true" table:print-ranges="LeftRTL.A1:LeftRTL.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="LeftPage" table:style-name="T3" table:print="true" table:print-ranges="LeftPage.A1:LeftPage.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="RightNone" table:style-name="T4" table:print="true" table:print-ranges="RightNone.A1:RightNone.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="RightLTR" table:style-name="T5" table:print="true" table:print-ranges="RightLTR.A1:RightLTR.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="RightRTL" table:style-name="T6" table:print="true" table:print-ranges="RightRTL.A1:RightRTL.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="RightPage" table:style-name="T7" table:print="true" table:print-ranges="RightPage.A1:RightPage.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="AliasLeft" table:style-name="T8" table:print="true" table:print-ranges="AliasLeft.A1:AliasLeft.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="AliasRight" table:style-name="T9" table:print="true" table:print-ranges="AliasRight.A1:AliasRight.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="NamedRight" table:style-name="T10" table:print="true" table:print-ranges="NamedRight.A1:NamedRight.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="ResetLeft" table:style-name="T11" table:print="true" table:print-ranges="ResetLeft.A1:ResetLeft.C4">
+        <table:table-column table:style-name="C0"/>
+        <table:table-column table:style-name="C1"/>
+        <table:table-column table:style-name="C2"/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:number-columns-spanned="2" office:value-type="string">
+            <text:p>MERGE</text:p>
+          </table:table-cell>
+          <table:covered-table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>END</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>ALPHA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>BETA</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>GAMMA</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="10">
+            <text:p>10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="20">
+            <text:p>20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="30">
+            <text:p>30</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="float" office:value="50" table:formula="of:=SUM([.B3:.C3])">
+            <text:p>50</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>אבג 123</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>مرحبا</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

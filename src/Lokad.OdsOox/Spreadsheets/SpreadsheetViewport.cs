@@ -37,11 +37,12 @@ internal sealed class SpreadsheetViewport(ConversionContext context)
         }
     }
 
-    public void Begin(SpreadsheetStyles styles)
+    public void Begin(SpreadsheetStyles styles, bool rightToLeft)
     {
-        if (left < 0 || top < 0 || width < 0 || height < 0) { return; }
+        var start = rightToLeft ? -(long)left - width : left;
+        if (start < 0 || top < 0 || width < 0 || height < 0) { return; }
         defaultWidth = styles.Layout(StyleFamily.Column, null).Width;
-        horizontal = new(left, (long)left + width);
+        horizontal = new(start, start + width);
         vertical = new(top, (long)top + height);
     }
 
@@ -69,7 +70,7 @@ internal sealed class SpreadsheetViewport(ConversionContext context)
         try
         {
             if (horizontal is not { } x || vertical is not { } y)
-            { context.Unsupported("Negative or mirrored embedded viewport rectangles have no qualified XLSX mapping and are omitted."); return; }
+            { context.Unsupported("The embedded viewport lies outside the sheet's coordinate space or has negative dimensions; its range is omitted."); return; }
             y.Add(SheetGeometry.MaxRows - rows, null, false);
             if (x.Unknown || y.Unknown)
             { context.Unsupported("The embedded viewport needs source column widths and cached row heights; its range is omitted where physical geometry is unspecified."); return; }

@@ -209,6 +209,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     if (text is "column") { xml.Unsupported("Column-flow breaks have no qualified XLSX mapping; this break declaration is omitted."); }
                     patch = name == "break-before" ? patch with { BreakBefore = text is "page" } : patch with { BreakAfter = text is "page" };
                 }
+                else if (property == "table-properties" && ns == Style && name == "writing-mode") { patch = patch with { Direction = WritingMode(xml, context) }; }
                 else if (property == "table-properties" && ns == Style && name == "page-number") { patch = patch with { PrintStart = SpreadsheetPrintStyles.Start(value, true, context) }; }
                 else if (property == "table-properties" && ns == OdfPackage.Table && name == "display")
                 { if (!Boolean(value)) { context.Unsupported("Hidden worksheet styles have no mapping in this print-layout profile; the sheet remains visible."); } }
@@ -351,6 +352,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A style length exceeds the supported XLSX bound.");
         }
         return result;
+    }
+
+    public static OdfWritingMode? WritingMode(XmlPart xml, ConversionContext context)
+    {
+        if (!OdfLexical.TryWritingMode(xml.Reader.Value.AsSpan().Trim(" \t\r\n"), out var mode))
+        { context.Invalid("The spreadsheet writing mode is invalid."); }
+        if (mode != OdfWritingMode.Vertical) { return mode; }
+        xml.Unsupported("Vertical or sideways spreadsheet writing modes have no preservation mapping; this direction declaration is omitted.");
+        return null;
     }
 
     private BorderSide Border(string value)

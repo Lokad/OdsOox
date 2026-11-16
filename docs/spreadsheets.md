@@ -153,6 +153,12 @@ a 7-pixel maximum digit width and 1/256-character quantization. Other Normal fon
 approximation; automatic/relative sizing is unsupported. The fallback style is
 Arial 10, General; supported source defaults override it. Native consumers handle fitting and layout.
 
+Table `style:writing-mode` retains horizontal column layout (`lr-tb`/`lr`, `rl-tb`/`rl`),
+including table defaults, named parents and explicit resets. `page` selects the page layout's
+horizontal direction; an absent table mode keeps the table default, independently of page direction.
+Every saved workbook view receives the resolved direction. Cell addresses, formulas, values,
+merges and text reading order remain independent. Vertical/sideways modes require diagnosed loss.
+
 ### Protection
 
 By default, protected sheets retain the editing restrictions and permit selection of
@@ -422,8 +428,10 @@ Calc's `VisibleAreaLeft/Top/Width/Height` settings map the workbook's own cell w
 embedded elsewhere. The first view selects its sheet. Resolution uses twip-rounded physical
 widths and cached heights on declared rows/columns, including repeated blank spans and hidden
 dimensions; undeclared geometry is not guessed. Missing or zero dimensions keep the native default.
-Partial-cell crops require loss permission before snapping to whole cells. Negative/mirrored or
-unknown geometry requires diagnosed omission; rectangles beyond the worksheet bounds fail. This
+RTL horizontal coordinates mirror about the sheet origin; the resulting logical cell window
+uses the same geometry resolver. Partial-cell crops require loss permission before snapping to
+whole cells. Rectangles outside the sheet's coordinate space or with unknown geometry require
+diagnosed omission; rectangles beyond the worksheet bounds fail. This
 preserves native window metadata, not universal embedded rendering or support for embedded content.
 
 ## Properties

@@ -12,8 +12,9 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     private readonly List<int> drawings = [];
     private readonly List<int> commentSheets = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
     {
+        if (rightToLeft is not null) { settings.RequireView(); }
         settings.Match(name, index);
         settings.ValidateZeros(print?.Layout.Zeros ?? true);
         using var hyperlinks = new SheetHyperlinks(workbook, budget, context);
@@ -36,7 +37,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            await XlsxViewWriter.WorksheetAsync(writer, settings, name, index, context).ConfigureAwait(false);
+            await XlsxViewWriter.WorksheetAsync(writer, settings, name, index, rightToLeft, context).ConfigureAwait(false);
             await writeSheet(writer, hyperlinks, pictures, comments).ConfigureAwait(false);
             await validations.WriteAsync(writer).ConfigureAwait(false);
             if (hyperlinks.Ranges.Count != 0)

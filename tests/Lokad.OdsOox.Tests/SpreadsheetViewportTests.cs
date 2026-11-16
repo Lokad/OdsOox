@@ -32,6 +32,46 @@ public sealed class SpreadsheetViewportTests
     }
 
     [Theory]
+    [InlineData(-3810, 0, 3810, 2540, "A1:C4")]
+    [InlineData(-3810, 635, 2540, 1270, "B2:C3")]
+    [InlineData(-3810, 1270, 1270, 635, "C3:C3")]
+    public async Task RightToLeftRectanglesMirrorOnlyTheHorizontalCoordinateSpace(int left, int top, int width, int height, string expected)
+    {
+        using var input = Source(Rect(left, top, width, height)); Direction(input);
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); Assert.Equal(expected, Range(zip));
+        var sheet = SpreadsheetPrintTests.Sheet(zip); Assert.Equal("1", (string?)sheet.Descendants(S + "sheetView").Single().Attribute("rightToLeft"));
+        Assert.Equal(8, sheet.Descendants(S + "c").Count()); Assert.All(sheet.Descendants(S + "t"), t => Assert.Equal("data", t.Value));
+    }
+
+    [Theory]
+    [InlineData(1270, 1270)] [InlineData(-635, 1270)] [InlineData(int.MinValue, 1270)]
+    public async Task RightToLeftRectanglesOutsideTheSheetDoNotBecomeAnUnrelatedPositiveWindow(int left, int width)
+    {
+        using var input = Source(Rect(left, 0, width, 635)); Direction(input);
+        if (left == int.MinValue) { DeclareBlankNativeSheet(input); }
+        await SpreadsheetPrintTests.Reject(input, left == int.MinValue ? ConversionFailure.UnsupportedInput : ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task RightToLeftBlankGeometryReachesTheLastColumnWithoutSignedOverflow()
+    {
+        using var input = Source(Rect(-16384 * 1270, 0, 1270, 635)); DeclareBlankNativeSheet(input); Direction(input);
+        using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); Assert.Equal("XFD1:XFD1", Range(zip)); Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "row"));
+    }
+
+    [Fact]
+    public async Task RightToLeftPartialCropsRetainTheExistingLossPolicyAndSnappedCells()
+    {
+        using var input = Source(Rect(-1905, 0, 1270, 635)); Direction(input); await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent); input.Position = 0;
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("partial-cell", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); Assert.Equal("A1:A1", Range(zip)); Assert.Equal(8, SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").Count());
+    }
+
+    [Theory]
     [InlineData("")]
     [InlineData("<c:config-item c:name=\"VisibleAreaWidth\" c:type=\"int\">1000</c:config-item>")]
     [InlineData("<c:config-item c:name=\"VisibleAreaWidth\" c:type=\"int\">0</c:config-item><c:config-item c:name=\"VisibleAreaHeight\" c:type=\"int\">635</c:config-item>")]
@@ -184,6 +224,15 @@ public sealed class SpreadsheetViewportTests
     }
 
     private static readonly XNamespace O = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static void Direction(MemoryStream input) => Mutate(input, (content, _) =>
+    {
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0", table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+        var root = content.Root ?? throw new InvalidDataException(); var automatic = root.Element(O + "automatic-styles");
+        if (automatic is null) { automatic = new(O + "automatic-styles"); root.AddFirst(automatic); }
+        automatic.Add(new XElement(style + "style", new XAttribute(style + "name", "Right"), new XAttribute(style + "family", "table"),
+            new XElement(style + "table-properties", new XAttribute(style + "writing-mode", "rl-tb"))));
+        content.Descendants(table + "table").Single().SetAttributeValue(table + "style-name", "Right");
+    });
     private static MemoryStream Source(string properties)
     {
         var input = Input(Settings("").Replace("<c:config-item-map-indexed", properties + "<c:config-item-map-indexed", StringComparison.Ordinal), 8, Defaults);

@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="table-cell">
+      <style:paragraph-properties fo:text-align="left"/>
+      <style:text-properties fo:font-family="Arial" fo:font-size="10pt"/>
+    </style:default-style>
+    <style:style style:name="NamedRight" style:family="table">
+      <style:table-properties style:writing-mode="rl-tb"/>
+    </style:style>
+  </office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="Left">
+      <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in" style:print-orientation="portrait" style:scale-to="100%" style:writing-mode="lr-tb"/>
+    </style:page-layout>
+    <style:page-layout style:name="Right">
+      <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in" style:print-orientation="portrait" style:scale-to="100%" style:writing-mode="rl-tb"/>
+    </style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="Left" style:page-layout-name="Left"/>
+    <style:master-page style:name="Right" style:page-layout-name="Right"/>
+  </office:master-styles>
+</office:document-styles>

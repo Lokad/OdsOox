@@ -843,5 +843,37 @@
     "source": "tests/fixtures/features/manual-page-breaks.ods.xml",
     "expectations": "tests/fixtures/features/manual-page-breaks-expectations.json",
     "intents": ["Before-content", "Before-breaks", "After-content", "After-breaks", "Edges-content", "Edges-breaks", "Fit-content", "Fit-breaks", "Normal-content", "Normal-breaks"]
+  },
+  {
+    "name": "sheet-direction",
+    "family": "ods",
+    "source": "tests/fixtures/features/sheet-direction.ods.xml",
+    "expectations": "tests/fixtures/features/sheet-direction-expectations.json",
+    "intents": [
+      "LeftNone-content",
+      "LeftNone-direction",
+      "LeftLTR-content",
+      "LeftLTR-direction",
+      "LeftRTL-content",
+      "LeftRTL-direction",
+      "LeftPage-content",
+      "LeftPage-direction",
+      "RightNone-content",
+      "RightNone-direction",
+      "RightLTR-content",
+      "RightLTR-direction",
+      "RightRTL-content",
+      "RightRTL-direction",
+      "RightPage-content",
+      "RightPage-direction",
+      "AliasLeft-content",
+      "AliasLeft-direction",
+      "AliasRight-content",
+      "AliasRight-direction",
+      "NamedRight-content",
+      "NamedRight-direction",
+      "ResetLeft-content",
+      "ResetLeft-direction"
+    ]
   }
 ]

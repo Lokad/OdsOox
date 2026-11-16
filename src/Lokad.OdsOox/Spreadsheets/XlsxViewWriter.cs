@@ -23,7 +23,7 @@ internal static class XlsxViewWriter
         Task Attribute(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
     }
 
-    public static async Task WorksheetAsync(XmlWriter writer, SpreadsheetSettings settings, string name, int index, ConversionContext context)
+    public static async Task WorksheetAsync(XmlWriter writer, SpreadsheetSettings settings, string name, int index, bool? rightToLeft, ConversionContext context)
     {
         if (settings.Views.Count == 0) { return; }
         await writer.WriteStartElementAsync(null, "sheetViews", Main).ConfigureAwait(false);
@@ -40,6 +40,7 @@ internal static class XlsxViewWriter
             var zoom = table?.Zoom ?? view.Zoom ?? 100; var pageZoom = table?.PageZoom ?? view.PageZoom ?? 60;
             await writer.WriteStartElementAsync(null, "sheetView", Main).ConfigureAwait(false);
             await Integer("workbookViewId", id).ConfigureAwait(false);
+            if (rightToLeft == true) { await Flag("rightToLeft", true).ConfigureAwait(false); }
             await Flag("tabSelected", view.Active is null ? index == 1 : view.Active == name).ConfigureAwait(false);
             await Flag("showGridLines", (view.Grid ?? true) && (table?.Grid ?? true)).ConfigureAwait(false);
             if (view.GridColorIndex is { } color)

@@ -40,6 +40,7 @@ public static class ContentExpectations
             Formatting("fractionFormats", () => FractionFormatExpectations.Check(packagePath, intent));
             Formatting("cellBorders", () => CellBorderExpectations.Check(packagePath, intent));
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
+            Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
             void Formatting(string property, Func<IReadOnlyList<string>> check)

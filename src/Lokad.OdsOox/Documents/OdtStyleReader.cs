@@ -338,20 +338,20 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             { format = format with { Hyphenation = format.Hyphenation with { ConsecutiveLineLimit = ReadHyphenationInteger(value, "ladder count", ushort.MaxValue) } }; }
             else if (reader.NamespaceURI == Style && name == "writing-mode")
             {
-                var mode = value.AsSpan().Trim(" \t\r\n");
-                if (mode is "lr-tb" or "lr" or "page" or "rl-tb" or "rl")
+                if (!OdfLexical.TryWritingMode(value.AsSpan().Trim(" \t\r\n"), out var mode))
+                { context.Invalid("The paragraph writing mode is invalid."); }
+                if (mode == OdfWritingMode.Vertical)
+                { context.Unsupported("Vertical or sideways paragraph writing modes have no preservation mapping."); }
+                else
                 {
                     // 'page' resets to the containing layout instead of inheriting
                     // a paragraph parent's explicit writing direction.
                     format = format with { Direction = mode switch
                     {
-                        "rl-tb" or "rl" => ParagraphDirection.RightToLeft,
-                        "page" => ParagraphDirection.ContainingLayout, _ => ParagraphDirection.LeftToRight
+                        OdfWritingMode.RightToLeft => ParagraphDirection.RightToLeft,
+                        OdfWritingMode.ContainingLayout => ParagraphDirection.ContainingLayout, _ => ParagraphDirection.LeftToRight
                     } };
                 }
-                else if (mode is "tb-rl" or "tb" or "tb-lr" or "sideways-rl" or "sideways-lr")
-                { context.Unsupported("Vertical or sideways paragraph writing modes have no preservation mapping."); }
-                else { context.Invalid("The paragraph writing mode is invalid."); }
             }
             else if (reader.NamespaceURI == Style && name == "line-break")
             {

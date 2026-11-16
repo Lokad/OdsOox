@@ -35,6 +35,7 @@ Names below use the suffix `.ods.xml`.
 | diagonal-borders | Independent directions, shared paint, inherited resets, repeated rows and sparse row/column defaults; separate `diagonal-borders-expectations.json` |
 | conditional-diagonals | Grouped direction/paint changes, partial resets over different bases and scalar-independent global rule intent; separate `conditional-diagonals-expectations.json` |
 | manual-page-breaks | Independent row/column boundaries, before/after equivalence, repetition, inherited resets, grid edges and fitting; separate scalar and break intent in `manual-page-breaks-expectations.json` |
+| sheet-direction | Horizontal table/page modes, defaults, named inheritance, aliases and explicit resets; independent logical cells/merges and per-view direction in `sheet-direction-expectations.json` |
 | sheet-password | Legacy sheet verifiers, zero/inactive keys, cell flags and stale caches on four sheets; separate `sheet-password-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | code-names | Independent workbook/sheet code identities, empty/absent names and unchanged cell/formula caches; separate `code-names-expectations.json` |

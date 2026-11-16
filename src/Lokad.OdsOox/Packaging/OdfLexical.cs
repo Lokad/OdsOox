@@ -2,11 +2,25 @@ namespace Lokad.OdsOox;
 
 internal enum OdfLengthUnit { Unknown, Point, Pica, Inch, Centimeter, Millimeter }
 internal enum DecimalSyntax { Valid, MissingDigits, Invalid }
+internal enum OdfWritingMode { Invalid, LeftToRight, RightToLeft, ContainingLayout, Vertical }
 
 // Exact source tokens only. Callers own whitespace normalization, diagnostics, defaults,
 // numeric representation, native bounds and rounding.
 internal static class OdfLexical
 {
+    public static bool TryWritingMode(ReadOnlySpan<char> value, out OdfWritingMode mode)
+    {
+        mode = value switch
+        {
+            "lr-tb" or "lr" => OdfWritingMode.LeftToRight,
+            "rl-tb" or "rl" => OdfWritingMode.RightToLeft,
+            "page" => OdfWritingMode.ContainingLayout,
+            "tb-rl" or "tb" or "tb-lr" or "sideways-rl" or "sideways-lr" => OdfWritingMode.Vertical,
+            _ => OdfWritingMode.Invalid
+        };
+        return mode != OdfWritingMode.Invalid;
+    }
+
     public static bool TryBoolean(ReadOnlySpan<char> value, out bool result)
     {
         result = value is "true" or "1";

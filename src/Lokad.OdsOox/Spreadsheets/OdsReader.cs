@@ -93,6 +93,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 context.Cell = null;
                 var layout = styles.Layout(StyleFamily.Table, xml.Reader.GetAttribute("style-name", Table));
                 var print = styles.Printing.Resolve(layout.MasterPage, layout.PrintStart);
+                bool? rightToLeft = layout.Direction switch
+                {
+                    OdfWritingMode.LeftToRight => false, OdfWritingMode.RightToLeft => true,
+                    OdfWritingMode.ContainingLayout => print?.Layout.RightToLeft ?? false, _ => null
+                };
                 var enabled = xml.Reader.GetAttribute("print", Table);
                 if (enabled is not null)
                 {
@@ -107,8 +112,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 using var bindings = new SheetValidations(validations, budget, context);
                 using var geometry = new SheetGeometry(budget, context);
                 var filter = filters.Match(sheets.Names[index - 1]);
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter, geometry,
-                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter, protection, geometry)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter, geometry, rightToLeft,
+                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter, protection, geometry, rightToLeft == true)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -146,11 +151,11 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection, SheetGeometry geometry)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection, SheetGeometry geometry, bool rightToLeft)
     {
         context.Part = "content.xml";
         using var conditions = new SheetConditions(styles, geometry, budget, context);
-        var viewport = settings.BeginViewport(sheets.Names[sheet - 1], sheet, styles);
+        var viewport = settings.BeginViewport(sheets.Names[sheet - 1], sheet, styles, rightToLeft);
         var depth = xml.Reader.Depth;
         var rowNumber = 1;
         var declaredColumns = 0;

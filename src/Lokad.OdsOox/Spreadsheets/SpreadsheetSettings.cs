@@ -347,6 +347,12 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         return null;
     }
 
+    public void RequireView()
+    {
+        if (views.Count != 0) { return; }
+        Retain(0); views.Add(new());
+    }
+
     public void Match(string name, int index)
     {
         if (scripts.TryGetValue(name, out var script)) { script.Matched = true; }
@@ -357,10 +363,10 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             if (view.Tables.TryGetValue(name, out var table)) { table.Matched = true; }
         }
     }
-    public SpreadsheetViewport? BeginViewport(string name, int index, SpreadsheetStyles styles)
+    public SpreadsheetViewport? BeginViewport(string name, int index, SpreadsheetStyles styles, bool rightToLeft)
     {
         if (!Viewport.HasArea || (views.Count != 0 && views[0].Active is { } active ? name != active : index != 1)) { return null; }
-        Viewport.Begin(styles);
+        Viewport.Begin(styles, rightToLeft);
         return Viewport;
     }
     public void ValidateZeros(bool printZeros)

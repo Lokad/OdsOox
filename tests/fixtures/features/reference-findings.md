@@ -260,6 +260,16 @@ the equivalent shorthand. Default-page-layout imports also differ. Native gutter
 width and body margins; subsequent resizing of fixed unequal columns need not preserve source
 weight ratios. These component checks do not qualify full source round trips or general editing.
 
+Worksheet column direction remains independent of cell addresses, formulas, merges and text
+reading order. Pinned Calc and Excel import explicit table modes but can ignore named table parents
+or `page` inheritance; explicit equivalent controls distinguish those import losses from the native
+mapping. Native RTL layouts retain saved panes and mirror picture positions without flipping image
+payloads. Source/native column metrics, source print pagination and source view retention can differ.
+Calc cannot load the complex picture source control (interaction error 264976); the smaller original
+picture control loads and exposes its physical positions. Neither native picture import nor matching
+column order proves full rendering parity. Standalone Calc exports omit the embedded viewport in
+both LTR and RTL controls, leaving embedded rendering unqualified.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.
