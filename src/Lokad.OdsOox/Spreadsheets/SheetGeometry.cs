@@ -11,11 +11,16 @@ internal sealed class SheetGeometry : IDisposable
     private readonly List<MergeRange> merges = [];
     private readonly List<ColumnFormat> columns = [];
     private readonly List<StyleColumn> styledColumns = [];
+    private readonly List<int> rowBreaks = [];
+    private readonly List<int> columnBreaks = [];
     private MergeCoverage? coverage;
     private long coverageBytes;
+    private long breakBytes;
     public IReadOnlyList<MergeRange> Merges => merges;
     public IReadOnlyList<ColumnFormat> Columns => columns;
     public IReadOnlyList<StyleColumn> StyledColumns => styledColumns;
+    public IReadOnlyList<int> RowBreaks => rowBreaks;
+    public IReadOnlyList<int> ColumnBreaks => columnBreaks;
 
     public SheetGeometry(IMemoryBudget budget, ConversionContext context)
     {
@@ -67,6 +72,34 @@ internal sealed class SheetGeometry : IDisposable
             else { return range.Style; }
         }
         return null;
+    }
+
+    public void AddBreaks(int first, int repeat, StylePatch layout, bool row)
+    {
+        if (layout.BreakBefore != true && layout.BreakAfter != true) { return; }
+        var breaks = row ? rowBreaks : columnBreaks;
+        // Store interior boundaries, measured as the number of preceding rows/columns.
+        // Before/after declarations on adjacent occurrences share one native break.
+        var start = first - (layout.BreakBefore == true ? 1 : 0);
+        var end = first + repeat - (layout.BreakAfter == true ? 1 : 2);
+        start = Math.Max(Math.Max(1, start), breaks.Count == 0 ? 1 : breaks[^1] + 1);
+        end = Math.Min(end, (row ? MaxRows : MaxColumns) - 1);
+        if (start > end) { return; }
+        var count = checked(breaks.Count + end - start + 1);
+        if (count > 1024)
+        {
+            context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                "A worksheet exceeds the XLSX bound of 1,024 manual page breaks on one axis.");
+        }
+        if (count > breaks.Capacity)
+        {
+            var capacity = Math.Max(count, Math.Max(4, checked(breaks.Capacity * 2)));
+            breakBytes = checked((capacity + (row ? columnBreaks.Capacity : rowBreaks.Capacity)) * 8L);
+            Admit(merges.Capacity, columns.Capacity);
+            breaks.Capacity = capacity;
+        }
+        for (var position = start; position <= end; position++)
+        { context.CancellationToken.ThrowIfCancellationRequested(); breaks.Add(position); }
     }
 
     public IEnumerable<(int First, int Last, CellStyleReference? Style)> StyleSpans(int first, int last)
@@ -160,7 +193,7 @@ internal sealed class SheetGeometry : IDisposable
     }
 
     private void Admit(int mergeCapacity, int columnCapacity) => context.Grow(reservation,
-        checked(8192 + coverageBytes + mergeCapacity * 64L + Math.Max(columnCapacity, styledColumns.Capacity) * 192L));
+        checked(8192 + coverageBytes + breakBytes + mergeCapacity * 64L + Math.Max(columnCapacity, styledColumns.Capacity) * 192L));
 
     private (int Minimum, int Maximum) Query(int first, int last) => coverage?.Query(first, last) ?? (0, 0);
 

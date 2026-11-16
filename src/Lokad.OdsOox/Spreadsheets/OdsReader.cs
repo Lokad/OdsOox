@@ -105,9 +105,10 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     (Table, "protected"), (Table, "protection-key"), (Table, "protection-key-digest-algorithm"),
                     (Table, "protection-key-digest-algorithm-2"), (SheetProtection.Extension, "protection-key-digest-algorithm-2"));
                 using var bindings = new SheetValidations(validations, budget, context);
+                using var geometry = new SheetGeometry(budget, context);
                 var filter = filters.Match(sheets.Names[index - 1]);
-                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter,
-                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter, protection)).ConfigureAwait(false);
+                await writer.WriteWorksheetAsync(index, sheets.Names[index - 1], print, bindings, filter, geometry,
+                    (output, hyperlinks, pictures, comments) => ReadSheetAsync(xml, output, index, hyperlinks, pictures, comments, bindings, filter, protection, geometry)).ConfigureAwait(false);
                 context.Sheet = null;
                 context.Part = "content.xml";
             }
@@ -145,10 +146,9 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
     }
 
-    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection)
+    private async Task ReadSheetAsync(XmlPart xml, XmlWriter output, int sheet, SheetHyperlinks hyperlinks, SheetPictures pictures, SheetComments comments, SheetValidations bindings, SheetFilter? filter, SheetProtection protection, SheetGeometry geometry)
     {
         context.Part = "content.xml";
-        using var geometry = new SheetGeometry(budget, context);
         using var conditions = new SheetConditions(styles, geometry, budget, context);
         var viewport = settings.BeginViewport(sheets.Names[sheet - 1], sheet, styles);
         var depth = xml.Reader.Depth;
@@ -191,6 +191,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), filter?.CoversRows(rowNumber, repeat) == true);
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Row, layoutName);
+                geometry.AddBreaks(rowNumber, repeat, layout, true);
                 var defaultStyle = ReadDefaultStyle(xml);
                 var format = new RowFormat(hidden, layoutName is null ? null : layout.Height, defaultStyle, layoutName is null ? null : layout.Optimal);
                 viewport?.Rows(repeat, hidden, layout.Height);
@@ -234,6 +235,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var hidden = ReadVisibility(reader.GetAttribute("visibility", Table), false);
                 var layoutName = reader.GetAttribute("style-name", Table);
                 var layout = styles.Layout(StyleFamily.Column, layoutName);
+                geometry.AddBreaks(declaredColumns + 1, repeat, layout, false);
                 CheckColumnSizing(layout);
                 var defaultStyle = ReadDefaultStyle(xml);
                 var width = layoutName is null ? null : layout.Width;

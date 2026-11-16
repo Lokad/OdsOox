@@ -836,5 +836,12 @@
     "source": "tests/fixtures/features/conditional-diagonals.ods.xml",
     "expectations": "tests/fixtures/features/conditional-diagonals-expectations.json",
     "intents": ["content", "formatting"]
+  },
+  {
+    "name": "manual-page-breaks",
+    "family": "ods",
+    "source": "tests/fixtures/features/manual-page-breaks.ods.xml",
+    "expectations": "tests/fixtures/features/manual-page-breaks-expectations.json",
+    "intents": ["Before-content", "Before-breaks", "After-content", "After-breaks", "Edges-content", "Edges-breaks", "Fit-content", "Fit-breaks", "Normal-content", "Normal-breaks"]
   }
 ]

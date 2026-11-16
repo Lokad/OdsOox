@@ -6,6 +6,31 @@ namespace Lokad.OdsOox;
 internal static class XlsxPrintWriter
 {
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+    public static async Task BreaksAsync(XmlWriter writer, SheetGeometry geometry, ConversionContext context)
+    {
+        await Axis("rowBreaks", geometry.RowBreaks, SheetGeometry.MaxColumns - 1).ConfigureAwait(false);
+        await Axis("colBreaks", geometry.ColumnBreaks, SheetGeometry.MaxRows - 1).ConfigureAwait(false);
+        async Task Axis(string name, IReadOnlyList<int> breaks, int maximum)
+        {
+            if (breaks.Count == 0) { return; }
+            await writer.WriteStartElementAsync(null, name, Main).ConfigureAwait(false);
+            var count = breaks.Count.ToString(CultureInfo.InvariantCulture);
+            await writer.WriteAttributeStringAsync(null, "count", null, count).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "manualBreakCount", null, count).ConfigureAwait(false);
+            foreach (var position in breaks)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await writer.WriteStartElementAsync(null, "brk", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "id", null, position.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "min", null, "0").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "max", null, maximum.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "man", null, "1").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+    }
+
     public static async Task FinishAsync(XmlWriter writer, SheetPrintLayout print)
     {
         var layout = print.Layout;

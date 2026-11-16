@@ -12,7 +12,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     private readonly List<int> drawings = [];
     private readonly List<int> commentSheets = [];
 
-    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
+    public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, Func<XmlWriter, SheetHyperlinks, SheetPictures, SheetComments, Task> writeSheet)
     {
         settings.Match(name, index);
         settings.ValidateZeros(print?.Layout.Zeros ?? true);
@@ -59,6 +59,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (print is not null) { await XlsxPrintWriter.FinishAsync(writer, print).ConfigureAwait(false); }
+            await XlsxPrintWriter.BreaksAsync(writer, geometry, context).ConfigureAwait(false);
             if (pictures.Any)
             {
                 await writer.WriteStartElementAsync(null, "drawing", Main).ConfigureAwait(false);

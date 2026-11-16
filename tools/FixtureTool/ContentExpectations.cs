@@ -34,12 +34,16 @@ public static class ContentExpectations
                 errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations));
             }
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
-            if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
-            if (intent.TryGetProperty("alignments", out _)) { errors.AddRange(AlignmentExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("fractionFormats", out _)) { errors.AddRange(FractionFormatExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("cellBorders", out _)) { errors.AddRange(CellBorderExpectations.Check(packagePath, intent)); }
+            var hasFormatting = false;
+            Formatting("fontFaces", () => FontExpectations.Check(packagePath, intent, false));
+            Formatting("alignments", () => AlignmentExpectations.Check(packagePath, intent));
+            Formatting("fractionFormats", () => FractionFormatExpectations.Check(packagePath, intent));
+            Formatting("cellBorders", () => CellBorderExpectations.Check(packagePath, intent));
+            Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
             // Formatting/calculation-only intents stay independent from saved scalar content.
-            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _) && !intent.TryGetProperty("fractionFormats", out _) && !intent.TryGetProperty("cellBorders", out _) && !hasCalculations) { CheckSpreadsheet(intent); }
+            if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
+            void Formatting(string property, Func<IReadOnlyList<string>> check)
+            { if (intent.TryGetProperty(property, out _)) { hasFormatting = true; errors.AddRange(check()); } }
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {

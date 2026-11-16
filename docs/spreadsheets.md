@@ -357,6 +357,13 @@ includes common paper sizes/orientation, physical margins, page order/centering,
 comment-at-end settings, first-page numbering and contiguous row/column titles. Print areas are
 same-sheet absolute unions; excluded cells remain data. Missing margins use zero inches.
 
+Row/column `fo:break-before` and `fo:break-after` retain manual `page` boundaries, inheritance,
+explicit `auto` resets and each repeated occurrence. Adjacent declarations share one full-axis
+break. Outer grid edges create no empty page; column-flow breaks remain diagnosed exclusions.
+The limit is 1,024 manual boundaries per axis. Pinned Excel retains that count, although SDK
+validation rejects counts above 1,022 rows / 1,023 columns; the published XSD permits them.
+Fit-to-page scaling can suppress manual boundaries when printing. Later style edits do not rebuild them.
+
 Scaling supports integer 10–400%, independent axis fitting and one-page total fitting. Other total
 limits need 100% fallback; fractional/out-of-range percentages need diagnosed rounding/clamping.
 First-page/fitting counts use native bounds (at most 32,767). Custom paper dimensions require loss

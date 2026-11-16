@@ -39,6 +39,8 @@ internal sealed record StylePatch
     public double? Height { get; init; }
     public double? Width { get; init; }
     public bool? Optimal { get; init; }
+    public bool? BreakBefore { get; init; }
+    public bool? BreakAfter { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
@@ -57,6 +59,7 @@ internal sealed record StylePatch
         Rotation = child.Rotation ?? Rotation, Indent = child.Indent ?? Indent,
         Protection = child.Protection ?? Protection,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
+        BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity

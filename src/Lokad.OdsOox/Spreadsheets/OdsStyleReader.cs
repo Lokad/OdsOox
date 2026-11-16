@@ -121,6 +121,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         var patch = new StylePatch();
         var font = new FontPatch { Latin = new() { StylesDocument = document } };
         BorderSide? allBorders = null;
+        var breakSeen = false;
         if (xml.Reader.MoveToFirstAttribute())
         {
             do
@@ -199,6 +200,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                 else if (ns == Style && property == "table-column-properties" && name == "column-width") { patch = patch with { Width = Length(value, 0, 1338.75) }; }
                 else if (ns == Style && (property == "table-row-properties" && name == "use-optimal-row-height"
                     || property == "table-column-properties" && name == "use-optimal-column-width")) { patch = patch with { Optimal = Boolean(value) }; }
+                else if (property is "table-row-properties" or "table-column-properties" && ns == Fo && name is "break-before" or "break-after")
+                {
+                    if (breakSeen) { context.Invalid("A row or column property group cannot specify both break-before and break-after."); }
+                    breakSeen = true;
+                    var text = value.AsSpan().Trim(" \t\r\n");
+                    if (text is not ("auto" or "page" or "column")) { context.Invalid("A spreadsheet break must be auto, page or column."); }
+                    if (text is "column") { xml.Unsupported("Column-flow breaks have no qualified XLSX mapping; this break declaration is omitted."); }
+                    patch = name == "break-before" ? patch with { BreakBefore = text is "page" } : patch with { BreakAfter = text is "page" };
+                }
                 else if (property == "table-properties" && ns == Style && name == "page-number") { patch = patch with { PrintStart = SpreadsheetPrintStyles.Start(value, true, context) }; }
                 else if (property == "table-properties" && ns == OdfPackage.Table && name == "display")
                 { if (!Boolean(value)) { context.Unsupported("Hidden worksheet styles have no mapping in this print-layout profile; the sheet remains visible."); } }
