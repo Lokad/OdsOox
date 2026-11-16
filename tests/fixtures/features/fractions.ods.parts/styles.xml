@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="table-cell"><style:text-properties fo:font-family="Arial" fo:font-size="10pt"/></style:default-style>
+    <number:number-style style:name="N"><number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:max-denominator-value="99"/></number:number-style>
+    <style:style style:name="Parent" style:family="table-cell" style:data-style-name="N"/>
+    <style:style style:name="Base" style:family="table" style:master-page-name="Page"/>
+  </office:styles>
+  <office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="11in" fo:page-height="8.5in" fo:margin="0.5in" style:print-orientation="landscape" style:print="zero-values objects charts drawings"/></style:page-layout></office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Page"/></office:master-styles>
+</office:document-styles>

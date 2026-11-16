@@ -55,6 +55,13 @@ editors. Word can export source-derived visible child styles as false over hidde
 toggle checks and Word's own display then disagree. Converter-generated targets retain explicit
 run states and agree with independent checks and Word readback.
 
+Fraction pictures retain numeric values and source units separately. Source importers can collapse
+number-style scope or misread valid signed/zero-padded attributes; Excel also changes optional
+fraction padding. Calc can ignore large variable limits. Excel can show hashes for large improper
+numerators even with ample width. Raw editor resaves can respell or round numeric caches. Excel
+retains the converter's original scalar records in the controls; Calc and direct ODS exports omit
+them. These outcomes remain distinct from native picture retention and rendered quantities.
+
 Consecutive-hyphen limits and capital-word permissions have different scopes: ODT declares
 paragraph policies, while Word stores document policies. The converter retains uniform used values
 and diagnoses each conflict independently. Actual Word keeps native policies and applies edits;

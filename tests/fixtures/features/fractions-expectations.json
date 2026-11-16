@@ -1,0 +1,642 @@
+{
+  "license": "MIT; original numeric fraction pictures, scalar units, stale formula cache and independent formatting intent.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Fractions",
+      "sheetCount": 2,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "fixed"
+        },
+        "B1": {
+          "type": "number",
+          "value": "0"
+        },
+        "C1": {
+          "type": "number",
+          "value": "1"
+        },
+        "D1": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E1": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F1": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G1": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A2": {
+          "type": "string",
+          "value": "mixed"
+        },
+        "B2": {
+          "type": "number",
+          "value": "0"
+        },
+        "C2": {
+          "type": "number",
+          "value": "1"
+        },
+        "D2": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E2": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F2": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G2": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A3": {
+          "type": "string",
+          "value": "nine"
+        },
+        "B3": {
+          "type": "number",
+          "value": "0"
+        },
+        "C3": {
+          "type": "number",
+          "value": "1"
+        },
+        "D3": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E3": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F3": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G3": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A4": {
+          "type": "string",
+          "value": "aligned"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0"
+        },
+        "C4": {
+          "type": "number",
+          "value": "1"
+        },
+        "D4": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E4": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F4": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G4": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A5": {
+          "type": "string",
+          "value": "bounded"
+        },
+        "B5": {
+          "type": "number",
+          "value": "0"
+        },
+        "C5": {
+          "type": "number",
+          "value": "1"
+        },
+        "D5": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E5": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F5": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G5": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A6": {
+          "type": "string",
+          "value": "optional"
+        },
+        "B6": {
+          "type": "number",
+          "value": "0"
+        },
+        "C6": {
+          "type": "number",
+          "value": "1"
+        },
+        "D6": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E6": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F6": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G6": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A7": {
+          "type": "string",
+          "value": "grouped"
+        },
+        "B7": {
+          "type": "number",
+          "value": "0"
+        },
+        "C7": {
+          "type": "number",
+          "value": "1"
+        },
+        "D7": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E7": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F7": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G7": {
+          "type": "number",
+          "value": "1234.5600"
+        },
+        "A8": {
+          "type": "string",
+          "value": "thousand"
+        },
+        "B8": {
+          "type": "number",
+          "value": "0"
+        },
+        "C8": {
+          "type": "number",
+          "value": "1"
+        },
+        "D8": {
+          "type": "number",
+          "value": "1.25"
+        },
+        "E8": {
+          "type": "number",
+          "value": "-1.25"
+        },
+        "F8": {
+          "type": "number",
+          "value": "0.14"
+        },
+        "G8": {
+          "type": "number",
+          "value": "1234.5600"
+        }
+      }
+    },
+    "formats": {
+      "sheet": "Fractions",
+      "fractionFormats": {
+        "B1": {
+          "integerDigits": null,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "C1": {
+          "integerDigits": null,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "D1": {
+          "integerDigits": null,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "E1": {
+          "integerDigits": null,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "F1": {
+          "integerDigits": null,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "G1": {
+          "integerDigits": null,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "B2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "C2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "D2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "E2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "F2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "G2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "B3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "C3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "D3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "E3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "F3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "G3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "B4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 2,
+          "maximumDenominator": "99",
+          "denominatorDigits": 2
+        },
+        "C4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 2,
+          "maximumDenominator": "99",
+          "denominatorDigits": 2
+        },
+        "D4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 2,
+          "maximumDenominator": "99",
+          "denominatorDigits": 2
+        },
+        "E4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 2,
+          "maximumDenominator": "99",
+          "denominatorDigits": 2
+        },
+        "F4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 2,
+          "maximumDenominator": "99",
+          "denominatorDigits": 2
+        },
+        "G4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 2,
+          "maximumDenominator": "99",
+          "denominatorDigits": 2
+        },
+        "B5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "C5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "D5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "E5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "F5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "G5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "B6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 0,
+          "maximumDenominator": "99",
+          "denominatorDigits": 0
+        },
+        "C6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 0,
+          "maximumDenominator": "99",
+          "denominatorDigits": 0
+        },
+        "D6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 0,
+          "maximumDenominator": "99",
+          "denominatorDigits": 0
+        },
+        "E6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 0,
+          "maximumDenominator": "99",
+          "denominatorDigits": 0
+        },
+        "F6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 0,
+          "maximumDenominator": "99",
+          "denominatorDigits": 0
+        },
+        "G6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 0,
+          "maximumDenominator": "99",
+          "denominatorDigits": 0
+        },
+        "B7": {
+          "integerDigits": 1,
+          "grouping": true,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "C7": {
+          "integerDigits": 1,
+          "grouping": true,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D7": {
+          "integerDigits": 1,
+          "grouping": true,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "E7": {
+          "integerDigits": 1,
+          "grouping": true,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "F7": {
+          "integerDigits": 1,
+          "grouping": true,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "G7": {
+          "integerDigits": 1,
+          "grouping": true,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "B8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "999",
+          "denominatorDigits": 3
+        },
+        "C8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "999",
+          "denominatorDigits": 3
+        },
+        "D8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "999",
+          "denominatorDigits": 3
+        },
+        "E8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "999",
+          "denominatorDigits": 3
+        },
+        "F8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "999",
+          "denominatorDigits": 3
+        },
+        "G8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "999",
+          "denominatorDigits": 3
+        }
+      }
+    },
+    "unit-values": {
+      "sheet": "Units",
+      "sheetCount": 2,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "0.125",
+          "sourceType": "percentage",
+          "sourceValue": "0.125"
+        },
+        "B1": {
+          "type": "number",
+          "value": "2.375",
+          "sourceType": "currency",
+          "sourceValue": "2.375",
+          "currency": "EUR"
+        },
+        "C1": {
+          "type": "number",
+          "value": "0.125",
+          "formula": "D1*2"
+        },
+        "D1": {
+          "type": "number",
+          "value": "0.21875"
+        },
+        "E1": {
+          "type": "number",
+          "value": "0.3333333333333333"
+        },
+        "F1": {
+          "type": "number",
+          "value": "0.3333333333333333"
+        }
+      }
+    },
+    "unit-formats": {
+      "sheet": "Units",
+      "fractionFormats": {
+        "A1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "B1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 8
+        },
+        "C1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "D1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "99",
+          "denominatorDigits": 1
+        },
+        "E1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        },
+        "F1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "maximumDenominator": "9",
+          "denominatorDigits": 1
+        }
+      }
+    }
+  }
+}

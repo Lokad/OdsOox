@@ -74,9 +74,17 @@ the stored number with a rounded display value.
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
 quoted literals, Gregorian fields, English month/day names, clock/elapsed fields, AM/PM,
 percentage scaling and text placeholders. Explicit `en`/`US` uses locale tag `409`. Other locales,
-automatic ordering, engineering intervals, fractions, conditional/colored formats and implicit
+automatic ordering, engineering intervals, conditional/colored formats and implicit
 currency symbols require diagnosed fallback. Limits: 30 digit/decimal positions, seven fractional
 second digits, 255 format-code characters and 250 custom codes.
+
+Fraction number styles retain fixed denominators 1–32,768 or explicit variable maxima 9, 99, 999,
+up to 30 all-nine digits. Numerator/denominator alignment, integer padding and grouping remain
+independent. Missing `min-integer-digits` selects an improper fraction; explicit zero keeps an
+optional whole part. Unbounded/other maxima and padding wider than the maximum require loss
+permission. Wider fixed-denominator padding is omitted with a warning. Pictures round the display
+without changing numbers, formula caches or source units. Excel has additional improper-fraction
+display limits; other readers can ignore large maxima or source style scope.
 
 Date/time/percentage/currency cells also retain source type/value/unit in an extension:
 `extLst/ext` URI `urn:lokad:odsoox:source-scalar:1`, child `scalar` in

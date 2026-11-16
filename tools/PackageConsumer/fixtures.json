@@ -782,6 +782,13 @@
     "intents": ["borders", "content"]
   },
   {
+    "name": "fractions",
+    "family": "ods",
+    "source": "tests/fixtures/features/fractions.ods.xml",
+    "expectations": "tests/fixtures/features/fractions-expectations.json",
+    "intents": ["content", "formats", "unit-values", "unit-formats"]
+  },
+  {
     "name": "hidden-text",
     "family": "odt",
     "source": "tests/fixtures/features/hidden-text.odt.xml",

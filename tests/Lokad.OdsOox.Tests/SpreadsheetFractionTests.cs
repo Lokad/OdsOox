@@ -1,0 +1,118 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetFractionTests
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Theory]
+    [InlineData("number:denominator-value=\"8\"", "?/8")]
+    [InlineData("number:min-integer-digits=\"0\" number:denominator-value=\"8\"", "# ?/8")]
+    [InlineData("number:min-integer-digits=\"1\" number:denominator-value=\"+00032768\"", "0 ?/32768")]
+    [InlineData("number:min-integer-digits=\"4\" number:grouping=\" true \" number:denominator-value=\"16\"", "#,0,000 ?/16")]
+    [InlineData("number:min-integer-digits=\"0\" number:max-denominator-value=\"9\" number:min-denominator-digits=\"1\"", "# ?/?")]
+    [InlineData("number:min-integer-digits=\"0\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"1\"", "# ?/#?")]
+    [InlineData("number:min-integer-digits=\"0\" number:min-numerator-digits=\"2\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"2\"", "# ??/??")]
+    [InlineData("number:min-numerator-digits=\"0\" number:max-denominator-value=\"99\" number:min-denominator-digits=\"0\"", "#/##")]
+    [InlineData("number:grouping=\"true\" number:denominator-value=\"8\"", "?/8")]
+    [InlineData("number:denominator-value=\"8\" number:max-denominator-value=\"9999999999999999999999999999999999999999999\"", "?/8")]
+    [InlineData("number:max-denominator-value=\"999999999999999999999999999999\"", "?/##############################")]
+    public async Task FractionPicturesKeepTheirExactNumbersAndIndependentDigitConstraints(string attributes, string expected)
+    {
+        using var input = Source(attributes); var bytes = await Convert(input, UnsupportedContentHandling.Strict, new());
+        await Inspect(bytes, zip =>
+        {
+            var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single();
+            Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value); Assert.Equal("n", (string?)cell.Attribute("t")); Assert.Equal(expected, Code(zip, cell));
+        });
+    }
+
+    [Theory]
+    [InlineData("number:denominator-value=\"\"")] [InlineData("number:denominator-value=\"0\"")]
+    [InlineData("number:denominator-value=\"-8\"")] [InlineData("number:denominator-value=\"1.5\"")]
+    [InlineData("number:max-denominator-value=\"0\"")] [InlineData("number:max-denominator-value=\"9e1\"")]
+    [InlineData("number:denominator-value=\"8\" number:max-denominator-value=\"bad\"")]
+    [InlineData("number:min-numerator-digits=\"-1\" number:denominator-value=\"8\"")]
+    public async Task MalformedKnownAttributesFailInUnusedDefinitionsUnderEitherPolicy(string attributes)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Source(attributes, false); var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new())); Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        }
+    }
+
+    [Theory]
+    [InlineData("number:denominator-value=\"32769\"")]
+    [InlineData("number:denominator-value=\"99999999999999999999999999\"")]
+    [InlineData("number:max-denominator-value=\"9999999999999999999999999999999\"")]
+    [InlineData("number:min-numerator-digits=\"31\" number:denominator-value=\"8\"")]
+    public async Task NativeRepresentationBoundsNeverClampOrBecomeLossySuccess(string attributes)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Source(attributes); Assert.Equal(ConversionFailure.UnsupportedInput, (await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new()))).Failure);
+        }
+    }
+
+    [Theory]
+    [InlineData("", "General")]
+    [InlineData("number:max-denominator-value=\"12\"", "General")]
+    [InlineData("number:max-denominator-value=\"9\" number:min-denominator-digits=\"2\"", "General")]
+    [InlineData("number:denominator-value=\"8\" number:min-denominator-digits=\"2\"", "?/8")]
+    public async Task UnmappedChoicesRequireLossPermissionWithoutChangingNumericContent(string attributes, string expected)
+    {
+        using var strict = Source(attributes); Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict, UnsupportedContentHandling.Strict, new()))).Failure);
+        using var lossy = Source(attributes); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), zip =>
+        {
+            var cell = Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").Single(); Assert.Equal(expected, Code(zip, cell)); Assert.Equal("1234.567890123456789", cell.Element(S + "v")?.Value);
+        }); Assert.Single(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task NamespaceAliasesLeadingZerosAndAttributeOrderKeepTheSamePicture()
+    {
+        using var a = Source("number:max-denominator-value=\"+0099\" number:min-numerator-digits=\"2\" number:min-denominator-digits=\"1\"");
+        using var b = Source("xmlns:n=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\" n:min-denominator-digits=\"1\" n:min-numerator-digits=\"2\" n:max-denominator-value=\"99\"");
+        Assert.Equal(await Convert(a, UnsupportedContentHandling.Strict, new()), await Convert(b, UnsupportedContentHandling.Strict, new()));
+    }
+
+    [Fact]
+    public async Task ConditionalFractionPicturesUseTheSharedNumericFormatPath()
+    {
+        var common = "<office:styles><number:number-style style:name=\"F\"><number:fraction number:min-integer-digits=\"0\" number:min-numerator-digits=\"1\" number:min-denominator-digits=\"1\" number:max-denominator-value=\"9\"/></number:number-style><style:style style:name=\"Target\" style:family=\"table-cell\" style:data-style-name=\"F\"/></office:styles>";
+        var automatic = "<office:automatic-styles>" + SpreadsheetConditionalTests.Style("Guard", SpreadsheetConditionalTests.Map("cell-content()>0", "Target")) + "</office:automatic-styles>";
+        using var input = SpreadsheetStyleTests.Package(common, automatic, SpreadsheetConditionalTests.Table("<table:table-column/>", SpreadsheetConditionalTests.Row("", SpreadsheetConditionalTests.Cell("table:style-name=\"Guard\" office:value-type=\"float\" office:value=\"1.25\""))));
+        await Inspect(await Convert(input, UnsupportedContentHandling.Strict, new()), zip =>
+        {
+            Assert.Equal("# ?/?", (string?)Read(zip, "xl/styles.xml").Descendants(S + "dxf").Single().Element(S + "numFmt")?.Attribute("formatCode"));
+            Assert.Equal("1.25", Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "v").Single().Value);
+        });
+    }
+
+    internal static MemoryStream Source(string attributes) => Source(attributes, true);
+    private static MemoryStream Source(string attributes, bool use)
+        => SpreadsheetStyleTests.Package("", "<office:automatic-styles><number:number-style style:name=\"N\"><number:fraction " + attributes + "/></number:number-style><style:style style:name=\"Cell\" style:family=\"table-cell\" style:data-style-name=\"N\"/></office:automatic-styles>",
+            "<table:table table:name=\"Fractions\"><table:table-row><table:table-cell" + (use ? " table:style-name=\"Cell\"" : "") + " office:value-type=\"float\" office:value=\"1234.567890123456789\"/></table:table-row></table:table>");
+    internal static async Task<byte[]> Convert(MemoryStream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
+    {
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        try { await SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); return output.ToArray(); }
+        finally { Assert.Equal(0, budget.Current); Assert.True(input.CanRead && output.CanWrite); }
+    }
+    internal static string Code(ZipArchive zip, XElement cell)
+    {
+        var styles = Read(zip, "xl/styles.xml"); var id = (string?)styles.Root?.Element(S + "cellXfs")?.Elements().ElementAt(int.Parse((string?)cell.Attribute("s") ?? "0")).Attribute("numFmtId");
+        return id == "0" ? "General" : (string?)styles.Descendants(S + "numFmt").Single(f => (string?)f.Attribute("numFmtId") == id).Attribute("formatCode") ?? throw new InvalidDataException();
+    }
+    private static XDocument Read(ZipArchive zip, string name) { using var input = (zip.GetEntry(name) ?? throw new InvalidDataException()).Open(); return XDocument.Load(input); }
+    private static async Task Inspect(byte[] bytes, Action<ZipArchive> check)
+    {
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".xlsx");
+        try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); using var zip = ZipFile.OpenRead(path); check(zip); }
+        finally { File.Delete(path); }
+    }
+}

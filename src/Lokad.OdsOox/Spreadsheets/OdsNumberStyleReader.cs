@@ -68,13 +68,20 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         }
                         Literal(text[start..]);
                     }
-                    else if (element is "number" or "scientific-number")
+                    else if (element is "number" or "scientific-number" or "fraction")
                     {
-                        if (kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.Text) { context.Unsupported("A numeric field in this style family has no preservation mapping."); }
+                        if (kind is NumberFormatKind.Date or NumberFormatKind.Time or NumberFormatKind.Text
+                            || element == "fraction" && kind != NumberFormatKind.Number) { context.Unsupported("A numeric field in this style family has no preservation mapping."); }
                         if (++numericFields > 1)
                         {
                             context.Unsupported("Multiple numeric fields in one format are not implemented; only the first is retained.");
                             await xml.SkipElementAsync().ConfigureAwait(false);
+                            continue;
+                        }
+                        if (element == "fraction")
+                        {
+                            Add(ReadFraction(xml), '\0');
+                            await EmptyAsync(xml).ConfigureAwait(false);
                             continue;
                         }
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), -1, 30);
@@ -225,6 +232,53 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
     }
 
+    private string ReadFraction(XmlPart xml)
+    {
+        var integers = xml.Reader.GetAttribute("min-integer-digits", Number);
+        var minimumIntegers = Integer(integers, 0, 30);
+        var numerator = Integer(xml.Reader.GetAttribute("min-numerator-digits", Number), 1, 30);
+        var denominator = Integer(xml.Reader.GetAttribute("min-denominator-digits", Number), 0, 30);
+        var grouping = Boolean(xml.Reader.GetAttribute("grouping", Number), false);
+        var fixedValue = xml.Reader.GetAttribute("denominator-value", Number);
+        var maximumValue = xml.Reader.GetAttribute("max-denominator-value", Number);
+        var fixedDigits = fixedValue is null ? ReadOnlySpan<char>.Empty : Positive(fixedValue);
+        var maximumDigits = maximumValue is null ? ReadOnlySpan<char>.Empty : Positive(maximumValue);
+        xml.CheckAttributes((Number, "min-integer-digits"), (Number, "min-numerator-digits"), (Number, "min-denominator-digits"),
+            (Number, "grouping"), (Number, "denominator-value"), (Number, "max-denominator-value"));
+        string divisor;
+        if (fixedValue is not null)
+        {
+            // Larger literals can open with a silently changed divisor in Excel.
+            if (!int.TryParse(fixedDigits, NumberStyles.None, CultureInfo.InvariantCulture, out var value) || value > 32768)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A fixed fraction denominator exceeds the supported native bound of 32768."); }
+            if (denominator > fixedDigits.Length)
+            { context.Unsupported("Padding a fixed fraction denominator has no qualified native picture; the unpadded denominator is retained."); }
+            divisor = fixedDigits.ToString();
+        }
+        else
+        {
+            if (maximumValue is null || maximumDigits.IndexOfAnyExcept('9') >= 0)
+            { context.Unsupported("Variable fractions require an explicit maximum denominator of 9, 99, 999 or another all-nine integer; this fraction uses General in lossy mode."); return "General"; }
+            if (maximumDigits.Length > 30) { Limit(); }
+            if (denominator > maximumDigits.Length)
+            { context.Unsupported("Fraction denominator padding wider than its maximum has no qualified native picture; this fraction uses General in lossy mode."); return "General"; }
+            divisor = new string('#', maximumDigits.Length - denominator) + new string('?', denominator);
+        }
+        return (integers is null ? "" : Digits(minimumIntegers, grouping) + " ")
+            + (numerator == 0 ? "#" : new string('?', numerator)) + "/" + divisor;
+
+        ReadOnlySpan<char> Positive(string source)
+        {
+            var token = source.AsSpan().Trim(" \t\r\n");
+            if (!token.IsEmpty && token[0] == '+') { token = token[1..]; }
+            if (token.IsEmpty || token.IndexOfAnyExceptInRange('0', '9') >= 0)
+            { context.Invalid("A fraction denominator requires a positive integer."); }
+            token = token.TrimStart('0');
+            if (token.IsEmpty) { context.Invalid("A fraction denominator must be positive."); }
+            return token;
+        }
+    }
+
     private static string Digits(int minimum, bool grouping)
     {
         if (!grouping) { return minimum == 0 ? "#" : new string('0', minimum); }
@@ -247,7 +301,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private bool Boolean(string? value, bool fallback)
     {
         if (value is null) { return fallback; }
-        if (!OdfLexical.TryBoolean(value, out var result)) { context.Invalid("A number-format boolean is invalid."); }
+        if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var result)) { context.Invalid("A number-format boolean is invalid."); }
         return result;
     }
     private int Integer(string? value, int fallback, int maximum)
