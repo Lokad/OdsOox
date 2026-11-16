@@ -41,6 +41,15 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Pinned Writer reads producer inline list formats and their suppressed-counter affixes; Word's ODT
+import uses legacy fallback labels. A trailing suppressed reference loops in the pinned renderer;
+the isolated failed run retains its timeout and owned-tree cleanup. Initial implicit ancestors are
+needed even without printed parent paragraphs. Writer can ignore an authored unprinted restart;
+conversion retains that declared value. Appending a paragraph to an unstyled source heading can
+lose its outline role, separately from the retained native heading counter.
+The source importer also gives those unstyled headings 18-point bold text; native conversion
+retains the declared 11-point paragraph default. The observed labels/text agree without pixel parity.
+
 Word and pinned Writer ignore ODF 1.4 named list-label formats and fall back to legacy labels.
 Converter-native templates retain reordered/repeated counters, literal labels and outlines in both
 editors, including an appended heading. Word resaves can renumber a level but rewrite only the first

@@ -64,6 +64,7 @@ Names below use the suffix `.odt.xml`.
 | --- | --- |
 | lists | Labels/counters, nesting, restarts/continuation, style inference and exact paragraph text |
 | list-labels | ODF 1.4 named label templates, reordered/repeated ancestors, restarts, scopes, literal labels and outlines; separate stored-text and label intents |
+| inline-list-labels | Producer inline templates equivalent to the named-template source; reuses its independent stored-text and label expectations |
 | text-backgrounds | Separate paragraph/text colors, inheritance, transparent resets, nested spans and clear text over a colored cell; separate `text-backgrounds-expectations.json` |
 | text-opacity | RGB/automatic opacity, inherited foreground binding, resets, invisible stored text and note/comment/header/repeated-cell effects; separate `text-opacity-expectations.json` |
 | automatic-text-color | Automatic selectors, separately inherited RGB values, nested resets and dark paragraph/cell backgrounds; separate `automatic-text-color-expectations.json` |

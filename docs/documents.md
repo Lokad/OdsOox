@@ -250,8 +250,9 @@ supported formatting. Tooltip/frame bounds are 260/255 characters; excess is dia
 
 Lists use native numbering through nine levels, with headers, multiple item paragraphs, nesting,
 style starts, item restarts and discontinuous continuation. The first direct paragraph gets the
-label; headers/later paragraphs do not advance it. Sublists-only items invent no parent paragraph
-or counter increment. Explicit continuation references precede the Boolean continuation flag.
+label; headers/later paragraphs do not advance it. Sublists-only items retain their implicit
+ancestor counters without inventing parent paragraphs. Explicit continuation references precede
+the Boolean continuation flag.
 Styles use named/automatic scopes, inherited levels, declaring-part font aliases and implicit
 paragraph-style hints discovered before output.
 
@@ -265,6 +266,15 @@ prefix/suffix/display-level attributes. Definitions resolve in their declaring p
 styles. References above the current level are ignored; suppressed number formats contribute no
 number. A literal-only template can still display a label. Numeric placeholders for bullet levels
 and literal percent-digit sequences require diagnosed loss; DOCX has no escape for the latter.
+
+Producer `loext:num-list-format` strings use exact `%1%`…`%9%` markers and override legacy affixes
+and display-level attributes. A suppressed current counter displays the producer's inferred outer
+affixes; a suppressed ancestor also removes following literal text up to the next percent sign.
+Unlike named templates, unavailable level markers remain literal and need loss permission.
+Trailing suppressed references, concurrent named/inline formats and inline formats on bullet
+levels require diagnosed loss. Lossy conflicts retain the named format or authored bullet.
+The pinned producer can loop on a trailing suppressed reference; conversion rejects it strictly.
+
 Word can lose a repeated current-level placeholder on save/reopen after renumbering native levels.
 Pinned Writer can export invalid numbering overrides. Both source importers ignore named ODF
 formats in the observed controls. Current native rendering and save/reopen behavior remain separate.

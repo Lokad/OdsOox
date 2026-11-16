@@ -4,11 +4,13 @@ using System.Text;
 namespace Lokad.OdsOox;
 
 internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment);
+internal enum ListLabelKind { Legacy, Named, Inline }
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
     ListLevelLayout Layout, WordRunFormat Font, TextFontAliases FontAliases, TextStyleReference? CharacterStyle, bool StylesDocument)
 {
     public string? LabelFormatName { get; init; }
     public ListLabelPart[]? LabelFormat { get; init; }
+    public ListLabelKind LabelKind { get; init; }
 }
 internal readonly record struct ListLabelPart(string Text, int Level);
 internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, string DisplayName, ListLevelSpec?[] Levels, bool StylesDocument, string Part)
@@ -18,7 +20,8 @@ internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, st
 internal sealed record WordListLevel(int Start, string Format, string Text, ListLevelLayout Layout, WordRunFormat Font,
     string Prefix, string Suffix, int DisplayLevels)
 {
-    public bool CustomLabel { get; init; }
+    public ListLabelKind LabelKind { get; init; }
+    public bool CustomLabel => LabelKind != ListLabelKind.Legacy;
 }
 
 internal sealed class WordListPattern(string name, WordListLevel[] levels) : IEquatable<WordListPattern>
@@ -93,13 +96,16 @@ internal sealed class TextNumbering : IDisposable
     public void Add(ListStyleDefinition definition)
     {
         long characters = definition.Name.Length + (long)definition.DisplayName.Length;
+        long tokens = 0;
         foreach (var level in definition.Levels)
         {
             if (level is null) { continue; }
             characters = checked(characters + level.Prefix.Length + level.Suffix.Length + level.FontAliases.Characters
                 + level.Font.Characters + (level.CharacterStyle?.Name.Length ?? 0) + (level.LabelFormatName?.Length ?? 0));
+            if (level.LabelKind == ListLabelKind.Inline && level.LabelFormat is { } parts)
+            { tokens = checked(tokens + parts.Length); foreach (var part in parts) { characters = checked(characters + part.Text.Length); } }
         }
-        Admit(8192 + characters * 4);
+        Admit(checked(8192 + characters * 4 + tokens * 64));
         if (!definitions.TryAdd((definition.Scope, definition.Name), definition)) { context.Invalid("A list style identity is duplicated."); }
         if (definition.Outline)
         {
@@ -139,7 +145,7 @@ internal sealed class TextNumbering : IDisposable
                     var style = styles.Find(false, reference.Name, reference.StylesDocument);
                     if (style is not null) { font = styles.Format(style).Run.Overlay(font); }
                 }
-                ListLabelPart[]? labelFormat = null;
+                var labelFormat = level.LabelFormat;
                 if (level.LabelFormatName is { } name
                     && !labelFormats.TryGetValue((level.StylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out labelFormat)
                     && !labelFormats.TryGetValue((TextStyleScope.Named, name), out labelFormat))
@@ -207,9 +213,9 @@ internal sealed class TextNumbering : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var level = levels[index];
-            var text = level.LabelFormat is { } parts ? CustomText(parts, index, levels) : "";
+            var text = level.LabelFormat is { } parts ? CustomText(parts, index, levels, level.LabelKind) : "";
             compiled[index] = new(level.Start, level.Format, text, level.Layout, level.Font, level.Prefix, level.Suffix, level.DisplayLevels)
-            { CustomLabel = level.LabelFormat is not null };
+            { LabelKind = level.LabelKind };
         }
         for (var index = 0; index < compiled.Length; index++)
         { if (!compiled[index].CustomLabel) { compiled[index] = compiled[index] with { Text = LegacyText(index, compiled, null) }; } }
@@ -311,21 +317,52 @@ internal sealed class TextNumbering : IDisposable
         return BindCustomText(text.ToString(), literals);
     }
 
-    private string CustomText(ListLabelPart[] parts, int index, ListLevelSpec[] levels)
+    private string CustomText(ListLabelPart[] parts, int index, ListLevelSpec[] levels, ListLabelKind kind)
     {
         var text = new StringBuilder();
         var literal = new StringBuilder();
+        if (kind == ListLabelKind.Inline && levels[index].Format == "none")
+        {
+            // The producer's disabled-counter path displays only the inferred outer affixes.
+            foreach (var part in parts) { context.CancellationToken.ThrowIfCancellationRequested(); literal.Append(part.Text); }
+            var value = literal.ToString(); literal.Clear();
+            var first = value.IndexOf('%');
+            while (first >= 0 && first < value.Length - 1 && value[first + 1] is not (>= '1' and <= '9'))
+            { first = value.IndexOf('%', first + 1); }
+            var last = first < 0 ? -1 : value.LastIndexOf('%');
+            while (last > 0 && value[last - 1] is not (>= '0' and <= '9')) { last = value.LastIndexOf('%', last - 1); }
+            if (last < first) { last = first; } else { last++; }
+            if (first > 0) { literal.Append(value.AsSpan(0, first)); }
+            if (last >= 0 && last < value.Length) { literal.Append(value.AsSpan(last)); }
+            return LabelLiteral(literal.ToString());
+        }
+        var omitSeparator = false;
         foreach (var part in parts)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (part.Level == 0) { literal.Append(part.Text); continue; }
+            if (part.Level == 0)
+            {
+                var start = 0;
+                if (omitSeparator)
+                {
+                    start = part.Text.IndexOf('%');
+                    if (start < 0) { continue; }
+                    omitSeparator = false;
+                }
+                literal.Append(part.Text.AsSpan(start)); continue;
+            }
+            omitSeparator = false;
             var referenced = part.Level - 1;
-            if (referenced > index || levels[referenced].Format == "none") { continue; }
+            if (referenced > index)
+            { if (kind == ListLabelKind.Inline) { literal.Append(part.Text); } continue; }
+            if (levels[referenced].Format == "none")
+            { omitSeparator = kind == ListLabelKind.Inline; continue; }
             if (levels[referenced].Format == "bullet")
             { context.Unsupported("A numeric label placeholder for a bullet level has no qualified mapping and is omitted."); continue; }
             text.Append(LabelLiteral(literal.ToString())); literal.Clear();
             text.Append('%').Append(part.Level);
         }
+        if (omitSeparator) { context.Unsupported("A trailing suppressed inline label placeholder has no qualified producer meaning; it and its trailing separator are omitted."); }
         return text.Append(LabelLiteral(literal.ToString())).ToString();
     }
 

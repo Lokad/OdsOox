@@ -10,6 +10,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     private const string Style = OdtStyleReader.Style;
     private const string Fo = OdtStyleReader.Fo;
     private const string Number = DocumentTemporalStyles.Number;
+    private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
 
     public async Task ReadLabelFormatAsync(XmlPart xml, TextStyleScope scope)
     {
@@ -99,6 +100,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                     {
                         characters = checked(characters + retained.Prefix.Length + retained.Suffix.Length + retained.Font.Characters
                             + retained.FontAliases.Characters + (retained.CharacterStyle?.Name.Length ?? 0) + (retained.LabelFormatName?.Length ?? 0));
+                        if (retained.LabelKind == ListLabelKind.Inline && retained.LabelFormat is { } parts)
+                        { foreach (var part in parts) { characters = checked(characters + part.Text.Length); } }
                         numbering.AdmitScratch(checked(64 * 1024 + characters * 4));
                     }
                 }
@@ -119,8 +122,16 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         var bullet = xml.Is(Text, "list-level-style-bullet");
         var labelFormat = bullet ? null : xml.Reader.GetAttribute("num-list-format-name", Style);
         if (labelFormat is not null) { Required(labelFormat); }
-        var prefix = labelFormat is null ? Affix(xml.Reader.GetAttribute("num-prefix", Style) ?? "") : "";
-        var suffix = labelFormat is null ? Affix(xml.Reader.GetAttribute("num-suffix", Style) ?? "") : "";
+        var inline = xml.Reader.GetAttribute("num-list-format", Loext);
+        if (inline is not null && (bullet || labelFormat is not null))
+        {
+            context.Unsupported(bullet ? "Inline numeric label formats on bullet levels are omitted; the authored bullet is retained."
+                : "Concurrent named and inline label formats have no qualified precedence; the named format is retained.");
+            inline = null;
+        }
+        var custom = labelFormat is not null || inline is not null;
+        var prefix = custom ? "" : Affix(xml.Reader.GetAttribute("num-prefix", Style) ?? "");
+        var suffix = custom ? "" : Affix(xml.Reader.GetAttribute("num-suffix", Style) ?? "");
         var start = 1;
         var displayLevels = 1;
         var characterStyle = xml.Reader.GetAttribute("style-name", Text);
@@ -134,7 +145,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             format = "bullet";
             var relative = xml.Reader.GetAttribute("bullet-relative-size", Text);
             if (relative is not null && relative != "100%") { context.Unsupported("Relative bullet sizing is omitted; the label uses its resolved font size."); }
-            xml.CheckAttributes((Text, "level"), (Text, "bullet-char"), (Text, "style-name"), (Text, "bullet-relative-size"), (Style, "num-prefix"), (Style, "num-suffix"));
+            xml.CheckAttributes((Text, "level"), (Text, "bullet-char"), (Text, "style-name"), (Text, "bullet-relative-size"), (Style, "num-prefix"), (Style, "num-suffix"), (Loext, "num-list-format"));
         }
         else
         {
@@ -151,14 +162,14 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             var initial = xml.Reader.GetAttribute("start-value", Text);
             if (initial is not null) { start = Integer(initial, 1, int.MaxValue); }
             var displayed = xml.Reader.GetAttribute("display-levels", Text);
-            if (displayed is not null) { var count = DisplayLevels(displayed); if (labelFormat is null) { displayLevels = count; } }
-            if (labelFormat is null && format == "none" && (prefix.Length != 0 || suffix.Length != 0))
+            if (displayed is not null) { var count = DisplayLevels(displayed); if (!custom) { displayLevels = count; } }
+            if (!custom && format == "none" && (prefix.Length != 0 || suffix.Length != 0))
             {
                 context.Unsupported("Number affixes on a suppressed numbering sequence are omitted.");
                 prefix = ""; suffix = "";
             }
             xml.CheckAttributes((Text, "level"), (Text, "style-name"), (Text, "start-value"), (Text, "display-levels"),
-                (Style, "num-format"), (Style, "num-letter-sync"), (Style, "num-prefix"), (Style, "num-suffix"), (Style, "num-list-format-name"));
+                (Style, "num-format"), (Style, "num-letter-sync"), (Style, "num-prefix"), (Style, "num-suffix"), (Style, "num-list-format-name"), (Loext, "num-list-format"));
         }
         var layout = new ListLevelLayout(0, 0, null, "nothing", "left");
         var font = new WordRunFormat();
@@ -195,7 +206,29 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         }
         return new(format, prefix, suffix, displayLevels, start, layout, font,
             aliases with { Latin = aliases.Latin ?? (font.Font is null ? layoutAlias : null) }, characterStyle is null ? null : new(document, characterStyle), document)
-        { LabelFormatName = labelFormat };
+        { LabelFormatName = labelFormat, LabelFormat = inline is null ? null : ReadInlineFormat(inline),
+            LabelKind = labelFormat is not null ? ListLabelKind.Named : inline is not null ? ListLabelKind.Inline : ListLabelKind.Legacy };
+    }
+
+    private ListLabelPart[] ReadInlineFormat(string value)
+    {
+        numbering.AdmitScratch(checked(65536 + value.Length * 32L));
+        var parts = new List<ListLabelPart>();
+        var literal = 0;
+        for (var index = 0; index + 2 < value.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (value[index] != '%') { continue; }
+            var level = value[index + 1] - '0';
+            var length = level == 1 && index + 3 < value.Length && value[index + 2] == '0' && value[index + 3] == '%' ? 4
+                : level is >= 1 and <= 9 && value[index + 2] == '%' ? 3 : 0;
+            if (length == 0) { continue; }
+            if (index > literal) { parts.Add(new(value[literal..index], 0)); }
+            parts.Add(new(value.Substring(index, length), length == 4 ? 10 : level));
+            index += length - 1; literal = index + 1;
+        }
+        if (literal < value.Length) { parts.Add(new(value[literal..], 0)); }
+        return parts.ToArray();
     }
 
     private async Task<(ListLevelLayout Layout, string? Alias)> ReadLayoutAsync(XmlPart xml)

@@ -153,6 +153,13 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                 }
                 else if (frame.ItemDepth >= 0 && reader.Depth == frame.ItemDepth + 1 && xml.Is(Text, "list"))
                 {
+                    // A leading sublist can reference its implicit ancestor before any
+                    // paragraph prints that counter. Later unprinted items retain it.
+                    if (!frame.State.Counter.HasNumber || frame.FirstParagraph && frame.Restart is not null)
+                    {
+                        frame.State.Counter.Value = frame.Restart ?? frame.Levels[frame.Level].Start;
+                        frame.State.Counter.HasNumber = true;
+                    }
                     Enter();
                     if (reader.IsEmptyElement) { Exit(); }
                 }

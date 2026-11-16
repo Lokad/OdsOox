@@ -381,7 +381,7 @@ public static class ContentExpectations
             {
                 var actual = document.Descendants(w + "p").Select(p => string.Concat(p.Descendants()
                     .Where(n => n.Ancestors(w + "p").First() == p)
-                    .Select(n => n.Name == w + "t" ? n.Value : n.Name == w + "tab" ? "\t" : n.Name == w + "br" || n.Name == w + "cr" ? "\n" : "")));
+                    .Select(n => n.Name == w + "t" ? n.Value : n.Parent?.Name != w + "r" ? "" : n.Name == w + "tab" ? "\t" : n.Name == w + "br" || n.Name == w + "cr" ? "\n" : "")));
                 Require(actual.SequenceEqual(storedParagraphs.EnumerateArray().Select(p => p.GetString())), "Stored paragraph text/order/whitespace differs.");
             }
             if (intent.TryGetProperty("paragraphs", out var wantedParagraphs))
