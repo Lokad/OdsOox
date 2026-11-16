@@ -73,6 +73,7 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name == "NA" && call.Arguments.Length == 0) { return FormulaScalar.Failure("#N/A"); }
             if (call.Name == "MATCH" && call.Arguments.Length == 3)
             {
                 var key = Evaluate(call.Arguments[0], 0, 0);
@@ -84,6 +85,8 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 var first = areas[0];
                 var rows = first.Bottom - first.Top + 1;
                 var columns = first.Right - first.Left + 1;
+                if (rows == 1 && columns == 1 && call.Arguments[1] is not Reference)
+                { return FormulaScalar.Failure("#N/A"); }
                 if (rows != 1 && columns != 1 || areas.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
                 { return FormulaScalar.Failure("#N/A"); }
                 for (var index = 0; index < Math.Max(rows, columns); index++)

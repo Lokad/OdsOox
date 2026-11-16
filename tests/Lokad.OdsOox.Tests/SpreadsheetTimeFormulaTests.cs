@@ -121,8 +121,8 @@ public sealed class TimeFormulaConversionTests
     }
 
     [Theory]
-    [InlineData("TIME(COUNTIF([.A1:.A2];1);0;0)", false)]
-    [InlineData("TIME(SUMIF([.A1:.A2];1;[.B1:.B2]);0;0)", false)]
+    [InlineData("TIME(COUNTIF([.A1:.A2];1);0;0)", true)]
+    [InlineData("TIME(SUMIF([.A1:.A2];1;[.B1:.B2]);0;0)", true)]
     [InlineData("TIME(VLOOKUP(1;[.A1:.B2];2;0);0;0)", true)]
     public async Task NestedMatchingKeepsEachRepeatedCellsCalculationBinding(string expression, bool array)
     {

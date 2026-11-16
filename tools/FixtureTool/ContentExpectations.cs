@@ -26,12 +26,18 @@ public static class ContentExpectations
         if (Path.GetExtension(packagePath) == ".xlsx")
         {
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
-            if (intent.TryGetProperty("timeCalculations", out var timeCalculations)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, timeCalculations)); }
+            var hasCalculations = false;
+            foreach (var group in new[] { "criteriaCalculations", "lookupCalculations", "errorCalculations", "timeCalculations" })
+            {
+                if (!intent.TryGetProperty(group, out var calculations)) { continue; }
+                hasCalculations = true;
+                errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations));
+            }
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
             if (intent.TryGetProperty("alignments", out _)) { errors.AddRange(AlignmentExpectations.Check(packagePath, intent)); }
-            // Formatting-only intents stay independent from scalar content.
-            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _) && !intent.TryGetProperty("timeCalculations", out _)) { CheckSpreadsheet(intent); }
+            // Formatting/calculation-only intents stay independent from saved scalar content.
+            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _) && !hasCalculations) { CheckSpreadsheet(intent); }
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
@@ -65,8 +71,6 @@ public static class ContentExpectations
         void CheckSpreadsheet(JsonElement intent)
         {
             if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
-            foreach (var group in new[] { "criteriaCalculations", "lookupCalculations", "errorCalculations" })
-            { if (intent.TryGetProperty(group, out var calculations)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations)); } }
             if (intent.TryGetProperty("liveLists", out _) || intent.TryGetProperty("liveBounds", out _))
             { errors.AddRange(ReferencedValidationExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("namedReferences", out _)) { errors.AddRange(RelativeNameExpectations.Check(packagePath, intent)); return; }

@@ -22,6 +22,7 @@ internal sealed partial class OpenFormula
         if (predicate is null) { return null; }
         var depth = call.Name == "COUNTIF" ? predicateDepth + 1 : 4;
         if (functions + depth > 64) { Limit("A translated criteria formula exceeds the XLSX 64-function nesting bound."); }
+        arrayFormula = true;
         return call.Name == "COUNTIF" ? "SUMPRODUCT(" + predicate + ")"
             : "SUMPRODUCT(IF(" + predicate + ",IF(ISTEXT(" + sum + "),0," + sum + "*1),0))";
     }

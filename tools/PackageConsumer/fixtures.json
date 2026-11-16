@@ -85,6 +85,18 @@
     ]
   },
   {
+    "name": "single-lookups",
+    "family": "ods",
+    "source": "tests/fixtures/features/single-lookups.ods.xml",
+    "expectations": "tests/fixtures/features/single-lookups-expectations.json",
+    "intents": [
+      "single-content",
+      "single-calculation",
+      "horizontal-content",
+      "horizontal-calculation"
+    ]
+  },
+  {
     "name": "hyperlinks",
     "family": "ods",
     "source": "tests/fixtures/features/hyperlinks.ods.xml",

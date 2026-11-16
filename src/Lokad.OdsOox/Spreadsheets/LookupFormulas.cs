@@ -51,7 +51,9 @@ internal sealed partial class OpenFormula
             if (literal is null) { return null; }
             predicate = TextPredicate(vector, literal);
         }
-        var position = "MATCH(1," + predicate + ",0)";
+        // Excel does not treat a computed scalar as MATCH's lookup array.
+        var single = horizontal ? left == right : top == bottom;
+        var position = single ? "IF(" + predicate + ",1,NA())" : "MATCH(1," + predicate + ",0)";
         var depth = match ? 3 : 4;
         if (functions + depth > 64) { Limit("A translated lookup exceeds the XLSX 64-function nesting bound."); }
         arrayFormula = true;

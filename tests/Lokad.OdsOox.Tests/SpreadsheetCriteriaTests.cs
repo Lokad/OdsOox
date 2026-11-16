@@ -23,6 +23,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("sum-reference")]
     [InlineData("constant")]
     [InlineData("live-sheet")]
+    [InlineData("array-kind")]
+    [InlineData("array-binding")]
     public void SchemaValidFormulaChangesCannotHideBehindUnchangedCaches(string mutation)
     {
         using var bytes = new MemoryStream();
@@ -36,8 +38,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
                 "error-mask" or "sum-reference" => "E21", _ => "D2"
             };
             var formula = Assert.IsType<XElement>(xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address).Element(S + "f"));
-            var original = formula.Value;
-            formula.Value = mutation switch
+            var original = formula.ToString();
+            if (mutation == "array-kind") { formula.Attribute("t")?.Remove(); formula.Attribute("ref")?.Remove(); }
+            else if (mutation == "array-binding") { formula.SetAttributeValue("ref", "D3"); }
+            else { formula.Value = mutation switch
             {
                 "numeric-type" => formula.Value.Replace("ISNUMBER($A$1:$A$18)", "ISTEXT($A$1:$A$18)", StringComparison.Ordinal),
                 "logical-type" => formula.Value.Replace("ISLOGICAL($A$1:$A$18)", "ISNUMBER($A$1:$A$18)", StringComparison.Ordinal),
@@ -48,8 +52,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
                 "sum-reference" => formula.Value.Replace("$B$1:$B$18", "$A$1:$A$18", StringComparison.Ordinal),
                 "constant" => "SUMPRODUCT(2+0*$A$1:$A$18)",
                 _ => formula.Value.Replace("$A$1:$A$18", "'Absent'!$A$1:$A$18", StringComparison.Ordinal)
-            };
-            Assert.NotEqual(original, formula.Value);
+            }; }
+            Assert.NotEqual(original, formula.ToString());
             Write(zip, "xl/worksheets/sheet1.xml", xml);
         }
         Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "criteria")));

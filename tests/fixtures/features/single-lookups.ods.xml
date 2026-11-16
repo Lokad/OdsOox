@@ -1,0 +1,243 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Single">
+        <table:table-column table:number-columns-repeated="6" />
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell table:formula="of:=MATCH(25;[.A1];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A1:.B1];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A1];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A1];25;[.B1])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell office:value-type="string" office:string-value="v">
+            <text:p>v</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=MATCH(25;[.A2];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A2:.B2];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A2];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A2];25;[.B2])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell table:formula="of:=MATCH(25;[.A3];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A3:.B3];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A3];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A3];25;[.B3])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell />
+          <table:table-cell table:formula="of:=MATCH(25;[.A4];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A4:.B4];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A4];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A4];25;[.B4])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell table:formula="of:=MATCH(25;[.A5];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A5:.B5];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A5];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A5];25;[.B5])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=1/0" office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell table:formula="of:=MATCH(25;[.A6];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A6:.B6];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A6];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A6];25;[.B6])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=MATCH(1;[.A7];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(1;[.A7:.B7];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A7];1)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A7];1;[.B7])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=MATCH(0;[.A8];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(0;[.A8:.B8];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A8];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A8];0;[.B8])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="APPLE">
+            <text:p>APPLE</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4" />
+          <table:table-cell table:formula="of:=MATCH(&quot;apple&quot;;[.A9];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(&quot;apple&quot;;[.A9:.B9];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A9];&quot;apple&quot;)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A9];&quot;apple&quot;;[.B9])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="25">
+            <text:p>25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell table:formula="of:=MATCH(25;[.A10];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A10:.B10];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A10];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A10];25;[.B10])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="6" />
+          <table:table-cell table:formula="of:=MATCH(0;[.A11];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(0;[.A11:.B11];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A11];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A11];0;[.B11])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=1/0" office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell table:formula="of:=MATCH(25;[.A12];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A12:.B12];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A12];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A12];25;[.B12])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="24" />
+          <table:table-cell office:value-type="float" office:value="8" />
+          <table:table-cell table:formula="of:=MATCH(25;[.A13];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(25;[.A13:.B13];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A13];25)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A13];25;[.B13])" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="*">
+            <text:p>*</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell table:formula="of:=MATCH(&quot;\*&quot;;[.A14];0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=VLOOKUP(&quot;\*&quot;;[.A14:.B14];2;0)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=COUNTIF([.A14];&quot;\*&quot;)" office:value-type="float" office:value="999" />
+          <table:table-cell table:formula="of:=SUMIF([.A14];&quot;\*&quot;;[.B14])" office:value-type="float" office:value="999" />
+        </table:table-row>
+      </table:table>
+      <table:table table:name="Horizontal">
+        <table:table-column table:number-columns-repeated="2" />
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A1:.A2];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="9" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A3:.A4];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="v">
+            <text:p>v</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A5:.A6];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A7:.A8];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A9:.A10];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="25" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A11:.A12];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=1/0" office:value-type="error" office:string-value="#DIV/0!" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell table:formula="of:=HLOOKUP(1;[.A13:.A14];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="2" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=HLOOKUP(0;[.A15:.A16];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="3" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="APPLE">
+            <text:p>APPLE</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=HLOOKUP(&quot;apple&quot;;[.A17:.A18];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="4" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="25">
+            <text:p>25</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A19:.A20];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="5" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell table:formula="of:=HLOOKUP(0;[.A21:.A22];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="6" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=1/0" office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A23:.A24];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="7" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="24" />
+          <table:table-cell table:formula="of:=HLOOKUP(25;[.A25:.A26];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="8" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="*">
+            <text:p>*</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=HLOOKUP(&quot;\*&quot;;[.A27:.A28];2;0)" office:value-type="float" office:value="999" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="9" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

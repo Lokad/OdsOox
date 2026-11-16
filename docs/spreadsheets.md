@@ -212,18 +212,17 @@ unchanged. Other date/time functions and date-system dependency translation rema
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
 ODF regex settings: escaped punctuation is literal; regex operators require loss permission.
-Typed native array expressions preserve numeric/text/logical distinctions, blank matching and
+Single-cell native array expressions preserve numeric/text/logical distinctions, blank matching and
 selected sum errors. `SUMIF` sizes its sum area from its top-left cell and the criteria geometry,
 clipping at the native grid. Saved caches remain unchanged. Dynamic criteria, ordered text,
 locale-dependent coercion, 3D criteria ranges and explicit calculation settings are unsupported.
-Matching expressions are qualified in pinned Calc. Excel has unresolved array-context and
-single-cell computed-lookup differences; see the source checkout's feature reference findings.
 
 `MATCH`, `VLOOKUP` and `HLOOKUP` support explicit exact-match mode, bounded worksheet rectangles,
 literal numeric/logical or text keys, and in-range positive integer result indexes.
 `MATCH` requires a row or column vector. Typed predicates select the first match; selected blank,
 empty-string, logical and error results retain their native meanings. The compiler emits a
 single-cell array formula, including when composed or repeated, and preserves the saved cache.
+One-cell key vectors retain the same exact-match and no-match behavior as larger vectors.
 Numeric/logical keys compare with numeric/logical values; text keys match text values. Regex
 punctuation must be escaped under the default ODF settings. Empty, digit-leading and other text
 keys requiring numeric/logical/error/date coercion are unsupported, as are approximate modes,

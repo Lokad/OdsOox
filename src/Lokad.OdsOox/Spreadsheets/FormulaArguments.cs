@@ -92,7 +92,7 @@ internal sealed partial class OpenFormula
     }
 
     private static string NumericPredicate(string range, string value, string comparison)
-        => "IFERROR((ISNUMBER(" + range + ")+ISLOGICAL(" + range + "))*(" + range + "*1" + comparison + "(" + value + ")),0)";
+        => "IFERROR(((ISNUMBER(" + range + ")+ISLOGICAL(" + range + "))>0)*(" + range + "*1" + comparison + "(" + value + ")),0)";
 
     private static string TextPredicate(string range, string value)
     {
