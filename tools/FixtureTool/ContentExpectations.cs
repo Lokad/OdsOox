@@ -66,6 +66,8 @@ public static class ContentExpectations
             Feature("tableCellFormatting", _ => TableCellExpectations.Check(packagePath, intent));
             Feature("variableFields", _ => VariableExpectations.Check(packagePath, intent));
             Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
+            Feature("labels", value => DocumentNumbering.Labels(packagePath).SequenceEqual(value.EnumerateArray().Select(l => l.GetString()))
+                ? [] : ["Native list labels/counters/levels differ."]);
             CheckDocument(intent, hasFeature);
             void Feature(string name, Func<JsonElement, IReadOnlyList<string>> check)
             {
@@ -455,10 +457,6 @@ public static class ContentExpectations
                 var properties = new NativeParagraphProperties(ReadXml(stylePart));
                 Require(document.Descendants(w + "p").Count(p => (string?)properties.Find(p, "numPr", "numId")?.Attribute(w + "val") is { } id && id != "0") == numbered.GetInt32(), "Numbered item count differs.");
                 _ = DocumentPackage.RelatedPart(zip, main, "numbering", errors, true);
-            }
-            if (intent.TryGetProperty("labels", out var labels))
-            {
-                Require(DocumentNumbering.Labels(packagePath).SequenceEqual(labels.EnumerateArray().Select(l => l.GetString())), "Native list labels/counters/levels differ.");
             }
             if (intent.TryGetProperty("tableRows", out var rows))
             {

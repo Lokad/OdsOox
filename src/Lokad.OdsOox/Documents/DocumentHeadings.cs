@@ -55,7 +55,7 @@ internal sealed class DocumentHeadings(TextNumbering numbering, IMemoryBudget bu
         }
         counter.HasNumber = true;
         for (var deeper = level + 1; deeper < counters.Count; deeper++) { counters[deeper].HasNumber = false; }
-        if (definition is null || levels[level].Format == "none") { return (level, null); }
+        if (definition is null || levels[level].Format == "none" && levels[level].LabelFormat is null) { return (level, null); }
         var pattern = format.Pattern ??= numbering.Pattern(definition.DisplayName, levels);
         // Only the active prefix participates; deeper retained slots are reset and reused.
         var active = new List<ListCounter>(level + 1);

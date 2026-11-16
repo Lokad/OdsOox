@@ -9,6 +9,57 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     private const string Text = OdfPackage.Text;
     private const string Style = OdtStyleReader.Style;
     private const string Fo = OdtStyleReader.Fo;
+    private const string Number = DocumentTemporalStyles.Number;
+
+    public async Task ReadLabelFormatAsync(XmlPart xml, TextStyleScope scope)
+    {
+        var name = Required(xml.Reader.GetAttribute("name", Style));
+        xml.CheckAttributes((Style, "name"));
+        numbering.AdmitScratch(65536);
+        var parts = new List<ListLabelPart>();
+        long characters = name.Length;
+        var depth = xml.Reader.Depth;
+        if (!xml.Reader.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Is(Number, "num-list-label"))
+                {
+                    var digits = Digits(Required(xml.Reader.GetAttribute("level", Text)), true);
+                    var level = int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed) ? Math.Min(parsed, 10) : 10;
+                    xml.CheckAttributes((Text, "level"));
+                    Admit(0); parts.Add(new("", level));
+                    await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
+                else if (xml.Is(Number, "text"))
+                {
+                    xml.CheckAttributes();
+                    var literal = new StringBuilder();
+                    var textDepth = xml.Reader.Depth;
+                    if (!xml.Reader.IsEmptyElement)
+                    {
+                        while (await xml.ReadAsync().ConfigureAwait(false))
+                        {
+                            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == textDepth) { break; }
+                            if (xml.Reader.NodeType == XmlNodeType.Element) { context.Invalid("A list-label literal permits character data only."); }
+                            int count;
+                            while (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace
+                                && (count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                            { Admit(checked(literal.Length + count)); literal.Append(xml.TextChunk(count)); }
+                        }
+                    }
+                    Admit(literal.Length); parts.Add(new(literal.ToString(), 0)); characters = checked(characters + literal.Length);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
+                { context.Unsupported("This list-label format component is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a list-label format."); }
+            }
+        }
+        numbering.AddLabelFormat(scope, name, parts.ToArray(), characters);
+        numbering.ResetScratch();
+        void Admit(long pending) => numbering.AdmitScratch(checked(65536 + (characters + pending) * 8 + (parts.Count + 1L) * 128));
+    }
 
     public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
@@ -47,7 +98,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
                     if (retained is not null)
                     {
                         characters = checked(characters + retained.Prefix.Length + retained.Suffix.Length + retained.Font.Characters
-                            + retained.FontAliases.Characters + (retained.CharacterStyle?.Name.Length ?? 0));
+                            + retained.FontAliases.Characters + (retained.CharacterStyle?.Name.Length ?? 0) + (retained.LabelFormatName?.Length ?? 0));
                         numbering.AdmitScratch(checked(64 * 1024 + characters * 4));
                     }
                 }
@@ -66,8 +117,10 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
     private async Task<ListLevelSpec> ReadLevelAsync(XmlPart xml, bool document)
     {
         var bullet = xml.Is(Text, "list-level-style-bullet");
-        var prefix = Affix(xml.Reader.GetAttribute("num-prefix", Style) ?? "");
-        var suffix = Affix(xml.Reader.GetAttribute("num-suffix", Style) ?? "");
+        var labelFormat = bullet ? null : xml.Reader.GetAttribute("num-list-format-name", Style);
+        if (labelFormat is not null) { Required(labelFormat); }
+        var prefix = labelFormat is null ? Affix(xml.Reader.GetAttribute("num-prefix", Style) ?? "") : "";
+        var suffix = labelFormat is null ? Affix(xml.Reader.GetAttribute("num-suffix", Style) ?? "") : "";
         var start = 1;
         var displayLevels = 1;
         var characterStyle = xml.Reader.GetAttribute("style-name", Text);
@@ -98,14 +151,14 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             var initial = xml.Reader.GetAttribute("start-value", Text);
             if (initial is not null) { start = Integer(initial, 1, int.MaxValue); }
             var displayed = xml.Reader.GetAttribute("display-levels", Text);
-            if (displayed is not null) { displayLevels = DisplayLevels(displayed); }
-            if (format == "none" && (prefix.Length != 0 || suffix.Length != 0))
+            if (displayed is not null) { var count = DisplayLevels(displayed); if (labelFormat is null) { displayLevels = count; } }
+            if (labelFormat is null && format == "none" && (prefix.Length != 0 || suffix.Length != 0))
             {
                 context.Unsupported("Number affixes on a suppressed numbering sequence are omitted.");
                 prefix = ""; suffix = "";
             }
             xml.CheckAttributes((Text, "level"), (Text, "style-name"), (Text, "start-value"), (Text, "display-levels"),
-                (Style, "num-format"), (Style, "num-letter-sync"), (Style, "num-prefix"), (Style, "num-suffix"));
+                (Style, "num-format"), (Style, "num-letter-sync"), (Style, "num-prefix"), (Style, "num-suffix"), (Style, "num-list-format-name"));
         }
         var layout = new ListLevelLayout(0, 0, null, "nothing", "left");
         var font = new WordRunFormat();
@@ -141,7 +194,8 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
             }
         }
         return new(format, prefix, suffix, displayLevels, start, layout, font,
-            aliases with { Latin = aliases.Latin ?? (font.Font is null ? layoutAlias : null) }, characterStyle is null ? null : new(document, characterStyle), document);
+            aliases with { Latin = aliases.Latin ?? (font.Font is null ? layoutAlias : null) }, characterStyle is null ? null : new(document, characterStyle), document)
+        { LabelFormatName = labelFormat };
     }
 
     private async Task<(ListLevelLayout Layout, string? Alias)> ReadLayoutAsync(XmlPart xml)
@@ -203,17 +257,7 @@ internal sealed class OdtListStyleReader(OdtStyleReader properties, TextNumberin
         => xml.Reader.GetAttribute(name, ns) is { } value ? properties.Length(value, 20, negative) ?? 0 : 0;
 
     private string Affix(string value)
-    {
-        for (var index = 0; index + 1 < value.Length; index++)
-        {
-            if (value[index] == '%' && char.IsAsciiDigit(value[index + 1]))
-            {
-                context.Unsupported("A literal percent-number affix cannot be represented by native DOCX numbering and is omitted.");
-                return "";
-            }
-        }
-        return value;
-    }
+        => numbering.LabelLiteral(value);
 
     private string Required(string? value)
     {

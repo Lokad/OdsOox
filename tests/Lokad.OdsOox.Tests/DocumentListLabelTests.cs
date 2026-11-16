@@ -1,0 +1,171 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentListLabelTests
+{
+    private const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+    private const string One = "<number:num-list-label text:level=\"1\"/>";
+    private const string Two = "<number:num-list-label text:level=\"2\"/>";
+    private const string Item = "<text:list-item><text:p>item</text:p></text:list-item>";
+    private const string List = "<text:list text:style-name=\"N\">" + Item + Item + "</text:list>";
+
+    [Fact]
+    public async Task ReorderedRepeatedAncestorsBindThroughRestartsAndContinuation()
+    {
+        var definitions = Format("T", "<number:text>§ </number:text>" + Two + "<number:text> / </number:text>" + One + "<number:text> - </number:text>" + Two)
+            + "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\" style:num-suffix=\".\"/>"
+            + "<text:list-level-style-number text:level=\"2\" style:num-format=\"a\" style:num-list-format-name=\"T\" style:num-prefix=\"ignored%1\" style:num-suffix=\"ignored\" text:display-levels=\"1\"/></text:list-style>";
+        var content = "<text:list text:style-name=\"N\" xml:id=\"main\"><text:list-item><text:p>parent</text:p><text:list>"
+            + "<text:list-item text:start-value=\"5\"><text:p>restart</text:p></text:list-item>" + Item + "</text:list></text:list-item>"
+            + "<text:list-item><text:p>next parent</text:p><text:list>" + Item + "</text:list></text:list-item></text:list>"
+            + "<text:list text:style-name=\"N\" text:continue-list=\"main\">" + Item + "</text:list>";
+        using var input = Package(content, definitions, "");
+        var bytes = await ConvertBytes(input);
+        Assert.Equal(new[] { "1.", "§ e / 1 - e", "§ f / 1 - f", "2.", "§ a / 2 - a", "3." }, Labels(bytes));
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        Assert.Contains(Read(zip, "word/numbering.xml").Descendants(W + "lvlOverride").Elements(W + "lvl"),
+            level => (string?)level.Element(W + "lvlText")?.Attribute(W + "val") == "§ %2 / 1 - %2");
+    }
+
+    [Theory]
+    [InlineData("<number:num-list-label text:level=\"1\"/>", "1", "2")]
+    [InlineData("<number:text>fixed Ω</number:text>", "fixed Ω", "fixed Ω")]
+    [InlineData("", null, null)]
+    [InlineData("<number:text>[</number:text><number:num-list-label text:level=\"2\"/><number:text>]</number:text>", "[]", "[]")]
+    [InlineData("<number:text>a</number:text><number:num-list-label text:level=\"99999999999999999999999999999\"/><number:text>b</number:text>", "ab", "ab")]
+    [InlineData("<number:text>100% / </number:text><number:num-list-label text:level=\" +0001 \"/>", "100% / 1", "100% / 2")]
+    [InlineData("<number:text> x </number:text><number:text><![CDATA[ y ]]></number:text><number:num-list-label text:level=\"1\"/>", " x  y 1", " x  y 2")]
+    public async Task LiteralsEmptyFormatsAndIgnoredHigherLevelsKeepTheirMeaning(string picture, string? first, string? second)
+    {
+        using var input = Package(List, Style("T", "1") + Format("T", picture), "");
+        Assert.Equal(new[] { first, second }, Labels(await ConvertBytes(input)));
+    }
+
+    [Fact]
+    public async Task SuppressedNumberFormatsRetainLiteralTemplatesAndOmitTheirPlaceholders()
+    {
+        using var input = Package(List, Format("T", "<number:text>fixed</number:text>" + One) + Style("T", ""), "");
+        Assert.Equal(new[] { "fixed", "fixed" }, Labels(await ConvertBytes(input)));
+    }
+
+    [Fact]
+    public async Task AStaticMiddleLabelDoesNotInventAnAncestorNumberForItsDescendants()
+    {
+        var definitions = Format("Middle", "<number:text>static</number:text>" + Two)
+            + Format("Leaf", One + "<number:text>|</number:text>" + Two + "<number:text>|</number:text><number:num-list-label text:level=\"3\"/>")
+            + "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"I\"/>"
+            + "<text:list-level-style-number text:level=\"2\" style:num-format=\"\" style:num-list-format-name=\"Middle\"/>"
+            + "<text:list-level-style-number text:level=\"3\" style:num-format=\"i\" style:num-list-format-name=\"Leaf\"/></text:list-style>";
+        using var input = Package("<text:list text:style-name=\"N\"><text:list-item><text:p>parent</text:p><text:list><text:list-item><text:p>middle</text:p><text:list>"
+            + Item + "</text:list></text:list-item></text:list></text:list-item></text:list>", definitions, "");
+        Assert.Equal(new[] { "I", "static", "I||i" }, Labels(await ConvertBytes(input)));
+    }
+
+    [Fact]
+    public async Task BindingALegacyAncestorCannotTurnAPercentPrefixIntoANativePlaceholder()
+    {
+        var definitions = "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\"/>"
+            + "<text:list-level-style-number text:level=\"2\" style:num-format=\"a\" text:display-levels=\"2\" style:num-prefix=\"%\"/></text:list-style>";
+        using var input = Package("<text:list text:style-name=\"N\"><text:list-item><text:p>parent</text:p><text:list><text:list-item text:start-value=\"5\"><text:p>child</text:p></text:list-item></text:list></text:list-item></text:list>", definitions, "");
+        await Failure(input, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
+    }
+
+    [Fact]
+    public async Task OutlineHeadingsUseTheSameCustomLabelPath()
+    {
+        var named = "<office:styles>" + Format("T", "<number:text>Chapter </number:text>" + One)
+            + "<text:outline-style style:name=\"O\"><text:outline-level-style text:level=\"1\" style:num-format=\"I\" style:num-list-format-name=\"T\"/></text:outline-style></office:styles>";
+        using var input = Package("<text:h text:outline-level=\"1\">first</text:h><text:h text:outline-level=\"1\" text:restart-numbering=\"true\" text:start-value=\"4\">second</text:h>", "", named);
+        Assert.Equal(new[] { "Chapter I", "Chapter IV" }, Labels(await ConvertBytes(input)));
+    }
+
+    [Fact]
+    public async Task AutomaticFormatsStayInTheirDeclaringPartAndResolveForwardCommonReferences()
+    {
+        var common = "<office:styles>" + Style("T", "1") + Format("T", "<number:text>common </number:text>" + One) + "</office:styles>";
+        var local = Format("T", "<number:text>local </number:text>" + One);
+        using var named = Package(List, local, common);
+        Assert.Equal(new[] { "common 1", "common 2" }, Labels(await ConvertBytes(named)));
+        using var automatic = Package(List, local + Style("T", "1"), common.Replace(Style("T", "1"), "", StringComparison.Ordinal));
+        Assert.Equal(new[] { "local 1", "local 2" }, Labels(await ConvertBytes(automatic)));
+    }
+
+    [Theory]
+    [InlineData("<number:num-list-label/>")]
+    [InlineData("<number:num-list-label text:level=\"0\"/>")]
+    [InlineData("<number:num-list-label text:level=\"-1\"/>")]
+    [InlineData("<number:num-list-label text:level=\"1.0\"/>")]
+    [InlineData("<number:num-list-label text:level=\"one\"/>")]
+    [InlineData("<number:text><text:span>nested</text:span></number:text>")]
+    [InlineData("text outside literals")]
+    public async Task MalformedUnusedDefinitionsFailUnderBothPolicies(string picture)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Package("<text:p>retained</text:p>", Format("T", picture), "");
+            await Failure(input, policy, ConversionFailure.InvalidInput);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task MissingAndDuplicateFormatIdentitiesFailEvenWhenUnused(bool duplicate)
+    {
+        using var input = Package("<text:p>retained</text:p>", duplicate ? Format("T", One) + Format("T", Two) : Style("missing", "1"), "");
+        await Failure(input, UnsupportedContentHandling.Strict, ConversionFailure.InvalidInput);
+    }
+
+    [Theory]
+    [InlineData("<number:text>%1</number:text>")]
+    [InlineData("<number:text>%</number:text><number:text>1</number:text>")]
+    [InlineData("<number:text>%</number:text><number:num-list-label text:level=\"2\"/><number:text>1</number:text>")]
+    public async Task LiteralPercentDigitsCannotAcquireNativePlaceholderMeaning(string picture)
+    {
+        using var strict = Package(List, Format("T", picture) + Style("T", "1"), "");
+        await Failure(strict, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
+        using var lossy = Package(List, Format("T", picture) + Style("T", "1"), "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await TextDocumentConverter.ConvertAsync(lossy, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics);
+        Assert.All(sink.Diagnostics, d => Assert.Equal(ConversionDiagnosticSeverity.Warning, d.Severity));
+        Assert.Equal(new string?[] { null, null }, Labels(output.ToArray()));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CustomFormatsAndBoundRepeatedAncestorsRefundEveryAdmissionAndCancellation(bool cancel)
+    {
+        var picture = string.Concat(Enumerable.Repeat(One + "<number:text>/</number:text>", 35)) + Two;
+        var definitions = Format("T", picture) + "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"I\"/>"
+            + "<text:list-level-style-number text:level=\"2\" style:num-format=\"a\" style:num-list-format-name=\"T\"/></text:list-style>";
+        using var input = Package("<text:list text:style-name=\"N\"><text:list-item text:start-value=\"123\"><text:p>parent</text:p><text:list>" + Item + "</text:list></text:list-item></text:list>", definitions, "");
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), Convert, cancel, 16 * 1024 * 1024);
+    }
+
+    private static string Format(string name, string body) => "<number:num-list-format xmlns:number=\"" + Number + "\" style:name=\"" + name + "\">" + body + "</number:num-list-format>";
+    private static string Style(string name, string format) => "<text:list-style style:name=\"N\"><text:list-level-style-number text:level=\"1\" style:num-format=\"" + format + "\" style:num-list-format-name=\"" + name + "\"/></text:list-style>";
+    private static IReadOnlyList<string?> Labels(byte[] bytes)
+    {
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        return DocumentNumbering.Labels(Read(zip, "word/document.xml"), Read(zip, "word/numbering.xml"));
+    }
+    private static async Task Failure(Stream input, UnsupportedContentHandling policy, ConversionFailure failure)
+    {
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None));
+        Assert.Equal(failure, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        Assert.Equal(0, budget.Current);
+    }
+}

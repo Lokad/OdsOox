@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.4">
+<office:automatic-styles>
+  <number:num-list-format style:name="Root"><number:text>local(</number:text><number:num-list-label text:level="1"/><number:text>)</number:text></number:num-list-format>
+  <number:num-list-format style:name="Branch"><number:text>Unused local branch</number:text></number:num-list-format>
+  <text:list-style style:name="Local"><text:list-level-style-number text:level="1" style:num-format="1" style:num-list-format-name="Root"><style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment fo:margin-left="54pt" fo:text-indent="-54pt" text:label-followed-by="space"/></style:list-level-properties></text:list-level-style-number></text:list-style>
+</office:automatic-styles><office:body><office:text>
+  <text:p>Custom labels</text:p>
+  <text:list text:style-name="N" xml:id="main">
+    <text:list-item><text:p>Parent one</text:p><text:list>
+      <text:list-item><text:p>Child a</text:p></text:list-item>
+      <text:list-item text:start-value="5"><text:p>Child e</text:p><text:list><text:list-item><text:p>Leaf i</text:p></text:list-item></text:list></text:list-item>
+      <text:list-item><text:p>Child f</text:p></text:list-item>
+    </text:list></text:list-item>
+    <text:list-item><text:p>Parent two</text:p><text:list><text:list-item><text:p>Second child a</text:p></text:list-item></text:list></text:list-item>
+  </text:list>
+  <text:p>Interruption</text:p>
+  <text:list text:style-name="N" text:continue-list="main"><text:list-item><text:p>Parent three</text:p><text:list><text:list-item><text:p>Third child a</text:p></text:list-item></text:list></text:list-item></text:list>
+  <text:list text:style-name="Local"><text:list-item><text:p>Local one</text:p></text:list-item><text:list-item><text:p>Local two</text:p></text:list-item></text:list>
+  <text:list text:style-name="Static"><text:list-item><text:p>Static label</text:p></text:list-item></text:list>
+  <text:h text:outline-level="1">First heading</text:h><text:h text:outline-level="1" text:restart-numbering="true" text:start-value="4">Fourth heading</text:h>
+</office:text></office:body>
+</office:document-content>

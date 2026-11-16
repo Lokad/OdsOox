@@ -5,13 +5,21 @@ namespace Lokad.OdsOox;
 
 internal sealed record ListLevelLayout(int Left, int FirstLine, int? Tab, string Suffix, string Alignment);
 internal sealed record ListLevelSpec(string Format, string Prefix, string Suffix, int DisplayLevels, int Start,
-    ListLevelLayout Layout, WordRunFormat Font, TextFontAliases FontAliases, TextStyleReference? CharacterStyle, bool StylesDocument);
+    ListLevelLayout Layout, WordRunFormat Font, TextFontAliases FontAliases, TextStyleReference? CharacterStyle, bool StylesDocument)
+{
+    public string? LabelFormatName { get; init; }
+    public ListLabelPart[]? LabelFormat { get; init; }
+}
+internal readonly record struct ListLabelPart(string Text, int Level);
 internal sealed record ListStyleDefinition(TextStyleScope Scope, string Name, string DisplayName, ListLevelSpec?[] Levels, bool StylesDocument, string Part)
 {
     public bool Outline { get; init; }
 }
 internal sealed record WordListLevel(int Start, string Format, string Text, ListLevelLayout Layout, WordRunFormat Font,
-    string Prefix, string Suffix, int DisplayLevels);
+    string Prefix, string Suffix, int DisplayLevels)
+{
+    public bool CustomLabel { get; init; }
+}
 
 internal sealed class WordListPattern(string name, WordListLevel[] levels) : IEquatable<WordListPattern>
 {
@@ -63,6 +71,7 @@ internal sealed class TextNumbering : IDisposable
     private readonly ConversionContext context;
     private readonly TextStyles styles;
     private readonly Dictionary<(TextStyleScope Scope, string Name), ListStyleDefinition> definitions = [];
+    private readonly Dictionary<(TextStyleScope Scope, string Name), ListLabelPart[]> labelFormats = [];
     private readonly Dictionary<WordListPattern, WordListPattern> patterns = [];
     private readonly List<WordNumberingInstance> instances = [];
     private readonly Dictionary<string, SourceListState> identities = new(StringComparer.Ordinal);
@@ -88,7 +97,7 @@ internal sealed class TextNumbering : IDisposable
         {
             if (level is null) { continue; }
             characters = checked(characters + level.Prefix.Length + level.Suffix.Length + level.FontAliases.Characters
-                + level.Font.Characters + (level.CharacterStyle?.Name.Length ?? 0));
+                + level.Font.Characters + (level.CharacterStyle?.Name.Length ?? 0) + (level.LabelFormatName?.Length ?? 0));
         }
         Admit(8192 + characters * 4);
         if (!definitions.TryAdd((definition.Scope, definition.Name), definition)) { context.Invalid("A list style identity is duplicated."); }
@@ -97,6 +106,12 @@ internal sealed class TextNumbering : IDisposable
             if (Outline is not null) { context.Invalid("The document outline style is duplicated."); }
             Outline = definition;
         }
+    }
+
+    public void AddLabelFormat(TextStyleScope scope, string name, ListLabelPart[] parts, long characters)
+    {
+        Admit(checked(1024 + parts.Length * 64L + (name.Length + characters) * 4));
+        if (!labelFormats.TryAdd((scope, name), parts)) { context.Invalid("A list-label format name is duplicated in its scope."); }
     }
 
     public ListStyleDefinition? Find(TextStyleReference? reference)
@@ -124,11 +139,17 @@ internal sealed class TextNumbering : IDisposable
                     var style = styles.Find(false, reference.Name, reference.StylesDocument);
                     if (style is not null) { font = styles.Format(style).Run.Overlay(font); }
                 }
-                definition.Levels[index] = level with { Font = font, FontAliases = default };
+                ListLabelPart[]? labelFormat = null;
+                if (level.LabelFormatName is { } name
+                    && !labelFormats.TryGetValue((level.StylesDocument ? TextStyleScope.StylesAutomatic : TextStyleScope.ContentAutomatic, name), out labelFormat)
+                    && !labelFormats.TryGetValue((TextStyleScope.Named, name), out labelFormat))
+                { context.Invalid("A list level references a missing label format in its document scope."); }
+                definition.Levels[index] = level with { Font = font, FontAliases = default, LabelFormat = labelFormat };
             }
         }
+        foreach (var definition in definitions.Values)
+        { context.Part = definition.Part; Pattern(definition.DisplayName, ResolveLevels(definition, null, 0)); }
         context.Part = part;
-        foreach (var definition in definitions.Values) { Pattern(definition.DisplayName, ResolveLevels(definition, null, 0)); }
     }
 
     public void Hint(XmlSourcePosition ordinal, TextStyleReference reference)
@@ -174,31 +195,24 @@ internal sealed class TextNumbering : IDisposable
     public WordListPattern Pattern(string name, ListLevelSpec[] levels)
     {
         long characters = 0;
-        foreach (var level in levels) { characters = checked(characters + level.Prefix.Length + (long)level.Suffix.Length); }
+        foreach (var level in levels)
+        {
+            characters = checked(characters + level.Prefix.Length + (long)level.Suffix.Length);
+            if (level.LabelFormat is { } parts)
+            { foreach (var part in parts) { characters = checked(characters + part.Text.Length + 2L); } }
+        }
         AdmitScratch(checked(64 * 1024 + characters * 8));
         var compiled = new WordListLevel[9];
         for (var index = 0; index < compiled.Length; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var level = levels[index];
-            var text = new StringBuilder();
-            text.Append(level.Prefix);
-            if (level.Format == "bullet") { text.Append(level.Suffix); }
-            else if (level.Format != "none")
-            {
-                var first = Math.Max(0, index + 1 - level.DisplayLevels);
-                var emitted = false;
-                for (var ancestor = first; ancestor <= index; ancestor++)
-                {
-                    if (levels[ancestor].Format is "none" or "bullet") { continue; }
-                    if (emitted) { text.Append('.'); }
-                    text.Append('%').Append(ancestor + 1);
-                    emitted = true;
-                }
-                text.Append(level.Suffix);
-            }
-            compiled[index] = new(level.Start, level.Format, text.ToString(), level.Layout, level.Font, level.Prefix, level.Suffix, level.DisplayLevels);
+            var text = level.LabelFormat is { } parts ? CustomText(parts, index, levels) : "";
+            compiled[index] = new(level.Start, level.Format, text, level.Layout, level.Font, level.Prefix, level.Suffix, level.DisplayLevels)
+            { CustomLabel = level.LabelFormat is not null };
         }
+        for (var index = 0; index < compiled.Length; index++)
+        { if (!compiled[index].CustomLabel) { compiled[index] = compiled[index] with { Text = LegacyText(index, compiled, null) }; } }
         var pattern = new WordListPattern(name, compiled);
         if (patterns.TryGetValue(pattern, out var existing)) { ResetScratch(); return existing; }
         Admit(8192 + characters * 4);
@@ -235,9 +249,20 @@ internal sealed class TextNumbering : IDisposable
             }
             long characters = 0;
             foreach (var definition in pattern.Levels) { characters = checked(characters + definition.Text.Length); }
-            // A bound ancestor can appear in up to eight retained override templates;
-            // include all copies and the builders before materializing any large labels.
-            AdmitScratch(checked(65536 + characters * 12 + literalCharacters * 64));
+            long expandedCharacters = 0;
+            foreach (var definition in pattern.Levels)
+            {
+                for (var index = 0; index + 1 < definition.Text.Length; index++)
+                {
+                    if (definition.Text[index] != '%' || definition.Text[index + 1] is < '1' or > '9') { continue; }
+                    var ancestor = definition.Text[++index] - '1';
+                    if (ancestor < level && counters[ancestor].HasNumber)
+                    { expandedCharacters = checked(expandedCharacters + LiteralLength(counters[ancestor].Value, pattern.Levels[ancestor].Format)); }
+                }
+            }
+            // Custom templates may repeat ancestors. Charge every expanded occurrence and
+            // builder/copy overlap before materializing either symbols or override strings.
+            AdmitScratch(checked(65536 + characters * 12 + literalCharacters * 8 + expandedCharacters * 8));
             var ancestors = counters.Take(level).Select(c => c.HasNumber ? (int?)c.Value : null).ToArray();
             var literals = new string?[level];
             for (var index = 0; index < level; index++)
@@ -249,19 +274,8 @@ internal sealed class TextNumbering : IDisposable
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var definition = pattern.Levels[index];
-                if (definition.Format is "bullet" or "none" || level == 0) { continue; }
-                var text = new StringBuilder(definition.Prefix);
-                var emitted = false;
-                for (var ancestor = Math.Max(0, index + 1 - definition.DisplayLevels); ancestor <= index; ancestor++)
-                {
-                    if (pattern.Levels[ancestor].Format is "none" or "bullet" || ancestor < level && literals[ancestor] is null) { continue; }
-                    if (emitted) { text.Append('.'); }
-                    if (ancestor < level) { text.Append(literals[ancestor]); }
-                    else { text.Append('%').Append(ancestor + 1); }
-                    emitted = true;
-                }
-                text.Append(definition.Suffix);
-                var value = text.ToString();
+                if (level == 0 || !definition.CustomLabel && definition.Format is "bullet" or "none") { continue; }
+                var value = definition.CustomLabel ? BindCustomText(definition.Text, literals) : LegacyText(index, pattern.Levels, literals);
                 if (value != definition.Text) { overrides[index] = definition with { Text = value, Start = index == level ? counter.Value : definition.Start }; }
             }
             long retainedText = 0;
@@ -277,6 +291,76 @@ internal sealed class TextNumbering : IDisposable
         instance.Values[level] = counter.Value;
         for (var index = level + 1; index < 9; index++) { instance.Values[index] = null; }
         return instance.Id;
+    }
+
+    private string LegacyText(int index, IReadOnlyList<WordListLevel> levels, IReadOnlyList<string?>? literals)
+    {
+        var definition = levels[index];
+        var text = new StringBuilder(definition.Prefix);
+        if (definition.Format == "bullet") { return text.Append(definition.Suffix).ToString(); }
+        if (definition.Format == "none") { return text.ToString(); }
+        var emitted = false;
+        for (var ancestor = Math.Max(0, index + 1 - definition.DisplayLevels); ancestor <= index; ancestor++)
+        {
+            if (levels[ancestor].Format is "none" or "bullet" || literals is not null && ancestor < literals.Count && literals[ancestor] is null) { continue; }
+            if (emitted) { text.Append('.'); }
+            text.Append('%').Append(ancestor + 1);
+            emitted = true;
+        }
+        text.Append(definition.Suffix);
+        return BindCustomText(text.ToString(), literals);
+    }
+
+    private string CustomText(ListLabelPart[] parts, int index, ListLevelSpec[] levels)
+    {
+        var text = new StringBuilder();
+        var literal = new StringBuilder();
+        foreach (var part in parts)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (part.Level == 0) { literal.Append(part.Text); continue; }
+            var referenced = part.Level - 1;
+            if (referenced > index || levels[referenced].Format == "none") { continue; }
+            if (levels[referenced].Format == "bullet")
+            { context.Unsupported("A numeric label placeholder for a bullet level has no qualified mapping and is omitted."); continue; }
+            text.Append(LabelLiteral(literal.ToString())); literal.Clear();
+            text.Append('%').Append(part.Level);
+        }
+        return text.Append(LabelLiteral(literal.ToString())).ToString();
+    }
+
+    // Bound ancestors become literal text, including adjacent literal percent signs. Validate
+    // after binding so an authored '%' cannot accidentally turn a bound number into a placeholder.
+    private string BindCustomText(string template, IReadOnlyList<string?>? literals)
+    {
+        var text = new StringBuilder();
+        var literal = new StringBuilder();
+        for (var index = 0; index < template.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (template[index] == '%' && index + 1 < template.Length && template[index + 1] is >= '1' and <= '9')
+            {
+                var level = template[++index] - '1';
+                if (literals is not null && level < literals.Count) { literal.Append(literals[level]); }
+                else
+                {
+                    text.Append(LabelLiteral(literal.ToString())); literal.Clear();
+                    text.Append('%').Append(level + 1);
+                }
+            }
+            else { literal.Append(template[index]); }
+        }
+        return text.Append(LabelLiteral(literal.ToString())).ToString();
+    }
+
+    public string LabelLiteral(string value)
+    {
+        for (var index = 0; index + 1 < value.Length; index++)
+        {
+            if (value[index] == '%' && char.IsAsciiDigit(value[index + 1]))
+            { context.Unsupported("Literal percent-number label text has no native DOCX escape and is omitted."); return ""; }
+        }
+        return value;
     }
 
     private static long LiteralLength(int value, string format) => format switch

@@ -41,6 +41,13 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Word and pinned Writer ignore ODF 1.4 named list-label formats and fall back to legacy labels.
+Converter-native templates retain reordered/repeated counters, literal labels and outlines in both
+editors, including an appended heading. Word resaves can renumber a level but rewrite only the first
+current-level placeholder; actual reopen loses the repeated value. Writer exports can duplicate
+level overrides and use SDK-invalid justification. Original text survives these observed exports;
+package validity, current rendering and save/reopen label retention remain separate results.
+
 Text opacity uses Word's text-fill extension and compatibility mode 14; Word's implicit mode 12
 ignores the fill despite schema validity. Word stores its alpha as transparency, opposite the
 specification prose's opacity description. Pinned Writer retains declared transparency but paints

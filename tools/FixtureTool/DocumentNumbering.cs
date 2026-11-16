@@ -11,12 +11,17 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class DocumentNumbering
 {
     public static IReadOnlyList<string?> Labels(string path)
-        => Labels(path, "word/document.xml");
+        => ReadLabels(path, null);
     public static IReadOnlyList<string?> Labels(string path, string documentPart)
+        => ReadLabels(path, documentPart);
+
+    private static IReadOnlyList<string?> ReadLabels(string path, string? documentPart)
     {
         using var zip = ZipFile.OpenRead(path);
-        var document = Read(documentPart);
-        var styles = new NativeParagraphProperties(Read("word/styles.xml"));
+        var errors = new List<string>();
+        var main = Related("", "officeDocument");
+        var document = Read(documentPart ?? main);
+        var styles = new NativeParagraphProperties(Read(Related(main, "styles")));
         foreach (var paragraph in document.Descendants(NativeParagraphProperties.W + "p"))
         {
             if (styles.Find(paragraph, "numPr", "numId") is not { } id) { continue; }
@@ -26,7 +31,9 @@ public static class DocumentNumbering
             properties.Element(NativeParagraphProperties.W + "numPr")?.Remove();
             properties.Add(new XElement(NativeParagraphProperties.W + "numPr", new XElement(id), level is null ? null : new XElement(level)));
         }
-        return Labels(document, Read("word/numbering.xml"));
+        return Labels(document, Read(Related(main, "numbering")));
+        string Related(string source, string kind) => DocumentPackage.RelatedPart(zip, source, kind, errors, true)
+            ?? throw new InvalidDataException(string.Join(" ", errors));
         XDocument Read(string part)
         {
             using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing numbering part.")).Open();

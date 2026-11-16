@@ -48,7 +48,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await Value(writer, "start", Invariant(level.Start)).ConfigureAwait(false);
         // Word readers treat native bullet labels as one UTF-16 character. A static
         // decimal-format template preserves affixes and supplementary-plane glyphs.
-        var format = level.Format == "bullet" && level.Text.Length != 1 ? "decimal" : level.Format;
+        var format = level.Format == "bullet" && level.Text.Length != 1 || level.CustomLabel && level.Format == "none" && level.Text.Length != 0 ? "decimal" : level.Format;
         await Value(writer, "numFmt", format).ConfigureAwait(false);
         await Value(writer, "suff", level.Layout.Suffix).ConfigureAwait(false);
         await Value(writer, "lvlText", level.Text).ConfigureAwait(false);

@@ -5,8 +5,7 @@ diagnostic sink and cancellation token. Both converters share the
 [stream, failure and ownership contract](memory.md). Inputs use ODF 1.2/1.3/1.4 ZIP32 packages
 with matching mimetype/manifest identities, safe XML and checked paths/CRCs. Encryption,
 ZIP64 fails; non-seekable input requires explicit admitted buffering. The runtime does not require an office application.
-ODF 1.4 uses the same feature profile. Page/section background fills and custom list-label
-templates remain outside it.
+ODF 1.4 uses the same feature profile. Page/section background fills remain outside it.
 
 ## Document settings
 
@@ -259,6 +258,16 @@ paragraph-style hints discovered before output.
 Supported labels are decimal, repeated Latin letters (a…z, aa, bb…), Roman, suppressed labels
 and Unicode bullets. Modern label alignment maps margins, indents, tabs, separators and fonts;
 legacy positioning supports zero minimum label distance. Counter overflow/nesting bounds fail.
+
+Named `number:num-list-format` templates retain literal text and reordered/repeated level
+placeholders in ordinary lists and outlines. `style:num-list-format-name` overrides legacy
+prefix/suffix/display-level attributes. Definitions resolve in their declaring part, then common
+styles. References above the current level are ignored; suppressed number formats contribute no
+number. A literal-only template can still display a label. Numeric placeholders for bullet levels
+and literal percent-digit sequences require diagnosed loss; DOCX has no escape for the latter.
+Word can lose a repeated current-level placeholder on save/reopen after renumbering native levels.
+Pinned Writer can export invalid numbering overrides. Both source importers ignore named ODF
+formats in the observed controls. Current native rendering and save/reopen behavior remain separate.
 
 A restart/style/context change can create a native instance. Unavailable ancestor labels become
 bound text while the current counter stays live; editing earlier lists cannot update that bound

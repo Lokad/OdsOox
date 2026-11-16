@@ -801,5 +801,12 @@
     "source": "tests/fixtures/features/page-gutters.odt.xml",
     "expectations": "tests/fixtures/features/page-gutters-expectations.json",
     "intents": ["geometry", "content"]
+  },
+  {
+    "name": "list-labels",
+    "family": "odt",
+    "source": "tests/fixtures/features/list-labels.odt.xml",
+    "expectations": "tests/fixtures/features/list-labels-expectations.json",
+    "intents": ["content", "labels"]
   }
 ]

@@ -1,0 +1,45 @@
+{
+  "license": "MIT; original stored text and independent custom list-label intent.",
+  "documents": {
+    "content": {
+      "storedParagraphs": [
+        "Custom labels",
+        "Parent one",
+        "Child a",
+        "Child e",
+        "Leaf i",
+        "Child f",
+        "Parent two",
+        "Second child a",
+        "Interruption",
+        "Parent three",
+        "Third child a",
+        "Local one",
+        "Local two",
+        "Static label",
+        "First heading",
+        "Fourth heading"
+      ]
+    },
+    "labels": {
+      "labels": [
+        null,
+        "{1}",
+        "§ a / 1 - a",
+        "§ e / 1 - e",
+        "[1|i]",
+        "§ f / 1 - f",
+        "{2}",
+        "§ a / 2 - a",
+        null,
+        "{3}",
+        "§ a / 3 - a",
+        "local(1)",
+        "local(2)",
+        "literal Ω",
+        "Chapter I",
+        "Chapter IV"
+      ]
+    }
+  }
+}

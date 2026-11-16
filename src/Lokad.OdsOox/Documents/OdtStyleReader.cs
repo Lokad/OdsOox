@@ -45,6 +45,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (container is not ("styles" or "automatic-styles")) { context.Invalid("Temporal data styles belong in a style container."); }
                 await readTemporal(xml, scope).ConfigureAwait(false);
             }
+            else if (container is "styles" or "automatic-styles" && xml.Is(DocumentTemporalStyles.Number, "num-list-format"))
+            {
+                await new OdtListStyleReader(this, numbering, context).ReadLabelFormatAsync(xml, scope).ConfigureAwait(false);
+            }
             else if (xml.Is(OdfPackage.Text, "notes-configuration"))
             {
                 if (!document || container != "styles") { context.Invalid("Document note configuration belongs in styles.xml named styles."); }
