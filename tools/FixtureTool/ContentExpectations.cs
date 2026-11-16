@@ -41,7 +41,8 @@ public static class ContentExpectations
             if (intent.TryGetProperty("annotations", out var annotations)) { errors.AddRange(DocumentAnnotations.Check(packagePath, annotations)); }
             if (intent.TryGetProperty("hyphenation", out var hyphenation)) { errors.AddRange(DocumentHyphenation.Check(packagePath, hyphenation)); }
             if (intent.TryGetProperty("revisions", out var revisions)) { errors.AddRange(DocumentRevisionHistory.Check(packagePath, revisions)); }
-            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _);
+            if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
+            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _) || intent.TryGetProperty("documentSettings", out _);
             if (intent.TryGetProperty("paragraphs", out _) || !separate) { CheckDocument(intent); }
         }
         else
@@ -356,7 +357,6 @@ public static class ContentExpectations
             if (intent.TryGetProperty("nextParagraphStyles", out var nextStyles)) { errors.AddRange(NextParagraphStyleExpectations.Check(packagePath, nextStyles)); }
             if (intent.TryGetProperty("paragraphTabs", out var tabs)) { errors.AddRange(ParagraphTabExpectations.Check(packagePath, tabs)); }
             if (intent.TryGetProperty("paragraphSpacingPairs", out var paragraphPairs)) { errors.AddRange(ParagraphSpacingPairExpectations.Check(packagePath, paragraphPairs)); }
-            if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
             if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("fields", out _)) { errors.AddRange(FieldExpectations.Check(packagePath, intent)); }

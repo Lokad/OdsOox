@@ -16,6 +16,7 @@ sets to one linked native DOCX settings part:
 | Source setting | Native behavior |
 | --- | --- |
 | `InBrowseMode` | Web or print view |
+| `ShowRedlineChanges` | Show or hide insertion/deletion and formatting markup; retain history and comment visibility |
 | `LoadReadonly` | Recommend opening read-only; no enforced protection or password is invented |
 | `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |
 | `MsWordUlTrailSpace` | Underline trailing spaces |
@@ -364,6 +365,10 @@ individually does not preserve the source change as one atomic operation. The au
 `text:track-changes` flag controls future edits, independently of existing history; its ODF default
 is true. Change marks without declarations in their enclosing text scope are ignored under ODF rules.
 Editors may add their required caret paragraph when the entire current story is empty.
+
+`ShowRedlineChanges` in view settings preserves markup visibility separately from recording edits.
+Hiding changes keeps their text and attribution available for later accept/reject operations;
+it does not hide comments. An absent source setting leaves the native shown default.
 
 Formatting history, comments on changes, tracking in comments/header/footer scopes, nested or
 overlapping insertion/deletion history, structural table/list/section history, heading/layout history

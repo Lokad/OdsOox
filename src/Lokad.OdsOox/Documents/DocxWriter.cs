@@ -170,6 +170,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             {
                 await Start(writer, "settings").ConfigureAwait(false);
                 await settings.WritePropertiesAsync(writer).ConfigureAwait(false);
+                await settings.WriteRevisionDisplayAsync(writer).ConfigureAwait(false);
                 if (revisions.TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (styles.AutomaticHyphenation) { await Value(writer, "autoHyphenation", "1").ConfigureAwait(false); }

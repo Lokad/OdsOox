@@ -1,0 +1,31 @@
+{
+  "license": "MIT; original review visibility, preserved history and independent current text/comment intent.",
+  "documents": {
+    "display": {"documentSettings":{"showRevisionChanges":false}},
+    "history": {
+      "revisions": {
+        "tracking":false,
+        "accepted":["Beforeinsertedafter.","Leftright.","Reviewafter."],
+        "rejected":["Beforeafter.","Left old right.","Reviewafter."],
+        "atoms":[
+          {"kind":"text","text":"Before","changes":[]},
+          {"kind":"text","text":"inserted","changes":[{"kind":"ins","author":"Ada","date":"2026-11-16T12:00:00Z"}]},
+          {"kind":"text","text":"after.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"Left","changes":[]},
+          {"kind":"text","text":" old ","changes":[{"kind":"del","author":"Bob","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"text","text":"right.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"Review","changes":[]},
+          {"kind":"commentReference","changes":[]},
+          {"kind":"text","text":"after.","changes":[]},
+          {"kind":"paragraph","changes":[]}
+        ]
+      }
+    },
+    "content": {
+      "paragraphs":["Beforeinsertedafter.","Leftright.","Reviewafter."],
+      "annotations":[{"author":"Reviewer","start":{"paragraph":2,"offset":6},"paragraphs":["Keep this comment."]}]
+    }
+  }
+}

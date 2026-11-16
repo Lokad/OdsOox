@@ -10,6 +10,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
     private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
     private bool? punctuationKerning;
+    private bool? showChanges;
     private string? characterCompression;
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
@@ -57,6 +58,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 var property = xml.Is(Config, "config-item") ? (parent, reader.GetAttribute("name", Config)) switch
                 {
                     (Group.View, "InBrowseMode") => Property.Browse,
+                    (Group.View, "ShowRedlineChanges") => Property.ShowChanges,
                     (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
                     (Group.Configuration, "AddExternalLeading") => Property.ExternalLeading,
                     (Group.Configuration, "MsWordUlTrailSpace") => Property.UnderlineTrailingSpace,
@@ -122,10 +124,20 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
+                    case Property.ShowChanges: showChanges = value; break;
                 }
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
+    }
+
+    public async Task WriteRevisionDisplayAsync(XmlWriter writer)
+    {
+        if (showChanges is not { } show) { return; }
+        await DocxWriter.Start(writer, "revisionView").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "insDel", show ? "1" : "0").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "formatting", show ? "1" : "0").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
     public async Task WritePropertiesAsync(XmlWriter writer)
@@ -167,5 +179,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
-        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096 }
+        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192 }
 }

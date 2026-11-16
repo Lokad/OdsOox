@@ -13,13 +13,20 @@ public static class DocumentSettingExpectations
         XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
         var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
         if (main is null) { return errors; }
-        var part = DocumentPackage.RelatedPart(zip, main, "settings", errors, true);
-        if (part is null) { return errors; }
-        using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open();
-        var root = XDocument.Load(stream).Root;
+        var part = DocumentPackage.RelatedPart(zip, main, "settings", errors, false);
+        XElement? root = new(w + "settings");
+        if (part is not null)
+        { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); root = XDocument.Load(stream).Root; }
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "showRevisionChanges")
+            {
+                var node = Single(root, "revisionView"); var expected = property.Value.GetBoolean();
+                foreach (var attribute in new[] { "insDel", "formatting" })
+                { if (Flag(node, attribute, true) != expected) { errors.Add("Revision display differs: " + attribute); } }
+                continue;
+            }
             if (property.Name == "characterCompression")
             {
                 var node = Single(root, "characterSpacingControl");
@@ -76,8 +83,8 @@ public static class DocumentSettingExpectations
             if (node is null) { return absent; }
             var value = (string?)node.Attribute(w + attribute);
             if (value is not (null or "1" or "true" or "on" or "0" or "false" or "off")) { errors.Add("A document settings flag is invalid."); }
-            // Missing val means enabled for OnOffType; the recommended attribute defaults to false.
-            return value is "1" or "true" or "on" || value is null && attribute == "val";
+            // OnOffType val is enabled when omitted; other attributes use their schema default.
+            return value is "1" or "true" or "on" || value is null && (attribute == "val" || absent);
         }
     }
 }

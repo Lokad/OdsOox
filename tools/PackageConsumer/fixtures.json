@@ -730,5 +730,12 @@
     "source": "tests/fixtures/features/document-deletions.odt.xml",
     "expectations": "tests/fixtures/features/document-deletions-expectations.json",
     "intents": ["history", "content"]
+  },
+  {
+    "name": "revision-display",
+    "family": "odt",
+    "source": "tests/fixtures/features/revision-display.odt.xml",
+    "expectations": "tests/fixtures/features/revision-display-expectations.json",
+    "intents": ["display", "history", "content"]
   }
 ]
