@@ -316,7 +316,7 @@ Validation definitions precede sheets and bind to filled, blank, repeated or cov
 Whole/decimal/date/time/text-length rules support six comparisons and inclusive between/not-between
 with literal XML decimals. Literal date bounds start at serial 61 (1900-03-01), where date systems
 agree; time bounds retain numeric day fractions, including multi-day durations. Earlier literal
-date bounds and general expressions require diagnosed loss. The pre-March-1900 value/dependency
+date bounds require diagnosed loss. The pre-March-1900 value/dependency
 guard also applies. A rule can instead be prompt-only. Plain help/error text,
 allow-blank, visibility, stop/warning/information actions and dropdown flags retain source defaults.
 Allow-blank/input-visible/error-visible defaults are true/false/false.
@@ -336,9 +336,13 @@ cannot be captured by helpers. Invalid bases fail in either mode. Relative sheet
 cross-sheet areas and general predicates are unsupported.
 
 Comparison bounds can use a bracketed single cell or supported defined name, independently on
-either side. They share the list-reference base, caller and name-lookup rules. Names retain their
-reference results; direct multi-cell operands and other expressions are excluded. Source cells and
-names remain live dependencies. Coercion/error handling and edits to name definitions have consumer
+either side. Whole/decimal/time/text-length bounds also accept the supported OpenFormula expressions,
+including scalar arithmetic, function composition and duration `TIME`. Nested function separators
+and quoted punctuation retain their meaning. They share the list-reference base, caller and name-lookup
+rules; names retain live dependencies and reference results. Direct multi-cell operands, standalone
+text bounds and general date expressions require diagnosed loss. Explicit areas within expressions
+must be arguments of aggregation, dimension or supported matching functions; array-valued bound
+expressions are outside this profile. Coercion/error handling and edits to name definitions have consumer
 limits; pinned Calc audits retain discrepancies separately from stored reference/coordinate checks.
 
 Sorted dropdown presentation needs diagnosed unsorted fallback. Other unsupported conditions omit

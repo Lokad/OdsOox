@@ -66,7 +66,6 @@ public sealed class TemporalValidationTests
     [InlineData("cell-content-is-date() and cell-content-is-between(61,60)")]
     [InlineData("cell-content-is-date() and cell-content-is-not-between(60,61)")]
     [InlineData("cell-content-is-date() and cell-content() >= DATE(2024;1;1)")]
-    [InlineData("cell-content-is-time() and cell-content() < TIME(12;0;0)")]
     [InlineData("cell-content-is-time() and cell-content() < \"12:00\"")]
     [InlineData("cell-content-is-date() andcell-content() = 61")]
     public async Task UnqualifiedEpochsAndExpressionOperandsRequireDiagnosedLoss(string condition)

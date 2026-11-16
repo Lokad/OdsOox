@@ -3,12 +3,15 @@ using System.Globalization;
 namespace Lokad.OdsOox.FixtureTool;
 
 internal readonly record struct NameArea(string Sheet, int Top, int Left, int Bottom, int Right);
-internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea? Area, string? Error)
+internal sealed record NameComputation(string Operator, IReadOnlyList<NameValue> Arguments, string? Literal);
+internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea? Area, string? Error, NameComputation? Computation)
 {
-    public static NameValue Numeric(long value) => new(value, null, null, null);
-    public static NameValue Logical(bool value) => new(null, value, null, null);
-    public static NameValue Reference(NameArea value) => new(null, null, value, null);
-    public static NameValue Failure(string code) => new(null, null, null, code);
+    public static NameValue Numeric(long value) => new(value, null, null, null, null);
+    public static NameValue Logical(bool value) => new(null, value, null, null, null);
+    public static NameValue Reference(NameArea value) => new(null, null, value, null, null);
+    public static NameValue Failure(string code) => new(null, null, null, code, null);
+    public static NameValue Expression(string op, IReadOnlyList<NameValue> arguments) => new(null, null, null, null, new(op, arguments, null));
+    public static NameValue Literal(string kind, string value) => new(null, null, null, null, new(kind, [], value));
 }
 
 // Development-only symbolic reader for the fixture's native reference expressions.
@@ -39,7 +42,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         {
             if (!Take(op)) { continue; } var right = Additive();
             if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
-            var a = Number(left); var b = Number(right);
+            if (left.Number is not { } a || right.Number is not { } b) { return NameValue.Expression(op, [left, right]); }
             return NameValue.Logical(op switch { "<=" => a <= b, ">=" => a >= b, "<>" => a != b, "=" => a == b, "<" => a < b, _ => a > b });
         }
         return left;
@@ -47,14 +50,41 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
 
     private NameValue Additive()
     {
-        var value = ReferenceRange();
+        var value = Multiplicative();
         while (true)
         {
             var add = Take("+"); if (!add && !Take("-")) { return value; }
-            var next = ReferenceRange();
+            var next = Multiplicative();
             if (value.Error is not null) { continue; } if (next.Error is not null) { value = next; continue; }
-            value = NameValue.Numeric(add ? checked(Number(value) + Number(next)) : checked(Number(value) - Number(next)));
+            value = value.Number is { } a && next.Number is { } b ? NameValue.Numeric(add ? checked(a + b) : checked(a - b))
+                : NameValue.Expression(add ? "+" : "-", [value, next]);
         }
+    }
+
+    private NameValue Multiplicative()
+    {
+        var value = Power();
+        while (true)
+        {
+            var multiply = Take("*"); if (!multiply && !Take("/")) { return value; }
+            var next = Power();
+            value = value.Number is { } a && next.Number is { } b && (multiply || b != 0 && a % b == 0)
+                ? NameValue.Numeric(multiply ? checked(a * b) : a / b) : NameValue.Expression(multiply ? "*" : "/", [value, next]);
+        }
+    }
+
+    private NameValue Power()
+    {
+        var value = Percent();
+        while (Take("^")) { value = NameValue.Expression("^", [value, Percent()]); }
+        return value;
+    }
+
+    private NameValue Percent()
+    {
+        var value = ReferenceRange();
+        while (Take("%")) { value = NameValue.Expression("/", [value, NameValue.Numeric(100)]); }
+        return value;
     }
 
     private NameValue ReferenceRange()
@@ -77,14 +107,34 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         {
             Space();
             if (Take("+")) { return Primary(); }
-            if (Take("-")) { var value = Primary(); return value.Error is not null ? value : NameValue.Numeric(checked(-Number(value))); }
+            if (Take("-")) { var value = Primary(); return value.Error is not null ? value : value.Number is { } n ? NameValue.Numeric(checked(-n)) : NameValue.Expression("-", [NameValue.Numeric(0), value]); }
             if (Take("(")) { var value = Expression(); Need(")"); return value; }
+            if (Take("\""))
+            {
+                var value = new System.Text.StringBuilder(); var closed = false;
+                while (position < text.Length)
+                {
+                    var c = text[position++]; if (c != '"') { value.Append(c); continue; }
+                    if (position < text.Length && text[position] == '"') { value.Append('"'); position++; continue; }
+                    closed = true; break;
+                }
+                if (!closed) { throw new FormatException(); }
+                return NameValue.Literal("text", value.ToString());
+            }
             if (Take("#REF!")) { return NameValue.Failure("#REF!"); }
             if (Take("#NAME?")) { return NameValue.Failure("#NAME?"); }
             if (TryReference(out var reference)) { return reference; }
             var start = position;
             while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
-            if (position > start) { return NameValue.Numeric(long.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture)); }
+            if (position > start)
+            {
+                if (position < text.Length && text[position] == '.') { position++; while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; } }
+                if (position < text.Length && text[position] is 'e' or 'E')
+                { position++; if (position < text.Length && text[position] is '+' or '-') { position++; } while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; } }
+                var value = text[start..position];
+                if (long.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var integer)) { return NameValue.Numeric(integer); }
+                return NameValue.Literal("number", NumericLiterals.Canonical(value, true) ?? throw new FormatException());
+            }
             var identifier = Word(); if (identifier.Length == 0) { throw new FormatException(); }
             if (!Take("(")) { return name(identifier, null); }
             // The generated caller references are relative to a name's native A1
@@ -102,7 +152,9 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                 case "COLUMN" when arguments.Count == 0: return NameValue.Numeric(column);
                 case "IF" when arguments.Count == 3:
                     if (arguments[0].Error is not null) { return arguments[0]; }
-                    return (arguments[0].Boolean ?? Number(arguments[0]) != 0) ? arguments[1] : arguments[2];
+                    if (arguments[0].Boolean is { } condition) { return condition ? arguments[1] : arguments[2]; }
+                    if (arguments[0].Number is { } number) { return number != 0 ? arguments[1] : arguments[2]; }
+                    return NameValue.Expression("IF", arguments);
                 case "INDEX" when arguments.Count is 3 or 4:
                     foreach (var argument in arguments) { if (argument.Error is not null) { return argument; } }
                     if (arguments[0].Area is not { } area || arguments.Count == 4 && Number(arguments[3]) != 1) { throw new FormatException(); }
@@ -110,7 +162,9 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                     if (r < 0 || c < 0 || r > area.Bottom - area.Top + 1L || c > area.Right - area.Left + 1L) { return NameValue.Failure("#REF!"); }
                     return NameValue.Reference(new(area.Sheet, r == 0 ? area.Top : checked(area.Top + (int)r - 1), c == 0 ? area.Left : checked(area.Left + (int)c - 1),
                         r == 0 ? area.Bottom : checked(area.Top + (int)r - 1), c == 0 ? area.Right : checked(area.Left + (int)c - 1)));
-                default: throw new FormatException();
+                case "TRUE" when arguments.Count == 0: return NameValue.Logical(true);
+                case "FALSE" when arguments.Count == 0: return NameValue.Logical(false);
+                default: return NameValue.Expression(identifier.ToUpperInvariant(), arguments);
             }
         }
         finally { depth--; }

@@ -138,10 +138,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             else if (Take(ref expression, "=")) { op = "equal"; }
             else { return Unsupported(); }
             first = expression.Trim();
+            _ = BoundsSeparator(first, out var junction);
+            if (junction) { return Unsupported(); }
             var value = Operand(first);
             return value is null ? null : new(type, op, value, null);
         }
-        var comma = BoundsSeparator(expression);
+        var comma = BoundsSeparator(expression, out _);
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
         var lower = Operand(first); if (lower is null) { return null; }
@@ -155,37 +157,52 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
                 return new LiteralValidationOperand(value.ToString());
             }
-            var reference = CompileReference(value, basis, true);
+            var reference = CompileReference(value, basis, type == "date" ? ValidationFormulaKind.CellReference : ValidationFormulaKind.ScalarExpression);
             return reference is null ? null : new ReferencedValidationOperand(reference);
         }
 
         ValidationCondition? Unsupported()
         {
-            context.Unsupported("Only mapped lists and whole-number, decimal, date, time or text-length validation with literal decimal or supported reference comparisons or bounds are mapped. Literal date bounds must be at least 61 (1900-03-01); this rule is omitted.");
+            context.Unsupported("This validation condition has no mapping. Supported kinds are lists, whole numbers, decimals, dates, times and text lengths. Literal date bounds start at 61 (1900-03-01); the rule is omitted.");
             return null;
         }
     }
 
-    private int BoundsSeparator(ReadOnlySpan<char> expression)
+    private int BoundsSeparator(ReadOnlySpan<char> expression, out bool junction)
     {
-        var separator = -1; var reference = false; var quoted = false;
+        junction = false;
+        var separator = -1; var reference = false; var quoted = false; var text = false; var depth = 0;
         for (var i = 0; i < expression.Length; i++)
         {
             if ((i & 4095) == 0) { context.CancellationToken.ThrowIfCancellationRequested(); }
             var value = expression[i];
-            if (reference && value == '\'')
+            if (!quoted && value == '"')
+            {
+                if (text && i + 1 < expression.Length && expression[i + 1] == '"') { i++; continue; }
+                text = !text;
+            }
+            else if (!text && value == '\'')
             {
                 if (quoted && i + 1 < expression.Length && expression[i + 1] == '\'') { i++; continue; }
                 quoted = !quoted;
             }
-            else if (!quoted)
+            else if (!quoted && !text)
             {
+                if (!reference && depth == 0 && i > 0 && char.IsWhiteSpace(expression[i - 1]))
+                {
+                    var rest = expression[i..];
+                    var length = rest.StartsWith("or", StringComparison.Ordinal) ? 2 : rest.StartsWith("and", StringComparison.Ordinal) ? 3 : 0;
+                    if (length != 0 && rest.Length > length && char.IsWhiteSpace(rest[length])) { junction = true; return -1; }
+                }
                 if (value == '[') { if (reference) { return -1; } reference = true; }
                 else if (value == ']') { if (!reference) { return -1; } reference = false; }
-                else if (value == ',' && !reference) { if (separator >= 0) { return -1; } separator = i; }
+                else if (!reference && value == '(') { depth++; }
+                else if (!reference && value == ')')
+                { if (depth == 0) { if (i != expression.Length - 1) { return -1; } } else { depth--; } }
+                else if (value == ',' && !reference && depth == 0) { if (separator >= 0) { return -1; } separator = i; }
             }
         }
-        return reference || quoted ? -1 : separator;
+        return reference || quoted || text || depth != 0 ? -1 : separator;
     }
 
     private static bool Take(ref ReadOnlySpan<char> source, string token)

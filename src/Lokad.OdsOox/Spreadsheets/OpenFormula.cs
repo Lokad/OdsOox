@@ -21,6 +21,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private ReferenceEnd? nameBase;
     private bool validationRange;
     private bool validationScalar;
+    private Func<string, string?>? validationName;
     public bool MatchingEnabled { get; set; } = true;
     public string? RelativeBaseSheet => nameBase?.Sheet;
 
@@ -207,6 +208,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 continue;
             }
             if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
+            if (validationName is not null && sheet is null)
+            {
+                var resolved = validationName(identifier);
+                if (resolved is null) { return null; }
+                Add(resolved); operand = false; continue;
+            }
             if (sheet is { Length: > 0 }) { sheets.Reference(sheet); }
             Add((sheet is { Length: > 0 } ? QuoteSheet(sheet) + "!" : "") + identifier);
             operand = false;

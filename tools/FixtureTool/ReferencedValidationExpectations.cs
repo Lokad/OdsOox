@@ -82,7 +82,9 @@ public static class ReferencedValidationExpectations
                                     }
                                     var dependencies = new HashSet<XElement>(); var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
                                     var value = Evaluate(ContentExpectations.DecodeXstring(node.Value), sheetName, sheetName, row, column, [], dependencies, missing);
-                                    if (wanted.TryGetProperty("area", out var area))
+                                    if (wanted.TryGetProperty("expression", out var expression))
+                                    { Require(ExpressionMatches(value, expression), "A validation expression's operators, literals or live operands differ."); }
+                                    else if (wanted.TryGetProperty("area", out var area))
                                     {
                                         var bounds = area.GetProperty("bounds").EnumerateArray().Select(n => n.GetInt32()).ToArray();
                                         Require(value.Area is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
@@ -186,5 +188,28 @@ public static class ReferencedValidationExpectations
             return letters + row.ToString(CultureInfo.InvariantCulture);
         }
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
+    }
+
+    private static bool ExpressionMatches(NameValue value, JsonElement expected)
+    {
+        if (expected.TryGetProperty("number", out var number))
+        {
+            var raw = number.ValueKind == JsonValueKind.String ? number.GetString() : number.GetRawText();
+            var actual = value.Number is { } integer ? NumericLiterals.Canonical(integer.ToString(CultureInfo.InvariantCulture), true)
+                : value.Computation is { Operator: "number" } literal ? literal.Literal : null;
+            return actual is not null && actual == NumericLiterals.Canonical(raw ?? "", true);
+        }
+        if (expected.TryGetProperty("text", out var text)) { return value.Computation is { Operator: "text" } literal && literal.Literal == text.GetString(); }
+        if (expected.TryGetProperty("boolean", out var logical)) { return value.Boolean == logical.GetBoolean(); }
+        if (expected.TryGetProperty("error", out var error)) { return value.Error == error.GetString(); }
+        if (expected.TryGetProperty("area", out var area))
+        {
+            var bounds = area.GetProperty("bounds").EnumerateArray().Select(v => v.GetInt32()).ToArray();
+            return bounds.Length == 4 && value.Area is { } actual && string.Equals(actual.Sheet, area.GetProperty("sheet").GetString(), StringComparison.OrdinalIgnoreCase)
+                && bounds.SequenceEqual(new[] { actual.Top, actual.Left, actual.Bottom, actual.Right });
+        }
+        if (value.Computation is not { } computation || computation.Operator != expected.GetProperty("operator").GetString()) { return false; }
+        var arguments = expected.GetProperty("arguments").EnumerateArray().ToArray();
+        return computation.Arguments.Count == arguments.Length && computation.Arguments.Zip(arguments).All(pair => ExpressionMatches(pair.First, pair.Second));
     }
 }

@@ -136,7 +136,6 @@ public sealed class SpreadsheetValidationTests
     [InlineData("of:is-true-formula([.A1]>0)")]
     [InlineData("other:cell-content-text-length() < 10")]
     [InlineData("of:cell-content-is-whole-number() andcell-content() > 0")]
-    [InlineData("of:cell-content-is-decimal-number() and cell-content() > 1e2")]
     [InlineData("of:cell-content-is-whole-number() and cell-content() > 0 or is-true-formula(TRUE())")]
     [InlineData("of:cell-content-text-length-is-between(1;5)")]
     public async Task UnsupportedConditionsRequireLossPermissionAndOmitBothRuleAndBinding(string condition)

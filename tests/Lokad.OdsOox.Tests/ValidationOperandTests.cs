@@ -45,8 +45,6 @@ public sealed class ValidationOperandTests
     [InlineData("[.1:.2]")]
     [InlineData("[$Entry.$A$1:$Other.$A$1]")]
     [InlineData("[Other.A1]")]
-    [InlineData("SUM([.A1])")]
-    [InlineData("[.A1]+1")]
     public async Task UnqualifiedAreaExpressionAndSheetDisplacementRequireDiagnosedLoss(string operand)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

@@ -1,0 +1,227 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class ValidationExpressionTests
+{
+    [Theory]
+    [InlineData("SUM([.A1])", "decimal", "SUM(")]
+    [InlineData("[.A1]+1", "decimal", "+1")]
+    [InlineData("TIME(12;0;0)", "time", "/24+")]
+    [InlineData("1e2", "decimal", "1e2")]
+    public async Task PreviouslyExcludedExpressionsUseLiveNativeBounds(string expression, string kind, string native)
+    {
+        using var input = Source(expression, kind, false);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var s = SpreadsheetPrintTests.S; var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
+            Assert.Equal(kind, (string?)rule.Attribute("type"));
+            var name = rule.Element(s + "formula1")?.Value;
+            var helper = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"), n => (string?)n.Attribute("name") == name);
+            Assert.Equal(name, (string?)helper.Attribute("name")); Assert.Contains(native, helper.Value, StringComparison.Ordinal);
+            Assert.Equal("999", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "v")).Value);
+        });
+    }
+
+    [Theory]
+    [InlineData(false, false)]
+    [InlineData(false, true)]
+    [InlineData(true, false)]
+    [InlineData(true, true)]
+    public async Task CompiledAndDeferredExpressionsRefundEveryRefusedOrCanceledAdmission(bool deferred, bool cancel)
+    {
+        using var input = Source("[.$B2]+Threshold", "decimal", deferred);
+        await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, cancel, 8 * 1024 * 1024);
+    }
+
+    [Theory]
+    [InlineData("[.A1]+", ConversionFailure.InvalidInput)]
+    [InlineData("TIME(1;2)", ConversionFailure.InvalidInput)]
+    [InlineData("TIME(1;2;3;4)", ConversionFailure.InvalidInput)]
+    [InlineData("[.A1] 1", ConversionFailure.InvalidInput)]
+    [InlineData("ABS([.A1]", ConversionFailure.InvalidInput)]
+    [InlineData("DATE(2024;1;1)", ConversionFailure.UnsupportedContent)]
+    [InlineData("\"12:00\"", ConversionFailure.UnsupportedContent)]
+    [InlineData("([.A1:.A2])", ConversionFailure.UnsupportedContent)]
+    [InlineData("[.A1:.A2]+1", ConversionFailure.UnsupportedContent)]
+    [InlineData("IF(TRUE();[.A1:.A2];0)", ConversionFailure.UnsupportedContent)]
+    [InlineData("SUM(ABS([.A1:.A2]))", ConversionFailure.UnsupportedContent)]
+    [InlineData("[Other.A1]+1", ConversionFailure.UnsupportedContent)]
+    public async Task UnsupportedAndMalformedExpressionsKeepTheirFailureKinds(string expression, ConversionFailure expected)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Source(expression, "decimal", false); using var output = new MemoryStream();
+            using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var conversion = SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.AllowLossy && expected == ConversionFailure.UnsupportedContent)
+            {
+                await conversion; Assert.NotEmpty(sink.Diagnostics); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+                Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "dataValidation"));
+                Assert.DoesNotContain(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(SpreadsheetPrintTests.S + "definedName"), n => ((string?)n.Attribute("name"))?.StartsWith("_OdsOox.", StringComparison.Ordinal) == true);
+            }
+            else { Assert.Equal(expected, (await Assert.ThrowsAsync<ConversionException>(() => conversion)).Failure); }
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("1+2")]
+    [InlineData("TIME(12;0;0)")]
+    public async Task DateExpressionsStillRequireAnEpochAwareMapping(string expression)
+    {
+        using var input = Source(expression, "date", false); using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task AnUnusedExpressionDoesNotEmitItsNameAliasesOrAcquireCalendarDependencies()
+    {
+        using var input = SpreadsheetValidationTests.Source(SpreadsheetValidationTests.Rule("cell-content-is-decimal-number() and cell-content()>[.A1]+Threshold", "", ""),
+            "<table:table-row><table:table-cell office:value-type=\"date\" office:date-value=\"1900-01-01\"/></table:table-row>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(SpreadsheetPrintTests.S + "definedName"));
+            Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "dataValidation"));
+        });
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task NameBindingModeResetsAfterSuccessfulAndOmittedExpressions(bool supported)
+    {
+        var rule = SpreadsheetValidationTests.Rule("cell-content-is-decimal-number() and cell-content()>Threshold+" + (supported ? "1" : "UNKNOWN()"), "", "");
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + rule + "</table:content-validations>"
+            + SpreadsheetValidationTests.Table("<table:table-row><table:table-cell table:content-validation-name=\"Rule\" table:formula=\"of:=Threshold+1\" office:value-type=\"float\" office:value=\"999\"/></table:table-row>")
+            + "<table:named-expressions><table:named-expression table:name=\"Threshold\" table:expression=\"of:=7\"/></table:named-expressions>");
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        Assert.Equal(0, budget.Current); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var s = SpreadsheetPrintTests.S; Assert.Equal("Threshold+1", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "f")).Value);
+        Assert.Equal("999", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "v")).Value);
+        Assert.Equal(supported ? 3 : 1, SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").Count());
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task NativeFormulaAndFunctionDepthBoundsRemainEnforced(bool depth)
+    {
+        var expression = depth ? string.Concat(Enumerable.Repeat("ABS(", 65)) + "1" + new string(')', 65) : "1+" + new string(' ', 8192) + "2";
+        using var input = Source(expression, "decimal", true); using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure); Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task NameAliasesStayOwnedAcrossHeldCanceledWorkbookWrites()
+    {
+        using var input = Source("[.$B2]+Threshold", "decimal", true); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "xl/workbook.xml", PartWritePoint.AfterHeader);
+        using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
+        var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
+        await Task.WhenAny(conversion, output.Entered.Task).WaitAsync(TimeSpan.FromSeconds(30)); if (conversion.IsCompleted) { await conversion; }
+        var held = budget.Current; Assert.True(held > 2 * 1024 * 1024); cancellation.Cancel(); Assert.False(conversion.IsCompleted); Assert.Equal(held, budget.Current);
+        output.Release.SetResult(); await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
+    }
+
+    [Fact]
+    public async Task RepeatedUsesOfOneNameShareOneScopedAlias()
+    {
+        using var input = Source("Threshold+Threshold", "decimal", true);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(SpreadsheetPrintTests.S + "definedName").ToArray();
+            Assert.Equal(3, names.Length); Assert.Single(names, n => n.Value == "Threshold");
+        });
+    }
+
+    [Fact]
+    public async Task ExpressionMatchingKeepsTheCalculationSettingsExclusion()
+    {
+        var rule = SpreadsheetValidationTests.Rule("cell-content-is-decimal-number() and cell-content()>COUNTIF([.$B$1:.$B$2];1)", "", "");
+        using var input = SpreadsheetStyleTests.Package("", "", "<table:calculation-settings/>"
+            + "<table:content-validations>" + rule + "</table:content-validations>"
+            + SpreadsheetValidationTests.Table("<table:table-row>" + SpreadsheetValidationTests.Cell + "<table:table-cell table:formula=\"of:=1+2\" office:value-type=\"float\" office:value=\"999\"/></table:table-row>"));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current); Assert.Contains(sink.Diagnostics, d => d.Message.Contains("Matching formulas require", StringComparison.Ordinal));
+        output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var s = SpreadsheetPrintTests.S;
+        Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation")); Assert.Equal("1+2", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "f")).Value);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task ExpressionCriteriaKeepTheCalendarGuardInBothSourceOrders(bool dateFirst)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            var date = "<table:table-row><table:table-cell office:value-type=\"date\" office:date-value=\"1900-02-28\"/></table:table-row>";
+            var bound = "<table:table-row>" + SpreadsheetValidationTests.Cell + "</table:table-row>";
+            using var input = SpreadsheetValidationTests.Source(SpreadsheetValidationTests.Rule("cell-content-is-time() and cell-content()>TIME(12;0;0)", "", ""), dateFirst ? date + bound : bound + date);
+            using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Contains("date-system-aware", error.Message, StringComparison.Ordinal); Assert.Equal(0, budget.Current);
+        }
+    }
+
+    private static MemoryStream Source(string expression, string kind, bool deferred)
+        => SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + SpreadsheetValidationTests.Rule(
+            "of:cell-content-is-" + (kind == "decimal" ? "decimal-number" : kind) + "() and cell-content()>" + expression,
+            deferred ? "" : "table:base-cell-address=\"$Entry.$A$1\"", "") + "</table:content-validations>"
+            + SpreadsheetValidationTests.Table("<table:table-row><table:table-cell table:content-validation-name=\"Rule\" office:value-type=\"float\" office:value=\"999\"/></table:table-row>")
+            + "<table:named-expressions><table:named-expression table:name=\"Threshold\" table:expression=\"of:=7\"/></table:named-expressions>");
+}
+
+public sealed class ValidationExpressionIntentFixture() : SemanticFeatureFixture(
+    "validation-expressions.ods.xml", "features/validation-expressions-expectations.json", ["validation-expressions"]) { }
+
+public sealed class ValidationExpressionIntentTests(ValidationExpressionIntentFixture fixture) : IClassFixture<ValidationExpressionIntentFixture>
+{
+    [Fact]
+    public async Task BothBoundExpressionsNamesCallerAxesRepeatsAndOriginalCellsMeetIndependentIntent()
+    { await fixture.WithCopyAsync((path, expected) => Assert.Empty(ContentExpectations.Check(path, expected, "validation-expressions"))); }
+
+    [Theory]
+    [InlineData("snapshot")]
+    [InlineData("operator")]
+    [InlineData("second-operator")]
+    [InlineData("relative-row")]
+    [InlineData("local-scope")]
+    [InlineData("name-snapshot")]
+    [InlineData("range-sheet")]
+    [InlineData("time-clock")]
+    [InlineData("error-mask")]
+    public async Task SchemaValidExpressionChangesFailIndependentIntent(string mutation)
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var s = SpreadsheetPrintTests.S; var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
+                var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
+                switch (mutation)
+                {
+                    case "snapshot": Bound("H1", "formula1").SetValue("12"); break;
+                    case "operator": Helper("H1", "formula1").Value = Helper("H1", "formula1").Value.Replace("+1", "*1", StringComparison.Ordinal); break;
+                    case "second-operator": Helper("H10:I10", "formula2").Value = Helper("H10:I10", "formula2").Value.Replace("+100", "-100", StringComparison.Ordinal); break;
+                    case "relative-row": Helper("H7:H8", "formula1").Value = Helper("H7:H8", "formula1").Value.Replace("-3", "-2", StringComparison.Ordinal); break;
+                    case "local-scope": book.Descendants(s + "definedName").Single(n => n.Value == "Shadow" && (string?)n.Attribute("hidden") == "1").SetAttributeValue("localSheetId", "0"); break;
+                    case "name-snapshot": book.Descendants(s + "definedName").Single(n => n.Value == "Shadow" && (string?)n.Attribute("hidden") == "1").SetValue("40"); break;
+                    case "range-sheet": Helper("H11", "formula1").Value = "SUM('Other'!$A$1:$A$2)"; break;
+                    case "time-clock": Helper("H13", "formula1").SetValue("TIME(-12,0,0)"); break;
+                    case "error-mask": Helper("H1", "formula1").Value = "IFERROR(" + Helper("H1", "formula1").Value + ",0)"; break;
+                }
+                Replace("xl/workbook.xml", book); Replace("xl/worksheets/sheet1.xml", sheet);
+                XElement Bound(string range, string operand) => sheet.Descendants(s + "dataValidation").Single(n => (string?)n.Attribute("sqref") == range).Element(s + operand) ?? throw new InvalidDataException();
+                XElement Helper(string range, string operand) => book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == Bound(range, operand).Value);
+                void Replace(string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+            }
+            Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "validation-expressions"));
+        });
+    }
+}

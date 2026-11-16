@@ -541,6 +541,13 @@
     "intents": ["validation-operands"]
   },
   {
+    "name": "validation-expressions",
+    "family": "ods",
+    "source": "tests/fixtures/features/validation-expressions.ods.xml",
+    "expectations": "tests/fixtures/features/validation-expressions-expectations.json",
+    "intents": ["validation-expressions"]
+  },
+  {
     "name": "text-autospace",
     "family": "odt",
     "source": "tests/fixtures/features/text-autospace.odt.xml",
