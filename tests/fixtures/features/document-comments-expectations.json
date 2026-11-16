@@ -1,0 +1,16 @@
+{
+  "license": "MIT; original comment bodies, authors, attachments and independent main text intent.",
+  "documents": {
+    "comments": {
+      "annotations": [
+        {"author":"Zoë 🧮","initials":"Z","date":"2026-11-16T12:34:56Z","start":{"paragraph":0,"offset":7},"end":{"paragraph":0,"offset":15},"paragraphs":["Review bold reset link.","First item","Second item"],"runs":[{"text":"bold","bold":true},{"text":"reset","bold":false}]},
+        {"author":"Bob","date":"2026-11-16T13:00:00","start":{"paragraph":1,"offset":5},"paragraphs":["Point body"]},
+        {"author":"","start":{"paragraph":2,"offset":1},"paragraphs":["First repeated body"]},
+        {"author":"","start":{"paragraph":2,"offset":2},"paragraphs":["Second repeated body"]},
+        {"author":"","start":{"paragraph":3,"offset":1},"paragraphs":["First repeated body"]},
+        {"author":"","start":{"paragraph":3,"offset":2},"paragraphs":["Second repeated body"]}
+      ]
+    },
+    "content": {"paragraphs":["Before selected after.","Point tail.","AB","AB"]}
+  }
+}

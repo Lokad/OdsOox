@@ -326,6 +326,25 @@ document-end. Each repeated note gets a new native body/ID. Cross-story links re
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices
 need diagnosed fallback; nested notes and notes in headers/footers are unsupported.
 
+## Comments
+
+Main-story annotations become native point or range comments, including ranges across paragraphs
+and tables. Each repeated occurrence gets its own body and ID. Bodies use the ordinary text/list
+writer, retaining supported spans, links, bookmarks, fields and PNG/JPEG pictures. Author, initials
+and typed date remain authored values. Character styles are resolved to direct formatting in
+comments; subsequent edits to those native styles do not restyle the comment text. Absent
+attribution stays empty/absent. The Word-compatible profile bounds authors to 255 UTF-16 units,
+initials to nine and dates to four-digit positive years;
+excess values fail without truncation. Date offsets/fractions are retained, without timezone guesses
+or a promise that editors display them identically.
+
+Named range pairs must be unique; point names need not be. An unmatched end is ignored under ODF
+rules. Ranges crossing independent stories are invalid. Repeats crossing a range boundary require
+diagnosed fallback: extra starts become points and extra ends are omitted. Comments in notes,
+headers/footers or other comments, block content beyond paragraphs/lists, box geometry, initially
+open boxes and authored date display captions require diagnosed omission. Tracked changes remain
+unsupported; comment support does not preserve revision history.
+
 ## Fields, properties and indexes
 
 Fields retain caches independently of live instructions. The converter reads no clock, reconciles

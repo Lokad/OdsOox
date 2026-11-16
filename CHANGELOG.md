@@ -12,7 +12,7 @@
 - Embedded workbook windows retain aligned cell ranges on the first active sheet; partial crops
   and unspecified geometry require explicit loss permission.
 - Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
-  sections, headers/footers, notes, fields, properties, variables/sequences and tables of contents.
+  sections, headers/footers, notes, comments, fields, properties, variables/sequences and tables of contents.
 - Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling
   and isolated local-package verification cover the declared profiles.
 - Broader format coverage, reference package equality and visual parity remain incomplete.

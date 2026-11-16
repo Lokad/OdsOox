@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:body><office:text>
+    <text:p>Before <office:annotation office:name="selection"><dc:creator>Zoë 🧮</dc:creator><dc:date>2026-11-16T12:34:56Z</dc:date><meta:creator-initials>Z</meta:creator-initials><text:p>Review <text:span text:style-name="Strong">bold</text:span><text:span text:style-name="Reset"> reset</text:span> <text:a xlink:type="simple" xlink:href="https://example.invalid/review">link</text:a>.</text:p><text:list text:style-name="L"><text:list-item><text:p>First item</text:p></text:list-item><text:list-item><text:p>Second item</text:p></text:list-item></text:list></office:annotation>selected<office:annotation-end office:name="selection"/> after.</text:p>
+    <text:p>Point<office:annotation><dc:creator>Bob</dc:creator><dc:date>2026-11-16T13:00:00</dc:date><text:p>Point body</text:p></office:annotation> tail.</text:p>
+    <table:table table:name="Repeated comments"><table:table-column/><table:table-row table:number-rows-repeated="2"><table:table-cell><text:p>A<office:annotation><text:p>First repeated body</text:p></office:annotation>B<office:annotation><text:p>Second repeated body</text:p></office:annotation></text:p></table:table-cell></table:table-row></table:table>
+  </office:text></office:body>
+</office:document-content>

@@ -12,10 +12,11 @@ internal sealed class WordParagraph : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
-    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image)> markers = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image, DocumentComment? Comment)> markers = [];
     private readonly WordRunFormat paragraphDefault;
     private readonly WordRunFormat textDefault;
     private readonly bool trackScripts;
+    private readonly bool bindStyles;
     private WordRunFormat font;
     private string? style;
     private WordRunFormat? bufferedFont;
@@ -27,13 +28,14 @@ internal sealed class WordParagraph : IDisposable
     private bool content;
     private TextScript textScript = TextScript.Latin;
 
-    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
     {
         this.writer = writer;
         this.font = font;
         this.paragraphDefault = paragraphDefault;
         this.textDefault = textDefault;
         this.trackScripts = trackScripts;
+        this.bindStyles = bindStyles;
         this.context = context;
         this.links = links;
         reservation = context.Reserve(budget, 64 * 1024);
@@ -71,17 +73,18 @@ internal sealed class WordParagraph : IDisposable
     public async Task EndLinkAsync()
     {
         await FlushAsync().ConfigureAwait(false);
-        if (link is not null) { await MarkerAsync(null, false, link).ConfigureAwait(false); }
+        if (link is not null) { await MarkerAsync(null, false, link, null).ConfigureAwait(false); }
     }
 
-    public Task BookmarkAsync(DocumentBookmark bookmark, bool end) => MarkerAsync(bookmark, end, link);
+    public Task BookmarkAsync(DocumentBookmark bookmark, bool end) => MarkerAsync(bookmark, end, link, null);
+    public Task CommentAsync(DocumentComment comment, bool end) => MarkerAsync(null, end, link, comment);
 
-    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink)
+    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment)
     {
         if (pendingSpace is null)
         {
             await FlushAsync().ConfigureAwait(false);
-            await WriteMarkerAsync(bookmark, end, hyperlink).ConfigureAwait(false);
+            await WriteMarkerAsync(bookmark, end, hyperlink, comment).ConfigureAwait(false);
             return;
         }
         // A raw space before a marker may still be discarded at paragraph end.
@@ -92,7 +95,7 @@ internal sealed class WordParagraph : IDisposable
             Admit(frames.Capacity, capacity);
             markers.Capacity = capacity;
         }
-        markers.Add((bookmark, end, hyperlink, null));
+        markers.Add((bookmark, end, hyperlink, null, comment));
     }
 
     public async Task DrawingAsync(ImageFrame frame)
@@ -122,7 +125,7 @@ internal sealed class WordParagraph : IDisposable
                     var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
                     Admit(frames.Capacity, capacity); markers.Capacity = capacity;
                 }
-                markers.Add((null, false, link, frame));
+                markers.Add((null, false, link, frame, null));
             }
             catch { frame.Dispose(); throw; }
         }
@@ -372,14 +375,30 @@ internal sealed class WordParagraph : IDisposable
                 try { await DrawAsync(image, marker.Link).ConfigureAwait(false); }
                 finally { image.Dispose(); }
             }
-            else { await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link).ConfigureAwait(false); }
+            else { await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link, marker.Comment).ConfigureAwait(false); }
         }
         markers.Clear();
     }
 
-    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink)
+    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment)
     {
-        if (bookmark is null)
+        if (comment is not null)
+        {
+            await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
+            var id = comment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            if (comment.Range)
+            {
+                await DocxWriter.Start(writer, end ? "commentRangeEnd" : "commentRangeStart").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+            if (!comment.Range || end)
+            {
+                await DocxWriter.Start(writer, "r").ConfigureAwait(false); await DocxWriter.Start(writer, "commentReference").ConfigureAwait(false);
+                await DocxWriter.Attribute(writer, "id", id).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
+        }
+        else if (bookmark is null)
         {
             // Even a source link with no surviving character data retains its target.
             if (hyperlink is null || hyperlink.Emitted) { return; }
@@ -418,7 +437,9 @@ internal sealed class WordParagraph : IDisposable
     private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript)
     {
         value.ValidateLanguages(context);
-        return DocxWriter.WriteRunPropertiesAsync(writer, value, id, baseline, superscript, context);
+        // Comment readers can drop runs carrying character-style references. Keep the
+        // complete resolved formatting while omitting that optional native binding.
+        return DocxWriter.WriteRunPropertiesAsync(writer, value, bindStyles ? id : null, baseline, superscript, context);
     }
     private WordRunFormat EffectiveFont => (style is null ? paragraphDefault : textDefault).Overlay(font);
 }

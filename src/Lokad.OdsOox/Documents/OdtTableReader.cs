@@ -71,7 +71,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                         if (snapshot.HasIdentities) { context.Unsupported("Repeated identities are retained only for the first expanded copy; references resolve to that copy."); }
                         for (long index = 0; index < repeat; index++)
                         {
-                            await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions, snapshot.NotePositions);
+                            await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions, snapshot.NotePositions, snapshot.AnnotationPositions);
                             if (!await replay.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated row is empty."); }
                             await RowAsync(replay, writer, header, true, suppressIdentities || index != 0).ConfigureAwait(false);
                         }
@@ -115,7 +115,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                             if (snapshot.HasIdentities) { context.Unsupported("Repeated identities are retained only for the first expanded copy; references resolve to that copy."); }
                             for (var index = 0; index < count; index++)
                             {
-                                await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions, snapshot.NotePositions);
+                                await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions, snapshot.NotePositions, snapshot.AnnotationPositions);
                                 if (!await replay.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated cell is empty."); }
                                 await CellAsync(replay, true, suppress || index != 0).ConfigureAwait(false);
                             }

@@ -17,24 +17,25 @@ internal sealed class XmlPart : IAsyncDisposable
     private int listIndex;
     private readonly IReadOnlyList<XmlSourcePosition>? notePositions;
     private int noteIndex;
+    private readonly IReadOnlyList<XmlSourcePosition>? annotationPositions;
+    private int annotationIndex;
     private readonly string sourcePart;
     public XmlReader Reader { get; }
     public XmlSourcePosition ListPosition { get; private set; }
     public XmlSourcePosition NotePosition { get; private set; }
+    public XmlSourcePosition AnnotationPosition { get; private set; }
     public XmlSourcePosition Position => Reader is IXmlLineInfo location ? new(location.LineNumber, location.LinePosition) { Part = sourcePart } : default;
 
     public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context)
-        : this(stream, budget, context, null) { }
+        : this(stream, budget, context, null, null, null) { }
 
-    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, IReadOnlyList<XmlSourcePosition>? listPositions)
-        : this(stream, budget, context, listPositions, null) { }
-
-    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, IReadOnlyList<XmlSourcePosition>? listPositions, IReadOnlyList<XmlSourcePosition>? notePositions)
+    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, IReadOnlyList<XmlSourcePosition>? listPositions, IReadOnlyList<XmlSourcePosition>? notePositions, IReadOnlyList<XmlSourcePosition>? annotationPositions)
     {
         this.context = context;
         sourcePart = context.Part;
         this.listPositions = listPositions;
         this.notePositions = notePositions;
+        this.annotationPositions = annotationPositions;
         scope = budget.CreateScope();
         try
         {
@@ -74,6 +75,8 @@ internal sealed class XmlPart : IAsyncDisposable
                 else { ListPosition = Position; }
             }
             if (result && Is(OdfPackage.Text, "note")) { NotePosition = notePositions is null ? Position : notePositions[noteIndex++]; }
+            if (result && Reader.NodeType == XmlNodeType.Element && Reader.NamespaceURI == OdfPackage.Office && Reader.LocalName is "annotation" or "annotation-end")
+            { AnnotationPosition = annotationPositions is null ? Position : annotationPositions[annotationIndex++]; }
             return result;
         }
         catch (XmlException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidXml, "The XML part is malformed or contains a prohibited DTD."); throw; }

@@ -702,5 +702,12 @@
     "source": "tests/fixtures/features/document-line-numbers.odt.xml",
     "expectations": "tests/fixtures/features/document-line-numbers-expectations.json",
     "intents": ["numbering", "content"]
+  },
+  {
+    "name": "document-comments",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-comments.odt.xml",
+    "expectations": "tests/fixtures/features/document-comments-expectations.json",
+    "intents": ["comments", "content"]
   }
 ]

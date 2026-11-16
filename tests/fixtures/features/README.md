@@ -71,6 +71,7 @@ Names below use the suffix `.odt.xml`.
 | pages | Master/page assignments, geometry, breaks, columns/restoration, numbering and region links |
 | headers | Story variants/clearing, scoped styles, lists/pictures and part-local relationships |
 | notes | Footnote/endnote calls, starts/custom marks, bodies, rich content and local relationships |
+| document-comments | Point/range attribution, rich/list bodies and repeated attachments through live relationships, independently of main text; separate `document-comments-expectations.json` |
 | note-styles | Distinct reference/citation styles, existing paragraph formatting, custom markers and live note/style/settings bindings; separate `note-styles-expectations.json` |
 | punctuation-settings | Independent compression/kerning policies, explicit run masks and live settings bindings; separate `punctuation-settings-expectations.json` |
 | fields | Page/count and bookmark/note references, exact caches, locks and attachment positions |

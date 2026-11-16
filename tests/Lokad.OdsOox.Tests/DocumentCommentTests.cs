@@ -1,0 +1,357 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class DocumentCommentTests
+{
+    private static readonly XNamespace W = TextDocumentConversionTests.W;
+    private const string MetadataNamespaces = "xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\"";
+
+    [Fact]
+    public async Task APointCommentKeepsMetadataAndBodySeparateFromDocumentText()
+    {
+        using var input = Source("<text:p>before" + Annotation(null, "<dc:creator>Zoë 🧮</dc:creator><dc:date>2026-11-16T12:34:56.123456789+02:30</dc:date><meta:creator-initials>Z</meta:creator-initials>", "<text:p>comment body</text:p>") + "after</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); var comment = Assert.Single(found.Annotations);
+            Assert.Equal("Zoë 🧮", comment.Author); Assert.Equal("Z", comment.Initials); Assert.Equal("2026-11-16T12:34:56.123456789+02:30", comment.Date);
+            Assert.Equal(new DocumentPosition(0, 6), comment.Start); Assert.Null(comment.End); Assert.Equal(new[] { "comment body" }, comment.Paragraphs);
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Equal("beforeafter", TextDocumentConversionTests.Text(TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(W + "p").Single()));
+        });
+    }
+
+    [Fact]
+    public async Task RangesCrossParagraphsWithoutMovingTheirTextOrAuthors()
+    {
+        using var input = Source("<text:p>a" + Annotation("range", "<dc:creator>Author</dc:creator>", "<text:p>range body</text:p>")
+            + "bc</text:p><text:p>de<office:annotation-end office:name=\"range\"/>f</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); var comment = Assert.Single(found.Annotations);
+            Assert.Equal(new DocumentPosition(0, 1), comment.Start); Assert.Equal(new DocumentPosition(1, 2), comment.End);
+            Assert.Equal("Author", comment.Author); Assert.Equal(new[] { "range body" }, comment.Paragraphs);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task AnonymousEmptyCommentsRemainEditablePointComments(bool selfClosing)
+    {
+        using var input = Source("<text:p>" + (selfClosing ? "<office:annotation/>" : Annotation(null, "", "")) + "text</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); var comment = Assert.Single(found.Annotations);
+            Assert.Equal("", comment.Author); Assert.Null(comment.Initials); Assert.Null(comment.Date);
+            Assert.Equal(new[] { "" }, comment.Paragraphs); Assert.Equal(new DocumentPosition(0, 0), comment.Start); Assert.Null(comment.End);
+        });
+    }
+
+    [Theory]
+    [InlineData("2026-11-16T12:00:00Z")]
+    [InlineData("2026-11-16T12:00:00")]
+    [InlineData("2026-11-16T24:00:00Z")]
+    public async Task ValidAuthoredDateTimesAreRetainedWithoutAClockOrTimezoneGuess(string date)
+    {
+        using var input = Source("<text:p>" + Annotation(null, "<dc:date>" + date + "</dc:date>", "<text:p>date</text:p>") + "x</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path => Assert.Equal(date, Assert.Single(DocumentAnnotations.Read(path).Annotations).Date));
+    }
+
+    [Fact]
+    public async Task OverlappingRangesAreOrderedByTheirStartsRatherThanReferenceOrBodyOrder()
+    {
+        using var input = Source("<text:p>XT" + Annotation("a", "<dc:creator>A</dc:creator>", "<text:p>first</text:p>")
+            + "12" + Annotation("b", "<dc:creator>B</dc:creator>", "<text:p>second</text:p>")
+            + "34<office:annotation-end office:name=\"a\"/>56<office:annotation-end office:name=\"b\"/>Z</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); Assert.Equal(2, found.Annotations.Count);
+            Assert.Equal("A", found.Annotations[0].Author); Assert.Equal(new DocumentPosition(0, 2), found.Annotations[0].Start); Assert.Equal(new DocumentPosition(0, 6), found.Annotations[0].End);
+            Assert.Equal("B", found.Annotations[1].Author); Assert.Equal(new DocumentPosition(0, 4), found.Annotations[1].Start); Assert.Equal(new DocumentPosition(0, 8), found.Annotations[1].End);
+        });
+    }
+
+    [Theory]
+    [InlineData("shared")]
+    [InlineData("")]
+    public async Task DuplicateNamesOnPointCommentsRemainDistinctWhenNoRangeUsesTheName(string name)
+    {
+        using var input = Source("<text:p>" + Annotation(name, "", "<text:p>first</text:p>") + "a"
+            + Annotation(name, "", "<text:p>second</text:p>") + "b</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors);
+            Assert.Equal(new[] { "first", "second" }, found.Annotations.Select(c => Assert.Single(c.Paragraphs)));
+            Assert.Equal(new[] { 0, 1 }, found.Annotations.Select(c => c.Start.Offset)); Assert.All(found.Annotations, c => Assert.Null(c.End));
+        });
+    }
+
+    [Fact]
+    public async Task AnEndWithoutAPrecedingMatchingAnnotationIsIgnoredWithoutCreatingARange()
+    {
+        using var input = Source("<text:p><office:annotation-end office:name=\"later\"/>abc"
+            + Annotation("later", "", "<text:p>point</text:p>") + "d<office:annotation-end office:name=\"absent\"/></text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); var comment = Assert.Single(found.Annotations);
+            Assert.Equal(new DocumentPosition(0, 3), comment.Start); Assert.Null(comment.End);
+        });
+    }
+
+    [Fact]
+    public async Task RepeatedRowsAndCellsHaveFreshRangesAndBodiesWithSharedSourceMetadata()
+    {
+        var paragraph = "<text:p>a" + Annotation("range", "<dc:creator>Author</dc:creator>", "<text:p>repeated</text:p>") + "bc<office:annotation-end office:name=\"range\"/>d</text:p>";
+        using var input = Source("<table:table table:name=\"Repeat\"><table:table-column table:number-columns-repeated=\"2\"/><table:table-row table:number-rows-repeated=\"2\"><table:table-cell table:number-columns-repeated=\"2\">" + paragraph + "</table:table-cell></table:table-row></table:table>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); Assert.Equal(4, found.Annotations.Count);
+            for (var i = 0; i < found.Annotations.Count; i++)
+            {
+                Assert.Equal(new DocumentPosition(i, 1), found.Annotations[i].Start); Assert.Equal(new DocumentPosition(i, 3), found.Annotations[i].End);
+                Assert.Equal("Author", found.Annotations[i].Author); Assert.Equal(new[] { "repeated" }, found.Annotations[i].Paragraphs);
+            }
+        });
+    }
+
+    [Fact]
+    public async Task RawSpaceBeforeAPointCommentHasTheSameFateAsSpaceBeforeABookmark()
+    {
+        using var input = Source("<text:p>text " + Annotation(null, "", "<text:p>trailing</text:p>") + "</text:p><text:p>x "
+            + Annotation(null, "", "<text:p>middle</text:p>") + "y</text:p>");
+        var output = await Convert(input);
+        await DocumentOutputAssertions.Inspect(output, path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors);
+            Assert.Equal(new DocumentPosition(0, 4), found.Annotations[0].Start); Assert.Equal(new DocumentPosition(1, 2), found.Annotations[1].Start);
+        });
+    }
+
+    [Theory]
+    [InlineData("duplicate-range")]
+    [InlineData("duplicate-end")]
+    [InlineData("missing-end-name")]
+    [InlineData("cross-story")]
+    [InlineData("duplicate-author")]
+    [InlineData("nested-metadata")]
+    [InlineData("bad-date")]
+    [InlineData("bad-display")]
+    public async Task InvalidKnownAnnotationStructureAndMetadataFailUnderBothPolicies(string change)
+    {
+        var body = Annotation("x", "", "<text:p>body</text:p>");
+        var content = change switch
+        {
+            "duplicate-range" => "<text:p>" + body + body + "text<office:annotation-end office:name=\"x\"/></text:p>",
+            "duplicate-end" => "<text:p>" + body + "text<office:annotation-end office:name=\"x\"/><office:annotation-end office:name=\"x\"/></text:p>",
+            "missing-end-name" => "<text:p><office:annotation-end/></text:p>",
+            "cross-story" => "<text:p>" + body + "<text:note text:id=\"n\" text:note-class=\"footnote\"><text:note-citation>1</text:note-citation><text:note-body><text:p><office:annotation-end office:name=\"x\"/></text:p></text:note-body></text:note></text:p>",
+            "duplicate-author" => "<text:p>" + Annotation(null, "<dc:creator>A</dc:creator><dc:creator>B</dc:creator>", "") + "</text:p>",
+            "nested-metadata" => "<text:p>" + Annotation(null, "<dc:creator><text:span>bad</text:span></dc:creator>", "") + "</text:p>",
+            "bad-date" => "<text:p>" + Annotation(null, "<dc:date>2026-02-30T12:00:00Z</dc:date>", "") + "</text:p>",
+            _ => "<text:p>" + body.Replace("<office:annotation ", "<office:annotation office:display=\"maybe\" ", StringComparison.Ordinal) + "</text:p>"
+        };
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Source(content);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure); Assert.Equal("content.xml", error.Diagnostic.Part);
+        }
+    }
+
+    [Fact]
+    public async Task CommentPicturesLinksBookmarksAndFieldsUseTheirOwnStoryRelationships()
+    {
+        var body = "<text:p><text:bookmark text:name=\"inside\"/>note <text:a xlink:href=\"#inside\">back</text:a> <text:a xlink:href=\"https://example.invalid/comment\">external</text:a>"
+            + TextDocumentImageTests.Frame("svg:width=\"30pt\" svg:height=\"18pt\"") + "<text:page-number>7</text:page-number></text:p>";
+        using var input = TextDocumentImageTests.ImagePackage("<text:p>main" + Annotation(null, "", body) + " tail</text:p>", TextDocumentImageTests.InlineStyle, "", TextDocumentImageTests.Png, "image/png");
+        await DocumentOutputAssertions.Inspect(await Convert(input), path =>
+        {
+            var navigation = DocumentNavigation.Read(path, "word/comments.xml"); Assert.Empty(navigation.Errors);
+            Assert.Equal("inside", Assert.Single(navigation.Bookmarks).Name); Assert.Equal(2, navigation.Links.Count);
+            Assert.Contains(navigation.Links, link => link.Anchor == "inside"); Assert.Contains(navigation.Links, link => link.Target == "https://example.invalid/comment");
+            var pictures = DocumentPictures.Read(path, "word/comments.xml"); Assert.Empty(pictures.Errors);
+            var picture = Assert.Single(pictures.Placements); Assert.Equal(381000, picture.Width); Assert.Equal(228600, picture.Height);
+            Assert.Equal(ConvertToHash(TextDocumentImageTests.Png), picture.Sha256);
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Equal("main tail", TextDocumentConversionTests.Text(TextDocumentConversionTests.Read(zip, "word/document.xml").Root ?? throw new InvalidDataException()));
+            Assert.Contains(TextDocumentConversionTests.Read(zip, "word/comments.xml").Descendants(W + "instrText"), instruction => instruction.Value.Trim().StartsWith("PAGE ", StringComparison.Ordinal));
+        });
+        static string ConvertToHash(byte[] bytes) => System.Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes));
+    }
+
+    [Fact]
+    public async Task RangeAttachmentPreservesUnicodeTabsExplicitSpacesAndTableBoundaries()
+    {
+        using var input = Source("<text:p>🧮<text:tab/><text:s text:c=\"2\"/>" + Annotation("table", "", "<text:p>across table</text:p>")
+            + "x</text:p><table:table><table:table-column/><table:table-row><table:table-cell><text:p>世界<office:annotation-end office:name=\"table\"/>z</text:p></table:table-cell></table:table-row></table:table>");
+        await DocumentOutputAssertions.Inspect(await Convert(input), path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); var comment = Assert.Single(found.Annotations);
+            Assert.Equal(new DocumentPosition(0, 5), comment.Start); Assert.Equal(new DocumentPosition(1, 2), comment.End);
+        });
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task RangesCrossingRepeatBoundariesRequireExplicitLossAndKeepConformantComments(bool repeatedEnd)
+    {
+        var annotation = Annotation("x", "", "<text:p>body</text:p>");
+        const string end = "<office:annotation-end office:name=\"x\"/>";
+        var table = "<table:table><table:table-column/><table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>a"
+            + (repeatedEnd ? end : annotation) + "b</text:p></table:table-cell></table:table-row></table:table>";
+        var content = repeatedEnd ? "<text:p>x" + annotation + "y</text:p>" + table : table + "<text:p>z" + end + "</text:p>";
+        using var strict = Source(content);
+        Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict))).Failure);
+        using var lossy = Source(content); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); Assert.Equal(repeatedEnd ? 1 : 2, found.Annotations.Count);
+            Assert.NotNull(found.Annotations[0].End);
+            if (!repeatedEnd) { Assert.Null(found.Annotations[1].End); }
+        });
+        Assert.Single(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("<meta:date-string>Monday afternoon</meta:date-string>", "")]
+    [InlineData("", "office:display=\"true\"")]
+    [InlineData("", "svg:x=\"2cm\"")]
+    public async Task UnmappedDisplayHintsRequireLossPermissionWithoutChangingTypedMetadataOrBody(string metadata, string attributes)
+    {
+        var annotation = Annotation(null, "<dc:creator>A</dc:creator><dc:date>2026-11-16T12:00:00Z</dc:date>" + metadata, "<text:p>keep body</text:p>");
+        var content = "<text:p>" + annotation.Replace("<office:annotation ", "<office:annotation " + attributes + " ", StringComparison.Ordinal) + "text</text:p>";
+        using var strict = Source(content);
+        Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict))).Failure);
+        using var lossy = Source(content); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); var comment = Assert.Single(found.Annotations);
+            Assert.Equal("A", comment.Author); Assert.Equal("2026-11-16T12:00:00Z", comment.Date); Assert.Equal(new[] { "keep body" }, comment.Paragraphs);
+        });
+        Assert.Single(sink.Diagnostics);
+    }
+
+    [Fact]
+    public async Task NestedCommentsAndNotesRequireLossPermissionButKeepTheOuterCommentText()
+    {
+        var inner = Annotation(null, "", "<text:p>nested comment</text:p>");
+        var note = TextDocumentNoteTests.Note("footnote", "1", "<text:p>nested note</text:p>", "");
+        var content = "<text:p>main" + Annotation(null, "", "<text:p>before" + inner + "middle" + note + "after</text:p>") + "</text:p>";
+        using var strict = Source(content);
+        Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(strict))).Failure);
+        using var lossy = Source(content); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            var found = DocumentAnnotations.Read(path); Assert.Empty(found.Errors); Assert.Equal(new[] { "beforemiddleafter" }, Assert.Single(found.Annotations).Paragraphs);
+        });
+        Assert.Equal(2, sink.Diagnostics.Count);
+    }
+
+    [Theory]
+    [InlineData("10000-11-16T12:00:00Z")] [InlineData("-0001-11-16T12:00:00Z")]
+    public async Task ValidDatesOutsideTheNativeCalendarDomainFailWithoutClamping(string date)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Source("<text:p>" + Annotation(null, "<dc:date>" + date + "</dc:date>", "<text:p>body</text:p>") + "</text:p>");
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure); Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        }
+    }
+
+    [Fact]
+    public async Task LargeCommentBodiesStreamWithoutRetainingTheirText()
+    {
+        var peaks = new List<long>();
+        foreach (var count in new[] { 1, 100000 })
+        {
+            var body = string.Concat(Enumerable.Repeat("a世界🧮", count));
+            using var input = Source("<text:p>main" + Annotation(null, "", "<text:p>" + body + "</text:p>") + "</text:p>");
+            using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+            await TextDocumentConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+            peaks.Add(budget.Peak); Assert.Equal(0, budget.Current);
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            Assert.Equal(body, TextDocumentConversionTests.Text(TextDocumentConversionTests.Read(zip, "word/comments.xml").Root ?? throw new InvalidDataException()));
+        }
+        Assert.InRange(peaks[1] - peaks[0], -65536, 65536);
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task AttributionAtTheWordLimitsIsExactAndLongerValuesFailWithoutTruncation(bool initials)
+    {
+        var name = initials ? "meta:creator-initials" : "dc:creator";
+        var value = new string('a', (initials ? 9 : 255) - 2) + "🧮";
+        using var valid = Source("<text:p>" + Annotation(null, "<" + name + ">" + value + "</" + name + ">", "<text:p>body</text:p>") + "</text:p>");
+        await DocumentOutputAssertions.Inspect(await Convert(valid), path =>
+        {
+            var comment = Assert.Single(DocumentAnnotations.Read(path).Annotations); Assert.Equal(value, initials ? comment.Initials : comment.Author);
+        });
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var invalid = Source("<text:p>" + Annotation(null, "<" + name + ">" + value + "x</" + name + ">", "<text:p>body</text:p>") + "</text:p>");
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(invalid, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure); Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        }
+    }
+
+    [Fact]
+    public async Task CommentListsInferParagraphStylesWithoutAdvancingMainStoryCounters()
+    {
+        const string list = "<text:list><text:list-item><text:p>before</text:p></text:list-item><text:list-item><text:p text:style-name=\"P\">after</text:p></text:list-item></text:list>";
+        const string styles = "<office:styles><style:style style:name=\"P\" style:family=\"paragraph\" style:list-style-name=\"L\"/><text:list-style style:name=\"L\"><text:list-level-style-number text:level=\"1\" style:num-format=\"1\" style:num-suffix=\".\"/></text:list-style></office:styles>";
+        using var input = TextDocumentConversionTests.Package(list + "<text:p>call" + Annotation(null, "", list) + "</text:p>" + list, "", styles);
+        await DocumentOutputAssertions.Inspect(await Convert(input), path =>
+        {
+            Assert.Equal(new[] { "1.", "2." }, DocumentNumbering.Labels(path, "word/comments.xml").Where(label => label is not null));
+            Assert.Equal(new[] { "1.", "2.", "1.", "2." }, DocumentNumbering.Labels(path).Where(label => label is not null));
+        });
+    }
+
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task CommentsInNotesOrHeadersNeedLossPermissionAndKeepSurroundingStoryText(bool header)
+    {
+        var paragraph = "<text:p>before" + Annotation(null, "", "<text:p>omitted comment</text:p>") + "after</text:p>";
+        using var input = header
+            ? TextDocumentConversionTests.Package("<text:p text:style-name=\"A\">main</text:p>", TextDocumentHeaderFooterTests.BodyStyles, TextDocumentHeaderFooterTests.Styles("<style:header>" + paragraph + "</style:header>", "", ""))
+            : Source("<text:p>main" + TextDocumentNoteTests.Note("footnote", "1", paragraph, "") + "</text:p>");
+        var bytes = input.ToArray();
+        Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => Convert(input))).Failure);
+        using var lossy = new MemoryStream(bytes, false); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await DocumentOutputAssertions.Inspect(await Convert(lossy, UnsupportedContentHandling.AllowLossy, sink), path =>
+        {
+            using var zip = ZipFile.OpenRead(path); Assert.Null(zip.GetEntry("word/comments.xml"));
+            Assert.Contains("beforeafter", TextDocumentConversionTests.Read(zip, header ? "word/header1.xml" : "word/footnotes.xml").Descendants(W + "p").Select(TextDocumentConversionTests.Text));
+        });
+        Assert.Single(sink.Diagnostics);
+    }
+
+    private static MemoryStream Source(string content)
+        => TextDocumentConversionTests.Package(content, "", "");
+    private static string Annotation(string? name, string metadata, string body)
+        => "<office:annotation " + MetadataNamespaces + (name is null ? "" : " office:name=\"" + name + "\"") + ">" + metadata + body + "</office:annotation>";
+    private static Task<byte[]> Convert(MemoryStream input)
+        => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+
+    private static async Task<byte[]> Convert(MemoryStream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
+    {
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
+        try
+        {
+            await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            return output.ToArray();
+        }
+        finally { Assert.Equal(0, budget.Current); Assert.True(input.CanRead && output.CanWrite); }
+    }
+}

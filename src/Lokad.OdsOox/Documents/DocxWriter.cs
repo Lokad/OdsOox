@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -43,16 +43,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await reader.WriteStoryAsync(xml, writer, story).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (links.Relationships.Any() || links.Images.Any())
-            {
-                await WritePartAsync("word/_rels/" + story.Part + ".rels", async writer =>
-                {
-                    await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
-                    foreach (var link in links.Relationships) { await RelationshipAsync(writer, link.Value, "hyperlink", link.Key, true).ConfigureAwait(false); }
-                    foreach (var image in links.Images) { await RelationshipAsync(writer, image.Relationship, "image", image.Part).ConfigureAwait(false); }
-                    await writer.WriteEndElementAsync().ConfigureAwait(false);
-                }).ConfigureAwait(false);
-            }
+            await WriteStoryRelationshipsAsync(story.Part).ConfigureAwait(false);
         }).ConfigureAwait(false);
         links.SelectPart("document");
     }
@@ -208,6 +199,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (HasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
             if (notes.Endnotes) { await RelationshipAsync(writer, "endnotes", "endnotes", "endnotes.xml").ConfigureAwait(false); }
+            if (comments.Any) { await RelationshipAsync(writer, "comments", "comments", "comments.xml").ConfigureAwait(false); }
             if (pages.Stories.Any)
             {
                 await RelationshipAsync(writer, "header0", "header", "header0.xml").ConfigureAwait(false);
@@ -275,6 +267,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (HasSettings) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }
+            if (comments.Any) { await StoryType("comments.xml", "comments").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             async Task StoryType(string part, string type)
             {
@@ -311,18 +304,45 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 }).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (links.Relationships.Any() || links.Images.Any())
-            {
-                await WritePartAsync("word/_rels/" + part + ".rels", async writer =>
-                {
-                    await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
-                    foreach (var link in links.Relationships) { await RelationshipAsync(writer, link.Value, "hyperlink", link.Key, true).ConfigureAwait(false); }
-                    foreach (var image in links.Images) { await RelationshipAsync(writer, image.Relationship, "image", image.Part).ConfigureAwait(false); }
-                    await writer.WriteEndElementAsync().ConfigureAwait(false);
-                }).ConfigureAwait(false);
-            }
+            await WriteStoryRelationshipsAsync(part).ConfigureAwait(false);
         }
         links.SelectPart("document");
+    }
+
+    public async Task WriteCommentsAsync(OdtReader reader)
+    {
+        if (!comments.Any) { return; }
+        if (reader.HasListHints) { await reader.VisitCommentsAsync((xml, _) => reader.ReadNoteHintsAsync(xml)).ConfigureAwait(false); }
+        links.SelectPart("comments.xml");
+        await WritePartAsync("word/comments.xml", async writer =>
+        {
+            await Start(writer, "comments").ConfigureAwait(false);
+            await reader.VisitCommentsAsync(async (xml, comment) =>
+            {
+                await Start(writer, "comment").ConfigureAwait(false);
+                await Attribute(writer, "id", Invariant(comment.Id)).ConfigureAwait(false);
+                await Attribute(writer, "author", comment.Metadata.Author).ConfigureAwait(false);
+                if (comment.Metadata.Initials is { } initials) { await Attribute(writer, "initials", initials).ConfigureAwait(false); }
+                if (comment.Metadata.Date is { } date) { await Attribute(writer, "date", date).ConfigureAwait(false); }
+                await reader.WriteCommentBodyAsync(xml, writer, comment).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        await WriteStoryRelationshipsAsync("comments.xml").ConfigureAwait(false);
+        links.SelectPart("document");
+    }
+
+    private async Task WriteStoryRelationshipsAsync(string part)
+    {
+        if (!links.Relationships.Any() && !links.Images.Any()) { return; }
+        await WritePartAsync("word/_rels/" + part + ".rels", async writer =>
+        {
+            await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+            foreach (var link in links.Relationships) { await RelationshipAsync(writer, link.Value, "hyperlink", link.Key, true).ConfigureAwait(false); }
+            foreach (var image in links.Images) { await RelationshipAsync(writer, image.Relationship, "image", image.Part).ConfigureAwait(false); }
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }).ConfigureAwait(false);
     }
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, ConversionContext context)

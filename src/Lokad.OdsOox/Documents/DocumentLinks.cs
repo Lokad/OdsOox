@@ -68,7 +68,7 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart> observe, Action<XmlPart> observeNote)
+    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart> observe, Action<XmlPart> observeNote, DocumentComments comments)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var first = ordered.Count;
@@ -89,6 +89,7 @@ internal sealed class DocumentLinks : IDisposable
             {
                 observe(xml);
                 var parent = frames[^1].Kind;
+                comments.Observe(xml, frames[^1].Story, !story && frames[^1].Story == rootStory && parent is Grammar.Paragraph or Grammar.Inline);
                 var kind = Child(parent, reader.NamespaceURI, reader.LocalName);
                 if (kind == Grammar.Index) { HasIndexes = true; }
                 if (kind == Grammar.Note && (story || frames[^1].Story != rootStory)) { kind = Grammar.Omitted; }
@@ -103,7 +104,7 @@ internal sealed class DocumentLinks : IDisposable
                 {
                     if (!noteUses.Contains(noteName)) { Admit(2048 + noteName.Length * 8L); noteUses.Add(noteName); }
                 }
-                var sourceStory = kind == Grammar.Note ? ++nextStory : frames[^1].Story;
+                var sourceStory = kind is Grammar.Note or Grammar.Comment ? ++nextStory : frames[^1].Story;
                 DocumentBookmark? section = null;
                 if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "section" or "table-of-content" or "index-title")
                 {
@@ -328,6 +329,9 @@ internal sealed class DocumentLinks : IDisposable
     private static Grammar Child(Grammar parent, string ns, string name) => parent switch
     {
         Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name == "note" => Grammar.Note,
+        Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Office && name == "annotation" => Grammar.Comment,
+        Grammar.Comment when ns == OdfPackage.Text && name == "p" => Grammar.Paragraph,
+        Grammar.Comment when ns == OdfPackage.Text && name == "list" => Grammar.List,
         Grammar.Note when ns == OdfPackage.Text && name == "note-body" => Grammar.Block,
         Grammar.Body when ns == OdfPackage.Office && name == "text" => Grammar.Block,
         Grammar.Block or Grammar.Cell when ns == OdfPackage.Text && name == "table-of-content" => Grammar.Index,
@@ -351,7 +355,7 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    private enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Omitted }
+    private enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Comment, Omitted }
     private sealed class NoteTarget(string noteClass, bool eligible)
     {
         public string Class { get; } = noteClass;
