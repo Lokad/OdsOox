@@ -12,7 +12,9 @@ internal sealed class WordParagraph : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
-    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image, DocumentComment? Comment)> markers = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image, DocumentComment? Comment, RevisionSource? Revision)> markers = [];
+    private readonly DocumentRevisions? revisions;
+    private readonly RevisionMembership? revisionMembership;
     private readonly WordRunFormat paragraphDefault;
     private readonly WordRunFormat textDefault;
     private readonly bool trackScripts;
@@ -28,7 +30,7 @@ internal sealed class WordParagraph : IDisposable
     private bool content;
     private TextScript textScript = TextScript.Latin;
 
-    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
+    public WordParagraph(XmlWriter writer, WordRunFormat font, WordRunFormat paragraphDefault, WordRunFormat textDefault, bool trackScripts, bool bindStyles, DocumentRevisions? revisions, DocumentLinks links, IMemoryBudget budget, ConversionContext context)
     {
         this.writer = writer;
         this.font = font;
@@ -38,8 +40,11 @@ internal sealed class WordParagraph : IDisposable
         this.bindStyles = bindStyles;
         this.context = context;
         this.links = links;
+        this.revisions = revisions;
+        if (revisions?.HasInsertions == true) { revisionMembership = new(); }
         reservation = context.Reserve(budget, 64 * 1024);
         buffer = new(4097);
+        if (revisions is not null) { foreach (var source in revisions.Active) { AddRevision(source); } }
     }
 
     public void Enter(int depth, WordRunFormat patch, string? id)
@@ -73,18 +78,19 @@ internal sealed class WordParagraph : IDisposable
     public async Task EndLinkAsync()
     {
         await FlushAsync().ConfigureAwait(false);
-        if (link is not null) { await MarkerAsync(null, false, link, null).ConfigureAwait(false); }
+        if (link is not null) { await MarkerAsync(null, false, link, null, null).ConfigureAwait(false); }
     }
 
-    public Task BookmarkAsync(DocumentBookmark bookmark, bool end) => MarkerAsync(bookmark, end, link, null);
-    public Task CommentAsync(DocumentComment comment, bool end) => MarkerAsync(null, end, link, comment);
+    public Task BookmarkAsync(DocumentBookmark bookmark, bool end) => MarkerAsync(bookmark, end, link, null, null);
+    public Task CommentAsync(DocumentComment comment, bool end) => MarkerAsync(null, end, link, comment, null);
+    public Task RevisionAsync(RevisionSource source, bool end) => MarkerAsync(null, end, link, null, source);
 
-    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment)
+    private async Task MarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment, RevisionSource? revision)
     {
         if (pendingSpace is null)
         {
             await FlushAsync().ConfigureAwait(false);
-            await WriteMarkerAsync(bookmark, end, hyperlink, comment).ConfigureAwait(false);
+            await WriteMarkerAsync(bookmark, end, hyperlink, comment, revision).ConfigureAwait(false);
             return;
         }
         // A raw space before a marker may still be discarded at paragraph end.
@@ -95,7 +101,7 @@ internal sealed class WordParagraph : IDisposable
             Admit(frames.Capacity, capacity);
             markers.Capacity = capacity;
         }
-        markers.Add((bookmark, end, hyperlink, null, comment));
+        markers.Add((bookmark, end, hyperlink, null, comment, revision));
     }
 
     public async Task DrawingAsync(ImageFrame frame)
@@ -125,7 +131,7 @@ internal sealed class WordParagraph : IDisposable
                     var capacity = markers.Capacity == 0 ? 4 : checked(markers.Capacity * 2);
                     Admit(frames.Capacity, capacity); markers.Capacity = capacity;
                 }
-                markers.Add((null, false, link, frame, null));
+                markers.Add((null, false, link, frame, null, null));
             }
             catch { frame.Dispose(); throw; }
         }
@@ -134,11 +140,11 @@ internal sealed class WordParagraph : IDisposable
     private async Task DrawAsync(ImageFrame frame, WordHyperlink? hyperlink)
     {
         await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
-        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        await StartRunAsync().ConfigureAwait(false);
         await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false).ConfigureAwait(false);
         links.UseImage(frame.Image);
         await WordImageWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink).ConfigureAwait(false);
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await EndRunAsync().ConfigureAwait(false);
     }
 
     public async Task CharactersAsync(string text)
@@ -182,11 +188,11 @@ internal sealed class WordParagraph : IDisposable
         await FlushSpaceAsync().ConfigureAwait(false);
         await FlushAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
-        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        await StartRunAsync().ConfigureAwait(false);
         await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
         await DocxWriter.Start(writer, token).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await EndRunAsync().ConfigureAwait(false);
         content = true;
         textScript = TextScript.Latin;
     }
@@ -196,7 +202,8 @@ internal sealed class WordParagraph : IDisposable
         await FlushSpaceAsync().ConfigureAwait(false);
         await FlushAsync().ConfigureAwait(false);
         await SwitchLinkAsync(link).ConfigureAwait(false);
-        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        if (body) { await DocxWriter.Start(writer, "r").ConfigureAwait(false); }
+        else { await StartRunAsync().ConfigureAwait(false); }
         var noteFont = EffectiveFont.Overlay(patch);
         await WritePropertiesAsync(note.Mark is { } label ? noteFont.ForLabel(label, context) : noteFont, citationStyle ?? style, 0, citationStyle is null).ConfigureAwait(false);
         if (!body || note.Mark is null)
@@ -216,7 +223,8 @@ internal sealed class WordParagraph : IDisposable
             await writer.WriteStringAsync(mark).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (trackScripts) { foreach (var rune in mark.EnumerateRunes()) { textScript = OdfTextScript.Advance(rune, textScript); } }
         }
-        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (body) { await writer.WriteEndElementAsync().ConfigureAwait(false); }
+        else { await EndRunAsync().ConfigureAwait(false); }
         content = true;
     }
 
@@ -228,14 +236,14 @@ internal sealed class WordParagraph : IDisposable
         if (field is not null)
         {
             await FieldMarkerAsync("begin", field).ConfigureAwait(false);
-            await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+            await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
             await DocxWriter.Start(writer, "instrText").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(" ").ConfigureAwait(false);
             await writer.WriteStringAsync(field.Instruction).ConfigureAwait(false);
             await writer.WriteStringAsync(" ").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
             await FieldMarkerAsync("separate", field).ConfigureAwait(false);
         }
         // ODF's interoperability whitespace rule treats an opaque field as an inline
@@ -261,7 +269,7 @@ internal sealed class WordParagraph : IDisposable
 
     private async Task FieldMarkerAsync(string type, WordField field)
     {
-        await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+        await StartRunAsync().ConfigureAwait(false);
         await WritePropertiesAsync(EffectiveFont, style, 0, false).ConfigureAwait(false);
         await DocxWriter.Start(writer, "fldChar").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "fldCharType", type).ConfigureAwait(false);
@@ -270,7 +278,7 @@ internal sealed class WordParagraph : IDisposable
             if (field.Locked) { await DocxWriter.Attribute(writer, "fldLock", "1").ConfigureAwait(false); }
             await DocxWriter.Attribute(writer, "dirty", field.Locked || !field.Dirty ? "0" : "1").ConfigureAwait(false);
         }
-        await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
     }
 
     private async Task FlushSpaceAsync()
@@ -346,12 +354,12 @@ internal sealed class WordParagraph : IDisposable
 
         async Task RunAsync(string text, WordRunFormat format, string? id)
         {
-            await DocxWriter.Start(writer, "r").ConfigureAwait(false);
+            await StartRunAsync().ConfigureAwait(false);
             await WritePropertiesAsync(format, id, 0, false).ConfigureAwait(false);
             await DocxWriter.Start(writer, "t").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("xml", "space", "http://www.w3.org/XML/1998/namespace", "preserve").ConfigureAwait(false);
             await writer.WriteStringAsync(text).ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
         }
     }
 
@@ -375,27 +383,38 @@ internal sealed class WordParagraph : IDisposable
                 try { await DrawAsync(image, marker.Link).ConfigureAwait(false); }
                 finally { image.Dispose(); }
             }
-            else { await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link, marker.Comment).ConfigureAwait(false); }
+            else { await WriteMarkerAsync(marker.Bookmark, marker.End, marker.Link, marker.Comment, marker.Revision).ConfigureAwait(false); }
         }
         markers.Clear();
     }
 
-    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment)
+    private async Task WriteMarkerAsync(DocumentBookmark? bookmark, bool end, WordHyperlink? hyperlink, DocumentComment? comment, RevisionSource? revision)
     {
-        if (comment is not null)
+        if (revision is not null)
+        {
+            if (end)
+            {
+                var membership = revisionMembership ?? throw new InvalidOperationException("Revision membership requires its owner.");
+                if (membership.Nodes.Remove(revision, out var node)) { membership.Active.Remove(node); }
+            }
+            else { AddRevision(revision); }
+        }
+        else if (comment is not null)
         {
             await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
             var id = comment.Id.ToString(System.Globalization.CultureInfo.InvariantCulture);
             if (comment.Range)
             {
+                await StartRevisionScopeAsync().ConfigureAwait(false);
                 await DocxWriter.Start(writer, end ? "commentRangeEnd" : "commentRangeStart").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await EndRevisionScopeAsync().ConfigureAwait(false);
             }
             if (!comment.Range || end)
             {
-                await DocxWriter.Start(writer, "r").ConfigureAwait(false); await DocxWriter.Start(writer, "commentReference").ConfigureAwait(false);
+                await StartRunAsync().ConfigureAwait(false); await DocxWriter.Start(writer, "commentReference").ConfigureAwait(false);
                 await DocxWriter.Attribute(writer, "id", id).ConfigureAwait(false);
-                await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRunAsync().ConfigureAwait(false);
             }
         }
         else if (bookmark is null)
@@ -408,7 +427,9 @@ internal sealed class WordParagraph : IDisposable
         else
         {
             await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
+            await StartRevisionScopeAsync().ConfigureAwait(false);
             await DocumentLinks.WriteBookmarkAsync(writer, bookmark, end).ConfigureAwait(false);
+            await EndRevisionScopeAsync().ConfigureAwait(false);
         }
     }
 
@@ -427,7 +448,38 @@ internal sealed class WordParagraph : IDisposable
     }
 
     private void Admit(int frameCapacity, int markerCapacity)
-        => context.Grow(reservation, checked(64 * 1024 + frameCapacity * 1024L + markerCapacity * 512L));
+        => context.Grow(reservation, checked(64 * 1024 + frameCapacity * 1024L + markerCapacity * 512L + (revisionMembership?.Capacity ?? 0) * 256L));
+
+    private void AddRevision(RevisionSource source)
+    {
+        var membership = revisionMembership ?? throw new InvalidOperationException("Revision membership requires its owner.");
+        if (membership.Active.Count == membership.Capacity)
+        {
+            var capacity = membership.Capacity == 0 ? 4 : checked(membership.Capacity * 2);
+            context.Grow(reservation, checked(64 * 1024 + frames.Capacity * 1024L + markers.Capacity * 512L + capacity * 256L));
+            membership.Capacity = capacity;
+        }
+        membership.Nodes.Add(source, membership.Active.AddLast(source));
+    }
+    private async Task StartRevisionScopeAsync()
+    {
+        if (revisionMembership is null) { return; }
+        foreach (var source in revisionMembership.Active)
+        { await (revisions ?? throw new InvalidOperationException("Revision membership requires its owner.")).Next(source).StartAsync(writer).ConfigureAwait(false); }
+    }
+    private async Task EndRevisionScopeAsync()
+    { for (var i = 0; i < (revisionMembership?.Active.Count ?? 0); i++) { await writer.WriteEndElementAsync().ConfigureAwait(false); } }
+    private async Task StartRunAsync()
+    { await StartRevisionScopeAsync().ConfigureAwait(false); await DocxWriter.Start(writer, "r").ConfigureAwait(false); }
+    private async Task EndRunAsync()
+    { await writer.WriteEndElementAsync().ConfigureAwait(false); await EndRevisionScopeAsync().ConfigureAwait(false); }
+
+    private sealed class RevisionMembership
+    {
+        public LinkedList<RevisionSource> Active { get; } = [];
+        public Dictionary<RevisionSource, LinkedListNode<RevisionSource>> Nodes { get; } = [];
+        public int Capacity { get; set; }
+    }
 
     public void Dispose()
     {

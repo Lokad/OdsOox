@@ -73,6 +73,7 @@ Names below use the suffix `.odt.xml`.
 | headers | Story variants/clearing, scoped styles, lists/pictures and part-local relationships |
 | notes | Footnote/endnote calls, starts/custom marks, bodies, rich content and local relationships |
 | document-comments | Point/range attribution, rich/list bodies and repeated attachments through live relationships, independently of main text; separate `document-comments-expectations.json` |
+| document-insertions | Authored attribution, inline/paragraph membership, both accepted/rejected text views and repeats through live main/settings relationships; separate `document-insertions-expectations.json` |
 | note-styles | Distinct reference/citation styles, existing paragraph formatting, custom markers and live note/style/settings bindings; separate `note-styles-expectations.json` |
 | punctuation-settings | Independent compression/kerning policies, explicit run masks and live settings bindings; separate `punctuation-settings-expectations.json` |
 | fields | Page/count and bookmark/note references, exact caches, locks and attachment positions |
@@ -102,7 +103,7 @@ Names below use the suffix `.odt.xml`.
 
 `conformant/` contains variants distinguished from historical compatibility inputs by the
 [source-schema audit](../SOURCE-SCHEMA.md). `boundaries/` contains historical exclusion inputs.
-Sheet/cell protection cases are now strict positive controls; remaining strict failures/lossy
+Sheet/cell protection and tracked insertion cases are strict positive controls; remaining strict failures/lossy
 warnings prove exclusion handling.
 
 ## Run a fixture

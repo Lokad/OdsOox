@@ -348,8 +348,24 @@ Named range pairs must be unique; point names need not be. An unmatched end is i
 rules. Ranges crossing independent stories are invalid. Repeats crossing a range boundary require
 diagnosed fallback: extra starts become points and extra ends are omitted. Comments in notes,
 headers/footers or other comments, block content beyond paragraphs/lists, box geometry, initially
-open boxes and authored date display captions require diagnosed omission. Tracked changes remain
-unsupported; comment support does not preserve revision history.
+open boxes and authored date display captions require diagnosed omission.
+
+## Tracked insertions
+
+Insertions in the main story and note bodies retain authored creator/date attribution and editable
+native revisions. Paragraph-mark tracking preserves joins when an insertion crosses paragraphs or
+contains whole paragraphs. Repeated cells receive fresh native records. Attribution uses the
+[comment metadata limits](#comments), without invented authors or timezones.
+
+One source change can produce several native records for runs and paragraph marks; editing them
+individually does not preserve the source change as one atomic operation. The authored
+`text:track-changes` flag controls future edits, independently of existing history; its ODF default
+is true. Change marks without declarations in their enclosing text scope are ignored under ODF rules.
+
+Deletions, formatting history, comments on changes, tracking in comments/header/footer scopes,
+table/cell/section structure and inserted paragraph layout history require diagnosed omission.
+Ranges must balance within an independent story. Repeats crossing range boundaries, overlapping
+paragraph-mark attributions and empty/unattached insertion definitions require diagnosed fallback.
 
 ## Fields, properties and indexes
 
@@ -405,10 +421,10 @@ page-continuation and database fields instead retain literal caches with loss wa
 misleading live instruction. Their caches preserve exact characters and surrounding formatting;
 nested markup and invalid fixed flags still fail. Do not use lossy mode when arbitrary text
 retention is required.
-Tracked changes, equations, embedded objects, user-context/database fields and general computed
+Deletion/formatting history, equations, embedded objects, user-context/database fields and general computed
 dataflow remain unsupported. Safe rejection does not establish feature support.
 
-Styles, numbering, bookmarks, layouts, stories, note identities, properties and field plans have
+Styles, numbering, bookmarks, layouts, stories, note/revision identities, properties and field plans have
 conversion-owned admission. Ordinary paragraphs stream with bounded text buffers. Each active
 table owns grid/merge frames; repeated rows/cells replay an admitted source snapshot through the
 same content path. Nested table/section boundaries yield to avoid synchronous stack growth.

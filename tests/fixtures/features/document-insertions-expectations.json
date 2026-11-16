@@ -1,0 +1,37 @@
+{
+  "license": "MIT; original insertion ranges, attribution, paragraph joins and independently authored current/prior text.",
+  "documents": {
+    "history": {
+      "revisions": {
+        "tracking": true,
+        "accepted": ["Before inserted bold after.", "Left first", "last right.", "Entire inserted paragraph.", "Tail.", "abc", "abc"],
+        "rejected": ["Before  after.", "Left  right.", "Tail.", "ac", "ac"],
+        "atoms": [
+          {"kind":"text","text":"Before ","changes":[]},
+          {"kind":"text","text":"inserted bold","changes":[{"kind":"ins","author":"Zoë 🧮","date":"2026-11-16T12:34:56Z"}]},
+          {"kind":"text","text":" after.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"Left ","changes":[]},
+          {"kind":"text","text":"first","changes":[{"kind":"ins","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"paragraph","changes":[{"kind":"ins","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"text","text":"last","changes":[{"kind":"ins","author":"Ada","date":"2026-11-16T13:00:00Z"}]},
+          {"kind":"text","text":" right.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"Entire inserted paragraph.","changes":[{"kind":"ins","author":"Bob","date":"2026-11-16T14:00:00Z"}]},
+          {"kind":"paragraph","changes":[{"kind":"ins","author":"Bob","date":"2026-11-16T14:00:00Z"}]},
+          {"kind":"text","text":"Tail.","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"a","changes":[]},
+          {"kind":"text","text":"b","changes":[{"kind":"ins","author":"Zoë 🧮","date":"2026-11-16T12:34:56Z"}]},
+          {"kind":"text","text":"c","changes":[]},
+          {"kind":"paragraph","changes":[]},
+          {"kind":"text","text":"a","changes":[]},
+          {"kind":"text","text":"b","changes":[{"kind":"ins","author":"Zoë 🧮","date":"2026-11-16T12:34:56Z"}]},
+          {"kind":"text","text":"c","changes":[]},
+          {"kind":"paragraph","changes":[]}
+        ]
+      }
+    },
+    "content": {"paragraphs":["Before inserted bold after.", "Left first", "last right.", "Entire inserted paragraph.", "Tail.", "abc", "abc"]}
+  }
+}

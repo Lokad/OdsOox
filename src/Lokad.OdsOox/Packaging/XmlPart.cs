@@ -7,6 +7,9 @@ internal readonly record struct XmlSourcePosition(int Line, int Column)
     public string? Part { get; init; }
 }
 
+internal sealed record XmlSourcePositions(IReadOnlyList<XmlSourcePosition> Lists, IReadOnlyList<XmlSourcePosition> Notes,
+    IReadOnlyList<XmlSourcePosition> Annotations, IReadOnlyList<XmlSourcePosition> Paragraphs);
+
 internal sealed class XmlPart : IAsyncDisposable
 {
     private readonly IMemoryScope scope;
@@ -19,23 +22,27 @@ internal sealed class XmlPart : IAsyncDisposable
     private int noteIndex;
     private readonly IReadOnlyList<XmlSourcePosition>? annotationPositions;
     private int annotationIndex;
+    private readonly IReadOnlyList<XmlSourcePosition>? paragraphPositions;
+    private int paragraphIndex;
     private readonly string sourcePart;
     public XmlReader Reader { get; }
     public XmlSourcePosition ListPosition { get; private set; }
     public XmlSourcePosition NotePosition { get; private set; }
     public XmlSourcePosition AnnotationPosition { get; private set; }
+    public XmlSourcePosition ParagraphPosition { get; private set; }
     public XmlSourcePosition Position => Reader is IXmlLineInfo location ? new(location.LineNumber, location.LinePosition) { Part = sourcePart } : default;
 
     public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context)
-        : this(stream, budget, context, null, null, null) { }
+        : this(stream, budget, context, null) { }
 
-    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, IReadOnlyList<XmlSourcePosition>? listPositions, IReadOnlyList<XmlSourcePosition>? notePositions, IReadOnlyList<XmlSourcePosition>? annotationPositions)
+    public XmlPart(Stream stream, IMemoryBudget budget, ConversionContext context, XmlSourcePositions? positions)
     {
         this.context = context;
         sourcePart = context.Part;
-        this.listPositions = listPositions;
-        this.notePositions = notePositions;
-        this.annotationPositions = annotationPositions;
+        listPositions = positions?.Lists;
+        notePositions = positions?.Notes;
+        annotationPositions = positions?.Annotations;
+        paragraphPositions = positions?.Paragraphs;
         scope = budget.CreateScope();
         try
         {
@@ -77,6 +84,8 @@ internal sealed class XmlPart : IAsyncDisposable
             if (result && Is(OdfPackage.Text, "note")) { NotePosition = notePositions is null ? Position : notePositions[noteIndex++]; }
             if (result && Reader.NodeType == XmlNodeType.Element && Reader.NamespaceURI == OdfPackage.Office && Reader.LocalName is "annotation" or "annotation-end")
             { AnnotationPosition = annotationPositions is null ? Position : annotationPositions[annotationIndex++]; }
+            if (result && Reader.NodeType == XmlNodeType.Element && Reader.NamespaceURI == OdfPackage.Text && Reader.LocalName is "p" or "h")
+            { ParagraphPosition = paragraphPositions is null ? Position : paragraphPositions[paragraphIndex++]; }
             return result;
         }
         catch (XmlException) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidXml, "The XML part is malformed or contains a prohibited DTD."); throw; }

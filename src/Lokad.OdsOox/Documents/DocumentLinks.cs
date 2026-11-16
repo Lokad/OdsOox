@@ -68,7 +68,7 @@ internal sealed class DocumentLinks : IDisposable
 
     // This shares the existing content/style pass. Unknown subtrees are scanned for
     // source identity/balance, but only the production block/inline grammar is eligible.
-    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart> observe, Action<XmlPart> observeNote, DocumentComments comments)
+    public async Task ReadBookmarksAsync(XmlPart xml, bool story, Action<XmlPart> observe, Action<XmlPart> observeNote, DocumentComments comments, DocumentRevisions revisions)
     {
         if (xml.Reader.IsEmptyElement) { return; }
         var first = ordered.Count;
@@ -81,6 +81,12 @@ internal sealed class DocumentLinks : IDisposable
             var reader = xml.Reader;
             if (reader.NodeType == XmlNodeType.EndElement)
             {
+                if (!story)
+                {
+                    revisions.EndParagraph(frames[^1].Story, reader.Depth);
+                    if (reader.NamespaceURI == OdfPackage.Table && reader.LocalName is "table-cell" or "covered-table-cell"
+                        || reader.NamespaceURI == OdfPackage.Text && reader.LocalName == "section") { revisions.ObserveStructure(frames[^1].Story); }
+                }
                 if (reader.Depth == depth) { break; }
                 if (frames[^1].Depth == reader.Depth)
                 { if (frames[^1].Section is { } region) { region.Closed = true; } frames.RemoveAt(frames.Count - 1); }
@@ -105,6 +111,12 @@ internal sealed class DocumentLinks : IDisposable
                     if (!noteUses.Contains(noteName)) { Admit(2048 + noteName.Length * 8L); noteUses.Add(noteName); }
                 }
                 var sourceStory = kind is Grammar.Note or Grammar.Comment ? ++nextStory : frames[^1].Story;
+                if (!story)
+                {
+                    revisions.Observe(xml, sourceStory, xml.Is(OdfPackage.Text, "tracked-changes") && reader.Depth == depth + 2,
+                        kind == Grammar.Paragraph, parent is Grammar.Paragraph or Grammar.Inline or Grammar.Block or Grammar.Cell);
+                    if (xml.Is(OdfPackage.Table, "table") || xml.Is(OdfPackage.Text, "section")) { revisions.ObserveStructure(sourceStory); }
+                }
                 DocumentBookmark? section = null;
                 if (reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "section" or "table-of-content" or "index-title")
                 {

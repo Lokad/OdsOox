@@ -41,6 +41,14 @@ switch (args)
         var fields = DocumentFields.Read(path);
         Console.WriteLine(JsonSerializer.Serialize(fields, json));
         return fields.Errors.Count == 0 ? 0 : 1;
+    case ["revisions", var path]:
+        var history = DocumentRevisionHistory.Read(path);
+        Console.WriteLine(JsonSerializer.Serialize(history, json));
+        return history.Errors.Count == 0 ? 0 : 1;
+    case ["revisions", var path, var story]:
+        var storyHistory = DocumentRevisionHistory.Read(path, story);
+        Console.WriteLine(JsonSerializer.Serialize(storyHistory, json));
+        return storyHistory.Errors.Count == 0 ? 0 : 1;
     case ["producer", var manifestPath, var outputDirectory]:
         var observations = await ProducerCorpus.StudyAsync(manifestPath, outputDirectory);
         var producerJson = new JsonSerializerOptions(json);
@@ -79,7 +87,7 @@ switch (args)
         }
         return 0;
     default:
-        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
+        Console.Error.WriteLine("create <content.xml> <output.ods|odt> | compare <left> <right> | validate <xlsx|docx> | package-docs <nupkg> | installed-prepare <catalog> <repository> <consumer> | installed-verify <catalog> <repository> <consumer> <output> <framework> <nupkg> | semantic <xlsx|docx> <expectations.json> <fixture> | list-labels <docx> | fields <docx> | revisions <docx> [story-part] | producer <corpus.json> <new-output-directory> | convert-ods <ods> <new-xlsx> <strict|lossy> | convert-odt <odt> <new-docx> <strict|lossy>");
         return 2;
 }
 

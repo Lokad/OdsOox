@@ -40,7 +40,9 @@ public static class ContentExpectations
             if (intent.TryGetProperty("lineNumbering", out _)) { errors.AddRange(LineNumberingExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("annotations", out var annotations)) { errors.AddRange(DocumentAnnotations.Check(packagePath, annotations)); }
             if (intent.TryGetProperty("hyphenation", out var hyphenation)) { errors.AddRange(DocumentHyphenation.Check(packagePath, hyphenation)); }
-            if (intent.TryGetProperty("paragraphs", out _) || !intent.TryGetProperty("lineNumbering", out _) && !intent.TryGetProperty("annotations", out _) && !intent.TryGetProperty("hyphenation", out _)) { CheckDocument(intent); }
+            if (intent.TryGetProperty("revisions", out var revisions)) { errors.AddRange(DocumentRevisionHistory.Check(packagePath, revisions)); }
+            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _);
+            if (intent.TryGetProperty("paragraphs", out _) || !separate) { CheckDocument(intent); }
         }
         else
         {

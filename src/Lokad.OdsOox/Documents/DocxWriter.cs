@@ -4,14 +4,14 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentRevisions revisions, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     internal const int MaximumBaselineHalfPoints = 3168;
-    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null || styles.AutomaticHyphenation;
+    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || revisions.TrackChanges is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -170,6 +170,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             {
                 await Start(writer, "settings").ConfigureAwait(false);
                 await settings.WritePropertiesAsync(writer).ConfigureAwait(false);
+                if (revisions.TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (styles.AutomaticHyphenation) { await Value(writer, "autoHyphenation", "1").ConfigureAwait(false); }
                 if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
@@ -356,6 +357,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, false, null, context).ConfigureAwait(false);
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending, ConversionContext context)
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, pageBreakBefore, ending, null, context).ConfigureAwait(false);
+
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending, WordRevision? revision, ConversionContext context)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
@@ -413,7 +417,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await Value(writer, "jc", alignment).ConfigureAwait(false);
         }
         if (format.OutlineLevel is { } outlineLevel) { await Value(writer, "outlineLvl", Invariant(outlineLevel)).ConfigureAwait(false); }
-        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, context).ConfigureAwait(false); }
+        if (markFont is not null) { await WriteRunPropertiesAsync(writer, markFont, null, 0, false, revision, context).ConfigureAwait(false); }
+        else if (revision is { } mark)
+        { await Start(writer, "rPr").ConfigureAwait(false); await mark.EmptyAsync(writer).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
         if (ending is not null) { await ending(writer).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
@@ -430,6 +436,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         => await WriteRunPropertiesAsync(writer, format, style, 0, false, context).ConfigureAwait(false);
 
     public static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, ConversionContext context)
+        => await WriteRunPropertiesAsync(writer, format, style, baseline, superscript, null, context).ConfigureAwait(false);
+
+    private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordRevision? revision, ConversionContext context)
     {
         baseline = ValidateBaseline(baseline, context);
         var size = format.Size;
@@ -499,6 +508,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             if (format.ComplexLanguage.Value is { } complex) { await Attribute(writer, "bidi", complex).ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
+        if (revision is { } mark) { await mark.EmptyAsync(writer).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

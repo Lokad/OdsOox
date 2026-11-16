@@ -18,7 +18,6 @@ public sealed class DeclaredBoundaryFixtureTests
     [InlineData("odt-author-field", "odt")]
     [InlineData("odt-database-field", "odt")]
     [InlineData("odt-equation", "odt")]
-    [InlineData("odt-tracked-changes", "odt")]
     public async Task DeclaredExclusionsRequireLossPermissionAndRetainSurroundingContent(string name, string family)
     {
         var fixtures = Path.Combine(AppContext.BaseDirectory, "fixtures", "features", "boundaries");
@@ -59,7 +58,6 @@ public sealed class DeclaredBoundaryFixtureTests
                         Assert.Contains("Before source paragraph", paragraphs); Assert.Contains("After source paragraph", paragraphs);
                         if (name == "odt-protected-section") { Assert.Contains("Protected cached text", paragraphs); }
                         if (name == "odt-linked-section") { Assert.Contains("Linked cached text", paragraphs); }
-                        if (name == "odt-tracked-changes") { Assert.Contains("Active inserted text", paragraphs); }
                         if (name == "odt-author-field") { Assert.Contains("AV", paragraphs); }
                         if (name == "odt-database-field") { Assert.Contains("Paris", paragraphs); }
                     }

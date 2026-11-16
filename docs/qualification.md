@@ -43,8 +43,9 @@ the compiler diagnostics. The analyzer is private to the runtime build; developm
 
 The original MIT fixtures in `tests/fixtures/features/boundaries/` include admitted sheet/cell
 protection and strict rejection/lossy warnings for vector/SVG/chart/object content, external formulas and
-early-1900 date-validation bounds, and document protected/linked sections, user/database fields, equations and
-tracked changes. They also check retained surrounding content and target validity. Loss of an
+early-1900 date-validation bounds, and document protected/linked sections, user/database fields and equations.
+The original tracked-insertion input is a positive history control. Boundary cases also check
+retained surrounding content and target validity. Loss of an
 unsupported subtree’s cached text remains actual content loss.
 
 ## Interpreting a pass

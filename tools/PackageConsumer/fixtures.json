@@ -716,5 +716,12 @@
     "source": "tests/fixtures/features/hyphenation.odt.xml",
     "expectations": "tests/fixtures/features/hyphenation-expectations.json",
     "intents": ["hyphenation", "content"]
+  },
+  {
+    "name": "document-insertions",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-insertions.odt.xml",
+    "expectations": "tests/fixtures/features/document-insertions-expectations.json",
+    "intents": ["history", "content"]
   }
 ]

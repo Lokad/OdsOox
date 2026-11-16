@@ -23,6 +23,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private bool stylesDocument;
     public DocumentNotes Notes { get; } = new(budget, context);
     public DocumentComments Comments { get; } = new(budget, context);
+    public DocumentRevisions Revisions { get; } = new(budget, context);
     public DocumentVariables Variables { get; } = new(links, budget, context);
     private DocumentNote? noteBody;
     private bool commentBody;
@@ -31,6 +32,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
+        Revisions.Prepare();
         styles.Prepare(configuredRelativeTabs);
         pages.LineNumbering?.Prepare(styles, context);
         Notes.Prepare(styles);
@@ -114,13 +116,13 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
-                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, storyNeeds.Observe, _ => { }, Comments)).ConfigureAwait(false);
+                    await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, storyNeeds.Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
                 }
                 else if (!document && xml.Is(OdfPackage.Office, "body"))
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }
                     body = true;
-                    await links.ReadBookmarksAsync(xml, false, contentNeeds.Observe, Notes.Observe, Comments).ConfigureAwait(false);
+                    await links.ReadBookmarksAsync(xml, false, contentNeeds.Observe, Notes.Observe, Comments, Revisions).ConfigureAwait(false);
                 }
                 else
                 {
@@ -158,6 +160,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         if (!textSeen) { context.Invalid("The ODT text body is missing."); }
         Comments.FinishBody();
+        Revisions.FinishStory();
         if (pendingImages.Count != 0)
         {
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
@@ -232,7 +235,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (commentBody && xml.Reader.Depth == depth + 1 && DocumentComments.IsMetadata(xml))
+            if (xml.Is(OdfPackage.Text, "tracked-changes"))
+            {
+                if (stylesDocument || commentBody || noteBody is not null)
+                { context.Unsupported("Tracked-change declarations in this secondary story have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                else { await Revisions.ReadDefinitionsAsync(xml).ConfigureAwait(false); }
+            }
+            else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, null).ConfigureAwait(false); }
+            else if (commentBody && xml.Reader.Depth == depth + 1 && DocumentComments.IsMetadata(xml))
             { await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (commentBody && xml.Reader.Depth == depth + 1 && xml.Reader.NodeType == XmlNodeType.Element
                 && !xml.Is(OdfPackage.Text, "p") && !xml.Is(OdfPackage.Text, "list"))
@@ -338,6 +348,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         // existing paragraphs (ODF 19.800). Resolve their own style normally.
         var definition = styles.Find(true, sourceStyle, stylesDocument);
         var format = styles.ParagraphFormat(definition, inherited);
+        if (!stylesDocument && !commentBody && Revisions.ActiveCount != 0 && format.ControlsLayout)
+        { context.Unsupported("Layout changes belonging to an inserted paragraph have no qualified revision history; the current layout is retained."); }
         var end = cellDepth == 0 && !stylesDocument ? layouts.EndAt(xml.Position, false) : null;
         var columnBreak = cellDepth == 0 && !stylesDocument && layouts.ColumnBreakAt(xml.Position);
         var pageBreak = cellDepth == 0 && !stylesDocument && layouts.PageBreakAt(xml.Position);
@@ -355,7 +367,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.WriteParagraphPropertiesAsync(writer, nativeStyle, format.Paragraph, list, nativeBase, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
             pageBreak,
-            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, context), context).ConfigureAwait(false);
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, context),
+            stylesDocument || commentBody ? null : Revisions.ParagraphMark(xml.ParagraphPosition), context).ConfigureAwait(false);
         if (columnBreak)
         {
             await DocxWriter.Start(writer, "r").ConfigureAwait(false);
@@ -364,7 +377,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, links, budget, context);
         if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
@@ -427,6 +440,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     }
                     paragraph.Exit(reader.Depth);
                 }
+                else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, paragraph).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
                 {
                     var style = styles.Find(false, reader.GetAttribute("style-name", OdfPackage.Text), stylesDocument);
@@ -531,6 +545,24 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         paragraph.EnterLink(reader.Depth, style is null ? WordStyleFormat.Empty.Run : styles.Format(style).Run, style?.Id, hyperlink);
     }
 
+    private static bool IsChangeMarker(XmlPart xml) => xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "change" or "change-start" or "change-end";
+
+    private async Task ReadChangeMarkerAsync(XmlPart xml, WordParagraph? paragraph)
+    {
+        xml.CheckAttributes((OdfPackage.Text, "change-id"));
+        if (commentBody && Revisions.HasDeclarations)
+        { context.Unsupported("Change tracking inside native comments has no qualified editing behavior; current comment text is retained."); }
+        if (!stylesDocument && !commentBody && Revisions.Marker(xml) is { } source && paragraph is not null)
+        { await paragraph.RevisionAsync(source, xml.Reader.LocalName == "change-end").ConfigureAwait(false); }
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+            if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A change marker must be empty."); }
+        }
+    }
+
     private async Task WriteParagraphNoteAsync(XmlPart xml, WordParagraph paragraph)
     {
         if (stylesDocument || noteBody is not null || commentBody)
@@ -588,7 +620,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, links, budget, context);
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         if (index is not null) { await paragraph.BeginIndexAsync(index).ConfigureAwait(false); }
         await paragraph.FinishAsync().ConfigureAwait(false);
@@ -677,7 +709,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     foreach (var note in found)
                     {
                         context.Part = "content.xml";
-                        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions, snapshot.NotePositions, snapshot.AnnotationPositions);
+                        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
                         await replay.ReadAsync().ConfigureAwait(false);
                         await Body(replay, note).ConfigureAwait(false);
                     }
@@ -718,7 +750,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     foreach (var comment in found)
                     {
                         context.Part = "content.xml";
-                        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.ListPositions, snapshot.NotePositions, snapshot.AnnotationPositions);
+                        await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
                         await replay.ReadAsync().ConfigureAwait(false);
                         await visit(replay, comment).ConfigureAwait(false);
                     }
@@ -762,6 +794,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             if (noteMarkerPending) { await WriteNoteCarrierAsync(writer).ConfigureAwait(false); }
             else if (comment && !lastBlockIsParagraph)
             { await DocxWriter.Start(writer, "p").ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
+            if (!comment) { Revisions.FinishStory(); }
         }
         finally
         {
@@ -781,7 +814,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task WriteNoteCarrierAsync(XmlWriter writer)
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
-        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, links, budget, context);
+        using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, links, budget, context);
         await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -800,6 +833,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         indexes.Dispose();
         Variables.Dispose();
         Comments.Dispose();
+        Revisions.Dispose();
         temporal.Dispose();
         Notes.Dispose();
         headings.Dispose();
