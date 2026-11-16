@@ -11,7 +11,7 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class SpreadsheetPictures
 {
     private sealed record Picture(string Name, string? Title, string? Description, string Anchor, string ImageSha256,
-        bool FlipHorizontal, bool FlipVertical, decimal Opacity, long[] Start, long[] End, long[] Position, long[] Extent);
+        bool FlipHorizontal, bool FlipVertical, decimal Opacity, long[] Start, long[] End, long[] Position, long[] Extent, PicturePart? Fallback);
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
@@ -21,6 +21,7 @@ public static class SpreadsheetPictures
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
         var types = Read("[Content_Types].xml");
+        var resources = new Dictionary<string, PicturePart>(StringComparer.Ordinal);
         var roots = Read("_rels/.rels").Root?.Elements().Where(e => ((string?)e.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).ToArray() ?? [];
         Require(roots.Length == 1, "The picture workbook relationship is missing or ambiguous."); if (roots.Length != 1) { return errors; }
         var workbookPart = Target("", roots[0]); var workbook = Read(workbookPart); var workbookLinks = Relationships(workbookPart);
@@ -44,15 +45,19 @@ public static class SpreadsheetPictures
                 var pic = pictures[0]; var props = pic.Element(x + "nvPicPr")?.Element(x + "cNvPr");
                 Require(props is not null && ids.Add(Number(props, "id")) && Number(props, "id") > 0, "Picture drawing identities are missing or duplicated.");
                 var blip = pic.Element(x + "blipFill")?.Element(a + "blip");
-                var imagePart = Related(drawingPart, links, (string?)blip?.Attribute(r + "embed"), "image"); if (imagePart is null) { continue; }
+                var binding = NativeImageBinding.Read(blip, id =>
+                {
+                    var imagePart = Related(drawingPart, links, id, "image");
+                    return imagePart is null ? null : Resource(imagePart);
+                }, errors);
+                if (binding is null) { continue; }
                 var transform = pic.Element(x + "spPr")?.Element(a + "xfrm");
                 var mode = anchor.Name.LocalName switch { "absoluteAnchor" => "absolute", "oneCellAnchor" => "oneCell", _ => (string?)anchor.Attribute("editAs") ?? "twoCell" };
                 var extent = anchor.Element(x + "ext") ?? transform?.Element(a + "ext");
                 var position = anchor.Element(x + "pos") ?? transform?.Element(a + "off");
-                using var stream = (zip.GetEntry(imagePart) ?? throw new InvalidDataException("Missing picture bytes.")).Open();
                 actual.Add(new((string?)props?.Attribute("name") ?? "", (string?)props?.Attribute("title"), (string?)props?.Attribute("descr"), mode,
-                    Convert.ToHexString(SHA256.HashData(stream)), Flag(transform, "flipH"), Flag(transform, "flipV"), NativeImageOpacity.Read(blip, errors),
-                    Marker(anchor.Element(x + "from")), Marker(anchor.Element(x + "to")), Pair(position, "x", "y"), Pair(extent, "cx", "cy")));
+                    binding.Primary.Sha256, Flag(transform, "flipH"), Flag(transform, "flipV"), NativeImageOpacity.Read(blip, errors),
+                    Marker(anchor.Element(x + "from")), Marker(anchor.Element(x + "to")), Pair(position, "x", "y"), Pair(extent, "cx", "cy"), binding.Fallback));
             }
             var wanted = spec.GetProperty("placements").EnumerateArray().ToArray();
             Require(actual.Count == wanted.Length, "Picture placement count differs.");
@@ -63,6 +68,8 @@ public static class SpreadsheetPictures
                     && p.Description == e.GetProperty("description").GetString(), "Picture name/title/description differs.");
                 Require(p.Anchor == e.GetProperty("anchor").GetString(), "Picture move/resize policy differs.");
                 Require(p.ImageSha256 == e.GetProperty("imageSha256").GetString(), "A picture is bound to different media bytes.");
+                var fallback = e.TryGetProperty("fallback", out var compatible) ? JsonSerializer.Deserialize<PicturePart>(compatible.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
+                Require(p.Fallback == fallback, "A picture has another compatibility image binding.");
                 Require(p.FlipHorizontal == e.GetProperty("flipHorizontal").GetBoolean() && p.FlipVertical == e.GetProperty("flipVertical").GetBoolean(), "Picture mirroring differs.");
                 Require(p.Opacity == (e.TryGetProperty("opacity", out var opacity) ? opacity.GetDecimal() : 100000), "Picture opacity differs.");
                 foreach (var (property, value) in new[] { ("start", p.Start), ("end", p.End), ("position", p.Position), ("extent", p.Extent) })
@@ -72,14 +79,20 @@ public static class SpreadsheetPictures
         var media = new List<(string Hash, string Type)>();
         foreach (var entry in zip.Entries)
         {
-            var type = Type(entry.FullName); if (type is not ("image/png" or "image/jpeg")) { continue; }
-            using var stream = entry.Open(); media.Add((Convert.ToHexString(SHA256.HashData(stream)), type));
+            var type = Type(entry.FullName); if (type is not ("image/png" or "image/jpeg" or "image/svg+xml")) { continue; }
+            media.Add((Resource(entry.FullName).Sha256, type));
         }
         var wantedMedia = expected.GetProperty("media").EnumerateArray().Select(e => (e.GetProperty("sha256").GetString() ?? "", e.GetProperty("type").GetString() ?? "")).ToList();
         Require(media.OrderBy(e => e).SequenceEqual(wantedMedia.OrderBy(e => e)), "Retained original media count, MIME identities or payload bytes differ.");
         return errors;
 
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
+        PicturePart Resource(string part)
+        {
+            if (resources.TryGetValue(part, out var found)) { return found; }
+            using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing picture bytes.")).Open();
+            found = new(Type(part), Convert.ToHexString(SHA256.HashData(stream))); resources.Add(part, found); return found;
+        }
         XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing picture graph part: " + part)).Open(); return XDocument.Load(stream); }
         XElement[] Relationships(string owner)
         { var slash = owner.LastIndexOf('/'); return Read(owner[..(slash + 1)] + "_rels/" + owner[(slash + 1)..] + ".rels").Root?.Elements().ToArray() ?? []; }

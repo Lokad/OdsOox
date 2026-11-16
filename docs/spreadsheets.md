@@ -286,16 +286,23 @@ cover the whole cell, with a warning. Other unmapped targets are omitted. Missin
 anchors fail. Missing simple-link type is accepted for compatibility. Repeated links use compact
 ranges; the bound is 65,530 hyperlink objects per sheet, not linked-cell count.
 
-Manifest PNG/JPEG assets stream unchanged, once per part, including unreferenced recognized members.
-Encoded-container checks do not decode pixels. Sheet frames use absolute anchors; cell frames use
+Manifest PNG/JPEG/SVG assets stream unchanged, once per part, including unreferenced recognized members.
+Container checks do not decode pixels or certify SVG rendering. SVG requires well-formed XML with
+an SVG root; DTDs are prohibited. Resources are neither resolved nor fetched. The first supported
+frame alternative wins. Preferred SVG uses the Office 2019+ SVG binding, with the first later
+PNG/JPEG as compatibility data if supplied. SVG-only has no fabricated raster fallback;
+older consumers may not display it.
+
+Sheet frames use absolute anchors; cell frames use
 one-cell or explicit two-cell anchors. Repeats receive distinct IDs/translated coordinates, retaining
 absolute endpoint axes. Explicit endpoints override extents; source stacking order breaks ties.
 Physical lengths map to bounded integer EMUs. Fixed dimensions are required strictly; lossy intrinsic
-size/aspect fallback is diagnosed. Names/title/description and inherited mirrors survive.
+size/aspect fallback is diagnosed and requires raster data. An SVG-only frame without fixed
+dimensions or explicit cell endpoints is diagnosed and omitted. Names/title/description and inherited mirrors survive.
 Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
 The native multiplier preserves encoded pixel alpha, media bytes and geometry.
-External images, SVG/vector/group/chart/object content, cropping, transforms, other effects and picture
-hyperlinks are unsupported. Missing members or invalid PNG/JPEG containers fail.
+External images, drawing shapes/groups/charts/objects, cropping, transforms, other effects and picture
+hyperlinks are unsupported. Missing members or malformed image containers fail.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility and supported paragraph alignment survive. Empty notes do not invent

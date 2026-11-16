@@ -34,11 +34,13 @@ internal sealed class DocumentLinks : IDisposable
     private string part = "document";
     public void SelectPart(string name) => part = name;
     public IEnumerable<PackageImage> Images => storyImages.TryGetValue(part, out var found) ? found : [];
-    public void UseImage(PackageImage image)
+    public void UseImage(ImageContent image)
     {
         if (part == "document") { return; }
         if (!storyImages.TryGetValue(part, out var found)) { Admit(4096); found = []; storyImages.Add(part, found); }
-        if (!found.Contains(image)) { Admit(1024); found.Add(image); }
+        Retain(image.Primary);
+        if (image.Fallback is { } fallback) { Retain(fallback); }
+        void Retain(PackageImage item) { if (!found.Contains(item)) { Admit(1024); found.Add(item); } }
     }
     private Dictionary<string, string> CurrentRelationships
     {

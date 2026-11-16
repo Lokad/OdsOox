@@ -7,7 +7,6 @@ internal static class XlsxPictureWriter
 {
     public const string Xdr = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
     private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
-    private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     public static async Task WriteAsync(XmlWriter writer, PicturePlacement placement)
     {
         var picture = placement.Picture;
@@ -32,10 +31,7 @@ internal static class XlsxPictureWriter
         await End().ConfigureAwait(false);
         await Start("cNvPicPr").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("blipFill").ConfigureAwait(false);
-        await writer.WriteStartElementAsync("a", "blip", A).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync("r", "embed", R, picture.Image.Relationship).ConfigureAwait(false);
-        await ImageOpacity.WriteAsync(writer, picture.Opacity).ConfigureAwait(false);
-        await End().ConfigureAwait(false);
+        await ImageBlip.WriteAsync(writer, picture.Image, picture.Opacity).ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "stretch", A).ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "fillRect", A).ConfigureAwait(false);
         await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);

@@ -877,6 +877,20 @@
     ]
   },
   {
+    "name": "svg-images-sheet",
+    "family": "ods",
+    "source": "tests/fixtures/features/svg-images.ods.xml",
+    "expectations": "tests/fixtures/features/svg-images-expectations.json",
+    "intents": ["content", "pictures"]
+  },
+  {
+    "name": "svg-images-text",
+    "family": "odt",
+    "source": "tests/fixtures/features/svg-images.odt.xml",
+    "expectations": "tests/fixtures/features/svg-images-expectations.json",
+    "intents": ["content", "pictures"]
+  },
+  {
     "name": "underline-defaults-sheet",
     "family": "ods",
     "source": "tests/fixtures/features/underline-defaults.ods.xml",

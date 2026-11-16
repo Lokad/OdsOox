@@ -5,7 +5,7 @@
 - Managed, dependency-free ODS → XLSX and ODT → DOCX converters for .NET 10 and .NET 11,
   with borrowed streams, cooperative memory admission, cancellation and explicit loss diagnostics.
 - Spreadsheet support includes typed values, styles, rich text, formulas/scoped names,
-  merges, printing/views, sheet/cell protection, PNG/JPEG pictures, notes, validation, filters,
+  merges, printing/views, sheet/cell protection, PNG/JPEG/SVG pictures, notes, validation, filters,
   conditional styles and properties.
 - Workbook settings preserve independent read-only recommendations and compatible legacy
   password-to-modify verifiers, with explicit loss diagnostics for other verifier forms.
@@ -13,6 +13,8 @@
   and unspecified geometry require explicit loss permission.
 - Document support includes paragraphs/styles, lists, tables, navigation, pictures, headings,
   sections, headers/footers, notes, comments, fields, properties, variables/sequences and tables of contents.
+- SVG images retain encoded bytes and authored raster alternatives through native SVG bindings;
+  conversion does not rasterize them.
 - Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling
   and isolated local-package verification cover the declared profiles.
 - Broader format coverage, reference package equality and visual parity remain incomplete.

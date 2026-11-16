@@ -63,8 +63,7 @@ internal static class WordImageWriter
         await Start("pic", "cNvPr", Pic).ConfigureAwait(false); await Attr("id", 0).ConfigureAwait(false); await TextAttr("name", frame.Name).ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("pic", "cNvPicPr", Pic).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("pic", "blipFill", Pic).ConfigureAwait(false);
-        await Start("a", "blip", A).ConfigureAwait(false); await writer.WriteAttributeStringAsync("r", "embed", DocxWriter.Relationships, frame.Image.Relationship).ConfigureAwait(false);
-        await ImageOpacity.WriteAsync(writer, format.ImageOpacity ?? 100000).ConfigureAwait(false); await End().ConfigureAwait(false);
+        await ImageBlip.WriteAsync(writer, frame.Image, format.ImageOpacity ?? 100000).ConfigureAwait(false);
         await Start("a", "stretch", A).ConfigureAwait(false); await Start("a", "fillRect", A).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("pic", "spPr", Pic).ConfigureAwait(false);
         await Start("a", "xfrm", A).ConfigureAwait(false);

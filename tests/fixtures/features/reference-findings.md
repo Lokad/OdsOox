@@ -277,6 +277,14 @@ restores the tested appearance. Cell-font edits retain native rich-text override
 edits change those runs. Full font, raw re-export SDK and source/native raster differences remain
 separate from the underline checks; these controls do not establish general editor or rendering parity.
 
+SVG-only and dual SVG/raster native bindings load as vectors in pinned Calc/Writer. Diagnostic
+alternatives with visibly different content distinguish active SVG from raster selection; these
+are dispatch controls, not equivalent fallbacks. Calc's minimal source import prefers SVG despite
+raster-first author order; Writer respects that minimal control, but also changes selection in the
+larger source fixture. Both source importers lose repeated drawing occurrences. Native targets
+retain the authored selection and all repeats. Original raster/vector payloads, SDK validity and
+rendered vector paths are checked separately; general SVG, Excel and pixel parity remain unqualified.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

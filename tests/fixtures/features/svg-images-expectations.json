@@ -1,0 +1,383 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Images",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "KEEP"
+        },
+        "A2": {
+          "type": "number",
+          "value": "42"
+        },
+        "A3": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "A4": {
+          "type": "string",
+          "value": "OUTSIDE"
+        },
+        "B6": {
+          "type": "string",
+          "value": "REPEAT"
+        },
+        "C6": {
+          "type": "string",
+          "value": "REPEAT"
+        },
+        "B7": {
+          "type": "string",
+          "value": "REPEAT"
+        },
+        "C7": {
+          "type": "string",
+          "value": "REPEAT"
+        }
+      }
+    },
+    "pictures": {
+      "pictures": {
+        "sheets": [
+          {
+            "sheet": "Images",
+            "placements": [
+              {
+                "name": "Small",
+                "title": "Small title",
+                "description": "Original Small description",
+                "anchor": "absolute",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "extent": [
+                  1371600,
+                  685800
+                ],
+                "position": [
+                  91440,
+                  91440
+                ],
+                "fallback": {
+                  "media": "image/png",
+                  "sha256": "628E58D1F3D09780F33269726C70879C7F0C4FF8AC9133570875B0821ACB4D23"
+                }
+              },
+              {
+                "name": "Large",
+                "title": "Large title",
+                "description": "Original Large description",
+                "anchor": "absolute",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": true,
+                "flipVertical": false,
+                "opacity": 50000,
+                "extent": [
+                  1371600,
+                  685800
+                ],
+                "position": [
+                  1828800,
+                  91440
+                ],
+                "fallback": {
+                  "media": "image/png",
+                  "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+                }
+              },
+              {
+                "name": "Pure",
+                "title": "Pure title",
+                "description": "Original Pure description",
+                "anchor": "absolute",
+                "imageSha256": "0D3EA7416B2A939634387EC3C238A223EEF0D98B72DE4E38F2C251DCA356EDCC",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "extent": [
+                  1371600,
+                  685800
+                ],
+                "position": [
+                  91440,
+                  1097280
+                ]
+              },
+              {
+                "name": "Raster",
+                "title": "Raster title",
+                "description": "Original Raster description",
+                "anchor": "absolute",
+                "imageSha256": "628E58D1F3D09780F33269726C70879C7F0C4FF8AC9133570875B0821ACB4D23",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "extent": [
+                  1371600,
+                  685800
+                ],
+                "position": [
+                  1828800,
+                  1097280
+                ]
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original Repeated description",
+                "anchor": "oneCell",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 75000,
+                "extent": [
+                  914400,
+                  457200
+                ],
+                "start": [
+                  1,
+                  5,
+                  0,
+                  0
+                ],
+                "fallback": {
+                  "media": "image/png",
+                  "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+                }
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original Repeated description",
+                "anchor": "oneCell",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 75000,
+                "extent": [
+                  914400,
+                  457200
+                ],
+                "start": [
+                  2,
+                  5,
+                  0,
+                  0
+                ],
+                "fallback": {
+                  "media": "image/png",
+                  "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+                }
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original Repeated description",
+                "anchor": "oneCell",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 75000,
+                "extent": [
+                  914400,
+                  457200
+                ],
+                "start": [
+                  1,
+                  6,
+                  0,
+                  0
+                ],
+                "fallback": {
+                  "media": "image/png",
+                  "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+                }
+              },
+              {
+                "name": "Repeated",
+                "title": "Repeated title",
+                "description": "Original Repeated description",
+                "anchor": "oneCell",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 75000,
+                "extent": [
+                  914400,
+                  457200
+                ],
+                "start": [
+                  2,
+                  6,
+                  0,
+                  0
+                ],
+                "fallback": {
+                  "media": "image/png",
+                  "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+                }
+              }
+            ]
+          }
+        ],
+        "media": [
+          {
+            "type": "image/svg+xml",
+            "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3"
+          },
+          {
+            "type": "image/svg+xml",
+            "sha256": "0D3EA7416B2A939634387EC3C238A223EEF0D98B72DE4E38F2C251DCA356EDCC"
+          },
+          {
+            "type": "image/png",
+            "sha256": "628E58D1F3D09780F33269726C70879C7F0C4FF8AC9133570875B0821ACB4D23"
+          },
+          {
+            "type": "image/png",
+            "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+          }
+        ]
+      }
+    }
+  },
+  "documents": {
+    "content": {
+      "storedParagraphs": [
+        "SVG pictures",
+        "small ",
+        "large ",
+        "vector ",
+        "raster ",
+        "repeat ",
+        "repeat ",
+        "note "
+      ]
+    },
+    "pictures": {
+      "images": [
+        {
+          "paragraph": 1,
+          "offset": 6,
+          "inline": true,
+          "name": "Small",
+          "title": "Small title",
+          "description": "Original Small description",
+          "width": 1371600,
+          "height": 685800,
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+          "flipHorizontal": false,
+          "opacity": 100000,
+          "fallback": {
+            "media": "image/png",
+            "sha256": "628E58D1F3D09780F33269726C70879C7F0C4FF8AC9133570875B0821ACB4D23"
+          }
+        },
+        {
+          "paragraph": 2,
+          "offset": 6,
+          "inline": true,
+          "name": "Large",
+          "title": "Large title",
+          "description": "Original Large description",
+          "width": 1371600,
+          "height": 685800,
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+          "flipHorizontal": true,
+          "opacity": 50000,
+          "fallback": {
+            "media": "image/png",
+            "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+          }
+        },
+        {
+          "paragraph": 3,
+          "offset": 7,
+          "inline": true,
+          "name": "Pure",
+          "title": "Pure title",
+          "description": "Original Pure description",
+          "width": 1371600,
+          "height": 685800,
+          "media": "image/svg+xml",
+          "sha256": "0D3EA7416B2A939634387EC3C238A223EEF0D98B72DE4E38F2C251DCA356EDCC",
+          "flipHorizontal": false,
+          "opacity": 100000
+        },
+        {
+          "paragraph": 4,
+          "offset": 7,
+          "inline": true,
+          "name": "Raster",
+          "title": "Raster title",
+          "description": "Original Raster description",
+          "width": 1371600,
+          "height": 685800,
+          "media": "image/png",
+          "sha256": "628E58D1F3D09780F33269726C70879C7F0C4FF8AC9133570875B0821ACB4D23",
+          "flipHorizontal": false,
+          "opacity": 100000
+        },
+        {
+          "paragraph": 5,
+          "offset": 7,
+          "inline": true,
+          "name": "Repeated",
+          "title": "Repeated title",
+          "description": "Original Repeated description",
+          "width": 685800,
+          "height": 342900,
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+          "flipHorizontal": false,
+          "opacity": 75000,
+          "fallback": {
+            "media": "image/png",
+            "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+          }
+        },
+        {
+          "paragraph": 6,
+          "offset": 7,
+          "inline": true,
+          "name": "Repeated",
+          "title": "Repeated title",
+          "description": "Original Repeated description",
+          "width": 685800,
+          "height": 342900,
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+          "flipHorizontal": false,
+          "opacity": 75000,
+          "fallback": {
+            "media": "image/png",
+            "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+          }
+        }
+      ],
+      "imageParts": [
+        {
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3"
+        },
+        {
+          "media": "image/svg+xml",
+          "sha256": "0D3EA7416B2A939634387EC3C238A223EEF0D98B72DE4E38F2C251DCA356EDCC"
+        },
+        {
+          "media": "image/png",
+          "sha256": "628E58D1F3D09780F33269726C70879C7F0C4FF8AC9133570875B0821ACB4D23"
+        },
+        {
+          "media": "image/png",
+          "sha256": "3D937CE8A5EB09451544BC86E737072FFBBDE9EB094DB9FEEA9F9297E9DDF748"
+        }
+      ]
+    }
+  }
+}

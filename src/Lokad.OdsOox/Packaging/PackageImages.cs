@@ -1,10 +1,12 @@
 using System.Globalization;
+using System.Xml;
 
 namespace Lokad.OdsOox;
 
 internal sealed record PackageImage(string Source, string Media, string Part, string Relationship)
 {
     public ImageMetrics Metrics { get; set; } = new(0, 0, 96, 96);
+    public bool IsSvg => Media == "image/svg+xml";
 }
 
 internal sealed class PackageImages : IDisposable
@@ -29,7 +31,8 @@ internal sealed class PackageImages : IDisposable
             retained = checked(retained + 1024 + name.Length * 4L);
             context.Grow(memory, checked((retained + 65535) / 65536 * 65536));
             var ordinal = images.Count.ToString(CultureInfo.InvariantCulture);
-            images.Add(name, new(name, media, "media/image" + ordinal + (media == "image/png" ? ".png" : ".jpg"), "i" + ordinal));
+            var extension = media switch { "image/png" => ".png", "image/jpeg" => ".jpg", _ => ".svg" };
+            images.Add(name, new(name, media, "media/image" + ordinal + extension, "i" + ordinal));
         }
     }
 
@@ -83,6 +86,22 @@ internal sealed class PackageImages : IDisposable
             context.CancellationToken.ThrowIfCancellationRequested();
             await using var source = await package.OpenPartAsync(image.Source).ConfigureAwait(false);
             await using var destination = await archive.OpenPartAsync(directory + "/" + image.Part).ConfigureAwait(false);
+            if (image.IsSvg)
+            {
+                // Parse only the XML container. Neither rendering nor resource resolution
+                // belongs in the converter; the original encoded SVG bytes stay intact.
+                using var copy = new ImageCopyStream(source, destination);
+                await using var xml = new XmlPart(copy, budget, context);
+                var root = false;
+                while (await xml.ReadAsync().ConfigureAwait(false))
+                {
+                    if (xml.Reader.NodeType != XmlNodeType.Element || root) { continue; }
+                    if (!xml.Is("http://www.w3.org/2000/svg", "svg")) { context.Invalid("An SVG image requires an svg root in the SVG namespace."); }
+                    root = true;
+                }
+                if (!root) { context.Invalid("An SVG image has no document element."); }
+                continue;
+            }
             var validator = new ImageContainer(image.Media, context);
             int count;
             while ((count = await source.ReadAsync(buffer, context.CancellationToken).ConfigureAwait(false)) != 0)

@@ -57,7 +57,7 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
             (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
             (OdfPackage.Table, "end-cell-address"), (OdfPackage.Table, "end-x"), (OdfPackage.Table, "end-y"),
             (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"));
-        PackageImage? image = null; string? title = null, description = null; var imageCount = 0;
+        var representations = new ImageRepresentations(); string? title = null, description = null;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -66,7 +66,6 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
                 if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
                 if (xml.Is(Draw, "image"))
                 {
-                    if (++imageCount > 1) { context.Unsupported("Multiple image representations have no qualified selection rule; the first supported representation is retained."); }
                     var href = r.GetAttribute("href", Xlink); var media = r.GetAttribute("mime-type", Draw);
                     PackageImage? candidate = null;
                     if (href is null) { context.Unsupported("Inline image binary data has no implemented package mapping and is omitted."); }
@@ -79,7 +78,7 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
                     if (r.GetAttribute("type", Xlink) is not (null or "simple") || r.GetAttribute("show", Xlink) is not (null or "embed")
                         || r.GetAttribute("actuate", Xlink) is not (null or "onLoad"))
                     { context.Unsupported("This image link behavior is omitted."); candidate = null; }
-                    image ??= candidate;
+                    representations.Add(candidate);
                     xml.CheckAttributes((Xlink, "href"), (Xlink, "type"), (Xlink, "show"), (Xlink, "actuate"), (Draw, "mime-type"));
                     if (!r.IsEmptyElement)
                     {
@@ -105,7 +104,9 @@ internal sealed class OdsPictureReader(PackageImages images, SpreadsheetStyles s
                 else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in an image frame."); }
             }
         }
-        if (image is null) { context.Unsupported("The frame contains no supported image payload and is omitted."); return; }
+        if (representations.Selected is not { } image) { context.Unsupported("The frame contains no supported image payload and is omitted."); return; }
+        if (end is null && (width is null || height is null) && image.Raster is null)
+        { context.Unsupported("An SVG frame without a raster alternative requires explicit dimensions or cell endpoints; this frame is omitted."); return; }
         if (end is null && (width is null || height is null))
         { context.Unsupported("Missing image dimensions have no qualified layout mapping; intrinsic/aspect dimensions are used only with loss permission."); }
         var metrics = image.Metrics;

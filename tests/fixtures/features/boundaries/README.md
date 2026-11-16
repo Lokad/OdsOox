@@ -7,7 +7,7 @@ SDK/OPC validity, borrowed streams and budget reuse, independently of the omitte
 | Fixture | Diagnosed exclusion | Independently retained content |
 | --- | --- | --- |
 | `ods-vector-shape` | Rectangle drawing | Original cell text |
-| `ods-vector-media` | SVG image | Original cell text |
+| `ods-vector-media` | Inline character anchor in a worksheet | Original cell text and SVG bytes; lossy mode retains a physical cell anchor |
 | `ods-inline-chart` | Inline two-value bar chart | Surrounding worksheet cell text |
 | `ods-external-object` | External embedded-object target | Original cell text; no target is fetched |
 | `ods-external-function` | External-data formula | Original cell text and the formula's stored string cache |
@@ -22,8 +22,8 @@ Sheet/cell protection and tracked-insertion inputs in this directory are support
 checked by [SpreadsheetProtectionTests](../../../Lokad.OdsOox.Tests/SpreadsheetProtectionTests.cs)
 and [DocumentInsertionTests](../../../Lokad.OdsOox.Tests/DocumentInsertionTests.cs).
 
-The SVG is a primitive project-authored rectangle. Its `.ods.parts/` directory is used only by
-the development fixture packager. Adding SVG packaging here does not add production image support.
+The SVG is a primitive project-authored rectangle. SVG images are supported; this input retains
+its original `as-char` worksheet anchor to exercise that separate layout exclusion.
 The chart's two values belong to the omitted chart object, not to the surrounding worksheet grid.
 
 Strict mode fails with `UnsupportedContent`. Lossy mode permits the diagnosed behavior/object to

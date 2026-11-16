@@ -3,7 +3,7 @@
 Original MIT-licensed ODF sources supplement the frozen corpus. They specify supported source
 intent and diagnosed exclusions; they are not reference-generated expected outputs.
 `expectations.json` contains independent content expectations. Optional `<name>.ods.parts/` or
-`<name>.odt.parts/` sidecars supply styles, settings, metadata and original analytic PNG/JPEG assets.
+`<name>.odt.parts/` sidecars supply styles, settings, metadata and original analytic PNG/JPEG/SVG assets.
 The generated manifest uses the source content's declared ODF version.
 Spreadsheet `fontFaces` intents can omit `cells` to check font/color bindings independently
 from scalar content; text selections follow inline or live shared-string runs.
@@ -48,6 +48,7 @@ Names below use the suffix `.ods.xml`.
 | inventory | Original RDF inventory terms, native document/styles bindings, typed cells and styles; separate `inventory-expectations.json` |
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
+| svg-images | Author-ordered SVG/raster alternatives, per-frame fallbacks, repeats, opacity and independent cell/image intents; separate `svg-images-expectations.json` |
 | image-opacity | Inherited/default/fractional opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | comments | Note authors/text/fonts, empty/repeated attachments, VML geometry and visibility |
 | validation | Literal numeric/text-length rules, prompts/actions, repeated blank bindings and unchanged invalid data |
@@ -81,6 +82,7 @@ Names below use the suffix `.odt.xml`.
 | hidden-text | Stored Unicode text and independent hidden/visible policies, inherited character/paragraph styles, nested visible resets and the fixed hidden condition |
 | small-caps | Original character case, independent small-cap/normal policies, inherited paragraph/character styles and nested resets; separate `small-caps-expectations.json` |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
+| svg-images | SVG-only and authored raster fallbacks in body/repeated/header/note pictures; separate content/image intents in `svg-images-expectations.json` |
 | image-opacity | Default/named/automatic opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | headings | Actual outline levels, numbering/counters, keep flags and distinct style-assignment metadata |
 | pages | Master/page assignments, geometry, breaks, columns/restoration, numbering and region links |

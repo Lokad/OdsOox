@@ -114,10 +114,11 @@ internal sealed class OdfPackage
                 {
                     // Retain the already admitted ZIP identity, not arbitrary manifest strings.
                     name = identity.Name;
-                    if (media is "image/png" or "image/jpeg")
+                    if (media is "image/png" or "image/jpeg" or "image/svg+xml")
                     {
                         // Retain only recognized MIME constants within the admitted ZIP index.
-                        identities[name] = identity with { Media = media == "image/png" ? "image/png" : "image/jpeg" };
+                        identities[name] = identity with { Media = media switch
+                        { "image/png" => "image/png", "image/jpeg" => "image/jpeg", _ => "image/svg+xml" } };
                     }
                 }
                 else if (name.EndsWith('/') && IsCanonicalPath(name))

@@ -334,9 +334,13 @@ never silently discarded.
 
 ## Pictures, pages and stories
 
-Manifest PNG/JPEG assets retain original bytes, including recognized unreferenced members.
+Manifest PNG/JPEG/SVG assets retain original bytes, including recognized unreferenced members.
 Package IRIs resolve escapes and ordinary dot segments. Container checks validate headers,
 lengths, PNG CRCs/end markers, without decoding pixels or certifying compressed scans.
+SVG checks require well-formed XML and an SVG root; DTDs are prohibited. Rendering and resource
+resolution are outside conversion. The first supported frame alternative wins. Preferred SVG uses
+the Office 2019+ SVG binding, with the first later PNG/JPEG as compatibility data if supplied.
+SVG-only has no fabricated raster fallback; older consumers may not display it.
 
 Inline and paragraph/character/page-relative pictures retain fixed dimensions, supported reference
 areas/alignment/offsets, square/top-bottom/run-through wrap, distances, order and foreground/background.
@@ -350,7 +354,8 @@ resets. It multiplies existing pixel alpha through a native effect; media bytes 
 
 Other media/base64/external sources, image text, frame objects, crop/rotation/other effects, conditional
 mirrors and dynamic wrap are unsupported. Missing dimensions need diagnosed intrinsic-size/aspect
-fallback using PNG/JFIF density or 96 dpi. EXIF orientation/color management and layout equivalence
+fallback using PNG/JFIF density or 96 dpi; SVG-only frames require explicit dimensions or are
+diagnosed and omitted. EXIF orientation/color management and layout equivalence
 are unqualified. Missing package members and malformed containers fail.
 
 Page sections map explicit dimensions/margins/orientation, vertical alignment and supported page
@@ -410,7 +415,7 @@ need diagnosed fallback; nested notes and notes in headers/footers are unsupport
 
 Main-story annotations become native point or range comments, including ranges across paragraphs
 and tables. Each repeated occurrence gets its own body and ID. Bodies use the ordinary text/list
-writer, retaining supported spans, links, bookmarks, fields and PNG/JPEG pictures. Author, initials
+writer, retaining supported spans, links, bookmarks, fields and PNG/JPEG/SVG pictures. Author, initials
 and typed date remain authored values. Character styles are resolved to direct formatting in
 comments; subsequent edits to those native styles do not restyle the comment text. Absent
 attribution stays empty/absent. The Word-compatible profile bounds authors to 255 UTF-16 units,
@@ -430,7 +435,7 @@ open boxes and authored date display captions require diagnosed omission.
 Insertions and paragraph-based deletions in the main story and note bodies retain authored
 creator/date attribution and editable native revisions. Paragraph marks preserve current joins and
 restored breaks, including whole paragraphs and repeated cells. Deleted text remains inactive;
-supported spans, links, fields and PNG/JPEG pictures use the ordinary content writer. Each deletion
+supported spans, links, fields and PNG/JPEG/SVG pictures use the ordinary content writer. Each deletion
 body is retained once under admission and replayed for its occurrences. Attribution uses the
 [comment metadata limits](#comments), without invented authors or timezones.
 

@@ -5,7 +5,7 @@ internal readonly record struct PictureMarker(int Column, int Row, long X, long 
     public bool AbsoluteColumn { get; init; }
     public bool AbsoluteRow { get; init; }
 }
-internal sealed record SpreadsheetPicture(PackageImage Image, string Name, string? Title, string? Description,
+internal sealed record SpreadsheetPicture(ImageContent Image, string Name, string? Title, string? Description,
     PictureMarker? Start, PictureMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical, int Opacity);
 internal readonly record struct PicturePlacement(uint Id, SpreadsheetPicture Picture, PictureMarker? Start, PictureMarker? End);
 
@@ -44,10 +44,13 @@ internal sealed class SheetPictures(PackageImages images, IMemoryBudget budget, 
                     Admit(capacity); pictures.Capacity = capacity;
                 }
                 pictures.Add(new(images.NextDrawingId(), picture, start, end));
-                if (used.Add(picture.Image)) { linked.Add(picture.Image); }
+                Link(picture.Image.Primary);
+                if (picture.Image.Fallback is { } fallback) { Link(fallback); }
             }
         }
     }
+
+    private void Link(PackageImage image) { if (used.Add(image)) { linked.Add(image); } }
 
     public void Sort() => pictures.Sort((left, right) =>
     {

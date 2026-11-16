@@ -69,7 +69,7 @@ substantial temporary copies. Coarse owners cover these live working sets:
 | Document content | Bounded paragraph buffers, span/section/table frames, repeat snapshots, distinct deleted bodies and up to two pending rows per active collapsed-border table through their awaited writes/replays |
 | Document indexes/plans | Numbering, bookmarks, layouts, stories, notes/comments, revision attribution/membership/paragraph marks, fields/variables and TOC positions through their final use |
 | Properties, either family | Authored values, statistics and compiled property-field instructions through awaited property-part writes |
-| Images | Fixed encoded-byte copy/validation scratch and retained placement metadata; no decoded pixel buffer |
+| Images | Fixed encoded-byte copy/validation scratch, an admitted XML window for SVG and retained placement metadata; no decoded pixel buffer or SVG payload snapshot |
 
 Ordinary processed rows/paragraphs do not accumulate history. Retained definitions, distinct
 identities, actual bindings and required numbering/layout segments remain live as needed.

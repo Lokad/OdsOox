@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.IO.Compression;
 using System.Security.Cryptography;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
@@ -19,6 +20,7 @@ public sealed record ImagePlacement
     public decimal Opacity { get; init; } = 100000;
     public string Media { get; init; } = "";
     public string Sha256 { get; init; } = "";
+    public PicturePart? Fallback { get; init; }
     public string HorizontalReference { get; init; } = "";
     public string HorizontalPosition { get; init; } = "";
     public string VerticalReference { get; init; } = "";
@@ -39,6 +41,20 @@ public sealed record ImagePlacement
 }
 public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, IReadOnlyList<PicturePart> Parts, IReadOnlyList<string> Errors)
 {
+    public static IReadOnlyList<string> Check(string path, JsonElement intent)
+    {
+        var pictures = Read(path);
+        var errors = pictures.Errors.ToList();
+        var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
+        var images = intent.GetProperty("images").EnumerateArray().Select(item => JsonSerializer.Deserialize<ImagePlacement>(item.GetRawText(), options));
+        if (!pictures.Placements.SequenceEqual(images)) { errors.Add("Image payload, opacity, position, geometry, metadata or click target differs."); }
+        var parts = intent.GetProperty("imageParts").EnumerateArray().Select(item => JsonSerializer.Deserialize<PicturePart>(item.GetRawText(), options));
+        if (!pictures.Parts.OrderBy(p => p.Sha256, StringComparer.Ordinal).ThenBy(p => p.Media, StringComparer.Ordinal)
+            .SequenceEqual(parts.OrderBy(p => p?.Sha256, StringComparer.Ordinal).ThenBy(p => p?.Media, StringComparer.Ordinal)))
+        { errors.Add("Preserved image-part payloads/types differ."); }
+        return errors;
+    }
+
     public static DocumentPictures Read(string path)
     {
         using var zip = ZipFile.OpenRead(path);
@@ -90,9 +106,9 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                 var inline = frame.Name == wp + "inline";
                 var properties = frame.Element(wp + "docPr");
                 if (!ids.Add((string?)properties?.Attribute("id") ?? "")) { errors.Add("Drawing IDs are duplicated."); }
-                var embed = (string?)frame.Descendants(a + "blip").FirstOrDefault()?.Attribute(r + "embed") ?? "";
-                if (!relationships.TryGetValue(embed, out var imageRelationship) || !parts.TryGetValue(Resolve(imageRelationship), out var image))
-                { errors.Add("Drawing image relationship cannot be resolved."); continue; }
+                var binding = NativeImageBinding.Read(frame.Descendants(a + "blip").SingleOrDefault(), ResolveImage, errors);
+                if (binding is null) { continue; }
+                var image = binding.Primary;
                 var extent = frame.Element(wp + "extent");
                 var transform = frame.Descendants(a + "xfrm").FirstOrDefault();
                 if ((string?)extent?.Attribute("cx") != (string?)transform?.Element(a + "ext")?.Attribute("cx")
@@ -110,6 +126,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                     Paragraph = paragraph, Offset = offset, Inline = inline, Name = (string?)properties?.Attribute("name") ?? "",
                     Title = (string?)properties?.Attribute("title"), Description = (string?)properties?.Attribute("descr"),
                     Width = (long?)extent?.Attribute("cx") ?? 0, Height = (long?)extent?.Attribute("cy") ?? 0, Media = image.Media, Sha256 = image.Sha256,
+                    Fallback = binding.Fallback,
                     Opacity = NativeImageOpacity.Read(element.Descendants(a + "blip").SingleOrDefault(), errors),
                     HorizontalReference = (string?)frame.Element(wp + "positionH")?.Attribute("relativeFrom") ?? "",
                     HorizontalPosition = frame.Element(wp + "positionH")?.Elements().FirstOrDefault()?.Value ?? "",
@@ -128,6 +145,13 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         }
         return new(placements, parts.Values.ToArray(), errors);
 
+        PicturePart? ResolveImage(string id)
+        {
+            if (!relationships.TryGetValue(id, out var link) || (string?)link.Attribute("Type") != r.NamespaceName + "/image"
+                || (string?)link.Attribute("TargetMode") == "External" || !parts.TryGetValue(Resolve(link), out var image))
+            { errors.Add("Drawing image relationship cannot be resolved."); return null; }
+            return image;
+        }
         static bool Enabled(XAttribute? attribute) => attribute?.Value is "1" or "true" or "on";
         string Resolve(XElement relationship) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/" + documentPart), (string?)relationship.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
         XDocument ReadPart(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException()).Open(); return XDocument.Load(stream); }

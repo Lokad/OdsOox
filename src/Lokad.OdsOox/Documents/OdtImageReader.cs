@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal sealed class ImageFrame(IMemoryReservation memory) : IDisposable
 {
-    public required PackageImage Image { get; init; }
+    public required ImageContent Image { get; init; }
     public required uint Id { get; init; }
     public required string Name { get; init; }
     public required GraphicFormat Format { get; init; }
@@ -68,7 +68,7 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
             if (body) { format = format with { FlowWithText = false }; }
             long owned = (name?.Length ?? 0) * 8L;
             Admit(0);
-            PackageImage? image = null;
+            var representations = new ImageRepresentations();
             string? title = null;
             string? description = null;
             var depth = reader.Depth;
@@ -92,7 +92,7 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
                                 || reader.GetAttribute("show", DocumentLinks.Xlink) is not (null or "embed")
                                 || reader.GetAttribute("actuate", DocumentLinks.Xlink) is not (null or "onLoad"))
                             { context.Unsupported("This embedded image link behavior is omitted."); candidate = null; }
-                            image ??= candidate;
+                            representations.Add(candidate);
                         }
                         xml.CheckAttributes((DocumentLinks.Xlink, "href"), (DocumentLinks.Xlink, "type"), (DocumentLinks.Xlink, "show"), (DocumentLinks.Xlink, "actuate"), (Draw, "mime-type"));
                         if (!reader.IsEmptyElement)
@@ -119,12 +119,17 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
                     else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("An image frame contains unexpected character data."); }
                 }
             }
-            if (!supported || image is null)
+            if (!supported || representations.Selected is not { } image)
             {
                 if (supported) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
             var metrics = image.Metrics;
+            if ((width is null || height is null) && image.Raster is null)
+            {
+                context.Unsupported("An SVG frame without a raster alternative requires explicit width and height; this frame is omitted.");
+                memory.Dispose(); return null;
+            }
             if (width is null || height is null)
             { context.Unsupported("Missing or unrepresented frame dimensions have no qualified layout mapping; intrinsic image dimensions are used only with loss permission."); }
             var intrinsicX = metrics.Width * 914400m / metrics.DpiX;

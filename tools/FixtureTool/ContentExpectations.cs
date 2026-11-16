@@ -41,6 +41,7 @@ public static class ContentExpectations
             Formatting("cellBorders", () => CellBorderExpectations.Check(packagePath, intent));
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
+            Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
             void Formatting(string property, Func<IReadOnlyList<string>> check)
@@ -72,6 +73,7 @@ public static class ContentExpectations
             Feature("tableCellFormatting", _ => TableCellExpectations.Check(packagePath, intent));
             Feature("variableFields", _ => VariableExpectations.Check(packagePath, intent));
             Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
+            Feature("images", _ => DocumentPictures.Check(packagePath, intent));
             Feature("labels", value => DocumentNumbering.Labels(packagePath).SequenceEqual(value.EnumerateArray().Select(l => l.GetString()))
                 ? [] : ["Native list labels/counters/levels differ."]);
             CheckDocument(intent, hasFeature);
@@ -105,7 +107,6 @@ public static class ContentExpectations
             if (intent.TryGetProperty("printing", out _)) { errors.AddRange(PrintExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("views", out _)) { errors.AddRange(ViewExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("printStories", out _)) { errors.AddRange(PrintStoryExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("pictures", out _)) { errors.AddRange(SpreadsheetPictures.Check(packagePath, intent)); }
             if (intent.TryGetProperty("comments", out _)) { errors.AddRange(SpreadsheetComments.Check(packagePath, intent)); }
             if (intent.TryGetProperty("validations", out _))
             {
@@ -414,17 +415,6 @@ public static class ContentExpectations
                 var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
                 var expected = structure.EnumerateArray().Select(item => JsonSerializer.Deserialize<ParagraphStructure>(item.GetRawText(), options));
                 Require(DocumentOutline.Read(packagePath).SequenceEqual(expected), "Native outline levels or paragraph keep behavior differ.");
-            }
-            if (intent.TryGetProperty("images", out var imageIntent))
-            {
-                var pictures = DocumentPictures.Read(packagePath);
-                foreach (var error in pictures.Errors) { Require(false, error); }
-                var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
-                var images = imageIntent.EnumerateArray().Select(item => JsonSerializer.Deserialize<ImagePlacement>(item.GetRawText(), options));
-                Require(pictures.Placements.SequenceEqual(images), "Image payload, opacity, position, geometry, metadata or click target differs.");
-                var parts = intent.GetProperty("imageParts").EnumerateArray().Select(item => JsonSerializer.Deserialize<PicturePart>(item.GetRawText(), options));
-                Require(pictures.Parts.OrderBy(p => p.Sha256, StringComparer.Ordinal).ThenBy(p => p.Media, StringComparer.Ordinal)
-                    .SequenceEqual(parts.OrderBy(p => p?.Sha256, StringComparer.Ordinal).ThenBy(p => p?.Media, StringComparer.Ordinal)), "Preserved image-part payloads/types differ.");
             }
             if (intent.TryGetProperty("bookmarks", out var bookmarks) && intent.TryGetProperty("links", out var hyperlinks))
             {
