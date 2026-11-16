@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:automatic-styles><style:style style:name="Automatic" style:family="text" style:parent-style-name="Hidden"/></office:automatic-styles>
+  <office:body><office:text>
+    <text:p>Visible start. <text:span text:style-name="Automatic">Concealed αβ 世界 🧮. <text:span text:style-name="Visible">Explicit visible.</text:span> Concealed again.</text:span> Visible end.</text:p>
+    <text:p text:style-name="HiddenParagraph">Paragraph concealed.</text:p>
+    <text:p text:style-name="VisibleParagraph">Visible paragraph reset.</text:p>
+    <text:p><text:span text:style-name="Conditional">Conditional concealed.</text:span></text:p>
+  </office:text></office:body>
+</office:document-content>

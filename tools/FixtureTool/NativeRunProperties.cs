@@ -16,6 +16,7 @@ internal sealed class NativeRunProperties(XDocument styles)
     public bool Italic(XElement run) => Toggle(run, "i");
     public bool ComplexItalic(XElement run) => Toggle(run, "iCs");
     public bool Strike(XElement run) => Toggle(run, "strike");
+    public bool Hidden(XElement run) => Toggle(run, "vanish");
     public string Underline(XElement run)
     {
         if (run.Element(W + "rPr")?.Element(W + "u") is { } direct) { return (string?)direct.Attribute(W + "val") ?? "single"; }

@@ -49,6 +49,10 @@ Ordered paragraphs, authored empties, Unicode and nested spans survive. Raw XML 
 collapses under ODF paragraph rules; explicit spaces, tabs and breaks remain significant.
 DOCX uses native text/tabs/breaks, without SpreadsheetML escape spelling.
 
+Text-property `text:display` retains `none`, visible `true` resets and `condition` with
+`text:condition="none"` through style inheritance. Hidden characters remain stored and editable;
+consumer view and print settings can reveal them. Field/section display controls remain separate.
+
 Text and paragraph `fo:background-color` retain solid RGB colors and explicit `transparent`
 resets through defaults, named parents, automatic styles and nested spans. Their layers remain
 separate from table-cell shading. Headers, notes and numbering labels use the same text mapping.

@@ -39,6 +39,7 @@ public static class RunFormattingExpectations
     {
         CheckSize("size", resolver.Size(run)); CheckSize("complexSize", resolver.ComplexSize(run));
         CheckFlag("bold", resolver.Bold(run)); CheckFlag("italic", resolver.Italic(run));
+        CheckFlag("hidden", resolver.Hidden(run));
         CheckFlag("complexBold", resolver.ComplexBold(run)); CheckFlag("complexItalic", resolver.ComplexItalic(run));
         if (item.TryGetProperty("baselinePosition", out var baseline)
             && (!int.TryParse(resolver.BaselinePosition(run), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var offset) || offset != baseline.GetInt32()))

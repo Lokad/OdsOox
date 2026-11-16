@@ -171,6 +171,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         }
         var format = new WordRunFormat
         {
+            Hidden = ReadHidden(xml.Reader),
             Size = FontSize(xml.Reader, "", relativeSizes), AsianSize = FontSize(xml.Reader, "-asian", relativeSizes),
             ComplexSize = FontSize(xml.Reader, "-complex", relativeSizes),
             LatinLanguage = TextLanguage.Read(xml.Reader, "", context), AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", context),
@@ -194,6 +195,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
             if (ns == Fo && name == "hyphenate") { continue; }
+            if (ns == OdfPackage.Text && name is "display" or "condition") { continue; }
             if (ns == Loext && name is "hyphenation-no-caps" or "hyphenation-zone") { continue; }
             if (name == "opacity" && ns is Loext or Draw) { continue; }
             if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
@@ -252,6 +254,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (alias is not null && !FontHints.MatchNames(family, styles.FontName(document, alias), context)) { return; }
             styles.AddFontHints(family, hints.Value);
         }
+    }
+
+    private bool? ReadHidden(XmlReader reader)
+    {
+        var display = reader.GetAttribute("display", OdfPackage.Text);
+        var condition = reader.GetAttribute("condition", OdfPackage.Text);
+        var token = display.AsSpan().Trim(" \t\r\n");
+        if (display is not null && token is not ("true" or "none" or "condition")
+            || token is "condition" && condition.AsSpan().Trim(" \t\r\n") is not "none"
+            || token is not "condition" && condition is not null)
+        { context.Invalid("Text visibility requires true, none, or condition with the fixed none condition."); }
+        return display is null ? null : token is not "true";
     }
 
     private WordBackground BackgroundColor(string value)

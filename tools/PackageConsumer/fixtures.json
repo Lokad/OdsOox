@@ -782,6 +782,13 @@
     "intents": ["borders", "content"]
   },
   {
+    "name": "hidden-text",
+    "family": "odt",
+    "source": "tests/fixtures/features/hidden-text.odt.xml",
+    "expectations": "tests/fixtures/features/hidden-text-expectations.json",
+    "intents": ["content", "visibility"]
+  },
+  {
     "name": "page-gutters",
     "family": "odt",
     "source": "tests/fixtures/features/page-gutters.odt.xml",

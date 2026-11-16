@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
 
-// Find authored visible text, independently of the producer's run segmentation.
+// Find stored text, including hidden runs, independently of the producer's run segmentation.
 internal static class NativeTextSelections
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";

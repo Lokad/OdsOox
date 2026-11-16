@@ -374,6 +374,13 @@ public static class ContentExpectations
             var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
             if (main is null) { return; }
             var document = ReadXml(main);
+            if (intent.TryGetProperty("storedParagraphs", out var storedParagraphs))
+            {
+                var actual = document.Descendants(w + "p").Select(p => string.Concat(p.Descendants()
+                    .Where(n => n.Ancestors(w + "p").First() == p)
+                    .Select(n => n.Name == w + "t" ? n.Value : n.Name == w + "tab" ? "\t" : n.Name == w + "br" || n.Name == w + "cr" ? "\n" : "")));
+                Require(actual.SequenceEqual(storedParagraphs.EnumerateArray().Select(p => p.GetString())), "Stored paragraph text/order/whitespace differs.");
+            }
             if (intent.TryGetProperty("paragraphs", out var wantedParagraphs))
             {
                 var paragraphs = document.Descendants(w + "del").Any()
@@ -381,7 +388,7 @@ public static class ContentExpectations
                     : document.Descendants(w + "p").Select(ParagraphText).ToArray();
                 Require(paragraphs.SequenceEqual(wantedParagraphs.EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
             }
-            else if (!hasFeature) { throw new InvalidDataException("A document intent requires paragraph content or a recognized feature."); }
+            else if (!hasFeature && !intent.TryGetProperty("storedParagraphs", out _)) { throw new InvalidDataException("A document intent requires paragraph content or a recognized feature."); }
             if (intent.TryGetProperty("sections", out var sectionIntent))
             {
                 var expected = JsonSerializer.Deserialize<SectionLayout[]>(sectionIntent.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });

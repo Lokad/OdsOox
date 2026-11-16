@@ -49,6 +49,12 @@ white. Word's automatic placeholder preserves initial contrast, but reexport can
 and a subsequent color edit resets transparency. These remain separate from stored text, color
 selection and declared-opacity intent.
 
+Word and Writer ignore the fixed `text:display="condition" text:condition="none"` form on ODT
+import. Native hidden text retains characters, nested resets and real visibility edits in both
+editors. Word can export source-derived visible child styles as false over hidden parents; standard
+toggle checks and Word's own display then disagree. Converter-generated targets retain explicit
+run states and agree with independent checks and Word readback.
+
 Consecutive-hyphen limits and capital-word permissions have different scopes: ODT declares
 paragraph policies, while Word stores document policies. The converter retains uniform used values
 and diagnoses each conflict independently. Actual Word keeps native policies and applies edits;

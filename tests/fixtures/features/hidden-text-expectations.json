@@ -1,0 +1,25 @@
+{
+  "license": "MIT; original stored-text and independent visibility intent.",
+  "documents": {
+    "content": {
+      "storedParagraphs": [
+        "Visible start. Concealed αβ 世界 🧮. Explicit visible. Concealed again. Visible end.",
+        "Paragraph concealed.",
+        "Visible paragraph reset.",
+        "Conditional concealed."
+      ]
+    },
+    "visibility": {
+      "runFormatting": [
+        {"text": "Visible start.", "hidden": false},
+        {"text": "Concealed αβ 世界 🧮.", "hidden": true},
+        {"text": "Explicit visible.", "hidden": false},
+        {"text": "Concealed again.", "hidden": true},
+        {"text": "Visible end.", "hidden": false},
+        {"text": "Paragraph concealed.", "hidden": true},
+        {"text": "Visible paragraph reset.", "hidden": false},
+        {"text": "Conditional concealed.", "hidden": true}
+      ]
+    }
+  }
+}
