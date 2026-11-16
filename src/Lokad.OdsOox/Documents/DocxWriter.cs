@@ -12,7 +12,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     private const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
     internal const int MaximumBaselineHalfPoints = 3168;
-    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
+    private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
         || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
 
@@ -173,7 +173,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await WritePartAsync("word/settings.xml", async writer =>
             {
                 await Start(writer, "settings").ConfigureAwait(false);
-                await settings.WritePropertiesAsync(writer).ConfigureAwait(false);
+                await settings.WritePropertiesAsync(writer, pages.MirrorMargins).ConfigureAwait(false);
                 await settings.WriteRevisionDisplayAsync(writer).ConfigureAwait(false);
                 if (revisions.TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }

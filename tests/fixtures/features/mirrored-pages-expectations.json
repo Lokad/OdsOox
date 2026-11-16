@@ -1,0 +1,13 @@
+{
+  "license": "MIT; original mirrored-page geometry and independent text intent.",
+  "documents": {
+    "geometry": {
+      "gutterGeometry": [
+        { "width": 360, "edge": "left", "left": 1800, "right": 1080, "top": 1440, "bottom": 1440, "mirrored": true, "evenLeft": 1080, "evenRight": 1800 }
+      ]
+    },
+    "content": {
+      "paragraphs": ["First mirrored page.", "Second mirrored page."]
+    }
+  }
+}

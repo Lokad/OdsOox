@@ -78,6 +78,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             var master = format.MasterPage;
             var firstPage = master is { Length: > 0 } && master != activeMaster;
             var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
+            pages.SelectPage(nextPage);
             var columns = region ?? nextPage.Columns;
             var jump = Merge(pending, Break(format.Paragraph.BreakBefore));
             if (master is { Length: > 0 }) { jump = "nextPage"; enabled = true; }

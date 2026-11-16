@@ -11,14 +11,18 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
     public async Task ReadLayoutAsync(XmlPart xml, TextStyleScope scope)
     {
         var name = xml.Is(Style, "default-page-layout") ? null : Required(xml.Reader.GetAttribute("name", Style));
+        var mirrored = false;
         if (name is null) { xml.CheckAttributes(); }
         else
         {
             xml.CheckAttributes((Style, "name"), (Style, "page-usage"));
-            if (xml.Reader.GetAttribute("page-usage", Style) is { } usage && usage != "all")
-            { context.Unsupported("Mirrored or left/right-only page usage has no qualified mapping; physical margins are retained without that page-selection behavior."); }
+            var usage = xml.Reader.GetAttribute("page-usage", Style)?.Trim();
+            if (usage is not (null or "all" or "mirrored" or "left" or "right")) { context.Invalid("The page usage value is invalid."); }
+            mirrored = usage == "mirrored";
+            if (usage is "left" or "right")
+            { context.Unsupported("Left/right-only page usage has no qualified mapping; physical margins are retained without that page-selection behavior."); }
         }
-        var patch = new PagePatch();
+        var patch = new PagePatch { Mirrored = mirrored };
         var seen = false;
         var header = false; var footer = false;
         var depth = xml.Reader.Depth;

@@ -19,6 +19,7 @@ internal sealed record PagePatch
     public int? Gutter { get; init; }
     public bool? RightGutter { get; init; }
     public bool? Landscape { get; init; }
+    public bool? Mirrored { get; init; }
     public string? NumberFormat { get; init; }
     public string? Vertical { get; init; }
     public DocumentColumns? Columns { get; init; }
@@ -28,7 +29,7 @@ internal sealed record PagePatch
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
         Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom, Gutter = child.Gutter ?? Gutter,
-        RightGutter = child.RightGutter ?? RightGutter, Landscape = child.Landscape ?? Landscape,
+        RightGutter = child.RightGutter ?? RightGutter, Landscape = child.Landscape ?? Landscape, Mirrored = child.Mirrored ?? Mirrored,
         NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns,
         Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
         Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer
@@ -40,6 +41,7 @@ internal sealed record PageGeometry(int Width, int Height, int Left, int Right, 
     public int Gutter { get; init; }
     public bool GutterAtTop { get; init; }
     public bool RightGutter { get; init; }
+    public bool Mirrored { get; init; }
     public HeaderFooterLayout? HeaderLayout { get; init; }
     public HeaderFooterLayout? FooterLayout { get; init; }
     public HeaderFooterBindings? HeaderFooter { get; init; }
@@ -62,6 +64,9 @@ internal sealed class DocumentPageStyles : IDisposable
     private PagePatch? standard;
     private SectionStyle? standardSection;
     private long retained;
+    private bool? selectedMirroring;
+    private bool mixedMirroring;
+    public bool MirrorMargins => selectedMirroring == true;
     public bool HasPageSettings => standard is not null || Stories.Any || LineNumbering?.Enabled == true;
     public DocumentStories Stories { get; }
     public DocumentLineNumbering? LineNumbering { get; private set; }
@@ -117,6 +122,23 @@ internal sealed class DocumentPageStyles : IDisposable
     }
 
     public PageGeometry DefaultPage => ResolvePage(new()) with { HeaderFooter = Stories.Any ? HeaderFooterBindings.Empty : null };
+
+    public void SelectPage(PageGeometry page)
+    {
+        if (selectedMirroring is null)
+        {
+            selectedMirroring = page.Mirrored;
+            if (page.Mirrored && gutterAtTop)
+            {
+                context.Unsupported("Native mirrored margins cannot retain a top-gutter policy; lossy conversion folds declared top gutters into physical top margins and omits the native gutter width and top-gutter setting.");
+            }
+        }
+        else if (selectedMirroring != page.Mirrored && !mixedMirroring)
+        {
+            context.Unsupported("Mirrored and ordinary page layouts are both selected, but native margin mirroring is document-wide; lossy conversion retains the first selected policy.");
+            mixedMirroring = true;
+        }
+    }
     public PageGeometry Master(string name)
     {
         if (!masters.TryGetValue(name, out var master)) { context.Invalid("A referenced master page is missing."); }
@@ -160,7 +182,7 @@ internal sealed class DocumentPageStyles : IDisposable
         var page = new PageGeometry(effective.Width ?? 12240, effective.Height ?? 15840, effective.Left ?? 1440, effective.Right ?? 1440,
             effective.Top ?? 1440, effective.Bottom ?? 1440, effective.Landscape ?? false, effective.NumberFormat ?? "decimal", effective.Vertical, effective.Columns ?? DocumentColumns.Single)
         { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve(),
-            Gutter = effective.Gutter ?? 0, GutterAtTop = gutterAtTop, RightGutter = effective.RightGutter == true };
+            Gutter = effective.Gutter ?? 0, GutterAtTop = gutterAtTop, RightGutter = effective.RightGutter == true, Mirrored = effective.Mirrored == true };
         if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page dimensions exceed Word's positive 22-inch range."); }
         if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)

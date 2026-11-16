@@ -185,7 +185,6 @@ public sealed class TextDocumentPageTests
     [InlineData("missingLayout", ConversionFailure.InvalidInput)]
     [InlineData("nextGeometry", ConversionFailure.UnsupportedContent)]
     [InlineData("headerBackground", ConversionFailure.UnsupportedContent)]
-    [InlineData("mirrored", ConversionFailure.UnsupportedContent)]
     public async Task MasterReferencesAndUnmappedPageBehaviorFailExplicitly(string change, ConversionFailure failure)
     {
         var automatic = FlowStyles;
@@ -194,7 +193,6 @@ public sealed class TextDocumentPageTests
         else if (change == "missingLayout") { styles = styles.Replace("page-layout-name=\"Small\"", "page-layout-name=\"Missing\"", StringComparison.Ordinal); }
         else if (change == "nextGeometry") { styles = styles.Replace("style:name=\"A\" style:page-layout-name", "style:name=\"A\" style:next-style-name=\"B\" style:page-layout-name", StringComparison.Ordinal); }
         else if (change == "headerBackground") { styles = styles.Replace("</style:page-layout>", "<style:header-style><style:header-footer-properties fo:background-color=\"#FF0000\"/></style:header-style></style:page-layout>", StringComparison.Ordinal); }
-        else { styles = styles.Replace("style:page-layout style:name=\"Small\"", "style:page-layout style:name=\"Small\" style:page-usage=\"mirrored\"", StringComparison.Ordinal); }
         using var input = Package("<text:p text:style-name=\"A\">body</text:p>", automatic, styles);
         await TextDocumentTableEdgeTests.Reject(input, failure);
     }

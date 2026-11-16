@@ -84,6 +84,7 @@ public static class DocumentSettingExpectations
                 "addParagraphTableSpacing" => Flag(Compatibility("doNotUseHTMLParagraphAutoSpacing"), "val", false),
                 "usePrinterMetrics" => Flag(Compatibility("usePrinterMetrics"), "val", false),
                 "gutterAtTop" => Flag(Single(root, "gutterAtTop"), "val", false),
+                "mirrorMargins" => Flag(Single(root, "mirrorMargins"), "val", false),
                 "punctuationKerning" => !Flag(Single(root, "noPunctuationKerning"), "val", false),
                 "doNotHyphenateCaps" => Flag(Single(root, "doNotHyphenateCaps"), "val", false),
                 _ => throw new InvalidDataException("Unknown document settings expectation: " + property.Name)

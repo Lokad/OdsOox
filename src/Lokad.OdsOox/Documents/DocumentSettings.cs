@@ -141,7 +141,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    public async Task WritePropertiesAsync(XmlWriter writer)
+    public async Task WritePropertiesAsync(XmlWriter writer, bool mirrorMargins)
     {
         if (readOnly is { } recommended)
         {
@@ -150,7 +150,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }
-        if (gutterAtTop is { } top) { await DocxWriter.Value(writer, "gutterAtTop", top ? "1" : "0").ConfigureAwait(false); }
+        if (mirrorMargins) { await DocxWriter.Value(writer, "mirrorMargins", "1").ConfigureAwait(false); }
+        if (!mirrorMargins && gutterAtTop is { } top) { await DocxWriter.Value(writer, "gutterAtTop", top ? "1" : "0").ConfigureAwait(false); }
     }
 
     public async Task WriteTypographyAsync(XmlWriter writer)

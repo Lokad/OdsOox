@@ -94,6 +94,13 @@
     "intents": ["content", "geometry"]
   },
   {
+    "name": "mirrored-pages",
+    "family": "odt",
+    "source": "tests/fixtures/features/mirrored-pages.odt.xml",
+    "expectations": "tests/fixtures/features/mirrored-pages-expectations.json",
+    "intents": ["content", "geometry"]
+  },
+  {
     "name": "criteria",
     "family": "ods",
     "source": "tests/fixtures/features/criteria.ods.xml",

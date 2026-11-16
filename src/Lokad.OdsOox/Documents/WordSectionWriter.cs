@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal static class WordSectionWriter
 {
-    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, ConversionContext context)
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -40,10 +40,12 @@ internal static class WordSectionWriter
         var bottom = page.Bottom + (hasFooter ? page.FooterLayout?.Height ?? 0 : 0);
         if ((long)top + bottom >= page.Height) { context.Invalid("Headers, footers and page margins leave no positive body height."); }
         // ODF stores the gutter inside the physical margin; Word adds it to a base margin.
-        var nativeTop = top - (page.GutterAtTop ? page.Gutter : 0);
-        var nativeLeft = page.Left - (!page.GutterAtTop && !page.RightGutter ? page.Gutter : 0);
-        var nativeRight = page.Right - (!page.GutterAtTop && page.RightGutter ? page.Gutter : 0);
-        foreach (var (name, value) in new[] { ("top", nativeTop), ("right", nativeRight), ("bottom", bottom), ("left", nativeLeft), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", page.Gutter) })
+        // Mirroring forbids a top-gutter policy. SelectPage diagnoses this lossy flattening.
+        var gutter = mirrorMargins && page.GutterAtTop ? 0 : page.Gutter;
+        var nativeTop = top - (page.GutterAtTop ? gutter : 0);
+        var nativeLeft = page.Left - (!page.GutterAtTop && !page.RightGutter ? gutter : 0);
+        var nativeRight = page.Right - (!page.GutterAtTop && page.RightGutter ? gutter : 0);
+        foreach (var (name, value) in new[] { ("top", nativeTop), ("right", nativeRight), ("bottom", bottom), ("left", nativeLeft), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", gutter) })
         { await Attribute(name, value).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (lineNumbers?.Enabled == true)

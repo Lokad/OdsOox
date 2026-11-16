@@ -366,6 +366,11 @@ not select it. Paragraph/table master assignments start pages, even for the same
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.
+Mirrored page layouts swap the physical left/right margins on even pages, including declared
+gutters. Only selected body layouts choose the native document-wide policy. Mixing mirrored and
+ordinary layouts requires loss permission and retains the first selected policy.
+Mirroring cannot combine with a native top-gutter policy. Lossy conversion retains physical body
+margins by folding top gutters into the top margin, with an explicit loss diagnostic.
 Dimensions fit the 22-inch/twip limits. Native column counts are at most 32,767; Word's editor
 supports at most 45. Unequal columns include the [explicit count Word requires](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
 
@@ -383,7 +388,7 @@ and restore enclosing columns on exit. Continuous/page boundaries attach to exis
 after a table, a one-twip carrier is needed. Final columns can restore without another paragraph.
 Source nesting and future style-driven layout edits are not reconstructed.
 
-Automatic different-master changes, mirrored/side-only pages, backgrounds/borders, column separators,
+Automatic different-master changes, side-only pages, backgrounds/borders, column separators,
 outer indents, unbalanced columns and protected/conditional/hidden/linked section behavior require
 loss permission. Cached section text survives; external sections are never fetched. Cell column/
 page changes and incompatible boundary combinations require loss. Negative margins become zero with
