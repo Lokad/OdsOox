@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.4">
+  <office:automatic-styles>
+    <style:style style:name="A" style:family="paragraph" style:master-page-name="A"/>
+    <style:style style:name="B" style:family="paragraph" style:master-page-name="B"/>
+    <style:style style:name="C" style:family="paragraph" style:master-page-name="C"/>
+    <style:style style:name="NextColumn" style:family="paragraph"><style:paragraph-properties fo:break-before="column"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="A">Inherited gutter and weighted columns.</text:p>
+    <text:p text:style-name="NextColumn">Same page, unchanged geometry.</text:p>
+    <text:p text:style-name="B">Explicit smaller gutter.</text:p>
+    <text:p text:style-name="C">Explicit zero clears the default gutter.</text:p>
+  </office:text></office:body>
+</office:document-content>

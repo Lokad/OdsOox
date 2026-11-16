@@ -63,7 +63,7 @@ public static class TextDocumentConverter
         using var numbering = new TextNumbering(styles, scope, context);
         using var tables = new DocumentTableStyles(styles, scope, context);
         using var graphics = new DocumentGraphicStyles(scope, context);
-        using var pages = new DocumentPageStyles(scope, context);
+        using var pages = new DocumentPageStyles(settings.GutterAtTop, scope, context);
         using var images = new PackageImages(package, scope, context);
         using var links = new DocumentLinks(scope, context);
         using var reader = new OdtReader(package, styles, numbering, tables, graphics, pages, images, links, properties, scope, context);

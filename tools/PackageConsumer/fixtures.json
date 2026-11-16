@@ -744,5 +744,12 @@
     "source": "tests/fixtures/features/collapsed-borders.odt.xml",
     "expectations": "tests/fixtures/features/collapsed-borders-expectations.json",
     "intents": ["borders", "content"]
+  },
+  {
+    "name": "page-gutters",
+    "family": "odt",
+    "source": "tests/fixtures/features/page-gutters.odt.xml",
+    "expectations": "tests/fixtures/features/page-gutters-expectations.json",
+    "intents": ["geometry", "content"]
   }
 ]

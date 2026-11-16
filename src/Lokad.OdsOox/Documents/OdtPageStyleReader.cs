@@ -7,6 +7,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
 {
     private const string Style = OdtStyleReader.Style;
     private const string Fo = OdtStyleReader.Fo;
+    private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     public async Task ReadLayoutAsync(XmlPart xml, TextStyleScope scope)
     {
         var name = xml.Is(Style, "default-page-layout") ? null : Required(xml.Reader.GetAttribute("name", Style));
@@ -120,6 +121,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
     {
         var patch = new PagePatch();
         int? all = null;
+        int? gutter = null, legacyGutter = null;
+        bool? writingRight = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return patch; }
         do
         {
@@ -141,6 +144,17 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     case "margin-bottom": patch = patch with { Bottom = length }; break;
                 }
             }
+            else if (name == "margin-gutter" && ns is Style or Loext)
+            {
+                var length = properties.Length(value, 20, false);
+                if (length > 31680) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page gutters exceed Word's 22-inch range."); }
+                if (ns == Style) { gutter = length; } else { legacyGutter = length; }
+            }
+            else if (ns == Style && name == "writing-mode")
+            {
+                writingRight = value is "rl-tb" or "tb-rl" or "rl" or "tb";
+                if (value is not ("lr-tb" or "lr")) { context.Unsupported("This page writing mode has no qualified text-flow mapping and is omitted; its gutter binding edge is retained."); }
+            }
             else if (ns == Style && name == "print-orientation")
             { if (value is not ("portrait" or "landscape")) { context.Invalid("Page print orientation is invalid."); } patch = patch with { Landscape = value == "landscape" }; }
             else if (ns == Style && name == "num-format")
@@ -158,12 +172,14 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
             else if (ns == Style && name is "num-prefix" or "num-suffix" && value.Length == 0
                 || ns == Fo && name == "background-color" && value == "transparent"
                 || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
-                || ns == Style && name == "writing-mode" && value is "lr-tb" or "lr"
                 || ns == Style && name == "layout-grid-mode" && value == "none") { }
             else { context.Unsupported("This page layout property and its behavior have no mapping and are omitted."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
-        return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch);
+        if (gutter is not null && legacyGutter is not null && gutter != legacyGutter)
+        { context.Unsupported("Conflicting standard and legacy page gutter widths use the standard value."); }
+        return new PagePatch { Left = all, Right = all, Top = all, Bottom = all }.Overlay(patch) with
+        { Gutter = gutter ?? legacyGutter, RightGutter = writingRight };
     }
 
     private void ReadSectionProperties(XmlPart xml)

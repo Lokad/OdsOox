@@ -189,6 +189,15 @@ source import rounds differently. Isolated controls retain text and embedded fon
 readers; exact glyph positions and unmasked page pixels differ. These observations qualify
 neither full round trips nor general visual parity.
 
+Gutter controls retain width, binding edge and physical margins independently. Word requires an
+explicit unequal-column count: omitting it can lose a column and add a page while keeping text and
+schema validity. Native Word controls with equal physical margins render identically with and
+without gutters, including headers. Writer shifts native headers under top gutters and ignores
+the standard ODF gutter attribute; its legacy import handles expanded margins but mishandles
+the equivalent shorthand. Default-page-layout imports also differ. Native gutter edits retain
+width and body margins; subsequent resizing of fixed unequal columns need not preserve source
+weight ratios. These component checks do not qualify full source round trips or general editing.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

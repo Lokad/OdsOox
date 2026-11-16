@@ -1,0 +1,45 @@
+{
+  "license": "MIT; original page/gutter geometry and independent text intent.",
+  "documents": {
+    "geometry": {
+      "gutterGeometry": [
+        {
+          "width": 360,
+          "edge": "left",
+          "left": 1800,
+          "right": 1440,
+          "top": 1440,
+          "bottom": 1440,
+          "columnWidths": [
+            3000,
+            6000
+          ]
+        },
+        {
+          "width": 180,
+          "edge": "left",
+          "left": 1440,
+          "right": 1440,
+          "top": 1440,
+          "bottom": 1440
+        },
+        {
+          "width": 0,
+          "edge": "left",
+          "left": 1440,
+          "right": 1440,
+          "top": 1440,
+          "bottom": 1440
+        }
+      ]
+    },
+    "content": {
+      "paragraphs": [
+        "Inherited gutter and weighted columns.",
+        "Same page, unchanged geometry.",
+        "Explicit smaller gutter.",
+        "Explicit zero clears the default gutter."
+      ]
+    }
+  }
+}

@@ -16,6 +16,8 @@ internal sealed record PagePatch
     public int? Right { get; init; }
     public int? Top { get; init; }
     public int? Bottom { get; init; }
+    public int? Gutter { get; init; }
+    public bool? RightGutter { get; init; }
     public bool? Landscape { get; init; }
     public string? NumberFormat { get; init; }
     public string? Vertical { get; init; }
@@ -25,7 +27,8 @@ internal sealed record PagePatch
     public PagePatch Overlay(PagePatch child) => new()
     {
         Width = child.Width ?? Width, Height = child.Height ?? Height, Left = child.Left ?? Left, Right = child.Right ?? Right,
-        Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom, Landscape = child.Landscape ?? Landscape,
+        Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom, Gutter = child.Gutter ?? Gutter,
+        RightGutter = child.RightGutter ?? RightGutter, Landscape = child.Landscape ?? Landscape,
         NumberFormat = child.NumberFormat ?? NumberFormat, Vertical = child.Vertical ?? Vertical, Columns = child.Columns ?? Columns,
         Header = child.Header is null ? Header : Header?.Overlay(child.Header) ?? child.Header,
         Footer = child.Footer is null ? Footer : Footer?.Overlay(child.Footer) ?? child.Footer
@@ -34,6 +37,9 @@ internal sealed record PagePatch
 
 internal sealed record PageGeometry(int Width, int Height, int Left, int Right, int Top, int Bottom, bool Landscape, string? NumberFormat, string? Vertical, DocumentColumns Columns)
 {
+    public int Gutter { get; init; }
+    public bool GutterAtTop { get; init; }
+    public bool RightGutter { get; init; }
     public HeaderFooterLayout? HeaderLayout { get; init; }
     public HeaderFooterLayout? FooterLayout { get; init; }
     public HeaderFooterBindings? HeaderFooter { get; init; }
@@ -49,6 +55,7 @@ internal sealed class DocumentPageStyles : IDisposable
     private readonly IMemoryReservation memory;
     private readonly IMemoryReservation scratch;
     private readonly ConversionContext context;
+    private readonly bool gutterAtTop;
     private readonly Dictionary<(TextStyleScope Scope, string Name), PagePatch> layouts = [];
     private readonly Dictionary<string, DocumentMaster> masters = new(StringComparer.Ordinal);
     private readonly Dictionary<(TextStyleScope Scope, string Name), SectionStyle> sections = [];
@@ -59,8 +66,9 @@ internal sealed class DocumentPageStyles : IDisposable
     public DocumentStories Stories { get; }
     public DocumentLineNumbering? LineNumbering { get; private set; }
 
-    public DocumentPageStyles(IMemoryBudget budget, ConversionContext context)
+    public DocumentPageStyles(bool gutterAtTop, IMemoryBudget budget, ConversionContext context)
     {
+        this.gutterAtTop = gutterAtTop;
         this.context = context;
         Stories = new(budget, context);
         memory = context.Reserve(budget, 0);
@@ -151,11 +159,15 @@ internal sealed class DocumentPageStyles : IDisposable
         var effective = (standard ?? new()).Overlay(patch);
         var page = new PageGeometry(effective.Width ?? 12240, effective.Height ?? 15840, effective.Left ?? 1440, effective.Right ?? 1440,
             effective.Top ?? 1440, effective.Bottom ?? 1440, effective.Landscape ?? false, effective.NumberFormat ?? "decimal", effective.Vertical, effective.Columns ?? DocumentColumns.Single)
-        { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve() };
+        { HeaderLayout = effective.Header?.Resolve(), FooterLayout = effective.Footer?.Resolve(),
+            Gutter = effective.Gutter ?? 0, GutterAtTop = gutterAtTop, RightGutter = effective.RightGutter == true };
         if (page.Width is < 1 or > 31680 || page.Height is < 1 or > 31680)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Page dimensions exceed Word's positive 22-inch range."); }
         if ((long)page.Left + page.Right >= page.Width || (long)page.Top + page.Bottom >= page.Height)
         { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Invalid("Page margins leave no positive body area."); }
+        var bindingMargin = page.GutterAtTop ? page.Top : page.RightGutter ? page.Right : page.Left;
+        if (page.Gutter > bindingMargin)
+        { context.Part = patch.SourcePart ?? standard?.SourcePart ?? context.Part; context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A page gutter exceeds its physical binding margin and cannot retain both gutter width and native geometry."); }
         return page;
     }
 

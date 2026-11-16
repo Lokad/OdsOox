@@ -14,6 +14,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private string? characterCompression;
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
+    public bool GutterAtTop => gutterAtTop == true;
     public bool Any => (seen & ~Property.RelativeTabs) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)

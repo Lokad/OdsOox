@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.4">
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:line-height="14pt"/><style:text-properties fo:font-family="Times New Roman" fo:font-size="12pt"/></style:default-style>
+    <style:default-page-layout><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="72pt" style:margin-gutter="18pt"/></style:default-page-layout>
+  </office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="First"><style:page-layout-properties fo:margin-left="90pt"><style:columns fo:column-count="2"><style:column style:rel-width="1*"/><style:column style:rel-width="2*"/></style:columns></style:page-layout-properties></style:page-layout>
+    <style:page-layout style:name="Small"><style:page-layout-properties style:margin-gutter="9pt"/></style:page-layout>
+    <style:page-layout style:name="Reset"><style:page-layout-properties style:margin-gutter="0pt"/></style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="A" style:page-layout-name="First"/>
+    <style:master-page style:name="B" style:page-layout-name="Small"/>
+    <style:master-page style:name="C" style:page-layout-name="Reset"/>
+  </office:master-styles>
+</office:document-styles>

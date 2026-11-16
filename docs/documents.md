@@ -24,7 +24,7 @@ sets to one linked native DOCX settings part:
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
 | `AddParaTableSpacing` | Paragraph/table spacing compatibility, through `doNotUseHTMLParagraphAutoSpacing` |
-| `GutterAtTop` | Place a gutter at the top; no gutter width is invented |
+| `GutterAtTop` | Place declared page gutters at the top; omitted widths stay zero |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
@@ -305,7 +305,16 @@ not select it. Paragraph/table master assignments start pages, even for the same
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.
-Dimensions fit Word’s 22-inch/twip limits; column count is at most 32,767.
+Dimensions fit the 22-inch/twip limits. Native column counts are at most 32,767; Word's editor
+supports at most 45. Unequal columns include the [explicit count Word requires](https://learn.microsoft.com/en-us/openspecs/office_standards/ms-oi29500/ef7027d4-e05d-473b-8777-dcc2aee91935).
+
+ODF 1.4 `style:margin-gutter` and the legacy `loext:margin-gutter` are included in stored physical
+margins. Native base margins subtract that width, preserving the body area and text columns.
+Page defaults inherit independently; zero clears the gutter. Page writing direction selects the
+side; `GutterAtTop` takes precedence. Unsupported page text flow still requires loss permission.
+The nonnegative width must fit the physical binding margin and the native 22-inch range.
+Weighted column ratios compile to fixed native widths; later margin/gutter edits can resize
+them differently from the source.
 
 Named sections retain bookmark ranges and region links. Equal columns/gaps or positive weighted
 columns/adjacent indents become sequential native sections. Nested unstyled sections use one column

@@ -43,7 +43,8 @@ public static class ContentExpectations
             if (intent.TryGetProperty("revisions", out var revisions)) { errors.AddRange(DocumentRevisionHistory.Check(packagePath, revisions)); }
             if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
             if (intent.TryGetProperty("collapsedBorders", out var collapsedBorders)) { errors.AddRange(CollapsedBorderExpectations.Check(packagePath, collapsedBorders)); }
-            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _) || intent.TryGetProperty("documentSettings", out _) || intent.TryGetProperty("collapsedBorders", out _);
+            if (intent.TryGetProperty("gutterGeometry", out var gutters)) { errors.AddRange(PageGutterExpectations.Check(packagePath, gutters)); }
+            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _) || intent.TryGetProperty("documentSettings", out _) || intent.TryGetProperty("collapsedBorders", out _) || intent.TryGetProperty("gutterGeometry", out _);
             if (intent.TryGetProperty("paragraphs", out _) || !separate) { CheckDocument(intent); }
         }
         else

@@ -39,7 +39,11 @@ internal static class WordSectionWriter
         var top = page.Top + (hasHeader ? page.HeaderLayout?.Height ?? 0 : 0);
         var bottom = page.Bottom + (hasFooter ? page.FooterLayout?.Height ?? 0 : 0);
         if ((long)top + bottom >= page.Height) { context.Invalid("Headers, footers and page margins leave no positive body height."); }
-        foreach (var (name, value) in new[] { ("top", top), ("right", page.Right), ("bottom", bottom), ("left", page.Left), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", 0) })
+        // ODF stores the gutter inside the physical margin; Word adds it to a base margin.
+        var nativeTop = top - (page.GutterAtTop ? page.Gutter : 0);
+        var nativeLeft = page.Left - (!page.GutterAtTop && !page.RightGutter ? page.Gutter : 0);
+        var nativeRight = page.Right - (!page.GutterAtTop && page.RightGutter ? page.Gutter : 0);
+        foreach (var (name, value) in new[] { ("top", nativeTop), ("right", nativeRight), ("bottom", bottom), ("left", nativeLeft), ("header", hasHeader ? page.Top : 0), ("footer", hasFooter ? page.Bottom : 0), ("gutter", page.Gutter) })
         { await Attribute(name, value).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (lineNumbers?.Enabled == true)
@@ -70,6 +74,8 @@ internal static class WordSectionWriter
             BigInteger total = 0;
             foreach (var column in columns.Weights) { context.CancellationToken.ThrowIfCancellationRequested(); total += WeightUnits(column.Weight); }
             await DocxWriter.Attribute(writer, "equalWidth", "0").ConfigureAwait(false);
+            // Word requires this even for unequal columns, contrary to the base standard.
+            await Attribute("num", columns.Count).ConfigureAwait(false);
             BigInteger cumulative = 0;
             var consumed = 0;
             for (var index = 0; index < columns.Weights.Length; index++)
@@ -92,6 +98,7 @@ internal static class WordSectionWriter
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
         if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", section.FirstPage && bindings.First ? "1" : "0").ConfigureAwait(false); }
+        if (page.RightGutter) { await DocxWriter.Value(writer, "rtlGutter", "1").ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Attribute(string name, int value) => DocxWriter.Attribute(writer, name, value.ToString(CultureInfo.InvariantCulture));
         void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Text columns cannot fit the page body at native twip precision.");
