@@ -107,6 +107,13 @@ internal sealed class SpreadsheetStyles : IDisposable
     public SpreadsheetNumberFormats Numbers { get; }
     public SpreadsheetPrintStyles Printing { get; }
     public SpreadsheetConditions Conditions { get; }
+    public DocumentTheme? Theme { get; private set; }
+    private bool themeSeen;
+    public async Task ReadThemeAsync(XmlPart xml)
+    {
+        if (themeSeen) { context.Invalid("A document theme is duplicated."); }
+        themeSeen = true; Theme = await DocumentTheme.ReadAsync(xml, Retain, context).ConfigureAwait(false);
+    }
 
     public SpreadsheetStyles(IMemoryBudget budget, ConversionContext context)
     {

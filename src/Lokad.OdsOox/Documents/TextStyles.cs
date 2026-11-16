@@ -261,6 +261,13 @@ internal sealed class TextStyles : IDisposable
     private bool hasTabOrigin;
     public bool RelativeTabs { get; private set; } = true;
     public int? DefaultTabStop { get; private set; }
+    public DocumentTheme? Theme { get; private set; }
+    private bool themeSeen;
+    public async Task ReadThemeAsync(XmlPart xml)
+    {
+        if (themeSeen) { context.Invalid("A document theme is duplicated."); }
+        themeSeen = true; Theme = await DocumentTheme.ReadAsync(xml, characters => Admit(characters), context).ConfigureAwait(false);
+    }
     public void SetDefaultTabStop(int value) => DefaultTabStop = value;
     public void SetRelativeTabs(bool value) => declaredRelativeTabs = value;
     public void AdmitTabStorage() => Retain(512);

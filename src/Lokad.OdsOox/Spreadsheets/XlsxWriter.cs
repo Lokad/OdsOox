@@ -484,6 +484,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false);
         }
         await rdf.WritePartsAsync(WritePartAsync).ConfigureAwait(false);
+        if (styles.Theme is { } theme) { await WritePartAsync("xl/theme/theme1.xml", theme.WriteAsync).ConfigureAwait(false); }
         await WritePartAsync("xl/_rels/workbook.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
@@ -493,6 +494,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await Relationship(writer, "rId" + Invariant(index), "worksheet", "worksheets/sheet" + Invariant(index) + ".xml").ConfigureAwait(false);
             }
             await Relationship(writer, "rIdStyles", "styles", "styles.xml").ConfigureAwait(false);
+            if (styles.Theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
@@ -526,6 +528,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await Override("/xl/workbook.xml", "sheet").ConfigureAwait(false);
             await Override("/xl/styles.xml", "styles").ConfigureAwait(false);
             await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
+            if (styles.Theme is not null) { await DocumentTheme.WriteContentTypeAsync(writer, "xl").ConfigureAwait(false); }
             foreach (var part in properties.Parts)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

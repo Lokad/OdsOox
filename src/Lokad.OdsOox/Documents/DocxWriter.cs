@@ -202,12 +202,14 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }).ConfigureAwait(false);
         }
         await rdf.WritePartsAsync(WritePartAsync).ConfigureAwait(false);
+        if (styles.Theme is { } theme) { await WritePartAsync("word/theme/theme1.xml", theme.WriteAsync).ConfigureAwait(false); }
         await WritePartAsync("word/_rels/document.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             if (styles.HasFontHints) { await RelationshipAsync(writer, "fontTable", "fontTable", "fontTable.xml").ConfigureAwait(false); }
+            if (styles.Theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
             if (HasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
             if (notes.Footnotes) { await RelationshipAsync(writer, "footnotes", "footnotes", "footnotes.xml").ConfigureAwait(false); }
@@ -249,6 +251,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-package.relationships+xml").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
+            if (styles.Theme is not null) { await DocumentTheme.WriteContentTypeAsync(writer, "word").ConfigureAwait(false); }
             foreach (var part in properties.Parts)
             {
                 await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);

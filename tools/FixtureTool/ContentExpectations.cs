@@ -42,6 +42,7 @@ public static class ContentExpectations
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
+            Formatting("themePalette", () => ThemePaletteExpectations.Check(packagePath, intent.GetProperty("themePalette")));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
             void Formatting(string property, Func<IReadOnlyList<string>> check)
@@ -74,6 +75,7 @@ public static class ContentExpectations
             Feature("variableFields", _ => VariableExpectations.Check(packagePath, intent));
             Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
             Feature("images", _ => DocumentPictures.Check(packagePath, intent));
+            Feature("themePalette", value => ThemePaletteExpectations.Check(packagePath, value));
             Feature("labels", value => DocumentNumbering.Labels(packagePath).SequenceEqual(value.EnumerateArray().Select(l => l.GetString()))
                 ? [] : ["Native list labels/counters/levels differ."]);
             CheckDocument(intent, hasFeature);

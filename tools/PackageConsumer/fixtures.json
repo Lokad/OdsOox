@@ -877,6 +877,20 @@
     ]
   },
   {
+    "name": "theme-palettes-sheet",
+    "family": "ods",
+    "source": "tests/fixtures/features/theme-palettes.ods.xml",
+    "expectations": "tests/fixtures/features/theme-palettes-expectations.json",
+    "intents": ["content", "formatting", "palette"]
+  },
+  {
+    "name": "theme-palettes-text",
+    "family": "odt",
+    "source": "tests/fixtures/features/theme-palettes.odt.xml",
+    "expectations": "tests/fixtures/features/theme-palettes-expectations.json",
+    "intents": ["content", "formatting", "palette"]
+  },
+  {
     "name": "svg-images-sheet",
     "family": "ods",
     "source": "tests/fixtures/features/svg-images.ods.xml",

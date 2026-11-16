@@ -49,6 +49,7 @@ Names below use the suffix `.ods.xml`.
 | print-headers | Left/center/right rich text/fields, first/even variants and body reservations |
 | pictures | Original media, live drawing bindings, placement/order, anchors, mirrors and alternative metadata |
 | svg-images | Author-ordered SVG/raster alternatives, per-frame fallbacks, repeats, opacity and independent cell/image intents; separate `svg-images-expectations.json` |
+| theme-palettes | Twelve named RGB roles, Unicode palette names and independent scalar/font/palette bindings; separate `theme-palettes-expectations.json` |
 | image-opacity | Inherited/default/fractional opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | comments | Note authors/text/fonts, empty/repeated attachments, VML geometry and visibility |
 | validation | Literal numeric/text-length rules, prompts/actions, repeated blank bindings and unchanged invalid data |
@@ -83,6 +84,7 @@ Names below use the suffix `.odt.xml`.
 | small-caps | Original character case, independent small-cap/normal policies, inherited paragraph/character styles and nested resets; separate `small-caps-expectations.json` |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
 | svg-images | SVG-only and authored raster fallbacks in body/repeated/header/note pictures; separate content/image intents in `svg-images-expectations.json` |
+| theme-palettes | Twelve named RGB roles and independent paragraph/font/palette bindings; separate `theme-palettes-expectations.json` |
 | image-opacity | Default/named/automatic opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | headings | Actual outline levels, numbering/counters, keep flags and distinct style-assignment metadata |
 | pages | Master/page assignments, geometry, breaks, columns/restoration, numbering and region links |

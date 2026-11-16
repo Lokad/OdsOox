@@ -1,0 +1,368 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Palette",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "dark1"
+        },
+        "B1": {
+          "type": "string",
+          "value": "#132435"
+        },
+        "C1": {
+          "type": "number",
+          "value": "42"
+        },
+        "A2": {
+          "type": "string",
+          "value": "light1"
+        },
+        "B2": {
+          "type": "string",
+          "value": "#F1E2D3"
+        },
+        "C2": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "A3": {
+          "type": "string",
+          "value": "dark2"
+        },
+        "B3": {
+          "type": "string",
+          "value": "#243546"
+        },
+        "C3": {
+          "type": "string",
+          "value": "original"
+        },
+        "A4": {
+          "type": "string",
+          "value": "light2"
+        },
+        "B4": {
+          "type": "string",
+          "value": "#E2D3C4"
+        },
+        "A5": {
+          "type": "string",
+          "value": "accent1"
+        },
+        "B5": {
+          "type": "string",
+          "value": "#A12345"
+        },
+        "A6": {
+          "type": "string",
+          "value": "accent2"
+        },
+        "B6": {
+          "type": "string",
+          "value": "#23A145"
+        },
+        "A7": {
+          "type": "string",
+          "value": "accent3"
+        },
+        "B7": {
+          "type": "string",
+          "value": "#2345A1"
+        },
+        "A8": {
+          "type": "string",
+          "value": "accent4"
+        },
+        "B8": {
+          "type": "string",
+          "value": "#A14523"
+        },
+        "A9": {
+          "type": "string",
+          "value": "accent5"
+        },
+        "B9": {
+          "type": "string",
+          "value": "#45A123"
+        },
+        "A10": {
+          "type": "string",
+          "value": "accent6"
+        },
+        "B10": {
+          "type": "string",
+          "value": "#4523A1"
+        },
+        "A11": {
+          "type": "string",
+          "value": "hyperlink"
+        },
+        "B11": {
+          "type": "string",
+          "value": "#1234AB"
+        },
+        "A12": {
+          "type": "string",
+          "value": "followed-hyperlink"
+        },
+        "B12": {
+          "type": "string",
+          "value": "#AB3412"
+        }
+      }
+    },
+    "formatting": {
+      "sheet": "Palette",
+      "fontFaces": [
+        {
+          "cell": "B1",
+          "color": "FF132435",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B2",
+          "color": "FFF1E2D3",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B3",
+          "color": "FF243546",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B4",
+          "color": "FFE2D3C4",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B5",
+          "color": "FFA12345",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B6",
+          "color": "FF23A145",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B7",
+          "color": "FF2345A1",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B8",
+          "color": "FFA14523",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B9",
+          "color": "FF45A123",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B10",
+          "color": "FF4523A1",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B11",
+          "color": "FF1234AB",
+          "font": "Arial",
+          "size": 10
+        },
+        {
+          "cell": "B12",
+          "color": "FFAB3412",
+          "font": "Arial",
+          "size": 10
+        }
+      ]
+    },
+    "palette": {
+      "themePalette": {
+        "name": "Palette _x0041_ 🧮",
+        "schemeName": "Authored & colors",
+        "colors": [
+          "132435",
+          "F1E2D3",
+          "243546",
+          "E2D3C4",
+          "A12345",
+          "23A145",
+          "2345A1",
+          "A14523",
+          "45A123",
+          "4523A1",
+          "1234AB",
+          "AB3412"
+        ]
+      }
+    }
+  },
+  "documents": {
+    "content": {
+      "storedParagraphs": [
+        "Original colors",
+        "dark1 #132435",
+        "light1 #F1E2D3",
+        "dark2 #243546",
+        "light2 #E2D3C4",
+        "accent1 #A12345",
+        "accent2 #23A145",
+        "accent3 #2345A1",
+        "accent4 #A14523",
+        "accent5 #45A123",
+        "accent6 #4523A1",
+        "hyperlink #1234AB",
+        "followed-hyperlink #AB3412"
+      ]
+    },
+    "formatting": {
+      "runFormatting": [
+        {
+          "text": "dark1 #132435",
+          "color": "132435",
+          "size": 20
+        },
+        {
+          "text": "light1 #F1E2D3",
+          "color": "F1E2D3",
+          "size": 20
+        },
+        {
+          "text": "dark2 #243546",
+          "color": "243546",
+          "size": 20
+        },
+        {
+          "text": "light2 #E2D3C4",
+          "color": "E2D3C4",
+          "size": 20
+        },
+        {
+          "text": "accent1 #A12345",
+          "color": "A12345",
+          "size": 20
+        },
+        {
+          "text": "accent2 #23A145",
+          "color": "23A145",
+          "size": 20
+        },
+        {
+          "text": "accent3 #2345A1",
+          "color": "2345A1",
+          "size": 20
+        },
+        {
+          "text": "accent4 #A14523",
+          "color": "A14523",
+          "size": 20
+        },
+        {
+          "text": "accent5 #45A123",
+          "color": "45A123",
+          "size": 20
+        },
+        {
+          "text": "accent6 #4523A1",
+          "color": "4523A1",
+          "size": 20
+        },
+        {
+          "text": "hyperlink #1234AB",
+          "color": "1234AB",
+          "size": 20
+        },
+        {
+          "text": "followed-hyperlink #AB3412",
+          "color": "AB3412",
+          "size": 20
+        }
+      ],
+      "fontFaces": [
+        {
+          "text": "dark1 #132435",
+          "font": "Arial"
+        },
+        {
+          "text": "light1 #F1E2D3",
+          "font": "Arial"
+        },
+        {
+          "text": "dark2 #243546",
+          "font": "Arial"
+        },
+        {
+          "text": "light2 #E2D3C4",
+          "font": "Arial"
+        },
+        {
+          "text": "accent1 #A12345",
+          "font": "Arial"
+        },
+        {
+          "text": "accent2 #23A145",
+          "font": "Arial"
+        },
+        {
+          "text": "accent3 #2345A1",
+          "font": "Arial"
+        },
+        {
+          "text": "accent4 #A14523",
+          "font": "Arial"
+        },
+        {
+          "text": "accent5 #45A123",
+          "font": "Arial"
+        },
+        {
+          "text": "accent6 #4523A1",
+          "font": "Arial"
+        },
+        {
+          "text": "hyperlink #1234AB",
+          "font": "Arial"
+        },
+        {
+          "text": "followed-hyperlink #AB3412",
+          "font": "Arial"
+        }
+      ]
+    },
+    "palette": {
+      "themePalette": {
+        "name": "Palette _x0041_ 🧮",
+        "schemeName": "Authored & colors",
+        "colors": [
+          "132435",
+          "F1E2D3",
+          "243546",
+          "E2D3C4",
+          "A12345",
+          "23A145",
+          "2345A1",
+          "A14523",
+          "45A123",
+          "4523A1",
+          "1234AB",
+          "AB3412"
+        ]
+      }
+    }
+  }
+}

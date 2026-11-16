@@ -1,0 +1,124 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Sheet" style:family="table" style:master-page-name="Master" />
+    <style:style style:name="Column" style:family="table-column">
+      <style:table-column-properties style:column-width="1.8in" />
+    </style:style>
+    <style:style style:name="Row" style:family="table-row">
+      <style:table-row-properties style:row-height=".25in" style:use-optimal-row-height="false" />
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Palette" table:style-name="Sheet" table:print-ranges="Palette.A1:Palette.C12">
+        <table:table-column table:style-name="Column" table:number-columns-repeated="3" />
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>dark1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color0">
+            <text:p>#132435</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42">
+            <text:p>42</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>light1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color1">
+            <text:p>#F1E2D3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true">
+            <text:p>TRUE</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>dark2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color2">
+            <text:p>#243546</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>original</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>light2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color3">
+            <text:p>#E2D3C4</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>accent1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color4">
+            <text:p>#A12345</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>accent2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color5">
+            <text:p>#23A145</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>accent3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color6">
+            <text:p>#2345A1</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>accent4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color7">
+            <text:p>#A14523</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>accent5</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color8">
+            <text:p>#45A123</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>accent6</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color9">
+            <text:p>#4523A1</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>hyperlink</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color10">
+            <text:p>#1234AB</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell office:value-type="string">
+            <text:p>followed-hyperlink</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" table:style-name="Color11">
+            <text:p>#AB3412</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

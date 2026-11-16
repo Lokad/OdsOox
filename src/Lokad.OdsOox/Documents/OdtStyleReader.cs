@@ -64,6 +64,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (xml.Is(Style, "page-layout") ? container != "automatic-styles" : container != "styles" || !document) { context.Invalid("A page layout is outside its declared style scope."); }
                 await Pages().ReadLayoutAsync(xml, scope).ConfigureAwait(false);
             }
+            else if (document && container == "styles" && xml.Is(DocumentTheme.SourceNamespace, "theme")) { await styles.ReadThemeAsync(xml).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
                 xml.Unsupported("This document style family or layout has no preservation mapping.");

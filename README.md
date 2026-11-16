@@ -11,6 +11,8 @@ limited support profile; it does not promise universal Office compatibility or v
 | ODS → XLSX | Typed cells, styles, formulas and names, merges, print/view settings, protection, PNG/JPEG/SVG pictures, notes, validation, filters and properties | [Spreadsheet profile](docs/spreadsheets.md) |
 | ODT → DOCX | Styled text and document structure; pictures, notes, comments, tracked insertions/deletions, fields, properties and tables of contents | [Document profile](docs/documents.md) |
 
+Both families preserve [document properties and complete theme color palettes](docs/properties.md).
+
 ## Use the library
 
 Supply a host implementation of `IMemoryBudget` and an `IConversionDiagnosticSink`.

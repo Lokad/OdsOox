@@ -15,6 +15,7 @@
   sections, headers/footers, notes, comments, fields, properties, variables/sequences and tables of contents.
 - SVG images retain encoded bytes and authored raster alternatives through native SVG bindings;
   conversion does not rasterize them.
+- Complete producer theme palettes retain names and twelve RGB roles in linked native theme parts.
 - Authored fixtures, independent semantic checks, reference comparisons, benchmark tooling
   and isolated local-package verification cover the declared profiles.
 - Broader format coverage, reference package equality and visual parity remain incomplete.

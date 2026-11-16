@@ -1,4 +1,4 @@
-# Document properties
+# Properties and theme palettes
 
 Both converters read optional `meta.xml` and write linked OOXML core, application and custom
 property parts. Absent metadata creates no property parts. Conversion preserves saved values;
@@ -53,3 +53,16 @@ preserve source RDF terms and identify their target counterparts; the ODF classe
 source meaning. Literal/element metadata, fragments, other resources, base overrides and other
 RDF serializations require diagnosed omission. Malformed XML/known resource-property structure
 fails in either policy. RDFa and general RDF interpretation remain outside the profile.
+
+## Theme palettes
+
+Both converters preserve a complete `loext:theme` color palette from `styles.xml` named styles.
+The theme and palette names and twelve RGB roles map to the live native theme part. An omitted
+optional color value means black, matching the producer's default. Color order
+and hexadecimal case do not change meaning. Duplicate identities and malformed colors fail;
+incomplete palettes and richer theme components require diagnosed loss permission.
+
+This maps the palette, not theme-linked formatting. Explicit source fonts/colors stay explicit.
+Native themes require font/effect sections: typefaces remain empty and the unused style matrix
+uses simple placeholder-color paint. These sections introduce no source font/effect definitions.
+New-object styling and general theme editing/rendering equivalence remain unqualified.

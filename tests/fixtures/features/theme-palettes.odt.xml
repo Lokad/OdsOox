@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:automatic-styles />
+  <office:body>
+    <office:text>
+      <text:p text:style-name="Start">Original colors</text:p>
+      <text:p text:style-name="Color0">dark1 #132435</text:p>
+      <text:p text:style-name="Color1">light1 #F1E2D3</text:p>
+      <text:p text:style-name="Color2">dark2 #243546</text:p>
+      <text:p text:style-name="Color3">light2 #E2D3C4</text:p>
+      <text:p text:style-name="Color4">accent1 #A12345</text:p>
+      <text:p text:style-name="Color5">accent2 #23A145</text:p>
+      <text:p text:style-name="Color6">accent3 #2345A1</text:p>
+      <text:p text:style-name="Color7">accent4 #A14523</text:p>
+      <text:p text:style-name="Color8">accent5 #45A123</text:p>
+      <text:p text:style-name="Color9">accent6 #4523A1</text:p>
+      <text:p text:style-name="Color10">hyperlink #1234AB</text:p>
+      <text:p text:style-name="Color11">followed-hyperlink #AB3412</text:p>
+    </office:text>
+  </office:body>
+</office:document-content>

@@ -39,6 +39,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
             }
             else if (container == "automatic-styles" && xml.Is(Style, "page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, false).ConfigureAwait(false); }
             else if (container == "styles" && xml.Is(Style, "default-page-layout")) { await styles.Printing.ReadLayoutAsync(xml, stylesDocument, true).ConfigureAwait(false); }
+            else if (stylesDocument && container == "styles" && xml.Is(DocumentTheme.SourceNamespace, "theme")) { await styles.ReadThemeAsync(xml).ConfigureAwait(false); }
             else if (container == "master-styles" && xml.Is(Style, "master-page")) { await styles.Printing.ReadMasterAsync(xml, stylesDocument).ConfigureAwait(false); }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {

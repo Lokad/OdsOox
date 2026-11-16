@@ -285,6 +285,18 @@ larger source fixture. Both source importers lose repeated drawing occurrences. 
 retain the authored selection and all repeats. Original raster/vector payloads, SDK validity and
 rendered vector paths are checked separately; general SVG, Excel and pixel parity remain unqualified.
 
+Producer theme palettes retain their names and twelve RGB roles in Calc and Writer, including the
+producer's black default for an omitted color value. A palette-only counterexample changes the live
+palette while matching the original page pixels; independent palette checks detect that change.
+Adding/removing the palette leaves the tested explicit fonts/colors and pixels unchanged. This does
+not qualify theme-linked formatting or new-object styling. Reference exports escape literal
+`_x0041_` in the theme name as `_x005F_x0041_`; reimport exposes that changed name, although the
+native attribute is an ordinary XML string. Full palette checks retain this failure separately
+from the correctly retained RGB roles. `loext:theme` is outside the published ODF
+grammar. The pinned vendor grammar has an unrelated duplicate-attribute compilation error; unchanged
+vendor palette definitions validate the theme subtree separately from a core-only style projection.
+Neither component check establishes validity of the complete extended source under published ODF.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.
