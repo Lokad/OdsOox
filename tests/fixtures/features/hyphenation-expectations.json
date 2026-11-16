@@ -9,6 +9,7 @@
       "Internationalization interoperability documentation consideration representation hyphenation.",
       "Internationalization interoperability documentation consideration representation hyphenation.",
       "Internationalization interoperability documentation consideration representation hyphenation."
-    ]}
+    ]},
+    "ladder": {"documentSettings":{"consecutiveHyphenLimit":2}}
   }
 }

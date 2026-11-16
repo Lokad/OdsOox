@@ -29,6 +29,13 @@ public static class DocumentSettingExpectations
                 { errors.Add("The native compatibility mode differs."); }
                 continue;
             }
+            if (property.Name == "consecutiveHyphenLimit")
+            {
+                var value = (string?)Single(root, "consecutiveHyphenLimit")?.Attribute(w + "val") ?? "0";
+                if (!int.TryParse(value, System.Globalization.NumberStyles.AllowLeadingSign, System.Globalization.CultureInfo.InvariantCulture, out var count)
+                    || count < 0 || count != property.Value.GetInt32()) { errors.Add("The consecutive hyphenation limit differs."); }
+                continue;
+            }
             if (property.Name == "showRevisionChanges")
             {
                 var node = Single(root, "revisionView"); var expected = property.Value.GetBoolean();

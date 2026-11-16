@@ -290,6 +290,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 if (mode is not ("none" or "ideograph-alpha")) { context.Invalid("The paragraph text-autospace mode is invalid."); }
                 format = format with { AutoSpace = mode is "ideograph-alpha" };
             }
+            else if (reader.NamespaceURI == Fo && name == "hyphenation-ladder-count")
+            { format = format with { ConsecutiveHyphenLimit = ReadHyphenationLadderCount(value) }; }
             else if (reader.NamespaceURI == Style && name == "writing-mode")
             {
                 var mode = value.AsSpan().Trim(" \t\r\n");
@@ -381,6 +383,20 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         if (before && after) { context.Invalid("Break-before and break-after cannot share one paragraph property element."); }
         return format;
+    }
+
+    private int ReadHyphenationLadderCount(string value)
+    {
+        var token = value.AsSpan().Trim(" \t\r\n");
+        if (token.SequenceEqual("no-limit")) { return 0; }
+        if (!token.IsEmpty && token[0] == '+') { token = token[1..]; }
+        if (token.IsEmpty || token.IndexOfAnyExceptInRange('0', '9') >= 0)
+        { context.Invalid("A hyphenation ladder count requires no-limit or a positive integer."); }
+        token = token.TrimStart('0');
+        if (token.IsEmpty) { context.Invalid("A finite hyphenation ladder count must be positive."); }
+        if (!ushort.TryParse(token, NumberStyles.None, CultureInfo.InvariantCulture, out var count))
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The hyphenation ladder count exceeds the native 65535-line bound."); }
+        return count;
     }
 
     private WordLineSpacing? ReadLineSpacing(XmlReader reader)

@@ -68,7 +68,7 @@ Names below use the suffix `.odt.xml`.
 | tables | Grids, merges/coverage, repeats, rich content, adjacent/nested tables and lists |
 | table-cascade | Per-property cell/row/column/default lookup, empty declarations and explicit resets |
 | document-links | Exact clickable extents, resolved destinations, bookmark ranges/remapping and repeated identities |
-| hyphenation | Independent document/paragraph masks, inherited enabling and resets, with separate `hyphenation-expectations.json` and unchanged stored text |
+| hyphenation | Independent document/paragraph masks, inherited enabling/resets and a uniform consecutive-line limit; separate policy, limit and stored-text intents |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
 | image-opacity | Default/named/automatic opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | headings | Actual outline levels, numbering/counters, keep flags and distinct style-assignment metadata |

@@ -105,6 +105,7 @@ internal sealed record WordParagraphFormat
     public bool? ForbiddenLineBreaks { get; init; }
     public bool? HangingPunctuation { get; init; }
     public bool? Hyphenate { get; init; }
+    public int? ConsecutiveHyphenLimit { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
@@ -131,6 +132,7 @@ internal sealed record WordParagraphFormat
         ForbiddenLineBreaks = child.ForbiddenLineBreaks ?? ForbiddenLineBreaks,
         HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
         Hyphenate = child.Hyphenate ?? Hyphenate,
+        ConsecutiveHyphenLimit = child.ConsecutiveHyphenLimit ?? ConsecutiveHyphenLimit,
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
@@ -214,6 +216,21 @@ internal sealed class TextStyles : IDisposable
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
     public bool HasFontHints => fontHints.Count != 0;
     public bool AutomaticHyphenation { get; private set; }
+    private int? observedHyphenLimit;
+    private bool declaredHyphenLimit, conflictingHyphenLimits;
+    public int? ConsecutiveHyphenLimit => declaredHyphenLimit && !conflictingHyphenLimits ? observedHyphenLimit : null;
+    public void ObserveHyphenation(WordParagraphFormat paragraph)
+    {
+        if (paragraph.Hyphenate != true && paragraph.ConsecutiveHyphenLimit is null) { return; }
+        declaredHyphenLimit |= paragraph.ConsecutiveHyphenLimit is not null;
+        var limit = paragraph.ConsecutiveHyphenLimit ?? 0;
+        if (observedHyphenLimit is null) { observedHyphenLimit = limit; }
+        else if (observedHyphenLimit != limit && !conflictingHyphenLimits)
+        {
+            conflictingHyphenLimits = true;
+            context.Unsupported("Different paragraph hyphenation ladder counts have no single document-wide native mapping; the consecutive-line limit is omitted.");
+        }
+    }
     private long retained;
     private bool? declaredRelativeTabs;
     private bool hasTabOrigin;

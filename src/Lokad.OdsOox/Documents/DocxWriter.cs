@@ -12,7 +12,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     private const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
     internal const int MaximumBaselineHalfPoints = 3168;
-    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.HasTextOpacity || revisions.TrackChanges is not null;
+    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -175,6 +175,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 if (revisions.TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (styles.AutomaticHyphenation) { await Value(writer, "autoHyphenation", "1").ConfigureAwait(false); }
+                if (styles.ConsecutiveHyphenLimit is { } hyphenLimit) { await Value(writer, "consecutiveHyphenLimit", Invariant(hyphenLimit)).ConfigureAwait(false); }
                 if (pages.Stories.Even) { await Value(writer, "evenAndOddHeaders", "1").ConfigureAwait(false); }
                 await settings.WriteTypographyAsync(writer).ConfigureAwait(false);
                 foreach (var endnote in new[] { false, true })

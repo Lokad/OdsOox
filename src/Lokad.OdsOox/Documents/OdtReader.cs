@@ -335,6 +335,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task EmptyParagraphAsync(XmlWriter writer, WordStyleFormat cell)
     {
         var format = styles.Default.Overlay(cell); format.ValidateTabDelimiters(context);
+        styles.ObserveHyphenation(format.Paragraph);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
             styles.Default.Paragraph, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
@@ -385,6 +386,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             { context.Unsupported("Historical formatting at this terminal deletion has no qualified native mapping; current paragraph properties are retained."); }
             continuation = current;
         }
+        styles.ObserveHyphenation(continuation.Format.Paragraph);
         await continuation.StartAsync(writer, revision, true, context).ConfigureAwait(false);
         if (columnBreak)
         {

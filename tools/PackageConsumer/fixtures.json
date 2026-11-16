@@ -744,7 +744,7 @@
     "family": "odt",
     "source": "tests/fixtures/features/hyphenation.odt.xml",
     "expectations": "tests/fixtures/features/hyphenation-expectations.json",
-    "intents": ["hyphenation", "content"]
+    "intents": ["hyphenation", "content", "ladder"]
   },
   {
     "name": "document-insertions",

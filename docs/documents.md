@@ -93,9 +93,14 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
 Automatic hyphenation supports paragraph-style `fo:hyphenate`, inheritance and explicit resets in
-all text stories. Unselected paragraphs remain disabled when another style enables it. Character,
-table and list-label policies, character-count limits and other hyphenation controls require loss
-permission. Readers choose break positions using their language dictionaries; stored text is retained.
+all text stories. Unselected paragraphs remain disabled when another style enables it.
+`fo:hyphenation-ladder-count` retains `no-limit` or positive counts through 65,535 lines.
+Word stores one limit per document: used declared policies and enabled paragraphs must agree.
+Conflicts require loss permission and omit the global limit; an enabled paragraph without a declared
+count requires no limit. Unused styles do not select a document policy, and their per-style limits
+have no independent native storage. Character, table and list-label policies, character-count limits
+and other hyphenation controls require loss permission. Readers choose break positions using their
+language dictionaries; stored text is retained.
 
 Line numbering supports left decimal labels, intervals 1–100, offsets up to 22 inches, continuous
 or per-page restarts, and a named character style. Paragraph inclusion inherits with explicit resets.

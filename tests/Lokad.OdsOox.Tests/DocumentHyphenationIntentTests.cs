@@ -4,11 +4,33 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
-public sealed class DocumentHyphenationIntentFixture() : SemanticFeatureFixture("hyphenation.odt.xml", "features/hyphenation-expectations.json", ["hyphenation", "content"]) { }
+public sealed class DocumentHyphenationIntentFixture() : SemanticFeatureFixture("hyphenation.odt.xml", "features/hyphenation-expectations.json", ["hyphenation", "content", "ladder"]) { }
 
 public sealed class DocumentHyphenationIntentTests(DocumentHyphenationIntentFixture fixture) : IClassFixture<DocumentHyphenationIntentFixture>
 {
     private static readonly XNamespace W = TextDocumentConversionTests.W;
+
+    [Fact]
+    public Task ConsecutiveLineLimitsHaveIntentIndependentOfStoredTextAndParagraphMasks() => fixture.WithCopyAsync((path, expected) =>
+    { Assert.Empty(ContentExpectations.Check(path, expected, "ladder")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "hyphenation")); });
+
+    [Theory]
+    [InlineData("value")] [InlineData("remove")] [InlineData("live")]
+    public async Task SchemaValidGlobalLimitChangesCannotHideBehindIntactTextAndMasks(string mutation)
+    {
+        using var stream = new MemoryStream(); stream.Write(fixture.CopyOutput());
+        if (mutation == "live") { NativeDocumentMutation.Redirect(stream, "settings.xml", "live-settings.xml", "settings"); }
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true))
+        {
+            var part = mutation == "live" ? "word/live-settings.xml" : "word/settings.xml";
+            var xml = TextDocumentConversionTests.Read(zip, part); var limit = xml.Descendants(W + "consecutiveHyphenLimit").Single();
+            if (mutation == "remove") { limit.Remove(); } else { limit.SetAttributeValue(W + "val", "1"); }
+            Write(zip, part, xml);
+        }
+        var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/hyphenation-expectations.json");
+        await DocumentOutputAssertions.Inspect(stream.ToArray(), path =>
+        { Assert.NotEmpty(ContentExpectations.Check(path, expected, "ladder")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "hyphenation")); });
+    }
 
     [Fact]
     public Task IndependentHyphenationIntentDoesNotDependOnStoredText() => fixture.WithCopyAsync((path, expected) =>
