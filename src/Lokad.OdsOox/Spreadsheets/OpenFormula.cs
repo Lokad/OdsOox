@@ -58,7 +58,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (frame.Mapped is { } call)
                 {
                     mappedFunctions--;
-                    var expression = call.Name is "COUNTIF" or "SUMIF" ? CompileCriteria(call) : CompileLookup(call);
+                    var expression = call.Name switch
+                    {
+                        "COUNTIF" or "SUMIF" => CompileCriteria(call),
+                        "TIME" => CompileTime(call),
+                        _ => CompileLookup(call)
+                    };
                     if (expression is null) { return null; }
                     ReplaceMapped(call.Opening, expression);
                     position++;
@@ -191,8 +196,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 var function = identifier.ToUpperInvariant();
                 if (!FunctionNames.Contains(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var call = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP" ? new MappedCall(function, tokens.Count) : null;
-                if (call is not null && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
+                var matching = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP";
+                var call = matching || function == "TIME" ? new MappedCall(function, tokens.Count) : null;
+                if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
                 position++;
@@ -207,12 +213,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         }
         if (operand || frames.Count != 1) { Invalid(); }
         var output = new StringBuilder(characters);
-        foreach (var token in tokens)
-        {
-            if (token.Before) { output.Append('('); }
-            output.Append(token.Text);
-            if (token.After) { output.Append(')'); }
-        }
+        foreach (var token in tokens) { AppendToken(output, token); }
         return new(output.ToString(), recalculate, arrayFormula);
     }
 
@@ -369,6 +370,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
-        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "MATCH", "VLOOKUP", "HLOOKUP"
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "MATCH", "VLOOKUP", "HLOOKUP", "TIME"
     };
 }

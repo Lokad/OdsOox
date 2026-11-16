@@ -71,7 +71,24 @@ internal sealed partial class OpenFormula
     private string Argument((int Start, int End) argument)
     {
         var (start, end) = Unwrap(argument);
-        return string.Concat(tokens.GetRange(start, end - start).Select(token => token.Text));
+        var output = new StringBuilder();
+        for (var index = start; index < end; index++) { AppendToken(output, tokens[index]); }
+        return output.ToString();
+    }
+
+    private static void AppendToken(StringBuilder output, Token token)
+    {
+        if (token.Before) { output.Append('('); }
+        output.Append(token.Text);
+        if (token.After) { output.Append(')'); }
+    }
+
+    private string CompileTime(MappedCall call)
+    {
+        if (call.Arguments.Count != 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        // ODF TIME is a duration, including fractional/negative and multiple-day fields.
+        // Divide first to avoid overflow from finite inputs multiplied into seconds.
+        return "((" + Argument(call.Arguments[0]) + ")/24+(" + Argument(call.Arguments[1]) + ")/1440+(" + Argument(call.Arguments[2]) + ")/86400)";
     }
 
     private static string NumericPredicate(string range, string value, string comparison)

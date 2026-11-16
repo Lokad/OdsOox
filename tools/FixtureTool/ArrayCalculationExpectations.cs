@@ -82,6 +82,13 @@ public static class ArrayCalculationExpectations
         void AssertValue(FormulaScalar actual, JsonElement expected, string address)
         {
             var value = Scalar(expected);
+            if (actual.Number is { } number && value.Number is { } wanted && calculations.TryGetProperty("maxUlps", out var tolerance))
+            {
+                var ulps = tolerance.GetInt32(); if (ulps is < 0 or > 4) { throw new FormatException("The authored numeric tolerance exceeds four ULPs."); }
+                var lower = wanted; var upper = wanted;
+                for (var index = 0; index < ulps; index++) { lower = Math.BitDecrement(lower); upper = Math.BitIncrement(upper); }
+                if (number >= lower && number <= upper) { return; }
+            }
             if (actual != value) { errors.Add(address + ": recalculated value differs from independent source intent."); }
         }
         XDocument Read(string part)

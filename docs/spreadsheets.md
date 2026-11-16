@@ -204,6 +204,11 @@ Supported functions, with their existing argument order:
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 
+`TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
+including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
+like Excel's `TIME`. Arguments retain their grouping and live dependencies; stored caches remain
+unchanged. Other date/time functions and date-system dependency translation remain unsupported.
+
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
 ODF regex settings: escaped punctuation is literal; regex operators require loss permission.
@@ -211,6 +216,8 @@ Typed native array expressions preserve numeric/text/logical distinctions, blank
 selected sum errors. `SUMIF` sizes its sum area from its top-left cell and the criteria geometry,
 clipping at the native grid. Saved caches remain unchanged. Dynamic criteria, ordered text,
 locale-dependent coercion, 3D criteria ranges and explicit calculation settings are unsupported.
+Matching expressions are qualified in pinned Calc. Excel has unresolved array-context and
+single-cell computed-lookup differences; see the source checkout's feature reference findings.
 
 `MATCH`, `VLOOKUP` and `HLOOKUP` support explicit exact-match mode, bounded worksheet rectangles,
 literal numeric/logical or text keys, and in-range positive integer result indexes.

@@ -26,11 +26,12 @@ public static class ContentExpectations
         if (Path.GetExtension(packagePath) == ".xlsx")
         {
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
+            if (intent.TryGetProperty("timeCalculations", out var timeCalculations)) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, timeCalculations)); }
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
             if (intent.TryGetProperty("alignments", out _)) { errors.AddRange(AlignmentExpectations.Check(packagePath, intent)); }
             // Formatting-only intents stay independent from scalar content.
-            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _)) { CheckSpreadsheet(intent); }
+            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _) && !intent.TryGetProperty("timeCalculations", out _)) { CheckSpreadsheet(intent); }
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
@@ -230,8 +231,8 @@ public static class ContentExpectations
                         break;
                     case "number":
                         Require(cell is not null && kind is null or "n", $"{address}: number type differs.");
-                        Require(decimal.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number)
-                            && number == decimal.Parse(expectedValue, NumberStyles.Float, CultureInfo.InvariantCulture), $"{address}: numeric/cached value differs.");
+                        Require(NumericLiterals.Canonical(value, false) is { } number
+                            && number == NumericLiterals.Canonical(expectedValue, false), $"{address}: numeric/cached value differs.");
                         break;
                     case "boolean":
                         Require(kind == "b" && value == expectedValue, $"{address}: boolean differs.");

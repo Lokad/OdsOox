@@ -1,0 +1,2187 @@
+{
+  "license": "MIT; original numeric-duration operands, stale caches and independent rational expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Time",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "0"
+        },
+        "B1": {
+          "type": "number",
+          "value": "0"
+        },
+        "C1": {
+          "type": "number",
+          "value": "0"
+        },
+        "D1": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A2": {
+          "type": "number",
+          "value": "24"
+        },
+        "B2": {
+          "type": "number",
+          "value": "0"
+        },
+        "C2": {
+          "type": "number",
+          "value": "0"
+        },
+        "D2": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A3": {
+          "type": "number",
+          "value": "25"
+        },
+        "B3": {
+          "type": "number",
+          "value": "0"
+        },
+        "C3": {
+          "type": "number",
+          "value": "0"
+        },
+        "D3": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A4": {
+          "type": "number",
+          "value": "0"
+        },
+        "B4": {
+          "type": "number",
+          "value": "1500"
+        },
+        "C4": {
+          "type": "number",
+          "value": "0"
+        },
+        "D4": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A5": {
+          "type": "number",
+          "value": "0"
+        },
+        "B5": {
+          "type": "number",
+          "value": "0"
+        },
+        "C5": {
+          "type": "number",
+          "value": "90000"
+        },
+        "D5": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A6": {
+          "type": "number",
+          "value": "-1"
+        },
+        "B6": {
+          "type": "number",
+          "value": "0"
+        },
+        "C6": {
+          "type": "number",
+          "value": "0"
+        },
+        "D6": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A7": {
+          "type": "number",
+          "value": "0"
+        },
+        "B7": {
+          "type": "number",
+          "value": "-1"
+        },
+        "C7": {
+          "type": "number",
+          "value": "0"
+        },
+        "D7": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A8": {
+          "type": "number",
+          "value": "0"
+        },
+        "B8": {
+          "type": "number",
+          "value": "0"
+        },
+        "C8": {
+          "type": "number",
+          "value": "-0.5"
+        },
+        "D8": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A9": {
+          "type": "number",
+          "value": "0.5"
+        },
+        "B9": {
+          "type": "number",
+          "value": "0"
+        },
+        "C9": {
+          "type": "number",
+          "value": "0"
+        },
+        "D9": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A10": {
+          "type": "number",
+          "value": "-0.5"
+        },
+        "B10": {
+          "type": "number",
+          "value": "0"
+        },
+        "C10": {
+          "type": "number",
+          "value": "0"
+        },
+        "D10": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A11": {
+          "type": "number",
+          "value": "1.9"
+        },
+        "B11": {
+          "type": "number",
+          "value": "2.9"
+        },
+        "C11": {
+          "type": "number",
+          "value": "3.9"
+        },
+        "D11": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A12": {
+          "type": "number",
+          "value": "-1.9"
+        },
+        "B12": {
+          "type": "number",
+          "value": "-2.9"
+        },
+        "C12": {
+          "type": "number",
+          "value": "-3.9"
+        },
+        "D12": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A13": {
+          "type": "number",
+          "value": "32768"
+        },
+        "B13": {
+          "type": "number",
+          "value": "0"
+        },
+        "C13": {
+          "type": "number",
+          "value": "0"
+        },
+        "D13": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A14": {
+          "type": "number",
+          "value": "1000000000000.0"
+        },
+        "B14": {
+          "type": "number",
+          "value": "0"
+        },
+        "C14": {
+          "type": "number",
+          "value": "0"
+        },
+        "D14": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A15": {
+          "type": "string",
+          "value": "1"
+        },
+        "B15": {
+          "type": "number",
+          "value": "0"
+        },
+        "C15": {
+          "type": "number",
+          "value": "0"
+        },
+        "D15": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A16": {
+          "type": "string",
+          "value": "01"
+        },
+        "B16": {
+          "type": "number",
+          "value": "0"
+        },
+        "C16": {
+          "type": "number",
+          "value": "0"
+        },
+        "D16": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A17": {
+          "type": "string",
+          "value": "abc"
+        },
+        "B17": {
+          "type": "number",
+          "value": "0"
+        },
+        "C17": {
+          "type": "number",
+          "value": "0"
+        },
+        "D17": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A18": {
+          "type": "string",
+          "value": ""
+        },
+        "B18": {
+          "type": "number",
+          "value": "0"
+        },
+        "C18": {
+          "type": "number",
+          "value": "0"
+        },
+        "D18": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A19": {
+          "type": "blank",
+          "value": ""
+        },
+        "B19": {
+          "type": "number",
+          "value": "0"
+        },
+        "C19": {
+          "type": "number",
+          "value": "0"
+        },
+        "D19": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A20": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "B20": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "C20": {
+          "type": "number",
+          "value": "0"
+        },
+        "D20": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A21": {
+          "type": "error",
+          "value": "#DIV/0!",
+          "formula": "1/0"
+        },
+        "B21": {
+          "type": "number",
+          "value": "0"
+        },
+        "C21": {
+          "type": "number",
+          "value": "0"
+        },
+        "D21": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A22": {
+          "type": "number",
+          "value": "-0.0"
+        },
+        "B22": {
+          "type": "number",
+          "value": "0"
+        },
+        "C22": {
+          "type": "number",
+          "value": "0"
+        },
+        "D22": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A23": {
+          "type": "number",
+          "value": "1e+307"
+        },
+        "B23": {
+          "type": "number",
+          "value": "1e+307"
+        },
+        "C23": {
+          "type": "number",
+          "value": "1e+307"
+        },
+        "D23": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A24": {
+          "type": "number",
+          "value": "24"
+        },
+        "B24": {
+          "type": "number",
+          "value": "-1440"
+        },
+        "C24": {
+          "type": "number",
+          "value": "0"
+        },
+        "D24": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A25": {
+          "type": "number",
+          "value": "1e+100"
+        },
+        "B25": {
+          "type": "number",
+          "value": "-6e+101"
+        },
+        "C25": {
+          "type": "number",
+          "value": "0"
+        },
+        "D25": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A26": {
+          "type": "number",
+          "value": "1e-300"
+        },
+        "B26": {
+          "type": "number",
+          "value": "0"
+        },
+        "C26": {
+          "type": "number",
+          "value": "0"
+        },
+        "D26": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A27": {
+          "type": "number",
+          "value": "-1.5"
+        },
+        "B27": {
+          "type": "number",
+          "value": "45"
+        },
+        "C27": {
+          "type": "number",
+          "value": "0.5"
+        },
+        "D27": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A28": {
+          "type": "number",
+          "value": "1"
+        },
+        "B28": {
+          "type": "number",
+          "value": "-120"
+        },
+        "C28": {
+          "type": "number",
+          "value": "0"
+        },
+        "D28": {
+          "type": "number",
+          "value": "987.125"
+        }
+      }
+    },
+    "duration": {
+      "sheet": "Time",
+      "timeCalculations": {
+        "data": [
+          {
+            "sheet": "Time",
+            "bounds": [
+              1,
+              1,
+              28,
+              3
+            ]
+          }
+        ],
+        "maxUlps": 4,
+        "cases": [
+          {
+            "label": "zero",
+            "cell": "D1",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  1,
+                  2,
+                  1,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  1,
+                  3,
+                  1,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A1",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B1",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.0"
+          },
+          {
+            "label": "day",
+            "cell": "D2",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  2,
+                  1,
+                  2,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  2,
+                  2,
+                  2,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  2,
+                  3,
+                  2,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B2",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C2",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "1.0"
+          },
+          {
+            "label": "multi-day",
+            "cell": "D3",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  3,
+                  1,
+                  3,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  3,
+                  2,
+                  3,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  3,
+                  3,
+                  3,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A3",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B3",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C3",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "1.0416666666666667"
+          },
+          {
+            "label": "minutes",
+            "cell": "D4",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  4,
+                  1,
+                  4,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  4,
+                  2,
+                  4,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  4,
+                  3,
+                  4,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A4",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B4",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C4",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "1.0416666666666667"
+          },
+          {
+            "label": "seconds",
+            "cell": "D5",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  5,
+                  1,
+                  5,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  5,
+                  2,
+                  5,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  5,
+                  3,
+                  5,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A5",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B5",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C5",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "1.0416666666666667"
+          },
+          {
+            "label": "negative-hour",
+            "cell": "D6",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  6,
+                  1,
+                  6,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  6,
+                  2,
+                  6,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  6,
+                  3,
+                  6,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A6",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B6",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C6",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-0.041666666666666664"
+          },
+          {
+            "label": "negative-minute",
+            "cell": "D7",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  7,
+                  1,
+                  7,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  7,
+                  2,
+                  7,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  7,
+                  3,
+                  7,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A7",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B7",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C7",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-0.0006944444444444445"
+          },
+          {
+            "label": "fractional-second",
+            "cell": "D8",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  8,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  8,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  8,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A8",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B8",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C8",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-5.787037037037037e-06"
+          },
+          {
+            "label": "fractional-hour",
+            "cell": "D9",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  9,
+                  1,
+                  9,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  9,
+                  2,
+                  9,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  9,
+                  3,
+                  9,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A9",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B9",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C9",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.020833333333333332"
+          },
+          {
+            "label": "negative-fractional-hour",
+            "cell": "D10",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  10,
+                  1,
+                  10,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  10,
+                  2,
+                  10,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  10,
+                  3,
+                  10,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A10",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B10",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C10",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-0.020833333333333332"
+          },
+          {
+            "label": "fractional-all",
+            "cell": "D11",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  11,
+                  1,
+                  11,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  11,
+                  2,
+                  11,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  11,
+                  3,
+                  11,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A11",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B11",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C11",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.08122569444444444"
+          },
+          {
+            "label": "negative-fractional-all",
+            "cell": "D12",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  12,
+                  1,
+                  12,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  12,
+                  2,
+                  12,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  12,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A12",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B12",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-0.08122569444444444"
+          },
+          {
+            "label": "native-bound",
+            "cell": "D13",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  13,
+                  1,
+                  13,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  13,
+                  2,
+                  13,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  13,
+                  3,
+                  13,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A13",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B13",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C13",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "1365.3333333333333"
+          },
+          {
+            "label": "large",
+            "cell": "D14",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  14,
+                  1,
+                  14,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  14,
+                  2,
+                  14,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  14,
+                  3,
+                  14,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A14",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B14",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C14",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "41666666666.666664"
+          },
+          {
+            "label": "numeric-text",
+            "cell": "D15",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  15,
+                  1,
+                  15,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  15,
+                  2,
+                  15,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  15,
+                  3,
+                  15,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A15",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B15",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C15",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.041666666666666664"
+          },
+          {
+            "label": "leading-zero-text",
+            "cell": "D16",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  16,
+                  1,
+                  16,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  16,
+                  2,
+                  16,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  16,
+                  3,
+                  16,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A16",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B16",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C16",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.041666666666666664"
+          },
+          {
+            "label": "bad-text",
+            "cell": "D17",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  17,
+                  1,
+                  17,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  17,
+                  2,
+                  17,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  17,
+                  3,
+                  17,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A17",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B17",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C17",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!"
+          },
+          {
+            "label": "empty-text",
+            "cell": "D18",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  18,
+                  1,
+                  18,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  18,
+                  2,
+                  18,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  18,
+                  3,
+                  18,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A18",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B18",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C18",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!"
+          },
+          {
+            "label": "blank",
+            "cell": "D19",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  19,
+                  1,
+                  19,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  19,
+                  2,
+                  19,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  19,
+                  3,
+                  19,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A19",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B19",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C19",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.0"
+          },
+          {
+            "label": "logical",
+            "cell": "D20",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  20,
+                  1,
+                  20,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  20,
+                  2,
+                  20,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  20,
+                  3,
+                  20,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A20",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B20",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C20",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.041666666666666664"
+          },
+          {
+            "label": "error",
+            "cell": "D21",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  21,
+                  1,
+                  21,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  21,
+                  2,
+                  21,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  21,
+                  3,
+                  21,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A21",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B21",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C21",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!"
+          },
+          {
+            "label": "negative-zero",
+            "cell": "D22",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  22,
+                  1,
+                  22,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  22,
+                  2,
+                  22,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  22,
+                  3,
+                  22,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A22",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B22",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C22",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.0"
+          },
+          {
+            "label": "overflow-avoidance",
+            "cell": "D23",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  23,
+                  1,
+                  23,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  23,
+                  2,
+                  23,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  23,
+                  3,
+                  23,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A23",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B23",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C23",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "4.237268518518519e+305"
+          },
+          {
+            "label": "cancel-days",
+            "cell": "D24",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  24,
+                  1,
+                  24,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  24,
+                  2,
+                  24,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  24,
+                  3,
+                  24,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A24",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B24",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C24",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.0"
+          },
+          {
+            "label": "large-cancellation",
+            "cell": "D25",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  25,
+                  1,
+                  25,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  25,
+                  2,
+                  25,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  25,
+                  3,
+                  25,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A25",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B25",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C25",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "0.0"
+          },
+          {
+            "label": "tiny",
+            "cell": "D26",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  26,
+                  1,
+                  26,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  26,
+                  2,
+                  26,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  26,
+                  3,
+                  26,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A26",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B26",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C26",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "4.166666666666667e-302"
+          },
+          {
+            "label": "mixed-fraction",
+            "cell": "D27",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  27,
+                  1,
+                  27,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  27,
+                  2,
+                  27,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  27,
+                  3,
+                  27,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A27",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B27",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C27",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-0.031244212962962963"
+          },
+          {
+            "label": "negative-total",
+            "cell": "D28",
+            "ranges": [
+              {
+                "sheet": "Time",
+                "bounds": [
+                  28,
+                  1,
+                  28,
+                  1
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  28,
+                  2,
+                  28,
+                  2
+                ]
+              },
+              {
+                "sheet": "Time",
+                "bounds": [
+                  28,
+                  3,
+                  28,
+                  3
+                ]
+              }
+            ],
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Time",
+                    "cell": "A28",
+                    "type": "number",
+                    "value": "49"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "B28",
+                    "type": "number",
+                    "value": "73"
+                  },
+                  {
+                    "sheet": "Time",
+                    "cell": "C28",
+                    "type": "number",
+                    "value": "120001"
+                  }
+                ],
+                "type": "number",
+                "value": "3.481261574074074"
+              }
+            ],
+            "type": "number",
+            "value": "-0.041666666666666664"
+          }
+        ]
+      }
+    }
+  }
+}

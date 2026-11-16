@@ -56,6 +56,16 @@
     ]
   },
   {
+    "name": "time-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/time-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/time-formulas-expectations.json",
+    "intents": [
+      "content",
+      "duration"
+    ]
+  },
+  {
     "name": "criteria",
     "family": "ods",
     "source": "tests/fixtures/features/criteria.ods.xml",

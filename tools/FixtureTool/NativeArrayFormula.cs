@@ -61,10 +61,12 @@ internal sealed class NativeArrayFormula(string source, string sheet)
             {
                 var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
                 if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
-                if (binary.Operator is "+" or "-" or "*")
+                if (binary.Operator is "+" or "-" or "*" or "/")
                 {
                     if (!Number(left, out var a) || !Number(right, out var b)) { return FormulaScalar.Failure("#VALUE!"); }
-                    return FormulaScalar.Numeric(binary.Operator switch { "+" => a + b, "-" => a - b, _ => a * b });
+                    if (binary.Operator == "/" && b == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+                    var result = binary.Operator switch { "+" => a + b, "-" => a - b, "*" => a * b, _ => a / b };
+                    return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
                 }
                 var comparison = Compare(left, right);
                 return FormulaScalar.Boolean(binary.Operator switch
@@ -167,8 +169,12 @@ internal sealed class NativeArrayFormula(string source, string sheet)
     private Node Product()
     {
         var node = Primary();
-        while (Take("*")) { node = new Binary("*", node, Primary()); }
-        return node;
+        while (true)
+        {
+            if (Take("*")) { node = new Binary("*", node, Primary()); }
+            else if (Take("/")) { node = new Binary("/", node, Primary()); }
+            else { return node; }
+        }
     }
 
     private Node Primary()
@@ -267,7 +273,7 @@ internal sealed class NativeArrayFormula(string source, string sheet)
         if (value.Number is { } n) { result = n; return true; }
         if (value.Logical is { } b) { result = b ? 1 : 0; return true; }
         if (value.Blank) { result = 0; return true; }
-        return double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
+        return double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
     }
 
     private static int Compare(FormulaScalar left, FormulaScalar right)
