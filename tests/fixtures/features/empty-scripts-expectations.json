@@ -1,0 +1,16 @@
+{
+  "license": "MIT; original project-authored empty-registry controls.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Original",
+      "sheetCount": 1,
+      "cells": {
+        "A1": { "type": "string", "value": "Empty registry β & _x0041_" },
+        "B1": { "type": "number", "value": "42.5" }
+      }
+    }
+  },
+  "documents": {
+    "content": { "paragraphs": ["Empty registry β & _x0041_"] }
+  }
+}

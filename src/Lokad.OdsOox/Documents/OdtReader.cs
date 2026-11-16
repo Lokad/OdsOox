@@ -120,6 +120,11 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     if (!containers.Add("master-styles")) { context.Invalid("Master styles are duplicated."); }
                     await styleReader.Pages().ReadMastersAsync(xml, source => links.ReadBookmarksAsync(source, true, storyNeeds.Observe, _ => { }, Comments, Revisions)).ConfigureAwait(false);
                 }
+                else if (!document && xml.Is(OdfPackage.Office, "scripts"))
+                {
+                    if (body || !containers.Add("scripts")) { context.Invalid("One script registry may precede the document body."); }
+                    await OdfScripts.ReadAsync(xml, context).ConfigureAwait(false);
+                }
                 else if (!document && xml.Is(OdfPackage.Office, "body"))
                 {
                     if (body) { context.Invalid("The text document body is duplicated."); }

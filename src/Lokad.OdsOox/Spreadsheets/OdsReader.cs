@@ -33,6 +33,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         var rootSeen = false;
         var bodies = 0;
         var spreadsheets = 0;
+        var scripts = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -44,6 +45,12 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 OdfPackage.CheckVersion(version, context);
                 if (!stylesOnly) { nativeErrors = version == "1.4"; }
                 xml.CheckAttributes((Office, "version"));
+            }
+            else if (!stylesOnly && xml.Is(Office, "scripts") && reader.Depth == 1)
+            {
+                if (scripts || bodies != 0) { context.Invalid("One script registry may precede the document body."); }
+                scripts = true;
+                await OdfScripts.ReadAsync(xml, context).ConfigureAwait(false);
             }
             else if (!stylesOnly && xml.Is(Office, "body") && reader.Depth == 1)
             {

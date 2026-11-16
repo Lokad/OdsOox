@@ -14,6 +14,7 @@ Names below use the suffix `.ods.xml`.
 
 | Source | Independent intent |
 | --- | --- |
+| empty-scripts | Original cells under empty script/event registries; shared `empty-scripts-expectations.json` |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |
 | fractions | Fixed/improper/mixed fractions, independent variable limits and alignment; scoped styles, formula caches and percentage/currency units have separate intents |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
@@ -70,6 +71,7 @@ Names below use the suffix `.odt.xml`.
 
 | Source | Independent intent |
 | --- | --- |
+| empty-scripts | Original paragraph text under empty script/event registries; shared `empty-scripts-expectations.json` |
 | lists | Labels/counters, nesting, restarts/continuation, style inference and exact paragraph text |
 | list-labels | ODF 1.4 named label templates, reordered/repeated ancestors, restarts, scopes, literal labels and outlines; separate stored-text and label intents |
 | inline-list-labels | Producer inline templates equivalent to the named-template source; reuses its independent stored-text and label expectations |

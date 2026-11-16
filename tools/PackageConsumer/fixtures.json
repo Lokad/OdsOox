@@ -1,5 +1,19 @@
 [
   {
+    "name": "empty-scripts-sheet",
+    "family": "ods",
+    "source": "tests/fixtures/features/empty-scripts.ods.xml",
+    "expectations": "tests/fixtures/features/empty-scripts-expectations.json",
+    "intents": ["content"]
+  },
+  {
+    "name": "empty-scripts-text",
+    "family": "odt",
+    "source": "tests/fixtures/features/empty-scripts.odt.xml",
+    "expectations": "tests/fixtures/features/empty-scripts-expectations.json",
+    "intents": ["content"]
+  },
+  {
     "name": "typed",
     "family": "ods",
     "source": "tests/fixtures/features/conformant/typed.ods.xml",

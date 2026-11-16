@@ -6,6 +6,8 @@ diagnostic sink and cancellation token. Both converters share the
 with matching mimetype/manifest identities, safe XML and checked paths/CRCs. Encryption,
 ZIP64 fails; non-seekable input requires explicit admitted buffering. The runtime does not require an office application.
 ODF 1.4 uses the same feature profile. Page/section background fills remain outside it.
+Empty document script/event registries are accepted; script code, event bindings and unknown
+registry content require diagnosed omission. No scripts are executed.
 
 ## Document settings
 

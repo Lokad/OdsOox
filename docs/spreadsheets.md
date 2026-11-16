@@ -13,6 +13,9 @@ manifest references and consumed-part CRCs. DTDs/external XML resolution are dis
 Encryption and ZIP64 fail. Output is ZIP32 with at most 65,534 parts and sizes/offsets below
 the ZIP64 sentinel. These are format bounds, not processing quotas.
 
+Empty document script/event registries are accepted. Script code, event bindings and unknown
+registry content require diagnosed omission; no scripts are executed.
+
 The converter is not a complete source-schema validator. Omitted column declarations are
 accepted for compatibility; `tests/fixtures/SOURCE-SCHEMA.md` in the source checkout distinguishes
 these inputs from schema-valid variants. Output uses transitional SpreadsheetML/OPC,
