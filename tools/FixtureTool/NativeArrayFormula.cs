@@ -14,7 +14,7 @@ internal readonly record struct FormulaScalar(double? Number, string? Text, bool
 
 // Development-only expression reader for bounded, authored array-calculation probes.
 // It has no source-formula compiler dependency and accepts equivalent native arithmetic.
-internal sealed class NativeArrayFormula(string source, string sheet)
+internal sealed class NativeArrayFormula(string source, string sheet, bool date1904)
 {
     internal sealed record Area(string Sheet, int Top, int Left, int Bottom, int Right);
     internal abstract record Node;
@@ -22,6 +22,7 @@ internal sealed class NativeArrayFormula(string source, string sheet)
     private sealed record Reference(Area Bounds) : Node;
     private sealed record Binary(string Operator, Node Left, Node Right) : Node;
     private sealed record Call(string Name, Node[] Arguments) : Node;
+    private sealed record Variable(string Name) : Node;
     private int position;
     private int depth;
     public List<Area> References { get; } = [];
@@ -35,6 +36,7 @@ internal sealed class NativeArrayFormula(string source, string sheet)
 
     public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell)
     {
+        List<Dictionary<string, FormulaScalar>> bindings = [];
         if (References.Count == 0) { throw new FormatException("The calculation lost its data references."); }
         if (node is not Call { Name: "SUMPRODUCT", Arguments.Length: 1 } product) { return Evaluate(node, 0, 0); }
         var first = References[0];
@@ -56,6 +58,12 @@ internal sealed class NativeArrayFormula(string source, string sheet)
         FormulaScalar Evaluate(Node value, int row, int column)
         {
             if (value is Constant constant) { return constant.Value; }
+            if (value is Variable variable)
+            {
+                for (var index = bindings.Count - 1; index >= 0; index--)
+                { if (bindings[index].TryGetValue(variable.Name, out var bound)) { return bound; } }
+                throw new FormatException("An identifier is not bound by the native LET expression.");
+            }
             if (value is Reference reference) { return cell(reference.Bounds, row, column); }
             if (value is Binary binary)
             {
@@ -73,6 +81,59 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name == "_XLFN.LET")
+            {
+                if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
+                Dictionary<string, FormulaScalar> scope = new(StringComparer.OrdinalIgnoreCase); bindings.Add(scope);
+                try
+                {
+                    for (var index = 0; index < call.Arguments.Length - 1; index += 2)
+                    {
+                        if (call.Arguments[index] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
+                        var bound = Evaluate(call.Arguments[index + 1], row, column);
+                        if (!scope.TryAdd(parameter.Name, bound)) { throw new FormatException("A LET parameter is duplicated."); }
+                    }
+                    return Evaluate(call.Arguments[^1], row, column);
+                }
+                finally { bindings.RemoveAt(bindings.Count - 1); }
+            }
+            if (call.Name == "DATE" && call.Arguments.Length == 3)
+            {
+                var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
+                foreach (var parameterValue in arguments) { if (parameterValue.Error is not null) { return parameterValue; } }
+                if (!Number(arguments[0], out var year) || !Number(arguments[1], out var month) || !Number(arguments[2], out var day)) { return FormulaScalar.Failure("#VALUE!"); }
+                year = Math.Truncate(year); month = Math.Truncate(month); day = Math.Truncate(day);
+                if (year < 0 || year > 9999 || month < int.MinValue || month > int.MaxValue || day < int.MinValue || day > int.MaxValue) { return FormulaScalar.Failure("#NUM!"); }
+                if (year < 1900) { year += 1900; }
+                try
+                {
+                    var first = new DateTime((int)year, 1, 1).AddMonths(checked((int)month - 1));
+                    var serial = date1904 ? (first - new DateTime(1904, 1, 1)).TotalDays + day - 1
+                        : (first - new DateTime(1899, 12, 31)).TotalDays + (first >= new DateTime(1900, 3, 1) ? 1 : 0) + day - 1;
+                    return serial is >= 0 and <= 2958465 ? FormulaScalar.Numeric(serial) : FormulaScalar.Failure("#NUM!");
+                }
+                catch (Exception error) when (error is ArgumentOutOfRangeException or OverflowException) { return FormulaScalar.Failure("#NUM!"); }
+            }
+            if (call.Name is "AND" or "OR")
+            {
+                var result = call.Name == "AND";
+                foreach (var item in call.Arguments)
+                {
+                    var operandValue = Evaluate(item, row, column); if (operandValue.Error is not null) { return operandValue; }
+                    if (!Number(operandValue, out var flag)) { return FormulaScalar.Failure("#VALUE!"); }
+                    result = call.Name == "AND" ? result && flag != 0 : result || flag != 0;
+                }
+                return FormulaScalar.Boolean(result);
+            }
+            if (call.Name == "MOD" && call.Arguments.Length == 2)
+            {
+                var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);
+                if (a.Error is not null) { return a; } if (b.Error is not null) { return b; }
+                if (!Number(a, out var number) || !Number(b, out var divisor)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (divisor == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+                var remainder = number - divisor * Math.Floor(number / divisor);
+                return double.IsFinite(remainder) ? FormulaScalar.Numeric(remainder) : FormulaScalar.Failure("#NUM!");
+            }
             if (call.Name == "NA" && call.Arguments.Length == 0) { return FormulaScalar.Failure("#N/A"); }
             if (call.Name == "MATCH" && call.Arguments.Length == 3)
             {
@@ -124,12 +185,19 @@ internal sealed class NativeArrayFormula(string source, string sheet)
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             var argument = Evaluate(call.Arguments[0], row, column);
+            if (call.Name is "TRUNC" or "INT")
+            {
+                if (argument.Error is not null) { return argument; }
+                if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                return FormulaScalar.Numeric(call.Name == "TRUNC" ? Math.Truncate(number) : Math.Floor(number));
+            }
             return FormulaScalar.Boolean(call.Name switch
             {
                 "ISNUMBER" => argument.Number is not null,
                 "ISLOGICAL" => argument.Logical is not null,
                 "ISTEXT" => argument.Text is not null,
                 "ISERROR" => argument.Error is not null,
+                "ISBLANK" => argument.Blank,
                 _ => throw new FormatException("Unexpected native calculation function.")
             });
         }
@@ -201,6 +269,8 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 }
                 throw new FormatException("Unterminated native string.");
             }
+            foreach (var error in new[] { "#DIV/0!", "#N/A", "#VALUE!", "#REF!", "#NAME?", "#NUM!", "#NULL!" })
+            { if (Take(error)) { return new Constant(FormulaScalar.Failure(error)); } }
             if (TryReference(out var reference)) { References.Add(reference); return new Reference(reference); }
             var start = position;
             while (position < source.Length && (char.IsAsciiDigit(source[position]) || source[position] == '.')) { position++; }
@@ -213,7 +283,9 @@ internal sealed class NativeArrayFormula(string source, string sheet)
                 }
                 return new Constant(FormulaScalar.Numeric(double.Parse(source.AsSpan(start, position - start), NumberStyles.Float, CultureInfo.InvariantCulture)));
             }
-            var word = Word(); Need("(");
+            var word = Word();
+            if (word.Length == 0) { throw new FormatException("Missing native operand."); }
+            if (!Take("(")) { return new Variable(word); }
             var arguments = new List<Node>();
             if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
             return new Call(word.ToUpperInvariant(), arguments.ToArray());

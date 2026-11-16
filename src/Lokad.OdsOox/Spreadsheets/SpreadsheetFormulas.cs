@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Xml;
 
 namespace Lokad.OdsOox;
@@ -18,6 +19,51 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     public bool HasCells { get; private set; }
 
     public void DisableMatching() => compiler.MatchingEnabled = false;
+
+    public async Task ReadCalendarSettingsAsync(XmlPart xml)
+    {
+        const string table = OdfPackage.Table;
+        ConfigureNullYear();
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth; var date = false;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Is(table, "null-date"))
+            {
+                if (date) { context.Invalid("The calculation epoch is duplicated."); }
+                date = true;
+                var source = xml.Reader.GetAttribute("date-value", table);
+                if (source is not null && !source.AsSpan().Trim(" \t\r\n").SequenceEqual("1899-12-30")) { compiler.DateCalendarSupported = false; }
+                if (xml.Reader.GetAttribute("value-type", table) is { } type && type != "date") { context.Invalid("The calculation epoch must have date type."); }
+                if (!xml.CheckAttributes((table, "date-value"), (table, "value-type"))) { compiler.DateCalendarSupported = false; }
+                if (!xml.Reader.IsEmptyElement)
+                {
+                    var epochDepth = xml.Reader.Depth;
+                    while (await xml.ReadAsync().ConfigureAwait(false))
+                    {
+                        if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == epochDepth) { break; }
+                        if (xml.Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA)
+                        { context.Invalid("A calculation epoch must be empty."); }
+                    }
+                }
+            }
+            else if (xml.Reader.NodeType == XmlNodeType.Element) { await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in calculation settings."); }
+        }
+
+        void ConfigureNullYear()
+        {
+            var raw = xml.Reader.GetAttribute("null-year", table);
+            if (raw is null) { return; }
+            var value = raw.AsSpan().Trim(" \t\r\n");
+            if (value.StartsWith("+")) { value = value[1..]; }
+            if (value.IsEmpty || value.IndexOfAnyExceptInRange('0', '9') >= 0 || value.IndexOfAnyExcept('0') < 0)
+            { context.Invalid("The calculation null year must be a positive integer."); }
+            if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year <= 9999) { compiler.NullYear = year; }
+            else { compiler.DateCalendarSupported = false; }
+        }
+    }
 
     public string? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
     {

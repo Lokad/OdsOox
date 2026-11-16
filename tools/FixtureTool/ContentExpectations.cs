@@ -27,7 +27,7 @@ public static class ContentExpectations
         {
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
             var hasCalculations = false;
-            foreach (var group in new[] { "criteriaCalculations", "lookupCalculations", "errorCalculations", "timeCalculations" })
+            foreach (var group in new[] { "criteriaCalculations", "lookupCalculations", "errorCalculations", "timeCalculations", "dateCalculations" })
             {
                 if (!intent.TryGetProperty(group, out var calculations)) { continue; }
                 hasCalculations = true;

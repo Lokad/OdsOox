@@ -66,7 +66,8 @@ through year 9999. Early typed dates with numeric/elapsed formats also fail. A w
 pre-March-1900 typed dates with cell formulas or used value-validation predicates fails under
 both policies: date-system-aware dependencies are not translated. This conservative guard covers
 lists, numeric/date/time and text-length checks; unused rules and prompt-only controls do not trigger it.
-ODF calculation parameters and custom null dates are unsupported; the application-defined
+ODF calculation parameters and custom null dates require diagnosed loss; DATE honors a qualified
+null year under that permission, as described below. The application-defined
 `AutoCalculate` flag maps separately to the native automatic/manual policy.
 
 Number styles resolve in their declaring part, with common named fallback, inheritance and
@@ -228,11 +229,23 @@ Supported functions, with their existing argument order:
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Dates/durations | DATE, TIME; mappings and consumer requirements below |
 
 `TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
 including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
 like Excel's `TIME`. Arguments retain their grouping and live dependencies; stored caches remain
-unchanged. Other date/time functions and date-system dependency translation remain unsupported.
+unchanged. Other date/time functions, apart from DATE below, and general date-system dependency
+translation remain unsupported.
+
+`DATE(year;month;day)` accepts scalar expressions, truncates fields toward zero and rolls months
+and days across Gregorian years. It preserves input errors and distinguishes empty text from blank.
+The qualified result range is 1582-10-15 through 9999-12-31; invalid/out-of-range dates return
+`#VALUE!`. Years 0–99 use the ODF default 1930–2029 window, or an explicit positive null year up to
+9999 when other calculation settings are knowingly lost. A different source epoch omits dependent
+DATE formulas under loss permission. Direct multi-cell/whole-axis arguments remain unsupported.
+The generated native formula requires a **LET-capable consumer** (Excel 2021/Microsoft 365 or
+equivalent). Its Gregorian serials use the ODF epoch 1899-12-30, including the 1900 boundary;
+the early typed-calendar dependency guard above still applies. Stored caches remain unchanged.
 
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
@@ -340,7 +353,7 @@ cross-sheet areas and general predicates are unsupported.
 
 Comparison bounds can use a bracketed single cell or supported defined name, independently on
 either side. Whole/decimal/time/text-length bounds also accept the supported OpenFormula expressions,
-including scalar arithmetic, function composition and duration `TIME`. Nested function separators
+including scalar arithmetic, function composition, duration `TIME` and scalar `DATE`. Nested function separators
 and quoted punctuation retain their meaning. They share the list-reference base, caller and name-lookup
 rules; names retain live dependencies and reference results. Direct multi-cell operands, standalone
 text bounds and general date expressions require diagnosed loss. Explicit areas within expressions

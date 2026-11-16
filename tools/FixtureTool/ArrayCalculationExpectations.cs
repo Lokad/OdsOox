@@ -19,6 +19,9 @@ public static class ArrayCalculationExpectations
         XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
         var root = Links("").Single(e => (string?)e.Attribute("Type") == r.NamespaceName + "/officeDocument" && e.Attribute("TargetMode") is null);
         var bookPart = Target("", root); var workbook = Read(bookPart); var relations = Links(bookPart);
+        var epoch = (string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("date1904") ?? "false";
+        if (epoch is not ("false" or "true" or "0" or "1")) { errors.Add("The native calculation date system is invalid."); }
+        var date1904 = epoch is "true" or "1";
         var sheets = new Dictionary<string, Dictionary<(int Row, int Column), XElement>>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in workbook.Descendants(s + "sheet"))
         {
@@ -39,7 +42,7 @@ public static class ArrayCalculationExpectations
                 if (calculations.TryGetProperty("array", out var array) && array.GetBoolean()
                     && ((string?)formula.Attribute("t") != "array" || (string?)formula.Attribute("ref") != address))
                 { errors.Add(address + ": single-cell array calculation binding differs."); }
-                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet);
+                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904);
                 var expression = reader.Parse();
                 if (reader.References.Any(a => !data.Any(d => Covers(d, a))))
                 { errors.Add(address + ": calculation references data outside authored regions."); continue; }

@@ -85,10 +85,16 @@ internal sealed partial class OpenFormula
 
     private string CompileTime(MappedCall call)
     {
-        if (call.Arguments.Count != 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        var (hours, minutes, seconds) = ThreeArguments(call);
         // ODF TIME is a duration, including fractional/negative and multiple-day fields.
         // Divide first to avoid overflow from finite inputs multiplied into seconds.
-        return "((" + Argument(call.Arguments[0]) + ")/24+(" + Argument(call.Arguments[1]) + ")/1440+(" + Argument(call.Arguments[2]) + ")/86400)";
+        return "((" + hours + ")/24+(" + minutes + ")/1440+(" + seconds + ")/86400)";
+    }
+
+    private (string First, string Second, string Third) ThreeArguments(MappedCall call)
+    {
+        if (call.Arguments.Count != 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        return (Argument(call.Arguments[0]), Argument(call.Arguments[1]), Argument(call.Arguments[2]));
     }
 
     private static string NumericPredicate(string range, string value, string comparison)

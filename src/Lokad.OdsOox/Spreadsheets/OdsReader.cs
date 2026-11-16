@@ -136,7 +136,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 calculationsSeen = true;
                 formulas.DisableMatching();
                 context.Unsupported("Calculation settings have no implemented mapping; dependent matching formulas are omitted.");
-                await xml.SkipElementAsync().ConfigureAwait(false);
+                await formulas.ReadCalendarSettingsAsync(xml).ConfigureAwait(false);
             }
             else if (xml.Is(Table, "content-validations") && xml.Reader.Depth == depth + 1)
             {

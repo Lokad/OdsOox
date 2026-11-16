@@ -11,6 +11,7 @@ public sealed class ValidationExpressionTests
     [InlineData("[.A1]+1", "decimal", "+1")]
     [InlineData("TIME(12;0;0)", "time", "/24+")]
     [InlineData("1e2", "decimal", "1e2")]
+    [InlineData("DATE(2024;1;1)", "decimal", "_xlfn.LET(")]
     public async Task PreviouslyExcludedExpressionsUseLiveNativeBounds(string expression, string kind, string native)
     {
         using var input = Source(expression, kind, false);
@@ -42,7 +43,6 @@ public sealed class ValidationExpressionTests
     [InlineData("TIME(1;2;3;4)", ConversionFailure.InvalidInput)]
     [InlineData("[.A1] 1", ConversionFailure.InvalidInput)]
     [InlineData("ABS([.A1]", ConversionFailure.InvalidInput)]
-    [InlineData("DATE(2024;1;1)", ConversionFailure.UnsupportedContent)]
     [InlineData("\"12:00\"", ConversionFailure.UnsupportedContent)]
     [InlineData("([.A1:.A2])", ConversionFailure.UnsupportedContent)]
     [InlineData("[.A1:.A2]+1", ConversionFailure.UnsupportedContent)]

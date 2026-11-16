@@ -80,6 +80,13 @@
     ]
   },
   {
+    "name": "date-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/date-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/date-formulas-expectations.json",
+    "intents": ["content", "calendar"]
+  },
+  {
     "name": "criteria",
     "family": "ods",
     "source": "tests/fixtures/features/criteria.ods.xml",
