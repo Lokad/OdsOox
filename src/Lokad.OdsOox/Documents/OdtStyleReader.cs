@@ -454,7 +454,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             ? (int)decimal.Round(scaled, 0, MidpointRounding.AwayFromZero) : null;
 
     private decimal? ScaledLength(ReadOnlySpan<char> value, int unitsPerPoint, bool negative)
+        => ScaledLength(value, unitsPerPoint, negative, out _);
+
+    public decimal? UnroundedLength(string value, int unitsPerPoint, bool negative, out decimal number)
+        => ScaledLength(value.AsSpan(), unitsPerPoint, negative, out number);
+
+    private decimal? ScaledLength(ReadOnlySpan<char> value, int unitsPerPoint, bool negative, out decimal number)
     {
+        number = 0;
         if (value.Length < 3) { context.Invalid("A physical text length is invalid."); }
         var factor = OdfLexical.LengthUnit(value) switch
         {
@@ -463,7 +470,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         };
         if (factor == 0) { context.Unsupported("Relative or unsupported text lengths have no preservation mapping."); return null; }
         if (!decimal.TryParse(value[..^2], NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
-            CultureInfo.InvariantCulture, out var number))
+            CultureInfo.InvariantCulture, out number))
         {
             if (OdfLexical.SignedDecimal(value[..^2], context.CancellationToken) == DecimalSyntax.Valid && (negative || !value.StartsWith("-", StringComparison.Ordinal)))
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The physical length exceeds native Word units."); }

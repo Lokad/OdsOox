@@ -737,5 +737,12 @@
     "source": "tests/fixtures/features/revision-display.odt.xml",
     "expectations": "tests/fixtures/features/revision-display-expectations.json",
     "intents": ["display", "history", "content"]
+  },
+  {
+    "name": "collapsed-borders",
+    "family": "odt",
+    "source": "tests/fixtures/features/collapsed-borders.odt.xml",
+    "expectations": "tests/fixtures/features/collapsed-borders-expectations.json",
+    "intents": ["borders", "content"]
   }
 ]

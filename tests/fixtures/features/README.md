@@ -76,6 +76,7 @@ Names below use the suffix `.odt.xml`.
 | document-insertions | Authored attribution, inline/paragraph membership, both accepted/rejected text views and repeats through live main/settings relationships; separate `document-insertions-expectations.json` |
 | document-deletions | Inactive rich text, paragraph reconstruction, repeated bodies and attribution through live main/settings/styles relationships; separate `document-deletions-expectations.json` |
 | revision-display | Independent markup visibility, retained insertion/deletion history and current text/comments through live settings relationships; separate `revision-display-expectations.json` |
+| collapsed-borders | Width-based visible edges across style weights, merges, repeats, resets and nesting; independent edge/text intents in `collapsed-borders-expectations.json` |
 | note-styles | Distinct reference/citation styles, existing paragraph formatting, custom markers and live note/style/settings bindings; separate `note-styles-expectations.json` |
 | punctuation-settings | Independent compression/kerning policies, explicit run masks and live settings bindings; separate `punctuation-settings-expectations.json` |
 | fields | Page/count and bookmark/note references, exact caches, locks and attachment positions |

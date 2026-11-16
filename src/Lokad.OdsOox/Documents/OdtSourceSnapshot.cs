@@ -14,7 +14,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
     private readonly List<XmlSourcePosition> notes = [];
     private readonly List<XmlSourcePosition> annotations = [];
     private readonly List<XmlSourcePosition> paragraphs = [];
-    private readonly BufferStream bytes;
+    private readonly XmlSnapshotBuffer bytes;
     public bool HasIdentities { get; private set; }
     public XmlSourcePositions Positions { get; }
 
@@ -23,7 +23,7 @@ internal sealed class OdtSourceSnapshot : IDisposable
         this.context = context;
         this.budget = budget;
         memory = context.Reserve(budget, 192 * 1024);
-        bytes = new(this);
+        bytes = new(context, capacity => Admit(capacity, PositionCapacity), "A repeated source row or cell exceeds managed buffer capacity.");
         Positions = new(lists, notes, annotations, paragraphs);
     }
 
@@ -132,46 +132,4 @@ internal sealed class OdtSourceSnapshot : IDisposable
 
     public void Dispose() => memory.Dispose();
 
-    private sealed class BufferStream(OdtSourceSnapshot owner) : Stream
-    {
-        private byte[] buffer = [];
-        private int length;
-        private bool aborted;
-        public int Capacity => buffer.Length;
-        public void Abort() => aborted = true;
-        public Stream Open() => new MemoryStream(buffer, 0, length, false, false);
-        public override ValueTask WriteAsync(ReadOnlyMemory<byte> value, CancellationToken token)
-        {
-            if (aborted) { return ValueTask.CompletedTask; }
-            owner.context.CancellationToken.ThrowIfCancellationRequested();
-            if (value.Length > int.MaxValue - length)
-            {
-                owner.context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A repeated source row or cell exceeds managed buffer capacity.");
-            }
-            var needed = length + value.Length;
-            if (needed > buffer.Length)
-            {
-                var capacity = (int)Math.Min(int.MaxValue, Math.Max(needed, Math.Max(4096L, buffer.Length * 2L)));
-                owner.Admit(capacity, owner.PositionCapacity);
-                var replacement = new byte[capacity];
-                buffer.AsSpan(0, length).CopyTo(replacement);
-                buffer = replacement;
-            }
-            value.Span.CopyTo(buffer.AsSpan(length));
-            length = needed;
-            return ValueTask.CompletedTask;
-        }
-        public override Task WriteAsync(byte[] value, int offset, int count, CancellationToken token) => WriteAsync(value.AsMemory(offset, count), token).AsTask();
-        public override Task FlushAsync(CancellationToken token) { if (!aborted) { owner.context.CancellationToken.ThrowIfCancellationRequested(); } return Task.CompletedTask; }
-        public override bool CanRead => false;
-        public override bool CanWrite => true;
-        public override bool CanSeek => false;
-        public override long Length => length;
-        public override long Position { get => length; set => throw new NotSupportedException(); }
-        public override void Flush() => throw new NotSupportedException();
-        public override void Write(byte[] value, int offset, int count) => throw new NotSupportedException();
-        public override int Read(byte[] value, int offset, int count) => throw new NotSupportedException();
-        public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
-        public override void SetLength(long value) => throw new NotSupportedException();
-    }
 }

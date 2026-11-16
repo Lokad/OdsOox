@@ -1,0 +1,508 @@
+{
+  "license": "MIT; original collapsed-border geometry and independent text/edge intent.",
+  "documents": {
+    "borders": {
+      "collapsedBorders": [
+        {
+          "caption": "Vertical",
+          "columns": 2,
+          "rows": 1,
+          "edges": [
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 2,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            }
+          ]
+        },
+        {
+          "caption": "Horizontal",
+          "columns": 1,
+          "rows": 2,
+          "edges": [
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 0,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 1,
+              "column": 0,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "vertical",
+              "row": 1,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            }
+          ]
+        },
+        {
+          "caption": "Crossed",
+          "columns": 3,
+          "rows": 2,
+          "edges": [
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 2,
+              "style": "double",
+              "color": "000000",
+              "widthPoints": 8.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 2,
+              "style": "double",
+              "color": "000000",
+              "widthPoints": 8.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 0,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 1,
+              "style": "single",
+              "color": "008000",
+              "widthPoints": 3.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 2,
+              "style": "single",
+              "color": "008000",
+              "widthPoints": 3.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "none",
+              "color": null,
+              "widthPoints": 0.0
+            },
+            {
+              "axis": "vertical",
+              "row": 1,
+              "column": 2,
+              "style": "none",
+              "color": null,
+              "widthPoints": 0.0
+            }
+          ],
+          "merges": [
+            {
+              "row": 0,
+              "column": 0,
+              "width": 2,
+              "height": 1
+            },
+            {
+              "row": 1,
+              "column": 1,
+              "width": 2,
+              "height": 1
+            }
+          ]
+        },
+        {
+          "caption": "Vertical merge",
+          "columns": 2,
+          "rows": 2,
+          "edges": [
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 1,
+              "column": 1,
+              "style": "double",
+              "color": "000000",
+              "widthPoints": 8.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "none",
+              "color": null,
+              "widthPoints": 0.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 1,
+              "style": "double",
+              "color": "000000",
+              "widthPoints": 8.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 1,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            }
+          ],
+          "merges": [
+            {
+              "row": 0,
+              "column": 0,
+              "width": 1,
+              "height": 2
+            }
+          ]
+        },
+        {
+          "caption": "Repeated",
+          "columns": 2,
+          "rows": 3,
+          "edges": [
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 1,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 2,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 2,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 3,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 3,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            }
+          ]
+        },
+        {
+          "caption": "Reset",
+          "columns": 2,
+          "rows": 1,
+          "edges": [
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 2,
+              "style": "none",
+              "color": null,
+              "widthPoints": 0.0
+            }
+          ]
+        },
+        {
+          "caption": "Nested",
+          "columns": 1,
+          "rows": 2,
+          "edges": [
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "dotted",
+              "color": "FF0000",
+              "widthPoints": 6.0
+            }
+          ]
+        },
+        {
+          "caption": "Outer",
+          "columns": 1,
+          "rows": 1,
+          "edges": [
+            {
+              "axis": "horizontal",
+              "row": 0,
+              "column": 0,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "horizontal",
+              "row": 1,
+              "column": 0,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 0,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            },
+            {
+              "axis": "vertical",
+              "row": 0,
+              "column": 1,
+              "style": "double",
+              "color": "0000FF",
+              "widthPoints": 1.0
+            }
+          ]
+        }
+      ]
+    },
+    "content": {
+      "paragraphs": [
+        "Collapsed borders",
+        "wide",
+        "thin",
+        "above",
+        "below",
+        "merged above",
+        "above right",
+        "below left",
+        "merged below",
+        "tall",
+        "top right",
+        "",
+        "bottom right",
+        "repeat wide",
+        "repeat thin",
+        "repeat wide",
+        "repeat thin",
+        "repeat wide",
+        "repeat thin",
+        "painted",
+        "no own border",
+        "outer",
+        "nested above",
+        "nested below",
+        "tail"
+      ]
+    }
+  }
+}

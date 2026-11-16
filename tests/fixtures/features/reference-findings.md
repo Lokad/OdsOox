@@ -178,6 +178,17 @@ recovers six codes but changes the constant `#REF!` to `#NAME?`. The target's un
 values and formula caches pass independent native checks; these reference mismatches remain.
 Typed text/error operand edits agree across all three imports. No editor/visual parity follows.
 
+Collapsed-table border controls distinguish source width priority from native style weights,
+including asymmetric merges, repeats, nesting and resets. Pinned Writer can choose a narrower
+double border over a wider dotted border on ODF import, drop repeated source rows, and merge an
+adjacent native table pair. Its export loses table captions and rounds narrow double borders;
+component checks use separate content anchors without qualifying the failed full intent. Paired
+native edge edits preserve the intended line on the isolated three-point double-border control.
+Word 16.0.20527.20196 renders equal one-point source/target double strokes, but its three-point
+source import rounds differently. Isolated controls retain text and embedded fonts in both
+readers; exact glyph positions and unmasked page pixels differ. These observations qualify
+neither full round trips nor general visual parity.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

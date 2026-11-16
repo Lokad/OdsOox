@@ -18,6 +18,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         using var memory = context.Reserve(budget, 64 * 1024);
         var name = xml.Reader.GetAttribute("name", Table);
         var format = styles.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", Table), stylesDocument);
+        using var borderRows = format.CollapsingBorders == true && styles.HasVisibleBorders ? new WordTableBorderRows(writer, format, budget, context) : null;
         xml.CheckAttributes((Table, "name"), (Table, "style-name"));
         var depth = xml.Reader.Depth;
         var opened = false;
@@ -63,7 +64,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     if (header && bodyRows) { context.Unsupported("Native repeated table headers must form an initial contiguous row prefix; later header rows retain content without header behavior."); header = false; }
                     bodyRows |= !header;
                     var repeat = Count(xml, "number-rows-repeated", uint.MaxValue);
-                    if (repeat == 1) { await RowAsync(xml, writer, header, false, suppressIdentities).ConfigureAwait(false); }
+                    if (repeat == 1) { await EmitRowAsync(xml, header, false, suppressIdentities).ConfigureAwait(false); }
                     else
                     {
                         using var snapshot = new OdtSourceSnapshot(budget, context);
@@ -73,7 +74,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                         {
                             await using var replay = new XmlPart(snapshot.Open(), budget, context, snapshot.Positions);
                             if (!await replay.ReadAsync().ConfigureAwait(false)) { context.Invalid("The repeated row is empty."); }
-                            await RowAsync(replay, writer, header, true, suppressIdentities || index != 0).ConfigureAwait(false);
+                            await EmitRowAsync(replay, header, true, suppressIdentities || index != 0).ConfigureAwait(false);
                         }
                     }
                 }
@@ -87,9 +88,14 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
         }
         if (!opened) { context.Unsupported("A table with no rows has no native table mapping and is omitted."); return; }
         if (merges.Any(m => m is not null && m.EndRow >= rowNumber)) { context.Invalid("A vertical merge extends beyond the table rows."); }
+        if (borderRows is not null) { await borderRows.CompleteAsync().ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
 
-        async Task RowAsync(XmlPart source, XmlWriter target, bool header, bool repeated, bool suppress)
+        Task EmitRowAsync(XmlPart source, bool header, bool repeated, bool suppress)
+            => borderRows is null ? RowAsync(source, writer, header, repeated, suppress, null)
+                : borderRows.CaptureAsync((target, row) => RowAsync(source, target, header, repeated, suppress, row));
+
+        async Task RowAsync(XmlPart source, XmlWriter target, bool header, bool repeated, bool suppress, WordTableBorderRow? captured)
         {
             var rowFormat = styles.Find(DocumentTableFamily.Row, source.Reader.GetAttribute("style-name", Table), stylesDocument);
             var rowCellStyle = styles.Explicit(DocumentTableFamily.Cell, source.Reader.GetAttribute("default-cell-style-name", Table), stylesDocument);
@@ -133,7 +139,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
             {
                 if (Active(column) is not null) { context.Invalid("A required covered-cell placeholder is missing."); }
                 var cell = CellFormat(column, null);
-                await WordTableWriter.CellAsync(target, cell, 1, null, CellWidth(column, 1)).ConfigureAwait(false);
+                await StartCellAsync(cell, 1, null, CellWidth(column, 1)).ConfigureAwait(false);
                 await emptyParagraph(target, cell.Text).ConfigureAwait(false);
                 await target.WriteEndElementAsync().ConfigureAwait(false);
                 column++;
@@ -155,7 +161,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     if (merge.StartRow < rowNumber && merge.Column == column)
                     {
                         var continuation = merge.Format with { Top = new("nil", 0, null), Bottom = merge.EndRow == rowNumber ? merge.Format.Bottom : new("nil", 0, null) };
-                        await WordTableWriter.CellAsync(target, continuation, merge.Width, "continue", CellWidth(column, merge.Width)).ConfigureAwait(false);
+                        await StartCellAsync(continuation, merge.Width, "continue", CellWidth(column, merge.Width)).ConfigureAwait(false);
                         await emptyParagraph(target, WordStyleFormat.Empty).ConfigureAwait(false);
                         await target.WriteEndElementAsync().ConfigureAwait(false);
                     }
@@ -176,7 +182,7 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                     for (var index = column; index < column + span; index++) { merges[index] = range; }
                 }
                 var painted = height > 1 ? cellFormat with { Bottom = new("nil", 0, null) } : cellFormat;
-                await WordTableWriter.CellAsync(target, painted, span, height > 1 ? "restart" : null, CellWidth(column, span)).ConfigureAwait(false);
+                await StartCellAsync(painted, span, height > 1 ? "restart" : null, CellWidth(column, span)).ConfigureAwait(false);
                 await cellContent(cellXml, target, cellFormat.Text, repeatedIdentity).ConfigureAwait(false);
                 await target.WriteEndElementAsync().ConfigureAwait(false);
                 column++;
@@ -187,6 +193,12 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
                 var patch = styles.CellFormat(styles.Explicit(DocumentTableFamily.Cell, own, stylesDocument), rowCellStyle, columns[position].CellStyle);
                 if (patch.Fill is null or "auto" && rowFormat.Fill is not null) { patch = patch with { Fill = rowFormat.Fill }; }
                 return patch;
+            }
+
+            Task StartCellAsync(WordTablePatch cellFormat, int span, string? merge, int? width)
+            {
+                captured?.Cells.Add(new(column, cellFormat, span, merge, width));
+                return WordTableWriter.CellAsync(target, cellFormat, span, merge, width);
             }
         }
     }

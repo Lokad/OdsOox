@@ -15,8 +15,9 @@ internal static class WordTableWriter
         await Value(writer, "tblStyle", style.Id).ConfigureAwait(false);
         await WidthAsync(writer, "tblW", format.PercentWidth ?? format.Width ?? 5000, format.PercentWidth is not null || format.Width is null ? "pct" : "dxa").ConfigureAwait(false);
         await Value(writer, "jc", format.Alignment ?? "left").ConfigureAwait(false);
+        if (format.CollapsingBorders == true) { await WidthAsync(writer, "tblCellSpacing", 0, "dxa").ConfigureAwait(false); }
         if (format.LeftMargin is { } left) { await WidthAsync(writer, "tblInd", left, "dxa").ConfigureAwait(false); }
-        await BordersAsync(writer, "tblBorders", format).ConfigureAwait(false);
+        if (format.CollapsingBorders != true) { await BordersAsync(writer, "tblBorders", format).ConfigureAwait(false); }
         await ShadingAsync(writer, format.Fill).ConfigureAwait(false);
         await Start(writer, "tblLayout").ConfigureAwait(false);
         await Attribute(writer, "type", "fixed").ConfigureAwait(false);
@@ -55,6 +56,11 @@ internal static class WordTableWriter
     public static async Task CellAsync(XmlWriter writer, WordTablePatch format, int span, string? verticalMerge, int? width)
     {
         await Start(writer, "tc").ConfigureAwait(false);
+        await CellPropertiesAsync(writer, format, span, verticalMerge, width).ConfigureAwait(false);
+    }
+
+    public static async Task CellPropertiesAsync(XmlWriter writer, WordTablePatch format, int span, string? verticalMerge, int? width)
+    {
         await Start(writer, "tcPr").ConfigureAwait(false);
         if (width is { } preferred) { await WidthAsync(writer, "tcW", preferred, "dxa").ConfigureAwait(false); }
         if (span != 1) { await Value(writer, "gridSpan", Invariant(span)).ConfigureAwait(false); }
@@ -81,7 +87,7 @@ internal static class WordTableWriter
             if (border is null) { continue; }
             await Start(writer, side).ConfigureAwait(false);
             await Attribute(writer, "val", border.Style).ConfigureAwait(false);
-            if (border.Style != "nil")
+            if (border.Style is not ("nil" or "none"))
             {
                 await Attribute(writer, "sz", Invariant(border.Size)).ConfigureAwait(false);
                 if (border.Color is not null) { await Attribute(writer, "color", border.Color).ConfigureAwait(false); }

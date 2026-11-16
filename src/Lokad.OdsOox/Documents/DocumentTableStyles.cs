@@ -4,7 +4,10 @@ namespace Lokad.OdsOox;
 
 internal enum DocumentTableFamily { Table, Row, Column, Cell }
 internal readonly record struct DocumentTableStyleKey(DocumentTableFamily Family, TextStyleScope Scope, string Name);
-internal sealed record WordTableBorder(string Style, int Size, string? Color);
+internal sealed record WordTableBorder(string Style, int Size, string? Color)
+{
+    public OdtBorderWidth? SourceWidth { get; init; }
+}
 internal sealed record WordTablePatch
 {
     public WordStyleFormat Text { get; init; } = WordStyleFormat.Empty;
@@ -12,6 +15,7 @@ internal sealed record WordTablePatch
     public int? PercentWidth { get; init; }
     public decimal? RelativeColumn { get; init; }
     public string? Alignment { get; init; }
+    public bool? CollapsingBorders { get; init; }
     public int? LeftMargin { get; init; }
     public int? RowHeight { get; init; }
     public bool? ExactHeight { get; init; }
@@ -30,6 +34,7 @@ internal sealed record WordTablePatch
     {
         Text = Text.Overlay(child.Text), Width = child.Width ?? Width, PercentWidth = child.PercentWidth ?? PercentWidth,
         RelativeColumn = child.RelativeColumn ?? RelativeColumn, Alignment = child.Alignment ?? Alignment,
+        CollapsingBorders = child.CollapsingBorders ?? CollapsingBorders,
         LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = child.RowHeight ?? RowHeight, ExactHeight = child.ExactHeight ?? ExactHeight,
         CannotSplit = child.CannotSplit ?? CannotSplit, Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
@@ -53,6 +58,7 @@ internal sealed class DocumentTableStyles : IDisposable
     private long retained;
     public IReadOnlyList<WordTableInstanceStyle> Instances => instances;
     public bool HasLayoutControls { get; private set; }
+    public bool HasVisibleBorders { get; private set; }
 
     public DocumentTableStyles(TextStyles textStyles, IMemoryBudget budget, ConversionContext context)
     {
@@ -64,6 +70,7 @@ internal sealed class DocumentTableStyles : IDisposable
     public void Add(DocumentTableStyleKey key, string? parent, WordTablePatch patch, TextFontAliases aliases, bool document, bool isDefault)
     {
         Admit(8192 + (key.Name.Length + (long)(parent?.Length ?? 0) + aliases.Characters + patch.Text.Run.Characters + (patch.Text.MasterPage?.Length ?? 0)) * 8);
+        HasVisibleBorders |= Visible(patch.Top) || Visible(patch.Left) || Visible(patch.Bottom) || Visible(patch.Right);
         HasLayoutControls |= key.Family == DocumentTableFamily.Table && patch.Text.ControlsLayout;
         var definition = new Definition(key, parent, patch, aliases, document, context.Part);
         if (isDefault)
@@ -71,6 +78,7 @@ internal sealed class DocumentTableStyles : IDisposable
             if (!defaults.TryAdd(key.Family, definition)) { context.Invalid("A default document table style is duplicated."); }
         }
         else if (!definitions.TryAdd(key, definition)) { context.Invalid("A document table style identity is duplicated."); }
+        static bool Visible(WordTableBorder? border) => border is { Size: > 0 } && border.Style is not ("nil" or "none");
     }
 
     public void Prepare()

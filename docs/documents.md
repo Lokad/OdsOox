@@ -264,8 +264,17 @@ column default and family default. Explicit resets stop fallback. Cell text prec
 formatting. Supported properties include physical widths, weighted columns against an absolute
 table width, alignment/indent, row height/minimum/splitting, initial repeating headers, fills,
 padding, basic borders and vertical alignment. Table names become captions; distinct native table
-styles keep adjacent tables separate. Row/column/cell style identities and parent editing graphs
-are flattened. Typed table behavior/formulas, covered-cell content/styling, noncontiguous headers,
+styles identify adjacent tables. Row/column/cell style identities and parent editing graphs
+are flattened. Explicit collapsing borders choose the wider shared edge, independently of native
+border-style weights. Each active table retains at most two converted rows to resolve adjacent edges;
+native cell border ownership can differ from the source declarations. Merged boundaries without
+a qualified uniform native assignment, and separating borders, require loss permission.
+Priority comparisons use exact decimal lengths before native rounding; excessive source precision
+fails rather than choosing a different winning style or color.
+Double borders divide the source total width equally between two strokes and their gap. Native
+components round to eighth-points within 0.25–12 pt; out-of-range values require loss permission.
+Custom component ratios remain unsupported. Editors can apply further width rounding.
+Typed table behavior/formulas, covered-cell content/styling, noncontiguous headers,
 relative weights without total width and other effects require loss permission; covered text is
 never silently discarded.
 

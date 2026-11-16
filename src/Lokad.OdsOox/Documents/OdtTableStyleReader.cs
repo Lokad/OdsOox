@@ -112,6 +112,13 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
                 { context.Invalid("The relative column width is invalid."); }
                 patch = patch with { RelativeColumn = weight };
             }
+            else if (ns == OdfPackage.Table && name == "border-model" && family == DocumentTableFamily.Table)
+            {
+                var model = value.AsSpan().Trim(" \t\r\n");
+                if (model is not ("collapsing" or "separating")) { context.Invalid("The table border model is invalid."); }
+                patch = patch with { CollapsingBorders = model is "collapsing" };
+                if (model is "separating") { context.Unsupported("Separate cell borders have no qualified native zero-gap mapping; native collapsed borders are retained."); }
+            }
             else if (ns == OdfPackage.Table && name == "align" && family == DocumentTableFamily.Table)
             {
                 if (value is "left" or "right" or "center") { patch = patch with { Alignment = value }; }
@@ -201,16 +208,21 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         if (value.Trim() == "none") { return new("nil", 0, null); }
         var words = value.Split((char[]?)null, 4, StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
         if (words.Length != 3) { context.Invalid("A document table border is invalid."); }
-        var size = properties.Length(words[0], 8, false);
+        var scaled = properties.UnroundedLength(words[0], 8, false, out var number);
         var color = Color(words[2]);
         var kind = words[1] switch { "solid" => "single", "double" or "dashed" or "dotted" => words[1], "none" => "nil", _ => "unsupported" };
         if (kind == "unsupported") { context.Unsupported("This document table border style is omitted."); return null; }
-        if (size is null) { return null; }
+        if (scaled is null) { return null; }
+        // ODF gives the total width of a double border; Word gives each of its
+        // two strokes and the equal gap. Keep the original total for priority.
+        var component = kind == "double" ? scaled.Value / 3 : scaled.Value;
+        var size = (int)decimal.Round(component, 0, MidpointRounding.AwayFromZero);
         if (kind != "nil" && (size < 2 || size > 96))
         {
-            context.Unsupported("The border width is rounded to the supported Word range of 0.25 to 12 points.");
-            size = Math.Clamp(size.Value, 2, 96);
+            context.Unsupported(kind == "double" ? "The double-border component width is rounded to the supported Word range of 0.25 to 12 points."
+                : "The border width is rounded to the supported Word range of 0.25 to 12 points.");
+            size = Math.Clamp(size, 2, 96);
         }
-        return new(kind, size.Value, color);
+        return new(kind, size, color) { SourceWidth = new(number, OdfLexical.LengthUnit(words[0]), OdtBorderWidth.IsExact(words[0].AsSpan(0, words[0].Length - 2), number)) };
     }
 }

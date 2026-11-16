@@ -42,7 +42,8 @@ public static class ContentExpectations
             if (intent.TryGetProperty("hyphenation", out var hyphenation)) { errors.AddRange(DocumentHyphenation.Check(packagePath, hyphenation)); }
             if (intent.TryGetProperty("revisions", out var revisions)) { errors.AddRange(DocumentRevisionHistory.Check(packagePath, revisions)); }
             if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
-            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _) || intent.TryGetProperty("documentSettings", out _);
+            if (intent.TryGetProperty("collapsedBorders", out var collapsedBorders)) { errors.AddRange(CollapsedBorderExpectations.Check(packagePath, collapsedBorders)); }
+            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _) || intent.TryGetProperty("documentSettings", out _) || intent.TryGetProperty("collapsedBorders", out _);
             if (intent.TryGetProperty("paragraphs", out _) || !separate) { CheckDocument(intent); }
         }
         else
