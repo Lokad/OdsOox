@@ -52,6 +52,12 @@ Text-property `text:display` retains `none`, visible `true` resets and `conditio
 `text:condition="none"` through style inheritance. Hidden characters remain stored and editable;
 consumer view and print settings can reveal them. Field/section display controls remain separate.
 
+Text `fo:font-variant` retains `normal`/`small-caps`, inheritance and explicit resets without
+rewriting stored character case. `fo:text-transform="none"` is accepted; active uppercase,
+lowercase and capitalization transformations require diagnosed loss, retaining characters and
+the independent font variant. Word and pinned Writer retain native small caps and formatting
+edits; their ODT imports misread some declarations/resets.
+
 Text and paragraph `fo:background-color` retain solid RGB colors and explicit `transparent`
 resets through defaults, named parents, automatic styles and nested spans. Their layers remain
 separate from table-cell shading. Headers, notes and numbering labels use the same text mapping.

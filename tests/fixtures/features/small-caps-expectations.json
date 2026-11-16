@@ -1,0 +1,73 @@
+{
+  "license": "MIT; original stored-case text and independent small-cap display intent.",
+  "documents": {
+    "content": {
+      "storedParagraphs": [
+        "Plain start. Small Abc βγ Жя. Normal Abc. Small again. Local reset. Plain end.",
+        "Paragraph Small Abc. Paragraph reset Abc.",
+        "Paragraph normal Abc.",
+        "Inherited Small Abc.",
+        "Scoped Local Abc."
+      ]
+    },
+    "variant": {
+      "runFormatting": [
+        {
+          "text": "Plain start.",
+          "smallCaps": false,
+          "allCaps": false
+        },
+        {
+          "text": "Small Abc βγ Жя.",
+          "smallCaps": true,
+          "allCaps": false
+        },
+        {
+          "text": "Normal Abc.",
+          "smallCaps": false,
+          "allCaps": false
+        },
+        {
+          "text": "Small again.",
+          "smallCaps": true,
+          "allCaps": false
+        },
+        {
+          "text": "Local reset.",
+          "smallCaps": false,
+          "allCaps": false
+        },
+        {
+          "text": "Plain end.",
+          "smallCaps": false,
+          "allCaps": false
+        },
+        {
+          "text": "Paragraph Small Abc.",
+          "smallCaps": true,
+          "allCaps": false
+        },
+        {
+          "text": "Paragraph reset Abc.",
+          "smallCaps": false,
+          "allCaps": false
+        },
+        {
+          "text": "Paragraph normal Abc.",
+          "smallCaps": false,
+          "allCaps": false
+        },
+        {
+          "text": "Inherited Small Abc.",
+          "smallCaps": true,
+          "allCaps": false
+        },
+        {
+          "text": "Scoped Local Abc.",
+          "smallCaps": false,
+          "allCaps": false
+        }
+      ]
+    }
+  }
+}

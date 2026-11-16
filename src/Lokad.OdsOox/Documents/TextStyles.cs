@@ -20,6 +20,7 @@ internal sealed record WordRunFormat
     public bool? AsianItalic { get; init; }
     public bool? ComplexItalic { get; init; }
     public bool? Strike { get; init; }
+    public bool? SmallCaps { get; init; }
     public bool? Kerning { get; init; }
     public int? CharacterSpacing { get; init; }
     public OdtTextPosition? Position { get; init; }
@@ -81,6 +82,7 @@ internal sealed record WordRunFormat
         Size = child.Size ?? Size, AsianSize = child.AsianSize ?? AsianSize, ComplexSize = child.ComplexSize ?? ComplexSize,
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
+        SmallCaps = child.SmallCaps ?? SmallCaps,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position,
         Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,

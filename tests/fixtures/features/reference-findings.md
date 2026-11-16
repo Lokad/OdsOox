@@ -41,6 +41,14 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Word and pinned Writer retain native small caps, normal resets and unchanged stored case through
+real formatting edits. Equivalent resolved declarations match native glyphs, fonts and unmasked
+pixels within each editor; removing small caps visibly changes the page. ODT import misreads
+some variant/reset declarations, including valid whitespace spellings. Writer also loses small
+caps with a concurrent inactive text transform. Raw exports retain text and pass SDK validation;
+source-derived formatting discrepancies remain. These controls do not establish general typography
+or cross-editor pixel equality.
+
 Pinned Writer reads producer inline list formats and their suppressed-counter affixes; Word's ODT
 import uses legacy fallback labels. A trailing suppressed reference loops in the pinned renderer;
 the isolated failed run retains its timeout and owned-tree cleanup. Initial implicit ancestors are

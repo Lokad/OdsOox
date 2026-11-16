@@ -74,6 +74,7 @@ Names below use the suffix `.odt.xml`.
 | hyphenation | Independent document/paragraph masks, inherited enabling/resets and a uniform consecutive-line limit; separate policy, limit and stored-text intents |
 | capital-hyphenation | All-capital, lowercase and mixed-case words; independent stored text, paragraph masks, capital-word permission, consecutive-line limits and zero-zone intent |
 | hidden-text | Stored Unicode text and independent hidden/visible policies, inherited character/paragraph styles, nested visible resets and the fixed hidden condition |
+| small-caps | Original character case, independent small-cap/normal policies, inherited paragraph/character styles and nested resets; separate `small-caps-expectations.json` |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
 | image-opacity | Default/named/automatic opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
 | headings | Actual outline levels, numbering/counters, keep flags and distinct style-assignment metadata |

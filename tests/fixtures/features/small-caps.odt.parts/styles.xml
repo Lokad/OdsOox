@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+<office:styles>
+  <style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="6pt"/><style:text-properties fo:font-family="Arial" fo:font-size="14pt" fo:language="en" fo:country="US"/></style:default-style>
+  <style:style style:name="Small" style:family="text"><style:text-properties fo:font-variant="small-caps" fo:text-transform="none"/></style:style>
+  <style:style style:name="Normal" style:family="text" style:parent-style-name="Small"><style:text-properties fo:font-variant="normal"/></style:style>
+  <style:style style:name="Inherited" style:family="text" style:parent-style-name="Small"><style:text-properties fo:font-style="italic"/></style:style>
+  <style:style style:name="SmallParagraph" style:family="paragraph"><style:text-properties fo:font-variant="small-caps"/></style:style>
+  <style:style style:name="NormalParagraph" style:family="paragraph" style:parent-style-name="SmallParagraph"><style:text-properties fo:font-variant="normal"/></style:style>
+</office:styles>
+<office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="54pt"/></style:page-layout></office:automatic-styles>
+<office:master-styles><style:master-page style:name="Standard" style:page-layout-name="Page"/></office:master-styles>
+</office:document-styles>

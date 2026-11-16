@@ -499,6 +499,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         if (format.ComplexBold is { } complexBold) { await Value(writer, "bCs", complexBold ? "1" : "0").ConfigureAwait(false); }
         if (format.Italic is { } italic) { await Value(writer, "i", italic ? "1" : "0").ConfigureAwait(false); }
         if (format.ComplexItalic is { } complexItalic) { await Value(writer, "iCs", complexItalic ? "1" : "0").ConfigureAwait(false); }
+        if (format.SmallCaps is { } smallCaps) { await Value(writer, "smallCaps", smallCaps ? "1" : "0").ConfigureAwait(false); }
         if (format.Strike is { } strike) { await Value(writer, "strike", strike ? "1" : "0").ConfigureAwait(false); }
         if (format.Hidden is { } hidden) { await Value(writer, "vanish", hidden ? "1" : "0").ConfigureAwait(false); }
         if (format.AutomaticColor == true) { await Value(writer, "color", "auto").ConfigureAwait(false); }

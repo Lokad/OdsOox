@@ -213,6 +213,18 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 or "font-size-rel" or "font-size-rel-asian" or "font-size-rel-complex") { }
             else if (ns == Fo && name == "font-weight") { format = format with { Bold = FontWeight(value) }; }
             else if (ns == Fo && name == "font-style") { format = format with { Italic = FontStyle(value) }; }
+            else if (ns == Fo && name == "font-variant")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                if (token is not ("normal" or "small-caps")) { context.Invalid("The font variant is not normal or small-caps."); }
+                format = format with { SmallCaps = token is "small-caps" };
+            }
+            else if (ns == Fo && name == "text-transform")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                if (token is not ("none" or "uppercase" or "lowercase" or "capitalize")) { context.Invalid("The text transformation is invalid."); }
+                if (token is not "none") { context.Unsupported("Active character-case transformations have no qualified display mapping; stored characters and the font variant are retained."); }
+            }
             else if (ns == Style && name == "font-weight-complex") { format = format with { ComplexBold = FontWeight(value) }; }
             else if (ns == Style && name == "font-style-complex") { format = format with { ComplexItalic = FontStyle(value) }; }
             else if (ns == Style && name == "font-weight-asian") { format = format with { AsianBold = FontWeight(value) }; }

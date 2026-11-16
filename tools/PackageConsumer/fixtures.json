@@ -815,5 +815,12 @@
     "source": "tests/fixtures/features/inline-list-labels.odt.xml",
     "expectations": "tests/fixtures/features/list-labels-expectations.json",
     "intents": ["content", "labels"]
+  },
+  {
+    "name": "small-caps",
+    "family": "odt",
+    "source": "tests/fixtures/features/small-caps.odt.xml",
+    "expectations": "tests/fixtures/features/small-caps-expectations.json",
+    "intents": ["content", "variant"]
   }
 ]
