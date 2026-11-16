@@ -112,12 +112,15 @@ remain. Blank intersections materialize only when combined formatting differs fr
 | Property group | Supported subset / bounds |
 | --- | --- |
 | Fonts and rich spans | Latin, East Asian and complex profiles; family/alias, absolute 1–409 pt size, bold/italic; shared underline, strike and RGB/automatic color; family names ≤31 UTF-16 units |
-| Cell formatting | Solid RGB/transparent fill, four borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
+| Cell formatting | Solid RGB/transparent fill, outer/diagonal borders, left/center/right/justify, top/middle/bottom, wrap, shrink and rotations 0–90 or 270–359° |
 | Borders | Solid/dotted/dashed/double, 0.75/1.5/2.25 pt with 0.01-pt conversion tolerance; zero removes a line |
 | Style tables | Named styles ≤255 UTF-16 units; at most 65,490 distinct cell formats |
 | Physical lengths | pt, pc, in, cm, mm; row height ≤409 pt; column width ≤255 native units |
 
 Border shorthands must supply width/style/RGB; other widths require a warning before quantization.
+`style:diagonal-bl-tr` and `style:diagonal-tl-br` inherit/reset independently. XLSX shares one
+diagonal paint: conflicting colors/styles require loss permission, retaining top-left to bottom-right
+and omitting the other line. Independent double-line widths also require diagnosed loss.
 Padding, language, fallback-font lists and other properties are unsupported.
 Explicit `style:text-align-source="fix"` uses inherited paragraph alignment (left when absent).
 `value-type` aligns strings left and other fixed scalar types right, including booleans/errors.
@@ -187,10 +190,13 @@ resets, RGB/automatic text color, RGB fill, supported borders, non-temporal pict
 values inherit the base.
 
 Conditional font effects must agree across scripts; incompatible overrides require diagnosed
-Latin-effect fallback. Font face/size, alignment, thick/double border changes and temporal picture changes require loss
+Latin-effect fallback. Font face/size, alignment, thick/double outer-border changes and temporal picture changes require loss
 permission; lossy mode retains supported formatting on the complete predicate. Checks use the
 combined cell/row/column base. Cell maps mask row then column maps, even if no explicit predicate
 matches. Sparse/blank bindings use compact rectangles without manufactured values.
+Conditional diagonals retain a complete direction/paint group resolved against that base;
+later base-format edits do not rebind inherited diagonal values. Pinned Calc renders the qualified
+native rules. Excel PDF export can retain fixed diagonals despite correct `DisplayFormat` policies.
 
 String/formula predicates, nested conditional targets, other style families, data bars, color scales
 and icon sets are unsupported. An unsupported predicate omits the complete ordered mapping with

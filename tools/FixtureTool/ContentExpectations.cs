@@ -37,8 +37,9 @@ public static class ContentExpectations
             if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, false)); }
             if (intent.TryGetProperty("alignments", out _)) { errors.AddRange(AlignmentExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("fractionFormats", out _)) { errors.AddRange(FractionFormatExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("cellBorders", out _)) { errors.AddRange(CellBorderExpectations.Check(packagePath, intent)); }
             // Formatting/calculation-only intents stay independent from saved scalar content.
-            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _) && !intent.TryGetProperty("fractionFormats", out _) && !hasCalculations) { CheckSpreadsheet(intent); }
+            if (intent.TryGetProperty("cells", out _) || !intent.TryGetProperty("fontFaces", out _) && !intent.TryGetProperty("alignments", out _) && !intent.TryGetProperty("fractionFormats", out _) && !intent.TryGetProperty("cellBorders", out _) && !hasCalculations) { CheckSpreadsheet(intent); }
         }
         else if (Path.GetExtension(packagePath) == ".docx")
         {
@@ -107,7 +108,11 @@ public static class ContentExpectations
                 if (intent.TryGetProperty("validationData", out var validationData) && validationData.GetBoolean()) { return; }
             }
             if (intent.TryGetProperty("filtering", out _)) { errors.AddRange(FilterExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("conditionalFormatting", out _)) { errors.AddRange(ConditionalExpectations.Check(packagePath, intent)); }
+            if (intent.TryGetProperty("conditionalFormatting", out _))
+            {
+                errors.AddRange(ConditionalExpectations.Check(packagePath, intent));
+                if (!intent.TryGetProperty("cells", out _)) { return; }
+            }
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
             XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
             XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -240,6 +245,8 @@ public static class ContentExpectations
                 cells.TryGetValue(address, out var cell);
                 if (spec.TryGetProperty("protection", out var cellProtection))
                 { errors.AddRange(ProtectionExpectations.Cell(styles, worksheet, cell, cellProtection, address)); }
+                if (spec.TryGetProperty("borders", out var cellBorders))
+                { errors.AddRange(CellBorderExpectations.Cell(styles, worksheet, cell, cellBorders, address)); }
                 var kind = (string?)cell?.Attribute("t");
                 var value = cell?.Element(s + "v")?.Value ?? "";
                 XElement? text = kind == "inlineStr" ? cell?.Element(s + "is") : cell;

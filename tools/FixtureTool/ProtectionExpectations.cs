@@ -48,25 +48,14 @@ public static class ProtectionExpectations
     public static IReadOnlyList<string> Cell(XDocument styles, XDocument worksheet, XElement? cell, JsonElement expected, string address)
     {
         var errors = new List<string>();
-        var formats = styles.Root?.Element(S + "cellXfs")?.Elements(S + "xf").ToArray() ?? [];
-        var index = Index(cell, "s");
-        if (cell?.Attribute("s") is null)
-        {
-            var letters = address.TakeWhile(c => c is >= 'A' and <= 'Z').ToArray();
-            var column = letters.Aggregate(0, (number, c) => checked(number * 26 + c - 'A' + 1));
-            var rowNumber = address[letters.Length..];
-            var row = worksheet.Descendants(S + "row").SingleOrDefault(e => (string?)e.Attribute("r") == rowNumber);
-            var col = worksheet.Root?.Element(S + "cols")?.Elements(S + "col").SingleOrDefault(e => Index(e, "min") <= column && column <= Index(e, "max"));
-            index = AppliedRowStyle(row) is not null ? Index(row, "s") : Index(col, "style");
-        }
-        if (index < 0 || index >= formats.Length) { errors.Add(address + ": cell protection format is missing."); return errors; }
-        var format = formats[index];
+        var format = NativeCellFormat.Resolve(styles, worksheet, cell, address, errors);
+        if (format is null) { return errors; }
         // An explicit false applyProtection selects the named base. If a format has
         // no protection child, only an explicit applyProtection reset uses defaults.
         if (UsesParentProtection(format))
         {
             var bases = styles.Root?.Element(S + "cellStyleXfs")?.Elements(S + "xf").ToArray() ?? [];
-            var basis = Index(format, "xfId");
+            var basis = NativeCellFormat.Index(format, "xfId");
             if (basis < 0 || basis >= bases.Length) { errors.Add(address + ": protection base style is missing."); return errors; }
             format = bases[basis];
         }
@@ -77,10 +66,7 @@ public static class ProtectionExpectations
     }
 
     internal static bool UsesParentProtection(XElement format) => !Flag(format, "applyProtection", format.Element(S + "protection") is not null);
-    internal static XAttribute? AppliedRowStyle(XElement? row) => row is not null && Flag(row, "customFormat", false) ? row.Attribute("s") : null;
 
     private static bool Flag(XElement? element, string name, bool fallback) => element?.Attribute(name) is not { } value ? fallback
         : value.Value is "true" or "1";
-    private static int Index(XElement? element, string name) => element?.Attribute(name) is not { } value ? 0
-        : int.TryParse(value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1;
 }

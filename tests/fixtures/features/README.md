@@ -32,6 +32,8 @@ Names below use the suffix `.ods.xml`.
 | protection | Password-free sheets, independent lock/formula hiding, inherited resets and row/column/blank-cell bindings; separate `protection-expectations.json` |
 | permissions | Independent selection, insert/delete, filter/pivot policies, empty/absent/inactive defaults and cell/password composition; separate `permissions-expectations.json` |
 | conditional-protection | Lock/formula-hiding transitions, inherited resets, protection-only differential identities, protected/open sheets and inert direct flags; separate `conditional-protection-expectations.json` |
+| diagonal-borders | Independent directions, shared paint, inherited resets, repeated rows and sparse row/column defaults; separate `diagonal-borders-expectations.json` |
+| conditional-diagonals | Grouped direction/paint changes, partial resets over different bases and scalar-independent global rule intent; separate `conditional-diagonals-expectations.json` |
 | sheet-password | Legacy sheet verifiers, zero/inactive keys, cell flags and stale caches on four sheets; separate `sheet-password-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | code-names | Independent workbook/sheet code identities, empty/absent names and unchanged cell/formula caches; separate `code-names-expectations.json` |

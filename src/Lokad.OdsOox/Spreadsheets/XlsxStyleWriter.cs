@@ -66,11 +66,13 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             await writer.WriteStartElementAsync(null, "border", Main).ConfigureAwait(false);
+            if (border.DiagonalUp) { await Attribute(writer, "diagonalUp", "1").ConfigureAwait(false); }
+            if (border.DiagonalDown) { await Attribute(writer, "diagonalDown", "1").ConfigureAwait(false); }
             await Side("left", border.Left).ConfigureAwait(false);
             await Side("right", border.Right).ConfigureAwait(false);
             await Side("top", border.Top).ConfigureAwait(false);
             await Side("bottom", border.Bottom).ConfigureAwait(false);
-            await writer.WriteElementStringAsync(null, "diagonal", Main, "").ConfigureAwait(false);
+            await Side("diagonal", border.Diagonal).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -168,13 +170,19 @@ internal sealed class XlsxStyleWriter(SpreadsheetStyles styles, IReadOnlyList<in
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
-            if (format.Left is not null || format.Right is not null || format.Top is not null || format.Bottom is not null)
+            if (format.Left is not null || format.Right is not null || format.Top is not null || format.Bottom is not null || format.Diagonal is not null)
             {
                 await writer.WriteStartElementAsync(null, "border", Main).ConfigureAwait(false);
+                if (format.Diagonal is { } diagonal)
+                {
+                    await Attribute(writer, "diagonalUp", diagonal.Up ? "1" : "0").ConfigureAwait(false);
+                    await Attribute(writer, "diagonalDown", diagonal.Down ? "1" : "0").ConfigureAwait(false);
+                }
                 await ConditionalSide("left", format.Left).ConfigureAwait(false);
                 await ConditionalSide("right", format.Right).ConfigureAwait(false);
                 await ConditionalSide("top", format.Top).ConfigureAwait(false);
                 await ConditionalSide("bottom", format.Bottom).ConfigureAwait(false);
+                if (format.Diagonal is { } paint) { await ConditionalSide("diagonal", paint.Paint).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (format.Protection is { } protection) { await Protection(protection).ConfigureAwait(false); }

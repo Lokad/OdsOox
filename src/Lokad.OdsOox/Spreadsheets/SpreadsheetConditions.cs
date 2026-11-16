@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 internal sealed record CellCondition(string Operator, string First, string? Second);
 internal sealed record ConditionalRule(CellCondition Condition, int Format);
 internal sealed record DifferentialFormat(FontPatch Font, string? Fill, BorderSide? Left, BorderSide? Right,
-    BorderSide? Top, BorderSide? Bottom, NumberFormatSpec? NumberFormat, CellProtection? Protection);
+    BorderSide? Top, BorderSide? Bottom, NumberFormatSpec? NumberFormat, CellProtection? Protection, DiagonalBorderSpec? Diagonal);
 
 // A source style keeps its own ordered mapping identity even when its fixed XF is shared.
 internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context) : IDisposable
@@ -41,6 +41,7 @@ internal sealed class SpreadsheetConditions(SpreadsheetStyles styles, IMemoryBud
                 || styles.HasScriptFonts && (font.Latin.Bold is not null || font.Latin.Italic is not null || font.HasScriptProfiles)
                 || font.Color is not null && font.AutomaticColor is null || font.AutomaticColor == false && font.Color is null
                 || patch.Horizontal is not null || patch.ValueTypeAlignment is not null || patch.Vertical is not null || patch.Wrap is not null || patch.Shrink is not null || patch.Rotation is not null || patch.Indent is not null
+                || (patch.DiagonalUp is null) != (patch.DiagonalDown is null)
                 || temporal || Thick(patch.Left) || Thick(patch.Right) || Thick(patch.Top) || Thick(patch.Bottom))
             { source.NeedsBasis = true; return true; }
         }

@@ -1,0 +1,316 @@
+{
+  "license": "MIT; original independent scalar and finite conditional-formatting intent.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "DiagonalRules",
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "7"
+        },
+        "B1": {
+          "type": "number",
+          "value": "7"
+        },
+        "C1": {
+          "type": "number",
+          "value": "7"
+        },
+        "A2": {
+          "type": "number",
+          "value": "7"
+        },
+        "B2": {
+          "type": "number",
+          "value": "7"
+        },
+        "C2": {
+          "type": "number",
+          "value": "7"
+        },
+        "A3": {
+          "type": "number",
+          "value": "7"
+        },
+        "B3": {
+          "type": "number",
+          "value": "7"
+        },
+        "C3": {
+          "type": "number",
+          "value": "7"
+        }
+      }
+    },
+    "formatting": {
+      "conditionalFormatting": {
+        "styles": {
+          "plain": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "none"
+          },
+          "plainGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "none",
+            "fill": "FF00FF00"
+          },
+          "downRed": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "thin:FFCC2200"
+          },
+          "downRedGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "thin:FFCC2200",
+            "fill": "FF00FF00"
+          },
+          "downBlue": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "thin:FF0044CC"
+          },
+          "downBlueGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "thin:FF0044CC",
+            "fill": "FF00FF00"
+          },
+          "upBlue": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF0044CC",
+            "diagonalDown": "none"
+          },
+          "upBlueGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF0044CC",
+            "diagonalDown": "none",
+            "fill": "FF00FF00"
+          },
+          "bothPurple": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF770099",
+            "diagonalDown": "thin:FF770099"
+          },
+          "bothPurpleGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF770099",
+            "diagonalDown": "thin:FF770099",
+            "fill": "FF00FF00"
+          },
+          "downPurple": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "thin:FF770099"
+          },
+          "downPurpleGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "none",
+            "diagonalDown": "thin:FF770099",
+            "fill": "FF00FF00"
+          },
+          "upPurple": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF770099",
+            "diagonalDown": "none"
+          },
+          "upPurpleGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF770099",
+            "diagonalDown": "none",
+            "fill": "FF00FF00"
+          },
+          "bothBlue": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF0044CC",
+            "diagonalDown": "thin:FF0044CC"
+          },
+          "bothBlueGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FF0044CC",
+            "diagonalDown": "thin:FF0044CC",
+            "fill": "FF00FF00"
+          },
+          "bothRed": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FFCC2200",
+            "diagonalDown": "thin:FFCC2200"
+          },
+          "bothRedGreen": {
+            "font": "Arial",
+            "size": "10",
+            "horizontal": "center",
+            "vertical": "center",
+            "diagonalUp": "thin:FFCC2200",
+            "diagonalDown": "thin:FFCC2200",
+            "fill": "FF00FF00"
+          }
+        },
+        "programs": {
+          "downPurple": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "downPurpleGreen"
+            }
+          ],
+          "upPurple": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "upPurpleGreen"
+            }
+          ],
+          "bothBlue": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "bothBlueGreen"
+            }
+          ],
+          "bothRed": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "bothRedGreen"
+            }
+          ],
+          "plain": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "plainGreen"
+            }
+          ],
+          "downRed": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "downRedGreen"
+            }
+          ],
+          "downBlue": [
+            {
+              "operator": "greaterThan",
+              "first": "0",
+              "format": "downBlueGreen"
+            }
+          ]
+        },
+        "sheets": [
+          {
+            "sheet": "DiagonalRules",
+            "regions": [
+              {
+                "range": "A1",
+                "base": "bothPurple",
+                "program": "downPurple"
+              },
+              {
+                "range": "B1",
+                "base": "bothPurple",
+                "program": "upPurple"
+              },
+              {
+                "range": "C1",
+                "base": "plain",
+                "program": "bothBlue"
+              },
+              {
+                "range": "A2",
+                "base": "upBlue",
+                "program": "bothBlue"
+              },
+              {
+                "range": "B2",
+                "base": "downRed",
+                "program": "bothRed"
+              },
+              {
+                "range": "C2",
+                "base": "bothPurple",
+                "program": "plain"
+              },
+              {
+                "range": "A3",
+                "base": "downRed",
+                "program": "downRed"
+              },
+              {
+                "range": "B3",
+                "base": "downBlue",
+                "program": "downBlue"
+              },
+              {
+                "range": "C3:XFD3",
+                "base": "plain",
+                "program": "plain"
+              },
+              {
+                "range": "A4:A1048576",
+                "base": "downRed"
+              },
+              {
+                "range": "B4:B1048576",
+                "base": "downBlue"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

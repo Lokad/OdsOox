@@ -77,7 +77,7 @@ public static class ConditionalExpectations
                     var address = Address(x, y); cells.TryGetValue(address, out var cell); rows.TryGetValue(y, out var row);
                     var column = columns.Where(n => Integer((string?)n.Attribute("min")) <= x && Integer((string?)n.Attribute("max")) >= x).ToArray();
                     Require(column.Length <= 1, "Conditional base columns overlap.");
-                    var id = Integer((string?)cell?.Attribute("s") ?? (string?)ProtectionExpectations.AppliedRowStyle(row) ?? (string?)column.FirstOrDefault()?.Attribute("style") ?? "0");
+                    var id = Integer((string?)cell?.Attribute("s") ?? (string?)NativeCellFormat.AppliedRowStyle(row) ?? (string?)column.FirstOrDefault()?.Attribute("style") ?? "0");
                     Require(id >= 0 && id < formats.Length, "A conditional base format is invalid."); if (id < 0 || id >= formats.Length) { continue; }
                     var baseFormat = FixedFormat(formats[id]);
                     Require(Equal(baseFormat, expectedStyles[baseline]), "Conditional base formatting differs.");
@@ -89,7 +89,7 @@ public static class ConditionalExpectations
                             if (!Matches(rule.GetProperty("operator").GetString() ?? "", rule.GetProperty("first").GetString() ?? "", rule.TryGetProperty("second", out var second) ? second.GetString() : null, probe)) { continue; }
                             expected = expectedStyles[rule.GetProperty("format").GetString() ?? ""]; break;
                         }
-                        var patches = new List<Dictionary<string, string>>();
+                        var patches = new List<NativeFormatPatch>();
                         foreach (var found in actual.Where(e => e.Area.Contains(x, y)))
                         {
                             var node = found.Rule; var formulas = node.Elements(S + "formula").Select(e => e.Value).ToArray(); var type = (string?)node.Attribute("type");
@@ -106,7 +106,7 @@ public static class ConditionalExpectations
                             if (Flag(node, "stopIfTrue", false)) { break; }
                         }
                         var rendered = new Dictionary<string, string>(baseFormat, StringComparer.Ordinal);
-                        foreach (var patch in patches.AsEnumerable().Reverse()) { foreach (var pair in patch) { rendered[pair.Key] = pair.Value; } }
+                        foreach (var patch in patches.AsEnumerable().Reverse()) { foreach (var pair in patch.Properties) { rendered[pair.Key] = pair.Value; } patch.Diagonal?.Apply(rendered); }
                         Require(Equal(rendered, expected), "Conditional selection, order, stopping or resulting formatting differs.");
                     }
                 }
@@ -168,11 +168,11 @@ public static class ConditionalExpectations
             if (protection is not null) { ApplyComponent(result, protection, false); }
             return result;
         }
-        Dictionary<string, string> Patch(XElement dxf, bool differential)
+        NativeFormatPatch Patch(XElement dxf, bool differential)
         {
             var result = new Dictionary<string, string>(StringComparer.Ordinal);
             foreach (var child in dxf.Elements()) { ApplyComponent(result, child, differential); }
-            return result;
+            return new(result, dxf.Element(S + "border") is { } border ? CellBorderExpectations.ReadDiagonal(border, errors) : null);
         }
         void ApplyComponent(Dictionary<string, string> result, XElement node, bool differential)
         {
@@ -204,12 +204,7 @@ public static class ConditionalExpectations
             }
             else if (node.Name == S + "border")
             {
-                foreach (var side in node.Elements())
-                {
-                    var name = side.Name.LocalName; var style = (string?)side.Attribute("style") ?? "none";
-                    if (name is "left" or "right" or "top" or "bottom") { result[name] = style == "none" ? "none" : style + ":" + (side.Element(S + "color") is { } color ? Color(color) : "auto"); }
-                    else { Require(style == "none", "An unqualified conditional border is present."); }
-                }
+                foreach (var side in differential ? CellBorderExpectations.ReadOuter(node, true, errors) : CellBorderExpectations.Read(node, errors)) { result[side.Key] = side.Value; }
             }
             else if (node.Name == S + "numFmt") { result["numberFormat"] = ContentExpectations.DecodeXstring((string?)node.Attribute("formatCode") ?? NumberCode(Integer((string?)node.Attribute("numFmtId")))); }
             else if (node.Name == S + "alignment")
@@ -255,7 +250,7 @@ public static class ConditionalExpectations
         XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing conditional part.")).Open(); return XDocument.Load(stream); }
         void CheckValues(JsonElement spec, Dictionary<string, XElement> cells, XElement[] sharedStrings)
         {
-            var expected = spec.GetProperty("cells");
+            if (!spec.TryGetProperty("cells", out var expected)) { return; }
             foreach (var pair in cells)
             {
                 var cell = pair.Value; var kind = (string?)cell.Attribute("t");
@@ -276,6 +271,8 @@ public static class ConditionalExpectations
             }
         }
     }
+
+    private sealed record NativeFormatPatch(Dictionary<string, string> Properties, NativeDiagonalPolicy? Diagonal);
 
     private static Dictionary<string, string> ExpectedFormat(JsonElement source)
     {
@@ -298,6 +295,8 @@ public static class ConditionalExpectations
         ["right"] = "none",
         ["top"] = "none",
         ["bottom"] = "none",
+        ["diagonalUp"] = "none",
+        ["diagonalDown"] = "none",
         ["numberFormat"] = "General",
         ["horizontal"] = "general",
         ["vertical"] = "bottom",

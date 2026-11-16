@@ -1,0 +1,195 @@
+{
+  "license": "MIT; original project-authored cell content and independent border intent.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Diagonals",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "DOWN"
+        },
+        "B1": {
+          "type": "string",
+          "value": "UP"
+        },
+        "C1": {
+          "type": "string",
+          "value": "BOTH"
+        },
+        "A2": {
+          "type": "string",
+          "value": "EDGE"
+        },
+        "B2": {
+          "type": "string",
+          "value": "RESET UP"
+        },
+        "C2": {
+          "type": "string",
+          "value": "CLEAR"
+        },
+        "A3": {
+          "type": "string",
+          "value": "ROW"
+        },
+        "B3": {
+          "type": "blank",
+          "value": ""
+        },
+        "C3": {
+          "type": "string",
+          "value": "ROW RESET"
+        },
+        "A4": {
+          "type": "string",
+          "value": "ROW"
+        },
+        "B4": {
+          "type": "blank",
+          "value": ""
+        },
+        "C4": {
+          "type": "string",
+          "value": "ROW RESET"
+        },
+        "A5": {
+          "type": "string",
+          "value": "PLAIN"
+        },
+        "B5": {
+          "type": "number",
+          "value": "7"
+        },
+        "C5": {
+          "type": "string",
+          "value": "COLUMN"
+        }
+      }
+    },
+    "borders": {
+      "sheet": "Diagonals",
+      "cellBorders": {
+        "A1": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "thin:FFCC2200"
+        },
+        "B1": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "medium:FF0044CC",
+          "diagonalDown": "none"
+        },
+        "C1": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "thin:FF770099",
+          "diagonalDown": "thin:FF770099"
+        },
+        "A2": {
+          "left": "thin:FF000000",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "thin:FFCC2200"
+        },
+        "B2": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "thin:FF770099"
+        },
+        "C2": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "none"
+        },
+        "A3": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "thin:FF770099",
+          "diagonalDown": "thin:FF770099"
+        },
+        "B3": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "thin:FF770099",
+          "diagonalDown": "thin:FF770099"
+        },
+        "C3": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "none"
+        },
+        "A4": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "thin:FF770099",
+          "diagonalDown": "thin:FF770099"
+        },
+        "B4": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "thin:FF770099",
+          "diagonalDown": "thin:FF770099"
+        },
+        "C4": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "none"
+        },
+        "A5": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "none"
+        },
+        "B5": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "none",
+          "diagonalDown": "none"
+        },
+        "C5": {
+          "left": "none",
+          "right": "none",
+          "top": "none",
+          "bottom": "none",
+          "diagonalUp": "medium:FF0044CC",
+          "diagonalDown": "none"
+        }
+      }
+    }
+  }
+}

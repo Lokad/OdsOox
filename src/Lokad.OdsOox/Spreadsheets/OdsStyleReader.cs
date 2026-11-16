@@ -175,6 +175,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     else if (ns == Fo && name == "border-right") { patch = patch with { Right = Border(value) }; }
                     else if (ns == Fo && name == "border-top") { patch = patch with { Top = Border(value) }; }
                     else if (ns == Fo && name == "border-bottom") { patch = patch with { Bottom = Border(value) }; }
+                    else if (ns == Style && name == "diagonal-bl-tr") { patch = patch with { DiagonalUp = Border(value) }; }
+                    else if (ns == Style && name == "diagonal-tl-br") { patch = patch with { DiagonalDown = Border(value) }; }
                     else if (ns == Style && name == "vertical-align")
                     {
                         var alignment = Enum(value, "top", "middle", "bottom");
@@ -343,8 +345,8 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
 
     private BorderSide Border(string value)
     {
-        if (value is "none" or "hidden") { return new("none", null); }
-        var text = value.AsSpan().Trim();
+        var text = value.AsSpan().Trim(" \t\r\n");
+        if (text is "none" or "hidden") { return new("none", null); }
         Span<Range> ranges = stackalloc Range[4];
         var count = text.SplitAny(ranges, " \t\r\n", StringSplitOptions.RemoveEmptyEntries);
         if (count != 3)

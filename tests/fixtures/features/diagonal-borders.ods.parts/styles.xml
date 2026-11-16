@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:default-style style:family="table-cell"><style:table-cell-properties fo:background-color="transparent" fo:border="none" style:vertical-align="middle"/><style:paragraph-properties fo:text-align="center"/><style:text-properties fo:font-family="Arial" fo:font-size="10pt"/></style:default-style>
+    <style:style style:name="Down" style:family="table-cell"><style:table-cell-properties style:diagonal-tl-br="0.75pt solid #cc2200" style:diagonal-bl-tr="none"/></style:style>
+    <style:style style:name="Up" style:family="table-cell"><style:table-cell-properties style:diagonal-bl-tr="1.5pt solid #0044cc" style:diagonal-tl-br="none"/></style:style>
+    <style:style style:name="Both" style:family="table-cell"><style:table-cell-properties style:diagonal-bl-tr="0.75pt solid #770099" style:diagonal-tl-br="0.75pt solid #770099"/></style:style>
+    <style:style style:name="DownOuter" style:family="table-cell" style:parent-style-name="Down"><style:table-cell-properties fo:border-left="0.75pt solid #000000"/></style:style>
+    <style:style style:name="Clear" style:family="table-cell" style:parent-style-name="Both"><style:table-cell-properties style:diagonal-bl-tr="none" style:diagonal-tl-br="none"/></style:style>
+  </office:styles>
+  <office:automatic-styles><style:page-layout style:name="Page"><style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in"/></style:page-layout></office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Master" style:page-layout-name="Page"/></office:master-styles>
+</office:document-styles>

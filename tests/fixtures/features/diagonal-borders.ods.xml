@@ -1,0 +1,34 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <!-- Original MIT fixture: diagonal directions, named inheritance, resets and sparse defaults. -->
+  <office:automatic-styles>
+    <style:style style:name="Table" style:family="table" style:master-page-name="Master"/>
+    <style:style style:name="Column" style:family="table-column"><style:table-column-properties style:column-width="2in"/></style:style>
+    <style:style style:name="Row" style:family="table-row"><style:table-row-properties style:row-height="0.65in"/></style:style>
+    <style:style style:name="Local" style:family="table-cell" style:parent-style-name="Both"><style:table-cell-properties style:diagonal-bl-tr="none"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:spreadsheet><table:table table:name="Diagonals" table:style-name="Table" table:print-ranges="$Diagonals.$A$1:.$C$5">
+    <table:table-column table:style-name="Column" table:number-columns-repeated="2"/>
+    <table:table-column table:style-name="Column" table:default-cell-style-name="Up"/>
+    <table:table-row table:style-name="Row">
+      <table:table-cell table:style-name="Down" office:value-type="string"><text:p>DOWN</text:p></table:table-cell>
+      <table:table-cell table:style-name="Up" office:value-type="string"><text:p>UP</text:p></table:table-cell>
+      <table:table-cell table:style-name="Both" office:value-type="string"><text:p>BOTH</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row table:style-name="Row">
+      <table:table-cell table:style-name="DownOuter" office:value-type="string"><text:p>EDGE</text:p></table:table-cell>
+      <table:table-cell table:style-name="Local" office:value-type="string"><text:p>RESET UP</text:p></table:table-cell>
+      <table:table-cell table:style-name="Clear" office:value-type="string"><text:p>CLEAR</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row table:style-name="Row" table:default-cell-style-name="Both" table:number-rows-repeated="2">
+      <table:table-cell office:value-type="string"><text:p>ROW</text:p></table:table-cell>
+      <table:table-cell/>
+      <table:table-cell table:style-name="Clear" office:value-type="string"><text:p>ROW RESET</text:p></table:table-cell>
+    </table:table-row>
+    <table:table-row table:style-name="Row">
+      <table:table-cell office:value-type="string"><text:p>PLAIN</text:p></table:table-cell>
+      <table:table-cell office:value-type="float" office:value="7"/>
+      <table:table-cell office:value-type="string"><text:p>COLUMN</text:p></table:table-cell>
+    </table:table-row>
+  </table:table></office:spreadsheet></office:body>
+</office:document-content>

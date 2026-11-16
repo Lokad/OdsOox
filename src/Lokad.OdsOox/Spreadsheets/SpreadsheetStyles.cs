@@ -6,7 +6,9 @@ internal enum StyleFamily { Cell, Text, Row, Column, Table, Paragraph, Graphic }
 internal enum StyleScope { Named, ContentAutomatic, StylesAutomatic }
 internal readonly record struct StyleKey(StyleFamily Family, StyleScope Scope, string Name);
 internal sealed record BorderSide(string Style, string? Color);
-internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom);
+internal sealed record BorderSpec(BorderSide Left, BorderSide Right, BorderSide Top, BorderSide Bottom,
+    BorderSide Diagonal, bool DiagonalUp, bool DiagonalDown);
+internal sealed record DiagonalBorderSpec(BorderSide Paint, bool Up, bool Down);
 internal sealed record AlignmentSpec(string Horizontal, string Vertical, bool Wrap, bool Shrink, int Rotation, int Indent);
 internal sealed record CellFormat(int Font, int Fill, int Border, AlignmentSpec Alignment, CellProtection Protection, int BaseStyle, bool ExplicitNoWrap, NumberFormatSpec? NumberFormat)
 {
@@ -24,6 +26,8 @@ internal sealed record StylePatch
     public BorderSide? Right { get; init; }
     public BorderSide? Top { get; init; }
     public BorderSide? Bottom { get; init; }
+    public BorderSide? DiagonalUp { get; init; }
+    public BorderSide? DiagonalDown { get; init; }
     public string? Horizontal { get; init; }
     public bool? ValueTypeAlignment { get; init; }
     public string? Vertical { get; init; }
@@ -46,6 +50,7 @@ internal sealed record StylePatch
     {
         Font = Font.Overlay(child.Font), Fill = child.Fill ?? Fill,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
+        DiagonalUp = child.DiagonalUp ?? DiagonalUp, DiagonalDown = child.DiagonalDown ?? DiagonalDown,
         Horizontal = child.Horizontal ?? Horizontal, Vertical = child.Vertical ?? Vertical,
         ValueTypeAlignment = child.ValueTypeAlignment ?? ValueTypeAlignment,
         Wrap = child.Wrap ?? Wrap, Shrink = child.Shrink ?? Shrink,
@@ -62,7 +67,7 @@ internal sealed class SpreadsheetStyles : IDisposable
 {
     public static FontSpec InitialFont => new("Arial", 10, false, false, "none", "single", false, null);
     public static AlignmentSpec InitialAlignment => new("general", "bottom", false, false, 0, 0);
-    public static BorderSpec InitialBorder => new(new("none", null), new("none", null), new("none", null), new("none", null));
+    public static BorderSpec InitialBorder { get; } = new(new("none", null), new("none", null), new("none", null), new("none", null), new("none", null), false, false);
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<StyleKey, Definition> definitions = [];
@@ -401,8 +406,10 @@ internal sealed class SpreadsheetStyles : IDisposable
         var font = fonts.Intern(resolved.Latin);
         var fill = fills.Intern(patch.Fill ?? "none");
         var initial = InitialBorder;
+        var diagonal = Diagonal(patch.DiagonalUp ?? initial.Diagonal, patch.DiagonalDown ?? initial.Diagonal);
         var border = borders.Intern(new(patch.Left ?? initial.Left, patch.Right ?? initial.Right,
-            patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom));
+            patch.Top ?? initial.Top, patch.Bottom ?? initial.Bottom,
+            diagonal.Paint, diagonal.Up, diagonal.Down));
         var horizontal = patch.ValueTypeAlignment == true ? "general" : patch.Horizontal ?? (patch.ValueTypeAlignment == false ? "left" : "general");
         var alignment = new AlignmentSpec(horizontal, patch.Vertical ?? "bottom",
             patch.Wrap ?? false, patch.Shrink ?? false, patch.Rotation ?? 0, patch.Indent ?? 0);
@@ -560,8 +567,11 @@ internal sealed class SpreadsheetStyles : IDisposable
             number = null;
         }
         // Explicit protection remains an override even if a later edit changes the base format.
+        var diagonal = patch.DiagonalUp is not null || patch.DiagonalDown is not null
+            ? Diagonal(patch.DiagonalUp ?? (border.DiagonalUp ? border.Diagonal : InitialBorder.Diagonal),
+                patch.DiagonalDown ?? (border.DiagonalDown ? border.Diagonal : InitialBorder.Diagonal)) : null;
         return new(font, patch.Fill, Side(patch.Left, border.Left), Side(patch.Right, border.Right),
-            Side(patch.Top, border.Top), Side(patch.Bottom, border.Bottom), number, patch.Protection);
+            Side(patch.Top, border.Top), Side(patch.Bottom, border.Bottom), number, patch.Protection, diagonal);
 
         static bool FaceChanged(FontSpec first, FontSpec second) => first.Name != second.Name || first.Size != second.Size || first.Family != second.Family;
 
@@ -571,6 +581,15 @@ internal sealed class SpreadsheetStyles : IDisposable
             if (target != original) { context.Unsupported("A conditional thick or double border has no qualified Excel mapping and is omitted."); }
             return null;
         }
+    }
+    private DiagonalBorderSpec Diagonal(BorderSide up, BorderSide down)
+    {
+        if (up.Style != "none" && down.Style != "none" && up != down)
+        {
+            context.Unsupported("Different diagonal border styles or colors have no single XLSX border mapping; the top-left-to-bottom-right diagonal is retained and the other diagonal is omitted.");
+            up = InitialBorder.Diagonal;
+        }
+        return new(down.Style != "none" ? down : up, up.Style != "none", down.Style != "none");
     }
     private void EnsureMutable() { if (frozen) { context.Invalid("Style definitions must precede the spreadsheet body."); } }
     private static int PatchCharacters(StylePatch patch) => checked(patch.Font.Characters + (patch.DataStyle?.Name.Length ?? 0) + (patch.MasterPage?.Length ?? 0));

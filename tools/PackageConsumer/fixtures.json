@@ -822,5 +822,19 @@
     "source": "tests/fixtures/features/small-caps.odt.xml",
     "expectations": "tests/fixtures/features/small-caps-expectations.json",
     "intents": ["content", "variant"]
+  },
+  {
+    "name": "diagonal-borders",
+    "family": "ods",
+    "source": "tests/fixtures/features/diagonal-borders.ods.xml",
+    "expectations": "tests/fixtures/features/diagonal-borders-expectations.json",
+    "intents": ["content", "borders"]
+  },
+  {
+    "name": "conditional-diagonals",
+    "family": "ods",
+    "source": "tests/fixtures/features/conditional-diagonals.ods.xml",
+    "expectations": "tests/fixtures/features/conditional-diagonals-expectations.json",
+    "intents": ["content", "formatting"]
   }
 ]
