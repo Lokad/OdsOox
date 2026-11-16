@@ -1,0 +1,36 @@
+{
+  "license": "MIT; original all-capital, lowercase and mixed-case hyphenation controls with independent stored-text, enablement and policy intent.",
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "Capital words.",
+        "INTERNATIONALIZATION INTEROPERABILITY DOCUMENTATION CONSIDERATION REPRESENTATION HYPHENATION.",
+        "internationalization interoperability documentation consideration representation hyphenation.",
+        "Internationalization interoperability documentation consideration representation hyphenation.",
+        "DISABLED INTERNATIONALIZATION INTEROPERABILITY."
+      ]
+    },
+    "hyphenation": {
+      "hyphenation": {
+        "automatic": true,
+        "paragraphs": [
+          false,
+          true,
+          true,
+          true,
+          false
+        ]
+      }
+    },
+    "caps": {
+      "documentSettings": {
+        "doNotHyphenateCaps": true
+      }
+    },
+    "ladder": {
+      "documentSettings": {
+        "consecutiveHyphenLimit": 2
+      }
+    }
+  }
+}

@@ -111,7 +111,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         else { xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "parent-style-name"), (Style, "next-style-name"), (Style, "display-name"), (Style, "list-style-name"), (Style, "default-outline-level"), (Style, "master-page-name")); }
         var run = new WordRunFormat();
         var paragraph = new WordParagraphFormat();
-        bool? hyphenate = null;
+        bool? hyphenate = null, doNotHyphenateCaps = null;
         TextFontAliases aliases = default;
         var depth = xml.Reader.Depth;
         var seenText = false;
@@ -125,7 +125,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
-                    (run, aliases, hyphenate) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault, family == "paragraph");
+                    (run, aliases, hyphenate, doNotHyphenateCaps) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault, family == "paragraph");
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -142,12 +142,12 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a document style."); }
             }
         }
-        paragraph = paragraph with { Hyphenate = hyphenate };
+        paragraph = paragraph with { Hyphenate = hyphenate, DoNotHyphenateCaps = doNotHyphenateCaps };
         styles.Add(new(family == "paragraph", scope, name), parent, next, display,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
     }
 
-    public (WordRunFormat Format, TextFontAliases Aliases, bool? Hyphenate) ReadText(XmlPart xml, bool document, bool relativeSizes, bool paragraph)
+    public (WordRunFormat Format, TextFontAliases Aliases, bool? Hyphenate, bool? DoNotHyphenateCaps) ReadText(XmlPart xml, bool document, bool relativeSizes, bool paragraph)
     {
         bool? hyphenate = null;
         if (xml.Reader.GetAttribute("hyphenate", Fo) is { } hyphenation)
@@ -155,6 +155,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (!OdfLexical.TryBoolean(hyphenation.AsSpan().Trim(" \t\r\n"), out var enabled)) { context.Invalid("The automatic hyphenation policy is not an ODF boolean."); }
             if (paragraph) { hyphenate = enabled; }
             else { context.Unsupported("Hyphenation in character, table or label styles has no paragraph-wide native mapping and is omitted."); }
+        }
+        bool? doNotHyphenateCaps = null;
+        if (xml.Reader.GetAttribute("hyphenation-no-caps", Loext) is { } caps)
+        {
+            var token = caps.AsSpan().Trim(" \t\r\n");
+            if (token is not ("true" or "false")) { context.Invalid("The capital-word hyphenation policy is not an ODF boolean."); }
+            if (paragraph) { doNotHyphenateCaps = token is "true"; }
+            else { context.Unsupported("Capital-word hyphenation in character, table or label styles has no paragraph-wide native mapping and is omitted."); }
         }
         var format = new WordRunFormat
         {
@@ -172,7 +180,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             styles.UseTextOpacity();
         }
         TextFontAliases aliases = default;
-        if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases, hyphenate); }
+        if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases, hyphenate, doNotHyphenateCaps); }
         do
         {
             var reader = xml.Reader;
@@ -181,6 +189,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
             if (ns == Fo && name == "hyphenate") { continue; }
+            if (ns == Loext && name == "hyphenation-no-caps") { continue; }
             if (name == "opacity" && ns is Loext or Draw) { continue; }
             if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
             else if (ns == Style && name == "font-name") { aliases = aliases with { Latin = Required(value) }; }
@@ -229,7 +238,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         xml.Reader.MoveToElement();
         ReadHints(format.Font, aliases.Latin, ""); ReadHints(format.AsianFont, aliases.Asian, "-asian"); ReadHints(format.ComplexFont, aliases.Complex, "-complex");
         if (format.HasAsianFormatting) { styles.UseAsianFormatting(); }
-        return (format, aliases, hyphenate);
+        return (format, aliases, hyphenate, doNotHyphenateCaps);
 
         void ReadHints(string? family, string? alias, string suffix)
         {

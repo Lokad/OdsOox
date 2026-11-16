@@ -106,6 +106,7 @@ internal sealed record WordParagraphFormat
     public bool? HangingPunctuation { get; init; }
     public bool? Hyphenate { get; init; }
     public int? ConsecutiveHyphenLimit { get; init; }
+    public bool? DoNotHyphenateCaps { get; init; }
     public ParagraphDirection? Direction { get; init; }
     public WordLineSpacing? LineSpacing { get; init; }
     public bool? ContextualSpacing { get; init; }
@@ -133,6 +134,7 @@ internal sealed record WordParagraphFormat
         HangingPunctuation = child.HangingPunctuation ?? HangingPunctuation,
         Hyphenate = child.Hyphenate ?? Hyphenate,
         ConsecutiveHyphenLimit = child.ConsecutiveHyphenLimit ?? ConsecutiveHyphenLimit,
+        DoNotHyphenateCaps = child.DoNotHyphenateCaps ?? DoNotHyphenateCaps,
         Direction = child.Direction ?? Direction,
         LineSpacing = child.LineSpacing ?? LineSpacing,
         ContextualSpacing = child.ContextualSpacing ?? ContextualSpacing,
@@ -216,19 +218,33 @@ internal sealed class TextStyles : IDisposable
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
     public bool HasFontHints => fontHints.Count != 0;
     public bool AutomaticHyphenation { get; private set; }
-    private int? observedHyphenLimit;
-    private bool declaredHyphenLimit, conflictingHyphenLimits;
-    public int? ConsecutiveHyphenLimit => declaredHyphenLimit && !conflictingHyphenLimits ? observedHyphenLimit : null;
+    private HyphenationPolicy<int> hyphenLimit;
+    private HyphenationPolicy<bool> hyphenCaps;
+    public int? ConsecutiveHyphenLimit => hyphenLimit.Value;
+    public bool? DoNotHyphenateCaps => hyphenCaps.Value;
     public void ObserveHyphenation(WordParagraphFormat paragraph)
     {
-        if (paragraph.Hyphenate != true && paragraph.ConsecutiveHyphenLimit is null) { return; }
-        declaredHyphenLimit |= paragraph.ConsecutiveHyphenLimit is not null;
-        var limit = paragraph.ConsecutiveHyphenLimit ?? 0;
-        if (observedHyphenLimit is null) { observedHyphenLimit = limit; }
-        else if (observedHyphenLimit != limit && !conflictingHyphenLimits)
+        var enabled = paragraph.Hyphenate == true;
+        if (!hyphenLimit.Observe(paragraph.ConsecutiveHyphenLimit, 0, enabled))
+        { context.Unsupported("Different paragraph hyphenation ladder counts have no single document-wide native mapping; the consecutive-line limit is omitted."); }
+        if (!hyphenCaps.Observe(paragraph.DoNotHyphenateCaps, false, enabled))
+        { context.Unsupported("Different paragraph capital-word hyphenation policies have no single document-wide native mapping; the capital-word restriction is omitted."); }
+    }
+
+    // Word has independent document-wide policies. A conflict in one must not erase another.
+    private struct HyphenationPolicy<T> where T : struct, IEquatable<T>
+    {
+        private T? observed;
+        private bool declared, conflicting;
+        public readonly T? Value => declared && !conflicting ? observed : null;
+        public bool Observe(T? declaration, T fallback, bool enabled)
         {
-            conflictingHyphenLimits = true;
-            context.Unsupported("Different paragraph hyphenation ladder counts have no single document-wide native mapping; the consecutive-line limit is omitted.");
+            if (conflicting || !enabled && declaration is null) { return true; }
+            declared |= declaration is not null;
+            var value = declaration ?? fallback;
+            if (observed is null) { observed = value; }
+            else if (!observed.Value.Equals(value)) { conflicting = true; return false; }
+            return true;
         }
     }
     private long retained;

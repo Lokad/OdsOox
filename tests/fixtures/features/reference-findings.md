@@ -49,11 +49,13 @@ white. Word's automatic placeholder preserves initial contrast, but reexport can
 and a subsequent color edit resets transparency. These remain separate from stored text, color
 selection and declared-opacity intent.
 
-Consecutive-hyphen limits have different scopes: ODT declares paragraph policies, while Word
-stores one document policy. The converter retains uniform used limits and diagnoses conflicts.
-Actual Word keeps native limits and applies edits; its ODT importer discards the source limits in
-the controls. Pinned Writer reads those ODT limits but ignores the native document setting.
-These import differences remain separate from stored text, paragraph masks and rendered breaks.
+Consecutive-hyphen limits and capital-word permissions have different scopes: ODT declares
+paragraph policies, while Word stores document policies. The converter retains uniform used values
+and diagnoses each conflict independently. Actual Word keeps native policies and applies edits;
+its ODT importer discards the finite limits and capital-word restriction in the controls. Pinned
+Writer reads those source policies but ignores the native settings. These import differences remain
+separate from stored case, paragraph masks and rendered breaks. Adding only a capital-word policy
+to a child text-property group can also make Writer drop inherited automatic hyphenation.
 
 Line-number controls retain native interval/distance/restart properties and inherited inclusion.
 Ordinary page breaks preserve the preceding empty line through a paragraph break. Seven controls

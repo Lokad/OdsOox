@@ -116,6 +116,17 @@ public sealed class HyphenationLadderTests
         await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path => { Check(path, 2); Assert.False(DocumentHyphenation.Read(path).Automatic); });
     }
 
+    [Theory]
+    [InlineData(false)] [InlineData(true)]
+    public async Task RequiredNativeCellParagraphsDoNotSelectUnusedDefaultPolicies(bool sourceParagraph)
+    {
+        const string common = "<office:styles><style:default-style style:family=\"paragraph\"><style:paragraph-properties fo:hyphenation-ladder-count=\"1\"/><style:text-properties fo:hyphenate=\"false\"/></style:default-style></office:styles>";
+        using var input = Package("<table:table><table:table-column/><table:table-row><table:table-cell>" + (sourceParagraph ? "<text:p/>" : "")
+            + "</table:table-cell></table:table-row></table:table><text:p text:style-name=\"P\">CAPS</text:p>", Style("P", null, "2", true), common);
+        if (sourceParagraph) { Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => ConvertBytes(input))).Failure); }
+        else { await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path => { Check(path, 2); Assert.Equal(new[] { false, true }, DocumentHyphenation.Read(path).Paragraphs); }); }
+    }
+
     private static string Style(string name, string? parent, string? count, bool? enabled)
         => "<style:style style:name=\"" + name + "\" style:family=\"paragraph\"" + (parent is null ? "" : " style:parent-style-name=\"" + parent + "\"") + ">"
             + (count is null ? "" : "<style:paragraph-properties fo:hyphenation-ladder-count=\"" + count + "\"/>")

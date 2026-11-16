@@ -77,6 +77,7 @@ public static class DocumentSettingExpectations
                 "usePrinterMetrics" => Flag(Compatibility("usePrinterMetrics"), "val", false),
                 "gutterAtTop" => Flag(Single(root, "gutterAtTop"), "val", false),
                 "punctuationKerning" => !Flag(Single(root, "noPunctuationKerning"), "val", false),
+                "doNotHyphenateCaps" => Flag(Single(root, "doNotHyphenateCaps"), "val", false),
                 _ => throw new InvalidDataException("Unknown document settings expectation: " + property.Name)
             };
             if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }

@@ -747,6 +747,13 @@
     "intents": ["hyphenation", "content", "ladder"]
   },
   {
+    "name": "capital-hyphenation",
+    "family": "odt",
+    "source": "tests/fixtures/features/capital-hyphenation.odt.xml",
+    "expectations": "tests/fixtures/features/capital-hyphenation-expectations.json",
+    "intents": ["content", "hyphenation", "caps", "ladder"]
+  },
+  {
     "name": "document-insertions",
     "family": "odt",
     "source": "tests/fixtures/features/document-insertions.odt.xml",

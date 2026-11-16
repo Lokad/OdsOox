@@ -95,10 +95,12 @@ Stored hints do not certify identical font substitution or editor rendering.
 Automatic hyphenation supports paragraph-style `fo:hyphenate`, inheritance and explicit resets in
 all text stories. Unselected paragraphs remain disabled when another style enables it.
 `fo:hyphenation-ladder-count` retains `no-limit` or positive counts through 65,535 lines.
-Word stores one limit per document: used declared policies and enabled paragraphs must agree.
-Conflicts require loss permission and omit the global limit; an enabled paragraph without a declared
-count requires no limit. Unused styles do not select a document policy, and their per-style limits
-have no independent native storage. Character, table and list-label policies, character-count limits
+`loext:hyphenation-no-caps` independently prevents or allows hyphenating all-capital words.
+Word stores both policies per document: used declarations and enabled source paragraphs must agree.
+Conflicts require loss permission and omit only the affected policy. An enabled paragraph without
+declarations requires no consecutive-line limit and permits capital-word hyphenation. Unused styles
+and generated paragraphs do not select document policies; per-style settings have no
+independent native storage. Character, table and list-label policies, character-count limits
 and other hyphenation controls require loss permission. Readers choose break positions using their
 language dictionaries; stored text is retained.
 

@@ -335,7 +335,6 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task EmptyParagraphAsync(XmlWriter writer, WordStyleFormat cell)
     {
         var format = styles.Default.Overlay(cell); format.ValidateTabDelimiters(context);
-        styles.ObserveHyphenation(format.Paragraph);
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.WriteParagraphPropertiesAsync(writer, null, format.Paragraph, null,
             styles.Default.Paragraph, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
