@@ -154,11 +154,11 @@ public static class ContentExpectations
                         && last == Position(viewport.GetProperty("last").GetString() ?? ""), "The embedded viewport cells differ.");
                 }
                 var active = (int?)workbook.Root?.Element(s + "bookViews")?.Elements(s + "workbookView").FirstOrDefault()?.Attribute("activeTab") ?? 0;
-                Require(active >= 0 && active < sheets.Length && (string?)sheets[active].Attribute("name") == viewport.GetProperty("sheet").GetString(),
+                Require(active >= 0 && active < sheets.Length && DecodeXstring((string?)sheets[active].Attribute("name") ?? "") == viewport.GetProperty("sheet").GetString(),
                     "The embedded viewport is bound to another active worksheet.");
             }
             Require(sheets.Length == (intent.TryGetProperty("sheetCount", out var count) ? count.GetInt32() : 1), "Sheet count differs.");
-            var selected = sheets.Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
+            var selected = sheets.Where(sheet => DecodeXstring((string?)sheet.Attribute("name") ?? "") == intent.GetProperty("sheet").GetString()).ToArray();
             Require(selected.Length == 1, "Sheet name differs.");
             if (selected.Length != 1)
             {

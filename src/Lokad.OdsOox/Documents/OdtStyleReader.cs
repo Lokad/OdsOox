@@ -256,6 +256,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 else { format = format with { UnderlineType = value }; }
             }
             else if (ns == Style && name == "text-line-through-style") { format = format with { Strike = Choice(value, "solid", "none") }; }
+            else if (ns == Style && name is "text-underline-width" or "text-underline-color") { OdfUnderlineDefaults.Read(xml, context); }
             else if (!TextLanguage.IsAttribute(ns, name) && !FontHints.IsTextAttribute(ns, name)) { xml.Unsupported("This text property has no preservation mapping."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();

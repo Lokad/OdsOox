@@ -42,6 +42,13 @@ public static class RunFormattingExpectations
         CheckFlag("hidden", resolver.Hidden(run));
         CheckFlag("smallCaps", resolver.SmallCaps(run)); CheckFlag("allCaps", resolver.AllCaps(run));
         CheckFlag("complexBold", resolver.ComplexBold(run)); CheckFlag("complexItalic", resolver.ComplexItalic(run));
+        if (item.TryGetProperty("underline", out var underline) && resolver.Underline(run) != underline.GetString())
+        { errors.Add("Run formatting differs: underline"); }
+        if (item.TryGetProperty("underlineColor", out var underlineColor))
+        {
+            if (underlineColor.GetString() != "font-color") { throw new InvalidDataException("An intended underline color binding is unknown."); }
+            if (!resolver.UnderlineFollowsFont(run)) { errors.Add("The underline no longer follows its text color."); }
+        }
         if (item.TryGetProperty("baselinePosition", out var baseline)
             && (!int.TryParse(resolver.BaselinePosition(run), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var offset) || offset != baseline.GetInt32()))
         { errors.Add("Run formatting differs: baselinePosition"); }

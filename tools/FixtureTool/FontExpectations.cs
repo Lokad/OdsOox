@@ -11,15 +11,14 @@ public static class FontExpectations
     {
         using var zip = ZipFile.OpenRead(path);
         var errors = new List<string>();
-        var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
-        if (main is null) { return errors; }
-        var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
-        if (stylePart is null) { return errors; }
-        var styles = Read(stylePart);
-        var content = Read(main);
         var expected = intent.GetProperty("fontFaces");
         if (document)
         {
+            var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
+            if (main is null) { return errors; }
+            var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
+            if (stylePart is null) { return errors; }
+            var styles = Read(stylePart); var content = Read(main);
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
             var needsTable = expected.EnumerateArray().Any(item => item.TryGetProperty("family", out _) || item.TryGetProperty("pitch", out _));
             var tablePart = DocumentPackage.RelatedPart(zip, main, "fontTable", errors, needsTable);
@@ -50,16 +49,9 @@ public static class FontExpectations
         else
         {
             XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
-            XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-            var selected = content.Root?.Element(s + "sheets")?.Elements(s + "sheet").Where(sheet => (string?)sheet.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray() ?? [];
-            Require(selected.Length == 1, "An intended font worksheet is missing or ambiguous.");
-            if (selected.Length != 1) { return errors; }
-            var id = (string?)selected[0].Attribute(r + "id");
-            Require(id is not null, "A font worksheet has no relationship identity.");
-            if (id is null) { return errors; }
-            var part = DocumentPackage.RelatedPart(zip, main, "worksheet", id, errors, true);
-            if (part is null) { return errors; }
-            var sheet = Read(part);
+            var binding = NativeWorksheet.Read(zip, intent.GetProperty("sheet").GetString() ?? "", errors);
+            if (binding is null) { return errors; }
+            var (main, styles, sheet) = binding;
             var formats = styles.Root?.Element(s + "cellXfs")?.Elements(s + "xf").ToArray() ?? [];
             var bases = styles.Root?.Element(s + "cellStyleXfs")?.Elements(s + "xf").ToArray() ?? [];
             var fonts = styles.Root?.Element(s + "fonts")?.Elements(s + "font").ToArray() ?? [];
@@ -132,6 +124,11 @@ public static class FontExpectations
                     { var node = Element(element); Require((node is not null && (string?)node.Attribute("val") is not ("0" or "false")) == wanted.GetBoolean(), "A live font effect differs: " + key); }
                 }
                 if (item.TryGetProperty("color", out var color)) { Require(Color(Element("color")) == color.GetString(), "A live font color differs."); }
+                if (item.TryGetProperty("underline", out var underline))
+                {
+                    var line = Element("u");
+                    Require((line is null ? "none" : (string?)line.Attribute("val") ?? "single") == underline.GetString(), "A live font underline differs.");
+                }
                 XElement? Element(string name) => properties?.Element(s + name) ?? basis.Element(s + name);
             }
         }

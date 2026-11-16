@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:body>
+    <office:text>
+      <text:p text:style-name="Start">SINGLE</text:p>
+      <text:p text:style-name="Double">DOUBLE</text:p>
+      <text:p text:style-name="Reset">RESET</text:p>
+      <text:p text:style-name="Inherited">INHERIT</text:p>
+      <text:p text:style-name="Single"><text:span text:style-name="Red">RED</text:span><text:s/><text:span text:style-name="Green">GREEN</text:span></text:p>
+      <text:p text:style-name="Double">42</text:p>
+      <text:p text:style-name="Single">TRUE</text:p>
+      <text:p text:style-name="Single">尾 שלום</text:p>
+      <table:table table:name="Table">
+        <table:table-column/>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p text:style-name="Single">TABLE</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <text:p>OUTSIDE</text:p>
+    </office:text>
+  </office:body>
+</office:document-content>

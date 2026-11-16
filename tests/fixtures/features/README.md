@@ -36,6 +36,7 @@ Names below use the suffix `.ods.xml`.
 | conditional-diagonals | Grouped direction/paint changes, partial resets over different bases and scalar-independent global rule intent; separate `conditional-diagonals-expectations.json` |
 | manual-page-breaks | Independent row/column boundaries, before/after equivalence, repetition, inherited resets, grid edges and fitting; separate scalar and break intent in `manual-page-breaks-expectations.json` |
 | sheet-direction | Horizontal table/page modes, defaults, named inheritance, aliases and explicit resets; independent logical cells/merges and per-view direction in `sheet-direction-expectations.json` |
+| underline-defaults | Native automatic thickness and text-color binding, independent single/double/none policies, inherited fonts, rich spans and typed cells; separate `underline-defaults-expectations.json` |
 | sheet-password | Legacy sheet verifiers, zero/inactive keys, cell flags and stale caches on four sheets; separate `sheet-password-expectations.json` |
 | configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
 | code-names | Independent workbook/sheet code identities, empty/absent names and unchanged cell/formula caches; separate `code-names-expectations.json` |
@@ -107,6 +108,7 @@ Names below use the suffix `.odt.xml`.
 | contextual-spacing | Two-sided spacing suppression, common/automatic style identity, mixed resets and direct mark formatting; separate `contextual-spacing-expectations.json` |
 | line-height | Normal, proportional, fixed and minimum modes, grouped inheritance/resets and live native spacing intent; separate `line-height-expectations.json` |
 | paragraph-direction | Horizontal writing modes, common/automatic inheritance and page resets, with live native direction intent; separate `paragraph-direction-expectations.json` |
+| underline-defaults | Automatic thickness and text-color binding across paragraph/character styles, nested font changes, resets and tables; separate `underline-defaults-expectations.json` |
 | text-autospace | Mixed-script boundary spacing, named/default/automatic inheritance and resets; separate `text-autospace-expectations.json` |
 | next-paragraph-style | Live paragraph-style links, forward references, cycles, self/default links and contextual-spacing identities; separate `next-paragraph-style-expectations.json` |
 | layout-settings | Printer-dependent layout, spacing compatibility and top-gutter policy; separate `layout-settings-expectations.json` |

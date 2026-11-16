@@ -21,11 +21,12 @@ internal sealed class NativeRunProperties(XDocument styles)
     public bool AllCaps(XElement run) => Toggle(run, "caps");
     public string Underline(XElement run)
     {
-        if (run.Element(W + "rPr")?.Element(W + "u") is { } direct) { return (string?)direct.Attribute(W + "val") ?? "single"; }
-        foreach (var root in Roots(run).Reverse())
-        { foreach (var style in Chain(root)) { if (style.Element(W + "rPr")?.Element(W + "u") is { } value) { return (string?)value.Attribute(W + "val") ?? "single"; } } }
-        return Defaults?.Element(W + "u") is { } initial ? (string?)initial.Attribute(W + "val") ?? "single" : "none";
+        var line = UnderlineProperties(run);
+        return line is null ? "none" : (string?)line.Attribute(W + "val") ?? "single";
     }
+    public bool UnderlineFollowsFont(XElement run) => UnderlineProperties(run) is { } line
+        && !line.Attributes().Any(a => a.Name.Namespace == W && a.Name.LocalName is "color" or "themeColor" or "themeTint" or "themeShade");
+    private XElement? UnderlineProperties(XElement run) => Layers(run).Select(p => p?.Element(W + "u")).FirstOrDefault(p => p is not null);
     private bool Toggle(XElement run, string name)
     {
         if (run.Element(W + "rPr")?.Element(W + name) is { } direct) { return Enabled(direct); }

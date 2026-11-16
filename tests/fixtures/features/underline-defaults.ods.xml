@@ -1,0 +1,63 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Sheet" style:family="table" style:master-page-name="Master"/>
+    <style:style style:name="Column" style:family="table-column">
+      <style:table-column-properties style:column-width="4.5in"/>
+    </style:style>
+    <style:style style:name="Row" style:family="table-row">
+      <style:table-row-properties style:row-height="0.6in" style:use-optimal-row-height="false"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Underlines" table:style-name="Sheet" table:print-ranges="Underlines.A1:Underlines.B8">
+        <table:table-column table:style-name="Column"/>
+        <table:table-column/>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Single" office:value-type="string">
+            <text:p>SINGLE</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Double" office:value-type="string">
+            <text:p>DOUBLE</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Reset" office:value-type="string">
+            <text:p>RESET</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Inherited" office:value-type="string">
+            <text:p>INHERIT</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Single" office:value-type="string">
+            <text:p><text:span text:style-name="Red">RED</text:span><text:s/><text:span text:style-name="Green">GREEN</text:span></text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Double" office:value-type="float" office:value="42">
+            <text:p>42</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Single" office:value-type="boolean" office:boolean-value="true">
+            <text:p>TRUE</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Row">
+          <table:table-cell table:style-name="Single" office:value-type="string">
+            <text:p>尾 שלום</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>OUTSIDE</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

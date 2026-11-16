@@ -1,0 +1,215 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Underlines",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "SINGLE"
+        },
+        "A2": {
+          "type": "string",
+          "value": "DOUBLE"
+        },
+        "A3": {
+          "type": "string",
+          "value": "RESET"
+        },
+        "A4": {
+          "type": "string",
+          "value": "INHERIT"
+        },
+        "A5": {
+          "type": "string",
+          "value": "RED GREEN"
+        },
+        "A6": {
+          "type": "number",
+          "value": "42"
+        },
+        "A7": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "A8": {
+          "type": "string",
+          "value": "尾 שלום"
+        },
+        "B8": {
+          "type": "string",
+          "value": "OUTSIDE"
+        }
+      }
+    },
+    "formatting": {
+      "sheet": "Underlines",
+      "fontFaces": [
+        {
+          "cell": "A1",
+          "font": "Arial",
+          "size": 12,
+          "color": "FF112233",
+          "underline": "single"
+        },
+        {
+          "cell": "A2",
+          "font": "Arial",
+          "size": 24,
+          "color": "FF3366AA",
+          "underline": "double"
+        },
+        {
+          "cell": "A3",
+          "font": "Arial",
+          "size": 16,
+          "color": "FF888888",
+          "underline": "none"
+        },
+        {
+          "cell": "A4",
+          "font": "Arial",
+          "size": 12,
+          "color": "FF112233",
+          "underline": "single"
+        },
+        {
+          "cell": "A5",
+          "text": "RED",
+          "font": "Arial",
+          "size": 12,
+          "color": "FF112233",
+          "underline": "single"
+        },
+        {
+          "cell": "A5",
+          "text": "GREEN",
+          "font": "Arial",
+          "size": 18,
+          "color": "FF008800",
+          "underline": "single"
+        },
+        {
+          "cell": "A6",
+          "font": "Arial",
+          "size": 24,
+          "color": "FF3366AA",
+          "underline": "double"
+        },
+        {
+          "cell": "A7",
+          "font": "Arial",
+          "size": 12,
+          "color": "FF112233",
+          "underline": "single"
+        },
+        {
+          "cell": "A8",
+          "font": "Arial",
+          "size": 12,
+          "color": "FF112233",
+          "underline": "single"
+        }
+      ]
+    }
+  },
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "SINGLE",
+        "DOUBLE",
+        "RESET",
+        "INHERIT",
+        "RED GREEN",
+        "42",
+        "TRUE",
+        "尾 שלום",
+        "TABLE",
+        "OUTSIDE"
+      ]
+    },
+    "formatting": {
+      "runFormatting": [
+        {
+          "text": "SINGLE",
+          "paragraph": 0,
+          "size": 24,
+          "color": "112233",
+          "underline": "single",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "DOUBLE",
+          "paragraph": 1,
+          "size": 48,
+          "color": "3366AA",
+          "underline": "double",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "RESET",
+          "paragraph": 2,
+          "size": 32,
+          "color": "888888",
+          "underline": "none"
+        },
+        {
+          "text": "INHERIT",
+          "paragraph": 3,
+          "size": 24,
+          "color": "112233",
+          "underline": "single",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "RED",
+          "paragraph": 4,
+          "size": 24,
+          "color": "112233",
+          "underline": "single",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "GREEN",
+          "paragraph": 4,
+          "size": 36,
+          "color": "008800",
+          "underline": "single",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "42",
+          "paragraph": 5,
+          "size": 48,
+          "color": "3366AA",
+          "underline": "double",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "TRUE",
+          "paragraph": 6,
+          "size": 24,
+          "color": "112233",
+          "underline": "single",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "尾 שלום",
+          "paragraph": 7,
+          "size": 24,
+          "color": "112233",
+          "underline": "single",
+          "underlineColor": "font-color"
+        },
+        {
+          "text": "TABLE",
+          "paragraph": 8,
+          "size": 24,
+          "color": "112233",
+          "underline": "single",
+          "underlineColor": "font-color"
+        }
+      ]
+    }
+  }
+}

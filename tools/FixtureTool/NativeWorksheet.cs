@@ -3,7 +3,7 @@ using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
 
-internal sealed record NativeWorksheet(XDocument Styles, XDocument Sheet)
+internal sealed record NativeWorksheet(string Main, XDocument Styles, XDocument Sheet)
 {
     public static NativeWorksheet? Read(ZipArchive zip, string name, List<string> errors)
     {
@@ -11,7 +11,7 @@ internal sealed record NativeWorksheet(XDocument Styles, XDocument Sheet)
         if (binding is null) { return null; }
         var stylePart = DocumentPackage.RelatedPart(zip, binding.Value.Main, "styles", errors, true);
         if (stylePart is null) { return null; }
-        return new(Part(zip, stylePart), binding.Value.Sheet);
+        return new(binding.Value.Main, Part(zip, stylePart), binding.Value.Sheet);
     }
 
     public static XDocument? ReadSheet(ZipArchive zip, string name, List<string> errors) => Bind(zip, name, errors)?.Sheet;

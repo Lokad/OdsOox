@@ -270,6 +270,13 @@ picture control loads and exposes its physical positions. Neither native picture
 column order proves full rendering parity. Standalone Calc exports omit the embedded viewport in
 both LTR and RTL controls, leaving embedded rendering unqualified.
 
+Automatic underline thickness grows with the current font, and font-color underlines follow actual
+text-color edits. A fixed-color native counterexample matches the original pixels but diverges after
+the font color changes. Calc can drop a named source character style; an explicit automatic style
+restores the tested appearance. Cell-font edits retain native rich-text overrides, while selected-text
+edits change those runs. Full font, raw re-export SDK and source/native raster differences remain
+separate from the underline checks; these controls do not establish general editor or rendering parity.
+
 The ODF studies use the published RNG grammar/datatypes. Jing -i excludes supplementary DTD ID/IDREF
 compatibility checking because the published grammar itself fails that compatibility layer.
 Invalid-value controls still fail the grammar/type checks.

@@ -875,5 +875,19 @@
       "ResetLeft-content",
       "ResetLeft-direction"
     ]
+  },
+  {
+    "name": "underline-defaults-sheet",
+    "family": "ods",
+    "source": "tests/fixtures/features/underline-defaults.ods.xml",
+    "expectations": "tests/fixtures/features/underline-defaults-expectations.json",
+    "intents": ["content", "formatting"]
+  },
+  {
+    "name": "underline-defaults-text",
+    "family": "odt",
+    "source": "tests/fixtures/features/underline-defaults.odt.xml",
+    "expectations": "tests/fixtures/features/underline-defaults-expectations.json",
+    "intents": ["content", "formatting"]
   }
 ]

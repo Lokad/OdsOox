@@ -130,6 +130,8 @@ Conditional selector changes remain diagnosed exclusions. Without a selector, th
 paragraph/native general alignment applies. Dormant type-dependent alignment is not kept for edits.
 Rich numeric/boolean display text requires loss permission; its typed cache survives. Nested spans
 inherit/reset font properties against the effective cell font. Underline type/style inherit separately.
+Underline width `auto` and color `font-color` keep native sizing and the text-color binding.
+Separate underline colors or thicknesses still require diagnosed loss.
 
 Script profiles inherit independently; unspecified fields use the Latin profile. Literal cells,
 notes and printed text select native fonts by the ODF script table. Weak characters follow the

@@ -101,6 +101,9 @@ Stored hints do not certify identical font substitution or editor rendering.
 | Tabs | Left/center/right stops, explicit dot alignment with Latin `en-US`, native leaders and global default interval |
 | Lengths | pt, in, cm, mm, pc, rounded to half-points/twips |
 
+Underline width `auto` and color `font-color` keep native sizing and the text-color binding.
+Separate underline colors or thicknesses still require diagnosed loss.
+
 Automatic hyphenation supports paragraph-style `fo:hyphenate`, inheritance and explicit resets in
 all text stories. Unselected paragraphs remain disabled when another style enables it.
 `fo:hyphenation-ladder-count` retains `no-limit` or positive counts through 65,535 lines.
