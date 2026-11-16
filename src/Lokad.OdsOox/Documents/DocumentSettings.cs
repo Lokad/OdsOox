@@ -159,10 +159,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (characterCompression is { } compression) { await DocxWriter.Value(writer, "characterSpacingControl", compression).ConfigureAwait(false); }
     }
 
-    public async Task WriteCompatibilityAsync(XmlWriter writer)
+    public async Task WriteCompatibilityAsync(XmlWriter writer, bool textEffects)
     {
         if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null
-            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null) { return; }
+            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !textEffects) { return; }
         await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
         if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
         // This switch also defaults to false; some readers ignore an explicit false value.
@@ -173,6 +173,15 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (printerMetrics is { } metrics) { await Flag("usePrinterMetrics", metrics).ConfigureAwait(false); }
         if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
         if (paragraphSpacing is { } spacing) { await Flag("doNotUseHTMLParagraphAutoSpacing", spacing).ConfigureAwait(false); }
+        if (textEffects)
+        {
+            // Word ignores text fills in the implicit Word 2007 compatibility mode.
+            await DocxWriter.Start(writer, "compatSetting").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "name", "compatibilityMode").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "uri", "http://schemas.microsoft.com/office/word").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "val", "14").ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Flag(string name, bool value) => DocxWriter.Value(writer, name, value ? "1" : "0");
     }

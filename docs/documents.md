@@ -57,6 +57,15 @@ its declared solid color. Pinned Writer can ignore an automatic paragraph's tran
 a colored parent; the equivalent common-style reset renders correctly. Native retention does not
 certify universal editor behavior.
 
+Text `loext:opacity` (legacy `draw:opacity`) retains 0–100% in increments of 0.001%, with inheritance
+and explicit resets. Documents declaring opacity use Word 2010 text-fill extensions and native
+compatibility mode 14, which Word needs to apply the fills. Other readers can ignore the effect.
+LibreOffice's automatic-color `0%` sentinel remains opaque automatic text; explicit RGB `0%` keeps
+invisible text stored. Opacity-only character styles bind their foreground at actual use sites;
+their unbound native definitions cannot retain an editable color-dependent fill. Numbering labels
+need a bound foreground. Word can freeze automatic fills on reexport or reset transparency on a
+color edit; future editing and cross-reader rendering remain qualified limits.
+
 Paragraph/character styles resolve named parents within their family; automatic styles keep
 their declaring-part scope. Body/notes use content.xml automatic styles, headers/footers use
 styles.xml. Missing references, duplicates and inheritance cycles fail. Font aliases resolve in the declaring

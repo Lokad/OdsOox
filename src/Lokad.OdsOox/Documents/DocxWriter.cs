@@ -10,8 +10,9 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     public const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
+    private const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
     internal const int MaximumBaselineHalfPoints = 3168;
-    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || revisions.TrackChanges is not null;
+    private bool HasSettings => pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.HasTextOpacity || revisions.TrackChanges is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -189,7 +190,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await settings.WriteCompatibilityAsync(writer).ConfigureAwait(false);
+                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
@@ -441,6 +442,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     private static async Task WriteRunPropertiesAsync(XmlWriter writer, WordRunFormat format, string? style, int baseline, bool superscript, WordRevision? revision, ConversionContext context)
     {
+        var opacity = format.Opacity;
+        if (format.HasUnboundOpacity)
+        {
+            context.Unsupported("Text opacity without a bound foreground color has no native fill mapping; opacity is omitted.");
+            opacity = null;
+        }
         baseline = ValidateBaseline(baseline, context);
         var size = format.Size;
         var complexSize = format.ComplexSize;
@@ -464,6 +471,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             }
         }
         await Start(writer, "rPr").ConfigureAwait(false);
+        if (opacity is not null)
+        {
+            await writer.WriteAttributeStringAsync("xmlns", "w14", null, Word2010).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync("mc", "Ignorable", "http://schemas.openxmlformats.org/markup-compatibility/2006", "w14").ConfigureAwait(false);
+        }
         if (style is not null) { await Value(writer, "rStyle", style).ConfigureAwait(false); }
         if (format.Font is not null || format.AsianFont is not null || format.ComplexFont is not null)
         {
@@ -510,6 +522,24 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (revision is { } mark) { await mark.EmptyAsync(writer).ConfigureAwait(false); }
+        if (opacity is { } alpha) { await WriteTextOpacityAsync(writer, format, alpha).ConfigureAwait(false); }
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    private static async Task WriteTextOpacityAsync(XmlWriter writer, WordRunFormat format, int opacity)
+    {
+        // LibreOffice's automatic-color sentinel serializes as zero opacity, not invisible text.
+        // Word's w14:alpha uses transparency, unlike DrawingML's image opacity multiplier.
+        var transparency = format.AutomaticColor == true && opacity == 0 ? 0 : 100000 - opacity;
+        await writer.WriteStartElementAsync("w14", "textFill", Word2010).ConfigureAwait(false);
+        await writer.WriteStartElementAsync("w14", "solidFill", Word2010).ConfigureAwait(false);
+        await writer.WriteStartElementAsync("w14", format.AutomaticColor == true ? "schemeClr" : "srgbClr", Word2010).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "val", Word2010, format.AutomaticColor == true ? "phClr" : format.Color ?? "000000").ConfigureAwait(false);
+        await writer.WriteStartElementAsync("w14", "alpha", Word2010).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync("w14", "val", Word2010, Invariant(transparency)).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

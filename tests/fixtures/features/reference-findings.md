@@ -41,6 +41,14 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 
 ## Text-document observations
 
+Text opacity uses Word's text-fill extension and compatibility mode 14; Word's implicit mode 12
+ignores the fill despite schema validity. Word stores its alpha as transparency, opposite the
+specification prose's opacity description. Pinned Writer retains declared transparency but paints
+the source opaque in the probe; partially transparent automatic-color imports can become fixed
+white. Word's automatic placeholder preserves initial contrast, but reexport can freeze its color
+and a subsequent color edit resets transparency. These remain separate from stored text, color
+selection and declared-opacity intent.
+
 Line-number controls retain native interval/distance/restart properties and inherited inclusion.
 Ordinary page breaks preserve the preceding empty line through a paragraph break. Seven controls
 match glyphs/pixels, including bold/italic body defaults with normal number fonts; an appended

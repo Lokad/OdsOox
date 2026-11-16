@@ -677,6 +677,13 @@
     "intents": ["errors", "other"]
   },
   {
+    "name": "text-opacity",
+    "family": "odt",
+    "source": "tests/fixtures/features/text-opacity.odt.xml",
+    "expectations": "tests/fixtures/features/text-opacity-expectations.json",
+    "intents": ["content", "opacity", "notes", "comments", "header"]
+  },
+  {
     "name": "text-backgrounds",
     "family": "odt",
     "source": "tests/fixtures/features/text-backgrounds.odt.xml",

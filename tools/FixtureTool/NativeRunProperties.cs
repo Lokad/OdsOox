@@ -1,10 +1,12 @@
 using System.Xml.Linq;
+using System.Globalization;
 
 namespace Lokad.OdsOox.FixtureTool;
 
 internal sealed class NativeRunProperties(XDocument styles)
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    private static readonly XNamespace W14 = "http://schemas.microsoft.com/office/word/2010/wordml";
     private readonly Dictionary<string, XElement> definitions = styles.Descendants(W + "style").ToDictionary(s => (string?)s.Attribute(W + "styleId") ?? "");
     private readonly string? standard = (string?)styles.Descendants(W + "style").FirstOrDefault(s => (string?)s.Attribute(W + "type") == "paragraph" && (string?)s.Attribute(W + "default") is "1" or "true" or "on")?.Attribute(W + "styleId");
     private XElement? Defaults => styles.Root?.Element(W + "docDefaults")?.Element(W + "rPrDefault")?.Element(W + "rPr");
@@ -29,16 +31,34 @@ internal sealed class NativeRunProperties(XDocument styles)
         { foreach (var style in Chain(root).Reverse()) { if (style.Element(W + "rPr")?.Element(W + name) is { } toggle && Enabled(toggle)) { result = !result; } } }
         return result;
     }
-    public string? Color(XElement run)
+    public string? Color(XElement run) => Paint(run).Color;
+    public (string? Color, int? Opacity) Paint(XElement run)
     {
+        string? baseColor = "auto"; var hasColor = false; XElement? fill = null;
         foreach (var properties in Layers(run))
         {
-            if (properties?.Element(W + "color") is not { } color) { continue; }
-            // A theme reference selects the active color even when a stale val remains.
-            if (color.Attribute(W + "themeColor") is not null) { return null; }
-            return (string?)color.Attribute(W + "val") ?? "auto";
+            fill ??= properties?.Element(W14 + "textFill");
+            if (!hasColor && properties?.Element(W + "color") is { } color)
+            {
+                hasColor = true;
+                baseColor = color.Attribute(W + "themeColor") is null ? (string?)color.Attribute(W + "val") ?? "auto" : null;
+            }
+            if (fill is not null && hasColor) { break; }
         }
-        return "auto";
+        if (fill is null) { return (baseColor, 100000); }
+        if (fill.Element(W14 + "noFill") is not null) { return (baseColor, 0); }
+        var solid = fill.Element(W14 + "solidFill");
+        if (solid?.Elements().SingleOrDefault() is not { } selector) { return (null, null); }
+        var alpha = selector.Elements(W14 + "alpha").ToArray();
+        int? opacity = alpha.Length == 0 ? 100000 : alpha.Length == 1
+            && int.TryParse((string?)alpha[0].Attribute(W14 + "val"), NumberStyles.None, CultureInfo.InvariantCulture, out var transparency)
+            && transparency is >= 0 and <= 100000 ? 100000 - transparency : null;
+        if (selector.Elements().Any(e => e.Name != W14 + "alpha")) { return (null, opacity); }
+        // Native Word's phClr selects automatic font color, even over an explicit w:color.
+        if (selector.Name == W14 + "schemeClr" && (string?)selector.Attribute(W14 + "val") == "phClr") { return ("auto", opacity); }
+        var rgb = (string?)selector.Attribute(W14 + "val");
+        return selector.Name == W14 + "srgbClr" && rgb?.Length == 6
+            && uint.TryParse(rgb, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out _) ? (rgb, opacity) : (null, opacity);
     }
     public string Background(XElement run)
     {

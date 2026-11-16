@@ -20,6 +20,15 @@ public static class DocumentSettingExpectations
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "compatibilityMode")
+            {
+                var matches = Single(root, "compat")?.Elements(w + "compatSetting").Where(e => (string?)e.Attribute(w + "name") == "compatibilityMode"
+                    && (string?)e.Attribute(w + "uri") == "http://schemas.microsoft.com/office/word").ToArray() ?? [];
+                var value = matches.Length == 0 ? "12" : (string?)matches[0].Attribute(w + "val");
+                if (matches.Length > 1 || value != property.Value.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture))
+                { errors.Add("The native compatibility mode differs."); }
+                continue;
+            }
             if (property.Name == "showRevisionChanges")
             {
                 var node = Single(root, "revisionView"); var expected = property.Value.GetBoolean();

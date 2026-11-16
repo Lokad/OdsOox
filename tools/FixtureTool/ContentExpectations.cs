@@ -42,17 +42,36 @@ public static class ContentExpectations
         else if (Path.GetExtension(packagePath) == ".docx")
         {
             var intent = expected.RootElement.GetProperty("documents").GetProperty(fixture);
-            if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
-            if (intent.TryGetProperty("fontFaces", out _)) { errors.AddRange(FontExpectations.Check(packagePath, intent, true)); }
-            if (intent.TryGetProperty("lineNumbering", out _)) { errors.AddRange(LineNumberingExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("annotations", out var annotations)) { errors.AddRange(DocumentAnnotations.Check(packagePath, annotations)); }
-            if (intent.TryGetProperty("hyphenation", out var hyphenation)) { errors.AddRange(DocumentHyphenation.Check(packagePath, hyphenation)); }
-            if (intent.TryGetProperty("revisions", out var revisions)) { errors.AddRange(DocumentRevisionHistory.Check(packagePath, revisions)); }
-            if (intent.TryGetProperty("documentSettings", out var documentSettings)) { errors.AddRange(DocumentSettingExpectations.Check(packagePath, documentSettings)); }
-            if (intent.TryGetProperty("collapsedBorders", out var collapsedBorders)) { errors.AddRange(CollapsedBorderExpectations.Check(packagePath, collapsedBorders)); }
-            if (intent.TryGetProperty("gutterGeometry", out var gutters)) { errors.AddRange(PageGutterExpectations.Check(packagePath, gutters)); }
-            var separate = intent.TryGetProperty("lineNumbering", out _) || intent.TryGetProperty("annotations", out _) || intent.TryGetProperty("hyphenation", out _) || intent.TryGetProperty("revisions", out _) || intent.TryGetProperty("documentSettings", out _) || intent.TryGetProperty("collapsedBorders", out _) || intent.TryGetProperty("gutterGeometry", out _);
-            if (intent.TryGetProperty("paragraphs", out _) || !separate) { CheckDocument(intent); }
+            var hasFeature = false;
+            Feature("sourceInventory", value => PackageInventory.Check(packagePath, value));
+            Feature("fontFaces", _ => FontExpectations.Check(packagePath, intent, true));
+            Feature("lineNumbering", _ => LineNumberingExpectations.Check(packagePath, intent));
+            Feature("annotations", value => DocumentAnnotations.Check(packagePath, value));
+            Feature("hyphenation", value => DocumentHyphenation.Check(packagePath, value));
+            Feature("revisions", value => DocumentRevisionHistory.Check(packagePath, value));
+            Feature("documentSettings", value => DocumentSettingExpectations.Check(packagePath, value));
+            Feature("collapsedBorders", value => CollapsedBorderExpectations.Check(packagePath, value));
+            Feature("gutterGeometry", value => PageGutterExpectations.Check(packagePath, value));
+            Feature("languages", value => LanguageExpectations.Check(packagePath, value));
+            Feature("runFormatting", value => RunFormattingExpectations.Check(packagePath, value));
+            Feature("paragraphFormatting", value => ParagraphFormattingExpectations.Check(packagePath, value));
+            Feature("nextParagraphStyles", value => NextParagraphStyleExpectations.Check(packagePath, value));
+            Feature("paragraphTabs", value => ParagraphTabExpectations.Check(packagePath, value));
+            Feature("paragraphSpacingPairs", value => ParagraphSpacingPairExpectations.Check(packagePath, value));
+            Feature("headerFooterParts", _ => HeaderFooterExpectations.Check(packagePath, intent));
+            Feature("notes", _ => NoteExpectations.Check(packagePath, intent));
+            Feature("fields", _ => FieldExpectations.Check(packagePath, intent));
+            Feature("indexes", _ => IndexExpectations.Check(packagePath, intent));
+            Feature("tableCellFormatting", _ => TableCellExpectations.Check(packagePath, intent));
+            Feature("variableFields", _ => VariableExpectations.Check(packagePath, intent));
+            Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
+            CheckDocument(intent, hasFeature);
+            void Feature(string name, Func<JsonElement, IReadOnlyList<string>> check)
+            {
+                if (!intent.TryGetProperty(name, out var value)) { return; }
+                hasFeature = true;
+                errors.AddRange(check(value));
+            }
         }
         else
         {
@@ -349,29 +368,20 @@ public static class ContentExpectations
             return (column, int.Parse(address[index..], CultureInfo.InvariantCulture));
         }
 
-        void CheckDocument(JsonElement intent)
+        void CheckDocument(JsonElement intent, bool hasFeature)
         {
             XNamespace w = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
             var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
             if (main is null) { return; }
             var document = ReadXml(main);
-            var paragraphs = document.Descendants(w + "del").Any()
-                ? DocumentRevisionHistory.Read(packagePath).AcceptedParagraphs.ToArray()
-                : document.Descendants(w + "p").Select(ParagraphText).ToArray();
-            if (intent.TryGetProperty("languages", out var languages)) { errors.AddRange(LanguageExpectations.Check(packagePath, languages)); }
-            if (intent.TryGetProperty("runFormatting", out var runFormatting)) { errors.AddRange(RunFormattingExpectations.Check(packagePath, runFormatting)); }
-            if (intent.TryGetProperty("paragraphFormatting", out var paragraphFormatting)) { errors.AddRange(ParagraphFormattingExpectations.Check(packagePath, paragraphFormatting)); }
-            if (intent.TryGetProperty("nextParagraphStyles", out var nextStyles)) { errors.AddRange(NextParagraphStyleExpectations.Check(packagePath, nextStyles)); }
-            if (intent.TryGetProperty("paragraphTabs", out var tabs)) { errors.AddRange(ParagraphTabExpectations.Check(packagePath, tabs)); }
-            if (intent.TryGetProperty("paragraphSpacingPairs", out var paragraphPairs)) { errors.AddRange(ParagraphSpacingPairExpectations.Check(packagePath, paragraphPairs)); }
-            if (intent.TryGetProperty("headerFooterParts", out _)) { errors.AddRange(HeaderFooterExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("notes", out _)) { errors.AddRange(NoteExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("fields", out _)) { errors.AddRange(FieldExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("indexes", out _)) { errors.AddRange(IndexExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("tableCellFormatting", out _)) { errors.AddRange(TableCellExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("variableFields", out _)) { errors.AddRange(VariableExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
-            Require(paragraphs.SequenceEqual(intent.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            if (intent.TryGetProperty("paragraphs", out var wantedParagraphs))
+            {
+                var paragraphs = document.Descendants(w + "del").Any()
+                    ? DocumentRevisionHistory.Read(packagePath).AcceptedParagraphs.ToArray()
+                    : document.Descendants(w + "p").Select(ParagraphText).ToArray();
+                Require(paragraphs.SequenceEqual(wantedParagraphs.EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
+            }
+            else if (!hasFeature) { throw new InvalidDataException("A document intent requires paragraph content or a recognized feature."); }
             if (intent.TryGetProperty("sections", out var sectionIntent))
             {
                 var expected = JsonSerializer.Deserialize<SectionLayout[]>(sectionIntent.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });

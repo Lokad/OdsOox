@@ -25,6 +25,8 @@ internal sealed record WordRunFormat
     public OdtTextPosition? Position { get; init; }
     public string? Color { get; init; }
     public bool? AutomaticColor { get; init; }
+    public int? Opacity { get; init; }
+    public bool HasUnboundOpacity => Opacity is not null && Color is null && AutomaticColor is null;
     public WordBackground? Background { get; init; }
     public TextLanguage LatinLanguage { get; init; }
     public TextLanguage AsianLanguage { get; init; }
@@ -44,7 +46,12 @@ internal sealed record WordRunFormat
     public WordRunFormat ForComplexPosition() => this with { Size = ComplexSize ?? Size };
     // A relative character-style placement cannot be compiled before its use-site
     // font is known. Every actual run emits the resolved placement directly.
-    public WordRunFormat ForStyle() => Size is null && Position is { NeedsFont: true } ? this with { Position = null } : this;
+    public WordRunFormat ForStyle()
+    {
+        var format = Size is null && Position is { NeedsFont: true } ? this with { Position = null } : this;
+        // A native fill also selects its color. Bind color-dependent opacity at actual use sites.
+        return format.HasUnboundOpacity ? format with { Opacity = null } : format;
+    }
     public WordRunFormat ForLabel(string text, ConversionContext context)
     {
         if (!NeedsAsianFormatting && !NeedsComplexPosition) { return this; }
@@ -77,6 +84,7 @@ internal sealed record WordRunFormat
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position,
         Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,
+        Opacity = child.Opacity ?? Opacity,
         Background = child.Background ?? Background, LatinLanguage = LatinLanguage.Overlay(child.LatinLanguage),
         AsianLanguage = AsianLanguage.Overlay(child.AsianLanguage), ComplexLanguage = ComplexLanguage.Overlay(child.ComplexLanguage), Hidden = child.Hidden ?? Hidden, UnderlineEnabled = child.UnderlineEnabled ?? UnderlineEnabled,
         UnderlineType = child.UnderlineType ?? UnderlineType
@@ -218,6 +226,8 @@ internal sealed class TextStyles : IDisposable
     public bool HasLayoutControls { get; private set; }
     public bool HasAsianFormatting { get; private set; }
     public void UseAsianFormatting() => HasAsianFormatting = true;
+    public bool HasTextOpacity { get; private set; }
+    public void UseTextOpacity() => HasTextOpacity = true;
     private bool hasTextPosition;
     public bool NeedsScriptTracking => HasAsianFormatting || hasTextPosition;
     public void UseTextPosition() => hasTextPosition = true;

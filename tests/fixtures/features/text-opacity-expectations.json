@@ -1,0 +1,224 @@
+{
+  "license": "MIT; original text opacity/color declarations, story content and independently authored effect intent.",
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "Transparent red",
+        "Tiny red",
+        "Quarter red",
+        "Fraction red",
+        "Half red",
+        "Three quarters red",
+        "Near opaque red",
+        "Opaque red",
+        "Automatic sentinel",
+        "Automatic quarter",
+        "Automatic half",
+        "Automatic opaque",
+        "Automatic on dark",
+        "Bound red",
+        "Bound green",
+        "Inherited green",
+        "Reset blue",
+        "Restored invisible red",
+        "Note host",
+        "Comment host",
+        "Repeated half",
+        "Repeated half",
+        "End"
+      ],
+      "tableCount": 1
+    },
+    "opacity": {
+      "documentSettings": { "compatibilityMode": 14 },
+      "runFormatting": [
+        {
+          "text": "Transparent red",
+          "opacity": 0,
+          "color": "FF0000"
+        },
+        {
+          "text": "Tiny red",
+          "opacity": 1,
+          "color": "FF0000"
+        },
+        {
+          "text": "Quarter red",
+          "opacity": 25000,
+          "color": "FF0000"
+        },
+        {
+          "text": "Fraction red",
+          "opacity": 37500,
+          "color": "FF0000"
+        },
+        {
+          "text": "Half red",
+          "opacity": 50000,
+          "color": "FF0000"
+        },
+        {
+          "text": "Three quarters red",
+          "opacity": 75000,
+          "color": "FF0000"
+        },
+        {
+          "text": "Near opaque red",
+          "opacity": 99999,
+          "color": "FF0000"
+        },
+        {
+          "text": "Opaque red",
+          "opacity": 100000,
+          "color": "FF0000"
+        },
+        {
+          "text": "Automatic sentinel",
+          "opacity": 100000,
+          "color": "auto"
+        },
+        {
+          "text": "Automatic quarter",
+          "opacity": 25000,
+          "color": "auto"
+        },
+        {
+          "text": "Automatic half",
+          "opacity": 50000,
+          "color": "auto"
+        },
+        {
+          "text": "Automatic opaque",
+          "opacity": 100000,
+          "color": "auto"
+        },
+        {
+          "text": "Automatic on dark",
+          "opacity": 50000,
+          "color": "auto"
+        },
+        {
+          "text": "Bound red",
+          "opacity": 50000,
+          "color": "FF0000"
+        },
+        {
+          "text": "Bound green",
+          "opacity": 50000,
+          "color": "00AA33"
+        },
+        {
+          "text": "Inherited green",
+          "opacity": 25000,
+          "color": "00AA33"
+        },
+        {
+          "text": "Reset blue",
+          "opacity": 100000,
+          "color": "0000FF"
+        },
+        {
+          "text": "Restored invisible red",
+          "opacity": 0,
+          "color": "FF0000"
+        },
+        {
+          "text": "Repeated half",
+          "paragraph": 20,
+          "opacity": 50000,
+          "color": "00AA33"
+        },
+        {
+          "text": "Repeated half",
+          "paragraph": 21,
+          "opacity": 50000,
+          "color": "00AA33"
+        }
+      ]
+    },
+    "notes": {
+      "notes": [
+        {
+          "kind": "footnote",
+          "paragraph": 18,
+          "offset": 9,
+          "mark": null,
+          "paragraphs": [
+            "Note half"
+          ],
+          "bodyFormatting": [
+            {
+              "text": "Note half",
+              "color": "0000FF",
+              "opacity": 50000
+            }
+          ]
+        }
+      ]
+    },
+    "comments": {
+      "annotations": [
+        {
+          "author": "Reviewer",
+          "date": "2026-11-16T12:00:00Z",
+          "start": {
+            "paragraph": 19,
+            "offset": 12
+          },
+          "paragraphs": [
+            "Comment half"
+          ],
+          "runs": [
+            {
+              "text": "Comment half",
+              "color": "00AA33",
+              "opacity": 50000
+            }
+          ]
+        }
+      ]
+    },
+    "header": {
+      "evenAndOddHeaders": false,
+      "headerFooterParts": [
+        {
+          "key": "h",
+          "footer": false,
+          "paragraphs": [
+            "Header half"
+          ],
+          "runFormatting": [
+            {
+              "text": "Header half",
+              "color": "FF0000",
+              "opacity": 50000
+            }
+          ]
+        },
+        {
+          "key": "none",
+          "footer": true,
+          "paragraphs": [
+            ""
+          ]
+        }
+      ],
+      "headerFooterSections": [
+        {
+          "endParagraph": 22,
+          "firstPage": false,
+          "header": [
+            "h",
+            "h",
+            "h"
+          ],
+          "footer": [
+            "none",
+            "none",
+            "none"
+          ]
+        }
+      ]
+    }
+  }
+}

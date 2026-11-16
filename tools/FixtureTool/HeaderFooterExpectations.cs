@@ -15,13 +15,25 @@ public static class HeaderFooterExpectations
         XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
         var errors = new List<string>();
-        var relationships = Read("word/_rels/document.xml.rels").Descendants(rel + "Relationship").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
-        var parts = relationships.Values.Where(e => (string?)e.Attribute("Type") is { } type && (type == r.NamespaceName + "/header" || type == r.NamespaceName + "/footer"))
-            .Select(e => (Part: Resolve(e), Footer: (string?)e.Attribute("Type") == r.NamespaceName + "/footer")).Distinct().ToArray();
+        var main = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
+        if (main is null) { return errors; }
+        var relationshipPart = DocumentPackage.RelationshipPart(main);
+        if (zip.GetEntry(relationshipPart) is null) { errors.Add("The live main relationship part is missing."); return errors; }
+        var documents = new Dictionary<string, XDocument>();
+        var relationships = Read(relationshipPart).Descendants(rel + "Relationship").ToDictionary(e => (string?)e.Attribute("Id") ?? "");
+        var targets = new Dictionary<string, string>(); var parts = new List<(string Part, bool Footer)>();
+        foreach (var relationship in relationships.Values)
+        {
+            if ((string?)relationship.Attribute("Type") is not { } type || type != r.NamespaceName + "/header" && type != r.NamespaceName + "/footer") { continue; }
+            if (DocumentPackage.TargetPart(zip, main, relationship, errors) is not { } part) { continue; }
+            targets.Add((string?)relationship.Attribute("Id") ?? "", part); parts.Add((part, type == r.NamespaceName + "/footer"));
+        }
+        NativeRunProperties? formatting = null;
         var aliases = new Dictionary<string, HashSet<string>>(StringComparer.Ordinal);
         if (intent.TryGetProperty("evenAndOddHeaders", out var evenExpected))
         {
-            var setting = zip.GetEntry("word/settings.xml") is null ? null : Read("word/settings.xml").Root?.Element(w + "evenAndOddHeaders");
+            var settings = DocumentPackage.RelatedPart(zip, main, "settings", errors, false);
+            var setting = settings is null ? null : Read(settings).Root?.Element(w + "evenAndOddHeaders");
             var actual = setting is not null && (string?)setting.Attribute(w + "val") is not ("0" or "false" or "off");
             if (actual != evenExpected.GetBoolean()) { errors.Add("Even/odd header/footer activation differs."); }
         }
@@ -30,7 +42,7 @@ public static class HeaderFooterExpectations
             var key = expected.GetProperty("key").GetString() ?? "";
             var footer = expected.GetProperty("footer").GetBoolean();
             var texts = expected.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString()).ToArray();
-            var matches = parts.Where(p => p.Footer == footer && Paragraphs(Read(p.Part)).Select(Text).SequenceEqual(texts)).ToArray();
+            var matches = parts.Distinct().Where(p => p.Footer == footer && Paragraphs(Read(p.Part)).Select(Text).SequenceEqual(texts)).ToArray();
             if (matches.Length == 0)
             {
                 if (texts.SequenceEqual(new[] { "" })) { aliases.Add(key, new(StringComparer.Ordinal) { "" }); }
@@ -45,6 +57,20 @@ public static class HeaderFooterExpectations
                 var part = match.Part;
                 var navigation = DocumentNavigation.Read(path, part); errors.AddRange(navigation.Errors.Select(e => key + ": " + e));
                 var pictures = DocumentPictures.Read(path, part); errors.AddRange(pictures.Errors.Select(e => key + ": " + e));
+                if (expected.TryGetProperty("runFormatting", out var runs))
+                {
+                    if (formatting is null && DocumentPackage.RelatedPart(zip, main, "styles", errors, true) is { } stylePart)
+                    { formatting = new(Read(stylePart)); }
+                    if (formatting is not null)
+                    {
+                        foreach (var spec in runs.EnumerateArray())
+                        {
+                            var found = NativeTextSelections.Find(Read(part), spec.GetProperty("text").GetString() ?? "", spec.TryGetProperty("paragraph", out var index) ? index.GetInt32() : null);
+                            if (found.Count != 1) { errors.Add(key + ": an intended formatting run is missing or ambiguous."); continue; }
+                            foreach (var run in found[0]) { RunFormattingExpectations.CheckProperties(run, spec, formatting, errors); }
+                        }
+                    }
+                }
                 if (expected.TryGetProperty("tables", out var tables))
                 {
                     foreach (var spec in tables.EnumerateArray())
@@ -84,7 +110,7 @@ public static class HeaderFooterExpectations
         }
         var references = new Dictionary<(bool Footer, string Type), string>(); var sectionIndex = 0; var paragraph = -1;
         var sections = intent.GetProperty("headerFooterSections").EnumerateArray().ToArray();
-        foreach (var element in Read("word/document.xml").Descendants())
+        foreach (var element in Read(main).Descendants())
         {
             if (element.Name == w + "p") { paragraph++; }
             if (element.Name != w + "sectPr") { continue; }
@@ -94,7 +120,8 @@ public static class HeaderFooterExpectations
                 var id = (string?)reference.Attribute(r + "id") ?? "";
                 if (!relationships.TryGetValue(id, out var relationship) || (string?)relationship.Attribute("Type") != r.NamespaceName + (footer ? "/footer" : "/header"))
                 { errors.Add("A section header/footer reference has no correctly typed part relationship."); continue; }
-                references[(footer, (string?)reference.Attribute(w + "type") ?? "default")] = Resolve(relationship);
+                if (!targets.TryGetValue(id, out var target)) { errors.Add("A section header/footer target is invalid."); continue; }
+                references[(footer, (string?)reference.Attribute(w + "type") ?? "default")] = target;
             }
             if (sectionIndex >= sections.Length) { errors.Add("Extra header/footer section."); continue; }
             var spec = sections[sectionIndex++];
@@ -114,8 +141,12 @@ public static class HeaderFooterExpectations
         if (sectionIndex != sections.Length) { errors.Add("Header/footer section count differs."); }
         return errors;
 
-        XDocument Read(string part) { using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing header/footer part.")).Open(); return XDocument.Load(stream); }
-        static string Resolve(XElement relationship) => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/word/document.xml"), (string?)relationship.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
+        XDocument Read(string part)
+        {
+            if (documents.TryGetValue(part, out var known)) { return known; }
+            using var stream = (zip.GetEntry(part) ?? throw new InvalidDataException("Missing header/footer part.")).Open();
+            var document = XDocument.Load(stream); documents.Add(part, document); return document;
+        }
         IEnumerable<XElement> Paragraphs(XDocument document) => document.Descendants(w + "p").Where(p => !Carrier(p));
         bool Carrier(XElement p)
         {

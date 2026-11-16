@@ -61,8 +61,11 @@ public static class RunFormattingExpectations
             }
             CheckFlag("kerning", enabled);
         }
-        if (item.TryGetProperty("color", out var color) && !string.Equals(resolver.Color(run), color.GetString(), StringComparison.OrdinalIgnoreCase))
+        var paint = resolver.Paint(run);
+        if (item.TryGetProperty("color", out var color) && !string.Equals(paint.Color, color.GetString(), StringComparison.OrdinalIgnoreCase))
         { errors.Add("Run formatting differs: color"); }
+        var opacity = item.TryGetProperty("opacity", out var wantedOpacity) ? wantedOpacity.GetInt32() : 100000;
+        if (paint.Opacity != opacity) { errors.Add("Run formatting differs: opacity"); }
         if (item.TryGetProperty("background", out var background) && !string.Equals(resolver.Background(run), background.GetString(), StringComparison.OrdinalIgnoreCase))
         { errors.Add("Run formatting differs: background"); }
         void CheckSize(string property, string? value)

@@ -8,6 +8,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     public const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     public const string Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
 
@@ -161,6 +163,14 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             LatinLanguage = TextLanguage.Read(xml.Reader, "", context), AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", context),
             ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", context)
         };
+        var opacity = xml.Reader.GetAttribute("opacity", Loext);
+        var legacyOpacity = xml.Reader.GetAttribute("opacity", Draw);
+        if (opacity is not null || legacyOpacity is not null)
+        {
+            var legacy = legacyOpacity is null ? (int?)null : OdfOpacity.Read(legacyOpacity, context);
+            format = format with { Opacity = opacity is null ? legacy : OdfOpacity.Read(opacity, context) };
+            styles.UseTextOpacity();
+        }
         TextFontAliases aliases = default;
         if (!xml.Reader.MoveToFirstAttribute()) { return (format, aliases, hyphenate); }
         do
@@ -171,6 +181,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             var value = reader.Value;
             if (ns == "http://www.w3.org/2000/xmlns/") { continue; }
             if (ns == Fo && name == "hyphenate") { continue; }
+            if (name == "opacity" && ns is Loext or Draw) { continue; }
             if (ns == Fo && name == "font-family") { format = format with { Font = FontName(value) }; }
             else if (ns == Style && name == "font-name") { aliases = aliases with { Latin = Required(value) }; }
             else if (ns == Style && name == "font-name-asian") { aliases = aliases with { Asian = Required(value) }; }
