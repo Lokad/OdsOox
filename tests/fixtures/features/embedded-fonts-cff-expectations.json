@@ -1,0 +1,89 @@
+{
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "A A A A"
+      ]
+    },
+    "fonts": {
+      "embeddedFonts": [
+        {
+          "family": "OdsOox Fixture CFF",
+          "charset": 1,
+          "slots": [
+            {
+              "style": "regular",
+              "sha256": "6f85e218261bd2767bd9351d7261d2006633fe555ad3fa9f13d2802f3990c45d"
+            },
+            {
+              "style": "bold",
+              "sha256": "3edb519d8d3aae785ef035239262b5af26fc2e3100fc6c5a16adcb22da774a44"
+            },
+            {
+              "style": "italic",
+              "sha256": "fc8f2daf42dd02ac52437f480514d460df42a9a9f592e9b4c98a07ed390aad36"
+            },
+            {
+              "style": "boldItalic",
+              "sha256": "6d4840c301e9a7208548a3f9a8193bd34cea568e4d30fb64e1a82d795a9b12ee"
+            }
+          ]
+        }
+      ]
+    },
+    "runs": {
+      "fontFaces": [
+        {
+          "text": "A",
+          "occurrence": 0,
+          "font": "OdsOox Fixture CFF"
+        },
+        {
+          "text": "A",
+          "occurrence": 1,
+          "font": "OdsOox Fixture CFF"
+        },
+        {
+          "text": "A",
+          "occurrence": 2,
+          "font": "OdsOox Fixture CFF"
+        },
+        {
+          "text": "A",
+          "occurrence": 3,
+          "font": "OdsOox Fixture CFF"
+        }
+      ],
+      "runFormatting": [
+        {
+          "text": "A",
+          "occurrence": 0,
+          "size": 96,
+          "bold": false,
+          "italic": false
+        },
+        {
+          "text": "A",
+          "occurrence": 1,
+          "size": 96,
+          "bold": true,
+          "italic": false
+        },
+        {
+          "text": "A",
+          "occurrence": 2,
+          "size": 96,
+          "bold": false,
+          "italic": true
+        },
+        {
+          "text": "A",
+          "occurrence": 3,
+          "size": 96,
+          "bold": true,
+          "italic": true
+        }
+      ]
+    }
+  }
+}

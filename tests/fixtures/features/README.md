@@ -130,8 +130,8 @@ Names below use the suffix `.odt.xml`.
 | character-spacing | Effective size-dependent kerning, physical spacing, nested resets and script-size selection; separate `character-spacing-expectations.json` |
 | text-position | Automatic super/subscript, explicit shifts/heights, nested baseline resets and per-script font bases; separate `text-position-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
-| font-embedding-policy | Independent editor-save policies for embedding and common system fonts; unchanged text and separate policy intent in `font-embedding-policy-expectations.json`; font payloads and selective font embedding remain unsupported |
-| embedded-fonts | Native font-data controls for regular, bold, italic and bold-italic variants; separate font-byte/binding and body-text intents in `embedded-fonts-expectations.json`; runtime font transfer remains unsupported |
+| font-embedding-policy | Independent editor-save policies for embedding and common system fonts; unchanged text and separate policy intent in `font-embedding-policy-expectations.json`; selective font embedding remains unsupported |
+| embedded-fonts / embedded-fonts-cff / embedded-fonts-symbol | Original TrueType/CFF and private-use symbol fonts, with four native variants; separate font-byte/binding, live run selection and body-text intents in the corresponding expectations files |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
 
@@ -140,13 +140,16 @@ Names below use the suffix `.odt.xml`.
 Sheet/cell protection and tracked insertion cases are strict positive controls; remaining strict failures/lossy
 warnings prove exclusion handling.
 
-The four original MIT-licensed `OdsOox Fixture` fonts map `A` to a rectangle, triangle, diamond
-and plus. They require no installed font. Regenerate their deterministic bytes with development-only
+The original MIT-licensed `OdsOox Fixture` fonts map `A` (U+F041 in the symbol family) to a rectangle,
+triangle, diamond and plus. They require no installed font. Regenerate their deterministic bytes with development-only
 FontTools 4.66.1:
 `python tools/create-font-fixtures.py tests/fixtures/features/embedded-fonts.odt.parts/Fonts`.
+Use `--format otf` with `embedded-fonts-cff.odt.parts/Fonts` for the CFF family.
+Use `--symbol` with `embedded-fonts-symbol.odt.parts/Fonts` for the symbol family.
 The `embeddedFonts` intent follows the live font table and part relationships, checks each original
 font hash, variant and character-set binding, and accepts raw or correctly deobfuscated bytes.
-It does not establish rendering fidelity or supply a runtime implementation.
+Run selections can specify a zero-based `occurrence` to distinguish repeated identical characters.
+Font data, run formatting and stored text have independent checks; none alone proves rendering fidelity.
 
 ## Run a fixture
 

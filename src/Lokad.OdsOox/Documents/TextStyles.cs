@@ -221,7 +221,12 @@ internal sealed class TextStyles : IDisposable
     private readonly Dictionary<bool, TextStyleDefinition> defaults = [];
     private readonly Dictionary<string, FontHints> fontHints = new(StringComparer.OrdinalIgnoreCase);
     public IEnumerable<FontFace> FontFaces => fontHints.OrderBy(pair => pair.Key, StringComparer.Ordinal).Select(pair => new FontFace(pair.Key, pair.Value));
-    public bool HasFontHints => fontHints.Count != 0;
+    public bool HasFontFaces => fontHints.Count != 0;
+    public void EnsureFontFace(string family)
+    {
+        if (fontHints.ContainsKey(family)) { return; }
+        Admit(family.Length); fontHints.Add(family, default);
+    }
     public bool AutomaticHyphenation { get; private set; }
     private HyphenationPolicy<int> hyphenLimit;
     private HyphenationPolicy<bool> hyphenCaps;
@@ -334,6 +339,9 @@ internal sealed class TextStyles : IDisposable
         if (hints.Any && !fontHints.ContainsKey(family)) { Admit(family.Length); }
         MergeFontHints(family, hints);
     }
+
+    public void SetEmbeddedFontFamily(bool document, string alias, string family, FontHints hints)
+    { fonts[(document, alias)] = family; AddFontHints(family, hints); }
 
     private void MergeFontHints(string family, FontHints hints)
     {

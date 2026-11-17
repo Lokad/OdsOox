@@ -3,7 +3,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentGraphicStyles graphics, DocumentPageStyles pages, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, IMemoryBudget budget, ConversionContext context) : IDisposable
 {
     private OdtListReader lists = new(styles, numbering, tables, graphics, pages, false, context);
     private DocumentHeadings headings = new(numbering, budget, context);
@@ -34,6 +34,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     {
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
+        var stylePart = context.Part;
+        await fonts.PrepareAsync().ConfigureAwait(false);
+        context.Part = stylePart;
         Revisions.Prepare();
         styles.Prepare(configuredRelativeTabs);
         pages.LineNumbering?.Prepare(styles, context);
@@ -115,7 +118,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 {
                     if (!containers.Add(reader.LocalName)) { context.Invalid("A document style container is duplicated."); }
                     if (!document && reader.LocalName == "styles") { context.Invalid("Named document styles belong in styles.xml."); }
-                    await styleReader.ReadContainerAsync(xml, document, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
+                    await styleReader.ReadContainerAsync(xml, document, fonts, Notes.ReadConfigurationAsync, temporal.ReadAsync).ConfigureAwait(false);
                 }
                 else if (document && xml.Is(OdfPackage.Office, "master-styles"))
                 {

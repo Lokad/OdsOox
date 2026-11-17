@@ -38,31 +38,8 @@ internal sealed class PackageImages : IDisposable
 
     public PackageImage? Reference(string href)
     {
-        if (href.Length == 0 || href.Any(c => c < ' ')) { context.Invalid("An image member IRI is empty or contains a control character."); }
-        for (var index = 0; index < href.Length; index++)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (href[index] != '%') { continue; }
-            if (index + 2 >= href.Length || !char.IsAsciiHexDigit(href[index + 1]) || !char.IsAsciiHexDigit(href[index + 2])) { context.Invalid("An image member IRI contains an invalid percent escape."); }
-            var code = href.AsSpan(index + 1, 2);
-            if (code.Equals("2f", StringComparison.OrdinalIgnoreCase) || code.Equals("5c", StringComparison.OrdinalIgnoreCase))
-            { context.Unsupported("Encoded separators or dot segments in image member IRIs have no qualified mapping; the image is omitted."); return null; }
-            index += 2;
-        }
-        foreach (var range in href.AsSpan().Split('/'))
-        {
-            var segment = href.AsSpan()[range];
-            if (segment.Contains('%') && Uri.UnescapeDataString(segment.ToString()) is "." or "..")
-            { context.Unsupported("Encoded dot segments in image member IRIs have no qualified mapping; the image is omitted."); return null; }
-        }
-        if (!Uri.TryCreate(href, UriKind.RelativeOrAbsolute, out var relative)) { context.Invalid("The image member IRI is invalid."); }
-        if (relative.IsAbsoluteUri || href[0] == '/' || href.Contains('\\'))
-        { context.Unsupported("External image sources are not fetched or mapped; the image is omitted."); return null; }
-        if (!Uri.TryCreate(new Uri("https://package.invalid/odf/content.xml"), href, out var uri)) { context.Invalid("The image member IRI is invalid."); }
-        if (!uri.AbsolutePath.StartsWith("/odf/", StringComparison.Ordinal) || uri.Query.Length != 0 || uri.Fragment.Length != 0)
-        { context.Unsupported("An image target outside the package, query or fragment has no implemented mapping; the image is omitted."); return null; }
-        var part = Uri.UnescapeDataString(uri.AbsolutePath[5..]);
-        if (!package.Contains(part)) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A referenced image package part is missing."); }
+        var part = OdfMemberReference.Resolve(package, href, "image", context);
+        if (part is null) { return null; }
         if (!images.TryGetValue(part, out var image))
         { context.Unsupported("This image media type has no implemented native mapping; the image is omitted."); return null; }
         return image;

@@ -184,7 +184,7 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
             {
                 using (var asset = zip.CreateEntry("Fonts/source.ttf").Open()) { asset.Write("opaque unsupported font payload"u8); }
                 XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"; var xml = TextDocumentConversionTests.Read(zip, "META-INF/manifest.xml");
-                xml.Root?.Add(new XElement(manifest + "file-entry", new XAttribute(manifest + "full-path", "Fonts/source.ttf"), new XAttribute(manifest + "media-type", "font/ttf"))); Write(zip, "META-INF/manifest.xml", xml);
+                xml.Root?.Add(new XElement(manifest + "file-entry", new XAttribute(manifest + "full-path", "Fonts/source.ttf"), new XAttribute(manifest + "media-type", "application/octet-stream"))); Write(zip, "META-INF/manifest.xml", xml);
             }
         }
         source.Position = 0;
@@ -193,7 +193,10 @@ public sealed class FontEmbeddingPolicyTests(FontEmbeddingPolicyFixture fixture)
         var error = await Assert.ThrowsAsync<ConversionException>(() => Run(strictOutput, UnsupportedContentHandling.Strict, strictSink)); Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
         source.Position = 0; using var output = new MemoryStream(); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await Run(output, UnsupportedContentHandling.AllowLossy, sink);
-        Assert.Equal(embedded ? 2 : 1, sink.Diagnostics.Count); Assert.Contains(sink.Diagnostics, d => d.Message.Contains("}font-face-src", StringComparison.Ordinal)); Assert.Equal(0, budget.Current);
+        Assert.Equal(embedded ? 2 : 1, sink.Diagnostics.Count);
+        if (document && !embedded) { Assert.Contains("External font sources are not fetched", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        else { Assert.Contains(sink.Diagnostics, d => d.Message.Contains("}font-face-", StringComparison.Ordinal)); }
+        Assert.Equal(0, budget.Current);
         if (document)
         {
             await Inspect(output.ToArray(), path =>

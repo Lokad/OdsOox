@@ -17,7 +17,8 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
     {
         const string style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
         const string svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
-        xml.CheckAttributes((style, "name"), (svg, "font-family"), (style, "font-family-generic"), (style, "font-pitch"));
+        if (document) { xml.CheckAttributes((style, "name"), (svg, "font-family"), (style, "font-family-generic"), (style, "font-pitch"), (svg, "font-weight"), (svg, "font-style")); }
+        else { xml.CheckAttributes((style, "name"), (svg, "font-family"), (style, "font-family-generic"), (style, "font-pitch")); }
         return ReadValues(xml.Reader.GetAttribute("font-family-generic", style), xml.Reader.GetAttribute("font-pitch", style), true, document, context);
     }
 

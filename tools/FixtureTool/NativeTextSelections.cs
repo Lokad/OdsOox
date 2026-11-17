@@ -1,4 +1,5 @@
 using System.Text;
+using System.Text.Json;
 using System.Xml.Linq;
 
 namespace Lokad.OdsOox.FixtureTool;
@@ -7,6 +8,14 @@ namespace Lokad.OdsOox.FixtureTool;
 internal static class NativeTextSelections
 {
     private static readonly XNamespace W = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
+    public static IReadOnlyList<XElement[]> ForIntent(XContainer document, JsonElement intent)
+    {
+        var matches = Find(document, intent.GetProperty("text").GetString() ?? "", intent.TryGetProperty("paragraph", out var paragraph) ? paragraph.GetInt32() : null);
+        if (!intent.TryGetProperty("occurrence", out var occurrence)) { return matches; }
+        var index = occurrence.GetInt32();
+        if (index < 0) { throw new InvalidDataException("A text occurrence must be nonnegative."); }
+        return index < matches.Count ? [matches[index]] : [];
+    }
     public static IReadOnlyList<XElement[]> Find(XContainer document, string text)
         => Find(document, text, null);
     public static IReadOnlyList<XElement[]> Find(XContainer document, string text, int? paragraphIndex)

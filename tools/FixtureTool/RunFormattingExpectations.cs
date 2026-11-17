@@ -26,7 +26,7 @@ public static class RunFormattingExpectations
         if (historical) { DocumentText.DecodeDeletedText(content); }
         foreach (var item in intent.EnumerateArray())
         {
-            var found = NativeTextSelections.Find(content, item.GetProperty("text").GetString() ?? "", item.TryGetProperty("paragraph", out var paragraph) ? paragraph.GetInt32() : null);
+            var found = NativeTextSelections.ForIntent(content, item);
             if (found.Count != 1) { errors.Add("An intended formatting run is missing or ambiguous."); continue; }
             foreach (var run in found[0]) { CheckProperties(run, item, resolver, errors); }
         }

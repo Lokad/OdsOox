@@ -164,6 +164,18 @@ internal sealed class XmlPart : IAsyncDisposable
 
     public bool Is(string ns, string name) => Reader.NodeType == XmlNodeType.Element && Reader.NamespaceURI == ns && Reader.LocalName == name;
 
+    public async Task ConsumeEmptyAsync()
+    {
+        if (Reader.IsEmptyElement) { return; }
+        var depth = Reader.Depth;
+        while (await ReadAsync().ConfigureAwait(false))
+        {
+            if (Reader.NodeType == XmlNodeType.EndElement && Reader.Depth == depth) { return; }
+            if (Reader.NodeType is XmlNodeType.Element or XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("An empty document token contains content."); }
+        }
+    }
+
     public async ValueTask DisposeAsync()
     {
         try { Reader.Dispose(); await input.DisposeAsync().ConfigureAwait(false); }

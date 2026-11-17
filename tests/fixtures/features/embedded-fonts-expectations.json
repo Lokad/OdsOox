@@ -30,6 +30,60 @@
           ]
         }
       ]
+    },
+    "runs": {
+      "fontFaces": [
+        {
+          "text": "A",
+          "occurrence": 0,
+          "font": "OdsOox Fixture"
+        },
+        {
+          "text": "A",
+          "occurrence": 1,
+          "font": "OdsOox Fixture"
+        },
+        {
+          "text": "A",
+          "occurrence": 2,
+          "font": "OdsOox Fixture"
+        },
+        {
+          "text": "A",
+          "occurrence": 3,
+          "font": "OdsOox Fixture"
+        }
+      ],
+      "runFormatting": [
+        {
+          "text": "A",
+          "occurrence": 0,
+          "size": 96,
+          "bold": false,
+          "italic": false
+        },
+        {
+          "text": "A",
+          "occurrence": 1,
+          "size": 96,
+          "bold": true,
+          "italic": false
+        },
+        {
+          "text": "A",
+          "occurrence": 2,
+          "size": 96,
+          "bold": false,
+          "italic": true
+        },
+        {
+          "text": "A",
+          "occurrence": 3,
+          "size": 96,
+          "bold": true,
+          "italic": true
+        }
+      ]
     }
   }
 }

@@ -1,0 +1,89 @@
+{
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "\uf041 \uf041 \uf041 \uf041"
+      ]
+    },
+    "fonts": {
+      "embeddedFonts": [
+        {
+          "family": "OdsOox Fixture Symbol",
+          "charset": 2,
+          "slots": [
+            {
+              "style": "regular",
+              "sha256": "8daba631d5e97c339bd554465910fb74a3e4229871c62e8052bc974e6386083d"
+            },
+            {
+              "style": "bold",
+              "sha256": "1c3dafd76c2af1e2a1d97c2aea2469c14ffa5e926afc75d71126b8f1ee97940e"
+            },
+            {
+              "style": "italic",
+              "sha256": "33bdf1102b36fd62cac83546a7c669872b9d112d3d493db1b8e674f1aba1d690"
+            },
+            {
+              "style": "boldItalic",
+              "sha256": "9243e1e25f6713b8f66e2bebd09c94f36e20f7839a554e4f75ecf04d553638e1"
+            }
+          ]
+        }
+      ]
+    },
+    "runs": {
+      "fontFaces": [
+        {
+          "text": "\uf041",
+          "occurrence": 0,
+          "font": "OdsOox Fixture Symbol"
+        },
+        {
+          "text": "\uf041",
+          "occurrence": 1,
+          "font": "OdsOox Fixture Symbol"
+        },
+        {
+          "text": "\uf041",
+          "occurrence": 2,
+          "font": "OdsOox Fixture Symbol"
+        },
+        {
+          "text": "\uf041",
+          "occurrence": 3,
+          "font": "OdsOox Fixture Symbol"
+        }
+      ],
+      "runFormatting": [
+        {
+          "text": "\uf041",
+          "occurrence": 0,
+          "size": 96,
+          "bold": false,
+          "italic": false
+        },
+        {
+          "text": "\uf041",
+          "occurrence": 1,
+          "size": 96,
+          "bold": true,
+          "italic": false
+        },
+        {
+          "text": "\uf041",
+          "occurrence": 2,
+          "size": 96,
+          "bold": false,
+          "italic": true
+        },
+        {
+          "text": "\uf041",
+          "occurrence": 3,
+          "size": 96,
+          "bold": true,
+          "italic": true
+        }
+      ]
+    }
+  }
+}

@@ -13,7 +13,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
 
-    public async Task ReadContainerAsync(XmlPart xml, bool document, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
+    public async Task ReadContainerAsync(XmlPart xml, bool document, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
         var container = xml.Reader.LocalName;
         var scope = container == "automatic-styles"
@@ -27,10 +27,10 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (container == "font-face-decls" && xml.Is(Style, "font-face"))
             {
                 var name = Required(xml.Reader.GetAttribute("name", Style));
-                var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
+                var family = xml.Reader.GetAttribute("font-family", Svg) is { } declared ? FontName(Required(declared)) : null;
                 var hints = FontHints.Read(xml, true, context);
-                styles.AddFont(document, name, family, hints);
-                await FontHints.ReadSourcesAsync(xml, context).ConfigureAwait(false);
+                styles.AddFont(document, name, family ?? name, family is null ? default : hints);
+                await fonts.ReadSourcesAsync(xml, new(document, name, family, hints)).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
             {
@@ -680,17 +680,5 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         return Required(value);
     }
 
-    public async Task ReadEmptyAsync(XmlPart xml)
-    {
-        if (xml.Reader.IsEmptyElement) { return; }
-        var depth = xml.Reader.Depth;
-        while (await xml.ReadAsync().ConfigureAwait(false))
-        {
-            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Reader.NodeType == XmlNodeType.Element || xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
-            {
-                context.Invalid("An empty document token contains content.");
-            }
-        }
-    }
+    public Task ReadEmptyAsync(XmlPart xml) => xml.ConsumeEmptyAsync();
 }

@@ -73,6 +73,7 @@ substantial temporary copies. Coarse owners cover these live working sets:
 | Document indexes/plans | Numbering, bookmarks, layouts, stories, notes/comments, revision attribution/membership/paragraph marks, fields/variables and TOC positions through their final use |
 | Properties, either family | Authored values, statistics and compiled property-field instructions through awaited property-part writes |
 | Images | Fixed encoded-byte copy/validation scratch, an admitted XML window for SVG and retained placement metadata; no decoded pixel buffer or SVG payload snapshot |
+| Document fonts | Admitted SFNT directory/name/character-map windows and family/variant bindings; font bytes stream through validation and copying without a retained payload |
 
 Ordinary processed rows/paragraphs do not accumulate history. Retained definitions, distinct
 identities, actual bindings and required numbering/layout segments remain live as needed.

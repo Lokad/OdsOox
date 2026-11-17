@@ -28,8 +28,7 @@ public static class FontExpectations
             var runProperties = new NativeRunProperties(styles);
             foreach (var item in expected.EnumerateArray())
             {
-                var runs = NativeTextSelections.Find(content, item.GetProperty("text").GetString() ?? "",
-                    item.TryGetProperty("paragraph", out var paragraph) ? paragraph.GetInt32() : null);
+                var runs = NativeTextSelections.ForIntent(content, item);
                 Require(runs.Count == 1, "An intended font run is missing or ambiguous.");
                 if (runs.Count != 1) { continue; }
                 var script = item.TryGetProperty("script", out var selection) ? selection.GetString() : "latin";

@@ -60,19 +60,21 @@ public static class TextDocumentConverter
         using var properties = new DocumentProperties(scope, context);
         await properties.ReadAsync(package).ConfigureAwait(false);
         using var styles = new TextStyles(scope, context);
+        using var fonts = new DocumentFonts(package, styles, scope, context);
         using var numbering = new TextNumbering(styles, scope, context);
         using var tables = new DocumentTableStyles(styles, scope, context);
         using var graphics = new DocumentGraphicStyles(scope, context);
         using var pages = new DocumentPageStyles(settings.GutterAtTop, scope, context);
         using var images = new PackageImages(package, scope, context);
         using var links = new DocumentLinks(scope, context);
-        using var reader = new OdtReader(package, styles, numbering, tables, graphics, pages, images, links, properties, scope, context);
+        using var reader = new OdtReader(package, styles, numbering, tables, graphics, pages, fonts, images, links, properties, scope, context);
         await reader.ReadStylesAsync(settings.TabsRelativeToIndent).ConfigureAwait(false);
         using var destination = new BorrowedStream(output, cancellationToken, true);
         using (var archive = new StreamingZipWriter(destination, scope, context))
         {
+            await fonts.WritePartsAsync(archive).ConfigureAwait(false);
             await images.WritePartsAsync(archive, "word").ConfigureAwait(false);
-            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Comments, reader.Revisions, reader.Variables, images, links, properties, package.Rdf, settings, scope, context);
+            var writer = new DocxWriter(archive, styles, numbering, tables, pages, reader.Notes, reader.Comments, reader.Revisions, reader.Variables, fonts, images, links, properties, package.Rdf, settings, scope, context);
             await writer.WriteDocumentAsync(reader).ConfigureAwait(false);
             await writer.WriteStoriesAsync(reader).ConfigureAwait(false);
             await writer.WriteNotesAsync(reader).ConfigureAwait(false);

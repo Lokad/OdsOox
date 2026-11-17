@@ -1,5 +1,38 @@
 [
   {
+    "name": "embedded-fonts-symbol",
+    "family": "odt",
+    "source": "tests/fixtures/features/embedded-fonts-symbol.odt.xml",
+    "expectations": "tests/fixtures/features/embedded-fonts-symbol-expectations.json",
+    "intents": [
+      "content",
+      "fonts",
+      "runs"
+    ]
+  },
+  {
+    "name": "embedded-fonts",
+    "family": "odt",
+    "source": "tests/fixtures/features/embedded-fonts.odt.xml",
+    "expectations": "tests/fixtures/features/embedded-fonts-expectations.json",
+    "intents": [
+      "content",
+      "fonts",
+      "runs"
+    ]
+  },
+  {
+    "name": "embedded-fonts-cff",
+    "family": "odt",
+    "source": "tests/fixtures/features/embedded-fonts-cff.odt.xml",
+    "expectations": "tests/fixtures/features/embedded-fonts-cff-expectations.json",
+    "intents": [
+      "content",
+      "fonts",
+      "runs"
+    ]
+  },
+  {
     "name": "empty-scripts-sheet",
     "family": "ods",
     "source": "tests/fixtures/features/empty-scripts.ods.xml",

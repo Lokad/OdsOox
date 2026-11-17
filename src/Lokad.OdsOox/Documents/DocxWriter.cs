@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentRevisions revisions, DocumentVariables variables, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
+internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, TextNumbering numbering, DocumentTableStyles tables, DocumentPageStyles pages, DocumentNotes notes, DocumentComments comments, DocumentRevisions revisions, DocumentVariables variables, DocumentFonts fonts, PackageImages images, DocumentLinks links, DocumentProperties properties, PackageRdf rdf, DocumentSettings settings, IMemoryBudget budget, ConversionContext context)
 {
     public const string Main = "http://schemas.openxmlformats.org/wordprocessingml/2006/main";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
@@ -13,6 +13,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
     internal const int MaximumBaselineHalfPoints = 3168;
     private WordHyphenationBoundary? boundaryHyphenation;
+    private bool HasFontTable => styles.HasFontFaces || fonts.HasParts;
     private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
         || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
@@ -149,7 +150,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
         }).ConfigureAwait(false);
-        if (styles.HasFontHints)
+        if (HasFontTable)
         {
             await WritePartAsync("word/fontTable.xml", async writer =>
             {
@@ -159,12 +160,23 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     context.CancellationToken.ThrowIfCancellationRequested();
                     await Start(writer, "font").ConfigureAwait(false);
                     await Attribute(writer, "name", face.Name).ConfigureAwait(false);
+                    if (fonts.Charset(face.Name) is { } charset) { await Value(writer, "charset", charset.ToString("X2", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
                     if (face.Hints.WordFamily is { } family) { await Value(writer, "family", family).ConfigureAwait(false); }
                     if (face.Hints.Pitch is { } pitch) { await Value(writer, "pitch", pitch).ConfigureAwait(false); }
+                    await fonts.WriteBindingsAsync(writer, face.Name).ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
+            if (fonts.HasParts)
+            {
+                await WritePartAsync("word/_rels/fontTable.xml.rels", async writer =>
+                {
+                    await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
+                    foreach (var font in fonts.Parts) { await RelationshipAsync(writer, font.Relationship, "font", font.Part).ConfigureAwait(false); }
+                    await writer.WriteEndElementAsync().ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
         }
         if (numbering.HasParts)
         {
@@ -210,7 +222,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
             await RelationshipAsync(writer, "rId1", "styles", "styles.xml").ConfigureAwait(false);
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
-            if (styles.HasFontHints) { await RelationshipAsync(writer, "fontTable", "fontTable", "fontTable.xml").ConfigureAwait(false); }
+            if (HasFontTable) { await RelationshipAsync(writer, "fontTable", "fontTable", "fontTable.xml").ConfigureAwait(false); }
             if (styles.Theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             if (numbering.HasParts) { await RelationshipAsync(writer, "rId2", "numbering", "numbering.xml").ConfigureAwait(false); }
             if (HasSettings) { await RelationshipAsync(writer, "settings", "settings", "settings.xml").ConfigureAwait(false); }
@@ -276,12 +288,19 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, image.Media).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            foreach (var font in fonts.Parts)
+            {
+                await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "PartName", null, "/word/" + font.Part).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/x-font-ttf").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             if (pages.Stories.Any)
             {
                 await StoryType("header0.xml", "header").ConfigureAwait(false); await StoryType("footer0.xml", "footer").ConfigureAwait(false);
                 foreach (var story in pages.Stories.Parts) { await StoryType(story.Part, story.Footer ? "footer" : "header").ConfigureAwait(false); }
             }
-            if (styles.HasFontHints) { await StoryType("fontTable.xml", "fontTable").ConfigureAwait(false); }
+            if (HasFontTable) { await StoryType("fontTable.xml", "fontTable").ConfigureAwait(false); }
             if (HasSettings) { await StoryType("settings.xml", "settings").ConfigureAwait(false); }
             if (notes.Footnotes) { await StoryType("footnotes.xml", "footnotes").ConfigureAwait(false); }
             if (notes.Endnotes) { await StoryType("endnotes.xml", "endnotes").ConfigureAwait(false); }

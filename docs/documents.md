@@ -42,8 +42,8 @@ require diagnosed omission. Notes, headers and static variables share the same s
 `FieldAutoUpdate` requires omission: DOCX's `updateFields` requests refresh on open and does not
 retain Writer's automatic editing policy. Field instructions and saved caches remain independent.
 Native settings retention does not certify identical editor view selection or rendered layout.
-Embedding policies do not add font files: conversion neither resolves installed fonts nor copies
-embedded font assets. Font-source declarations and assets require diagnosed omission.
+Embedding policies govern future editor saves independently of embedded source assets, which
+conversion preserves under the font profile below. Installed and external fonts are never resolved.
 `EmbedOnlyUsedFonts` selects fonts, rather than glyphs; it and the three
 script-selection settings remain unsupported and are not translated to Word's glyph-subsetting switch.
 Font eligibility and system-font classification depend on the editor and font permissions.
@@ -101,6 +101,17 @@ merge complementary hints in their source scope. Conflicting hints retain the fi
 with loss permission; differing alias/direct names require diagnosed alias retention.
 System-family selection remains unsupported.
 Stored hints do not certify identical font substitution or editor rendering.
+
+Package font sources retain static TrueType and CFF OpenType bytes in native regular, bold,
+italic and bold-italic slots. Source family aliases survive; an omitted family comes from the font
+data. Style-linking flags and Unicode/symbol character maps also come from the file; explicit
+source style descriptors must agree. Native parts use the original bytes and a zero font key.
+SFNT table bounds/checksums and ZIP integrity are checked without loading fonts or decoding glyphs.
+Unused font files stay in the package without active bindings; identical alternatives share a
+binding. Competing assets retain both files and require diagnosed loss of their selection policy.
+Variable/CFF2 fonts, collections, web-font containers, unsupported source descriptors and fonts without a Unicode family
+or Unicode/symbol map require diagnosed omission. The converter neither subsets nor repairs fonts;
+original permissions and any existing subset remain unchanged. Editor resaves can rewrite font data.
 
 | Formatting | Supported subset |
 | --- | --- |

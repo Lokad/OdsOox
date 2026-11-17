@@ -39,9 +39,11 @@ internal sealed class OdfPackage
     }
 
     public bool Contains(string part) => identities.ContainsKey(part);
+    public long PartLength(string part) => identities[part].Length;
     public PackageRdf Rdf { get; } = new();
     public IEnumerable<(string Name, string Media)> Images => identities.Values
-        .Where(entry => entry.Media is not null).Select(entry => (entry.Name, entry.Media ?? ""));
+        .Where(entry => entry.Media is "image/png" or "image/jpeg" or "image/svg+xml").Select(entry => (entry.Name, entry.Media ?? ""));
+    public IEnumerable<string> Fonts => identities.Values.Where(entry => entry.Media == "font/sfnt").Select(entry => entry.Name);
 
     public ValueTask<Stream> OpenPartAsync(string part)
     {
@@ -120,6 +122,9 @@ internal sealed class OdfPackage
                         identities[name] = identity with { Media = media switch
                         { "image/png" => "image/png", "image/jpeg" => "image/jpeg", _ => "image/svg+xml" } };
                     }
+                    else if (mime == TextMime && media is "font/ttf" or "font/otf" or "font/sfnt"
+                        or "application/x-font-ttf" or "application/vnd.ms-opentype" or "application/font-sfnt")
+                    { identities[name] = identity with { Media = "font/sfnt" }; }
                 }
                 else if (name.EndsWith('/') && IsCanonicalPath(name))
                 {

@@ -9,35 +9,7 @@ public sealed class EmbeddedFontIntentFixture : IAsyncLifetime
 {
     public byte[] Source { get; private set; } = [];
     public byte[] Native { get; private set; } = [];
-    public async Task InitializeAsync()
-    {
-        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".odt");
-        try { FixturePackaging.Create(Path.Combine(AppContext.BaseDirectory, "fixtures/features/embedded-fonts.odt.xml"), path); Source = await File.ReadAllBytesAsync(path); }
-        finally { File.Delete(path); }
-        using var source = new MemoryStream(Source, false); using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024);
-        await TextDocumentConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        Assert.Equal(0, budget.Current);
-        // A native counterfactual, independently authored from the original font assets.
-        // Runtime font transfer remains outside this fixture's preparation path.
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-        {
-            XNamespace w = TextDocumentConversionTests.W, r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships", p = "http://schemas.openxmlformats.org/package/2006/relationships", c = "http://schemas.openxmlformats.org/package/2006/content-types";
-            var table = TextDocumentConversionTests.Read(zip, "word/fontTable.xml"); var font = Assert.Single(table.Root?.Elements() ?? []);
-            font.AddFirst(new XElement(w + "charset", new XAttribute(w + "val", "01")));
-            var relationships = new XDocument(new XElement(p + "Relationships"));
-            foreach (var (style, index) in new[] { "Regular", "Bold", "Italic", "BoldItalic" }.Select((style, index) => (style, index)))
-            {
-                var member = "fonts/face" + index + ".ttf"; var id = "f" + index;
-                font.Add(new XElement(w + "embed" + style, new XAttribute(r + "id", id), new XAttribute(w + "fontKey", "{00000000-0000-0000-0000-000000000000}")));
-                relationships.Root?.Add(new XElement(p + "Relationship", new XAttribute("Id", id), new XAttribute("Type", r.NamespaceName + "/font"), new XAttribute("Target", member)));
-                var asset = Path.Combine(AppContext.BaseDirectory, "fixtures/features/embedded-fonts.odt.parts/Fonts/OdsOoxFixture-" + style + ".ttf");
-                using var stream = zip.CreateEntry("word/" + member).Open(); stream.Write(File.ReadAllBytes(asset));
-            }
-            Write(zip, "word/fontTable.xml", table); Write(zip, "word/_rels/fontTable.xml.rels", relationships);
-            var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml"); types.Root?.Add(new XElement(c + "Default", new XAttribute("Extension", "ttf"), new XAttribute("ContentType", "application/x-font-ttf"))); Write(zip, "[Content_Types].xml", types);
-        }
-        Native = output.ToArray();
-    }
+    public async Task InitializeAsync() => (Source, Native) = await FeatureFixtureSource.CreateAsync("embedded-fonts.odt.xml");
     public Task DisposeAsync() => Task.CompletedTask;
     internal static void Write(ZipArchive zip, string part, XDocument xml)
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
@@ -64,7 +36,7 @@ public sealed class EmbeddedFontIntentTests(EmbeddedFontIntentFixture fixture) :
 
     [Fact]
     public Task NativeFontDataAndBodyTextHaveIndependentIntent() => Inspect(fixture.Native, path =>
-    { Assert.Empty(ContentExpectations.Check(path, Expectations, "fonts")); Assert.Empty(ContentExpectations.Check(path, Expectations, "content")); });
+    { foreach (var intent in new[] { "content", "fonts", "runs" }) { Assert.Empty(ContentExpectations.Check(path, Expectations, intent)); } });
 
     [Theory]
     [InlineData("bytes")]
@@ -82,11 +54,15 @@ public sealed class EmbeddedFontIntentTests(EmbeddedFontIntentFixture fixture) :
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
             var part = mutation == "live-table" ? "word/active-fonts.xml" : "word/fontTable.xml"; var table = TextDocumentConversionTests.Read(zip, part); var font = Assert.Single(table.Root?.Elements() ?? []);
-            if (mutation == "bytes") { ReplaceFont(zip, "word/fonts/face0.ttf", false); }
+            if (mutation == "bytes") { ReplaceFont(zip, "word/fonts/font0.ttf", false); }
             else if (mutation == "live-font")
             {
                 ReplaceFont(zip, "word/fonts/changed.ttf", true); var rels = TextDocumentConversionTests.Read(zip, "word/_rels/fontTable.xml.rels");
                 rels.Root?.Elements().Single(x => (string?)x.Attribute("Id") == "f0").SetAttributeValue("Target", "fonts/changed.ttf"); EmbeddedFontIntentFixture.Write(zip, "word/_rels/fontTable.xml.rels", rels);
+                XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
+                var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml");
+                types.Root?.Add(new XElement(c + "Override", new XAttribute("PartName", "/word/fonts/changed.ttf"), new XAttribute("ContentType", "application/x-font-ttf")));
+                EmbeddedFontIntentFixture.Write(zip, "[Content_Types].xml", types);
             }
             else if (mutation == "charset") { font.Element(W + "charset")?.SetAttributeValue(W + "val", "00"); }
             else if (mutation == "key") { font.Element(W + "embedRegular")?.SetAttributeValue(W + "fontKey", "{00112233-4455-6677-8899-AABBCCDDEEFF}"); }
@@ -96,7 +72,7 @@ public sealed class EmbeddedFontIntentTests(EmbeddedFontIntentFixture fixture) :
             EmbeddedFontIntentFixture.Write(zip, part, table);
         }
         await Inspect(output.ToArray(), path =>
-        { Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "fonts")); Assert.Empty(ContentExpectations.Check(path, Expectations, "content")); });
+        { Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "fonts")); foreach (var intent in new[] { "content", "runs" }) { Assert.Empty(ContentExpectations.Check(path, Expectations, intent)); } });
     }
 
     [Fact]
@@ -129,7 +105,9 @@ public sealed class EmbeddedFontIntentTests(EmbeddedFontIntentFixture fixture) :
             }
             EmbeddedFontIntentFixture.Write(zip, "word/fontTable.xml", table);
             XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types"; var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml");
-            types.Descendants(c + "Default").Single(e => (string?)e.Attribute("Extension") == "ttf").SetAttributeValue("ContentType", "application/vnd.openxmlformats-officedocument.obfuscatedFont"); EmbeddedFontIntentFixture.Write(zip, "[Content_Types].xml", types);
+            foreach (var type in types.Descendants(c + "Override").Where(e => ((string?)e.Attribute("PartName"))?.StartsWith("/word/fonts/", StringComparison.Ordinal) == true))
+            { type.SetAttributeValue("ContentType", "application/vnd.openxmlformats-officedocument.obfuscatedFont"); }
+            EmbeddedFontIntentFixture.Write(zip, "[Content_Types].xml", types);
         }
         await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.Check(path, Expectations, "fonts")));
     }
@@ -138,7 +116,7 @@ public sealed class EmbeddedFontIntentTests(EmbeddedFontIntentFixture fixture) :
     private static Task Inspect(byte[] bytes, Action<string> inspect) => DocumentOutputAssertions.Inspect(bytes, inspect);
     private static void ReplaceFont(ZipArchive zip, string name, bool copy)
     {
-        byte[] bytes; using (var stream = (zip.GetEntry("word/fonts/face0.ttf") ?? throw new InvalidDataException()).Open()) { using var memory = new MemoryStream(); stream.CopyTo(memory); bytes = memory.ToArray(); }
+        byte[] bytes; using (var stream = (zip.GetEntry("word/fonts/font0.ttf") ?? throw new InvalidDataException()).Open()) { using var memory = new MemoryStream(); stream.CopyTo(memory); bytes = memory.ToArray(); }
         bytes[^1] ^= 1; if (!copy) { zip.GetEntry(name)?.Delete(); } using var target = zip.CreateEntry(name).Open(); target.Write(bytes);
     }
 }
