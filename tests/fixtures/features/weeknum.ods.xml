@@ -1,0 +1,2906 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Weeks">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 1999-12-31">
+            <text:p>mode<text:s />1<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B1];[.C1])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2000-01-01">
+            <text:p>mode<text:s />1<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B2];[.C2])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2000-12-31">
+            <text:p>mode<text:s />1<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B3];[.C3])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2014-12-29">
+            <text:p>mode<text:s />1<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B4];[.C4])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2015-01-01">
+            <text:p>mode<text:s />1<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B5];[.C5])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2015-12-31">
+            <text:p>mode<text:s />1<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B6];[.C6])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2016-01-01">
+            <text:p>mode<text:s />1<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B7];[.C7])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2016-01-04">
+            <text:p>mode<text:s />1<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B8];[.C8])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2020-12-31">
+            <text:p>mode<text:s />1<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B9];[.C9])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2021-01-01">
+            <text:p>mode<text:s />1<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B10];[.C10])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1 2021-01-04">
+            <text:p>mode<text:s />1<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B11];[.C11])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 1999-12-31">
+            <text:p>mode<text:s />2<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B12];[.C12])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2000-01-01">
+            <text:p>mode<text:s />2<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B13];[.C13])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2000-12-31">
+            <text:p>mode<text:s />2<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B14];[.C14])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2014-12-29">
+            <text:p>mode<text:s />2<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B15];[.C15])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2015-01-01">
+            <text:p>mode<text:s />2<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B16];[.C16])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2015-12-31">
+            <text:p>mode<text:s />2<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B17];[.C17])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2016-01-01">
+            <text:p>mode<text:s />2<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B18];[.C18])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2016-01-04">
+            <text:p>mode<text:s />2<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B19];[.C19])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2020-12-31">
+            <text:p>mode<text:s />2<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B20];[.C20])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2021-01-01">
+            <text:p>mode<text:s />2<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B21];[.C21])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2 2021-01-04">
+            <text:p>mode<text:s />2<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B22];[.C22])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 1999-12-31">
+            <text:p>mode<text:s />11<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B23];[.C23])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2000-01-01">
+            <text:p>mode<text:s />11<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B24];[.C24])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2000-12-31">
+            <text:p>mode<text:s />11<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B25];[.C25])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2014-12-29">
+            <text:p>mode<text:s />11<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B26];[.C26])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2015-01-01">
+            <text:p>mode<text:s />11<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B27];[.C27])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2015-12-31">
+            <text:p>mode<text:s />11<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B28];[.C28])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2016-01-01">
+            <text:p>mode<text:s />11<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B29];[.C29])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2016-01-04">
+            <text:p>mode<text:s />11<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B30];[.C30])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2020-12-31">
+            <text:p>mode<text:s />11<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B31];[.C31])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2021-01-01">
+            <text:p>mode<text:s />11<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B32];[.C32])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11 2021-01-04">
+            <text:p>mode<text:s />11<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B33];[.C33])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 1999-12-31">
+            <text:p>mode<text:s />12<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B34];[.C34])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2000-01-01">
+            <text:p>mode<text:s />12<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B35];[.C35])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2000-12-31">
+            <text:p>mode<text:s />12<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B36];[.C36])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2014-12-29">
+            <text:p>mode<text:s />12<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B37];[.C37])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2015-01-01">
+            <text:p>mode<text:s />12<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B38];[.C38])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2015-12-31">
+            <text:p>mode<text:s />12<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B39];[.C39])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2016-01-01">
+            <text:p>mode<text:s />12<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B40];[.C40])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2016-01-04">
+            <text:p>mode<text:s />12<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B41];[.C41])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2020-12-31">
+            <text:p>mode<text:s />12<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B42];[.C42])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2021-01-01">
+            <text:p>mode<text:s />12<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B43];[.C43])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12 2021-01-04">
+            <text:p>mode<text:s />12<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B44];[.C44])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 1999-12-31">
+            <text:p>mode<text:s />13<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B45];[.C45])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2000-01-01">
+            <text:p>mode<text:s />13<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B46];[.C46])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2000-12-31">
+            <text:p>mode<text:s />13<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B47];[.C47])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2014-12-29">
+            <text:p>mode<text:s />13<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B48];[.C48])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2015-01-01">
+            <text:p>mode<text:s />13<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B49];[.C49])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2015-12-31">
+            <text:p>mode<text:s />13<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B50];[.C50])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2016-01-01">
+            <text:p>mode<text:s />13<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B51];[.C51])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2016-01-04">
+            <text:p>mode<text:s />13<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B52];[.C52])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2020-12-31">
+            <text:p>mode<text:s />13<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B53];[.C53])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2021-01-01">
+            <text:p>mode<text:s />13<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B54];[.C54])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13 2021-01-04">
+            <text:p>mode<text:s />13<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B55];[.C55])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 1999-12-31">
+            <text:p>mode<text:s />14<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B56];[.C56])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2000-01-01">
+            <text:p>mode<text:s />14<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B57];[.C57])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2000-12-31">
+            <text:p>mode<text:s />14<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B58];[.C58])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2014-12-29">
+            <text:p>mode<text:s />14<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B59];[.C59])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2015-01-01">
+            <text:p>mode<text:s />14<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B60];[.C60])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2015-12-31">
+            <text:p>mode<text:s />14<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B61];[.C61])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2016-01-01">
+            <text:p>mode<text:s />14<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B62];[.C62])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2016-01-04">
+            <text:p>mode<text:s />14<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B63];[.C63])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2020-12-31">
+            <text:p>mode<text:s />14<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B64];[.C64])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2021-01-01">
+            <text:p>mode<text:s />14<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B65];[.C65])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14 2021-01-04">
+            <text:p>mode<text:s />14<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B66];[.C66])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 1999-12-31">
+            <text:p>mode<text:s />15<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B67];[.C67])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2000-01-01">
+            <text:p>mode<text:s />15<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B68];[.C68])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2000-12-31">
+            <text:p>mode<text:s />15<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B69];[.C69])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2014-12-29">
+            <text:p>mode<text:s />15<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B70];[.C70])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2015-01-01">
+            <text:p>mode<text:s />15<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B71];[.C71])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2015-12-31">
+            <text:p>mode<text:s />15<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B72];[.C72])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2016-01-01">
+            <text:p>mode<text:s />15<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B73];[.C73])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2016-01-04">
+            <text:p>mode<text:s />15<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B74];[.C74])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2020-12-31">
+            <text:p>mode<text:s />15<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B75];[.C75])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2021-01-01">
+            <text:p>mode<text:s />15<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B76];[.C76])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15 2021-01-04">
+            <text:p>mode<text:s />15<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B77];[.C77])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 1999-12-31">
+            <text:p>mode<text:s />16<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B78];[.C78])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2000-01-01">
+            <text:p>mode<text:s />16<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B79];[.C79])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2000-12-31">
+            <text:p>mode<text:s />16<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B80];[.C80])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2014-12-29">
+            <text:p>mode<text:s />16<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B81];[.C81])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2015-01-01">
+            <text:p>mode<text:s />16<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B82];[.C82])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2015-12-31">
+            <text:p>mode<text:s />16<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B83];[.C83])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2016-01-01">
+            <text:p>mode<text:s />16<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B84];[.C84])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2016-01-04">
+            <text:p>mode<text:s />16<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B85];[.C85])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2020-12-31">
+            <text:p>mode<text:s />16<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B86];[.C86])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2021-01-01">
+            <text:p>mode<text:s />16<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B87];[.C87])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16 2021-01-04">
+            <text:p>mode<text:s />16<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B88];[.C88])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 1999-12-31">
+            <text:p>mode<text:s />17<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B89];[.C89])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2000-01-01">
+            <text:p>mode<text:s />17<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B90];[.C90])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2000-12-31">
+            <text:p>mode<text:s />17<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B91];[.C91])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2014-12-29">
+            <text:p>mode<text:s />17<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B92];[.C92])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2015-01-01">
+            <text:p>mode<text:s />17<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B93];[.C93])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2015-12-31">
+            <text:p>mode<text:s />17<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B94];[.C94])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2016-01-01">
+            <text:p>mode<text:s />17<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B95];[.C95])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2016-01-04">
+            <text:p>mode<text:s />17<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B96];[.C96])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2020-12-31">
+            <text:p>mode<text:s />17<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B97];[.C97])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2021-01-01">
+            <text:p>mode<text:s />17<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B98];[.C98])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17 2021-01-04">
+            <text:p>mode<text:s />17<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B99];[.C99])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 1999-12-31">
+            <text:p>mode<text:s />21<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B100];[.C100])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2000-01-01">
+            <text:p>mode<text:s />21<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B101];[.C101])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2000-12-31">
+            <text:p>mode<text:s />21<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B102];[.C102])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2014-12-29">
+            <text:p>mode<text:s />21<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B103];[.C103])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2015-01-01">
+            <text:p>mode<text:s />21<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B104];[.C104])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2015-12-31">
+            <text:p>mode<text:s />21<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B105];[.C105])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2016-01-01">
+            <text:p>mode<text:s />21<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B106];[.C106])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2016-01-04">
+            <text:p>mode<text:s />21<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B107];[.C107])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2020-12-31">
+            <text:p>mode<text:s />21<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B108];[.C108])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2021-01-01">
+            <text:p>mode<text:s />21<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B109];[.C109])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21 2021-01-04">
+            <text:p>mode<text:s />21<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B110];[.C110])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 1999-12-31">
+            <text:p>mode<text:s />150<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B111];[.C111])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2000-01-01">
+            <text:p>mode<text:s />150<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B112];[.C112])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2000-12-31">
+            <text:p>mode<text:s />150<text:s />2000-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36891" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B113];[.C113])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2014-12-29">
+            <text:p>mode<text:s />150<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B114];[.C114])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2015-01-01">
+            <text:p>mode<text:s />150<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B115];[.C115])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2015-12-31">
+            <text:p>mode<text:s />150<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B116];[.C116])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2016-01-01">
+            <text:p>mode<text:s />150<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B117];[.C117])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2016-01-04">
+            <text:p>mode<text:s />150<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B118];[.C118])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2020-12-31">
+            <text:p>mode<text:s />150<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B119];[.C119])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2021-01-01">
+            <text:p>mode<text:s />150<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B120];[.C120])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150 2021-01-04">
+            <text:p>mode<text:s />150<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B121];[.C121])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1998-12-29">
+            <text:p>ISO<text:s />boundary<text:s />1998-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36158" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B122])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1998-12-30">
+            <text:p>ISO<text:s />boundary<text:s />1998-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36159" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B123])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1998-12-31">
+            <text:p>ISO<text:s />boundary<text:s />1998-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36160" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B124])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-01-01">
+            <text:p>ISO<text:s />boundary<text:s />1999-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36161" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B125])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-01-02">
+            <text:p>ISO<text:s />boundary<text:s />1999-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36162" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B126])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-01-03">
+            <text:p>ISO<text:s />boundary<text:s />1999-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36163" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B127])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-01-04">
+            <text:p>ISO<text:s />boundary<text:s />1999-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36164" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B128])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-12-29">
+            <text:p>ISO<text:s />boundary<text:s />1999-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36523" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B129])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-12-30">
+            <text:p>ISO<text:s />boundary<text:s />1999-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36524" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B130])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 1999-12-31">
+            <text:p>ISO<text:s />boundary<text:s />1999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36525" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B131])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2000-01-01">
+            <text:p>ISO<text:s />boundary<text:s />2000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36526" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B132])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2000-01-02">
+            <text:p>ISO<text:s />boundary<text:s />2000-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36527" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B133])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2000-01-03">
+            <text:p>ISO<text:s />boundary<text:s />2000-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36528" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B134])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2000-01-04">
+            <text:p>ISO<text:s />boundary<text:s />2000-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36529" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B135])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2003-12-29">
+            <text:p>ISO<text:s />boundary<text:s />2003-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37984" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B136])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2003-12-30">
+            <text:p>ISO<text:s />boundary<text:s />2003-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37985" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B137])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2003-12-31">
+            <text:p>ISO<text:s />boundary<text:s />2003-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37986" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B138])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2004-01-01">
+            <text:p>ISO<text:s />boundary<text:s />2004-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37987" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B139])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2004-01-02">
+            <text:p>ISO<text:s />boundary<text:s />2004-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37988" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B140])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2004-01-03">
+            <text:p>ISO<text:s />boundary<text:s />2004-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37989" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B141])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2004-01-04">
+            <text:p>ISO<text:s />boundary<text:s />2004-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="37990" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B142])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2014-12-29">
+            <text:p>ISO<text:s />boundary<text:s />2014-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42002" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B143])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2014-12-30">
+            <text:p>ISO<text:s />boundary<text:s />2014-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42003" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B144])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2014-12-31">
+            <text:p>ISO<text:s />boundary<text:s />2014-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42004" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B145])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-01-01">
+            <text:p>ISO<text:s />boundary<text:s />2015-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42005" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B146])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-01-02">
+            <text:p>ISO<text:s />boundary<text:s />2015-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42006" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B147])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-01-03">
+            <text:p>ISO<text:s />boundary<text:s />2015-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42007" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B148])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-01-04">
+            <text:p>ISO<text:s />boundary<text:s />2015-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42008" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B149])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-12-29">
+            <text:p>ISO<text:s />boundary<text:s />2015-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42367" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B150])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-12-30">
+            <text:p>ISO<text:s />boundary<text:s />2015-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42368" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B151])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2015-12-31">
+            <text:p>ISO<text:s />boundary<text:s />2015-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42369" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B152])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2016-01-01">
+            <text:p>ISO<text:s />boundary<text:s />2016-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42370" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B153])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2016-01-02">
+            <text:p>ISO<text:s />boundary<text:s />2016-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42371" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B154])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2016-01-03">
+            <text:p>ISO<text:s />boundary<text:s />2016-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42372" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B155])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2016-01-04">
+            <text:p>ISO<text:s />boundary<text:s />2016-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42373" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B156])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2019-12-29">
+            <text:p>ISO<text:s />boundary<text:s />2019-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43828" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B157])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2019-12-30">
+            <text:p>ISO<text:s />boundary<text:s />2019-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43829" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B158])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2019-12-31">
+            <text:p>ISO<text:s />boundary<text:s />2019-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43830" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B159])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-01-01">
+            <text:p>ISO<text:s />boundary<text:s />2020-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43831" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B160])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-01-02">
+            <text:p>ISO<text:s />boundary<text:s />2020-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43832" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B161])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-01-03">
+            <text:p>ISO<text:s />boundary<text:s />2020-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43833" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B162])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-01-04">
+            <text:p>ISO<text:s />boundary<text:s />2020-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="43834" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B163])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-12-29">
+            <text:p>ISO<text:s />boundary<text:s />2020-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44194" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B164])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-12-30">
+            <text:p>ISO<text:s />boundary<text:s />2020-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44195" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B165])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2020-12-31">
+            <text:p>ISO<text:s />boundary<text:s />2020-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44196" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B166])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2021-01-01">
+            <text:p>ISO<text:s />boundary<text:s />2021-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B167])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2021-01-02">
+            <text:p>ISO<text:s />boundary<text:s />2021-01-02</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44198" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B168])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2021-01-03">
+            <text:p>ISO<text:s />boundary<text:s />2021-01-03</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44199" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B169])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO boundary 2021-01-04">
+            <text:p>ISO<text:s />boundary<text:s />2021-01-04</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44200" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B170])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 0">
+            <text:p>WEEKNUM<text:s />serial<text:s />0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B171];[.C171])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 0">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B172])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 1">
+            <text:p>WEEKNUM<text:s />serial<text:s />1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B173];[.C173])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 1">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B174])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 2">
+            <text:p>WEEKNUM<text:s />serial<text:s />2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B175];[.C175])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 2">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B176])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 59">
+            <text:p>WEEKNUM<text:s />serial<text:s />59</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="59" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B177];[.C177])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 59">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />59</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="59" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B178])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 60">
+            <text:p>WEEKNUM<text:s />serial<text:s />60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B179];[.C179])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 60">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B180])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 61">
+            <text:p>WEEKNUM<text:s />serial<text:s />61</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="61" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B181];[.C181])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 61">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />61</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="61" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B182])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 62">
+            <text:p>WEEKNUM<text:s />serial<text:s />62</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="62" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B183];[.C183])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 62">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />62</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="62" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B184])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B185];[.C185])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B186])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -0.25">
+            <text:p>WEEKNUM<text:s />serial<text:s />-0.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.25" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B187];[.C187])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -0.25">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-0.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.25" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B188])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1.25">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.25" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B189];[.C189])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1.25">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.25" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B190])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 0.9999999999999999">
+            <text:p>WEEKNUM<text:s />serial<text:s />0.9999999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.9999999999999999" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B191];[.C191])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 0.9999999999999999">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />0.9999999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.9999999999999999" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B192])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 1.9999999999999998">
+            <text:p>WEEKNUM<text:s />serial<text:s />1.9999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.9999999999999998" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B193];[.C193])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 1.9999999999999998">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />1.9999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.9999999999999998" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B194])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 60.99999999999999">
+            <text:p>WEEKNUM<text:s />serial<text:s />60.99999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60.99999999999999" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B195];[.C195])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 60.99999999999999">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />60.99999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60.99999999999999" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B196])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1.0000000000000002">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1.0000000000000002</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.0000000000000002" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B197];[.C197])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1.0000000000000002">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1.0000000000000002</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.0000000000000002" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B198])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1e-300">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e-300" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B199];[.C199])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1e-300">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e-300" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B200])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 1e-300">
+            <text:p>WEEKNUM<text:s />serial<text:s />1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e-300" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B201];[.C201])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 1e-300">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e-300" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B202])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -115859">
+            <text:p>WEEKNUM<text:s />serial<text:s />-115859</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115859" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B203];[.C203])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -115859">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-115859</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115859" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B204])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -115858">
+            <text:p>WEEKNUM<text:s />serial<text:s />-115858</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115858" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B205];[.C205])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -115858">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-115858</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115858" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B206])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 2958465">
+            <text:p>WEEKNUM<text:s />serial<text:s />2958465</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958465" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B207];[.C207])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 2958465">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />2958465</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958465" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B208])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 2958466">
+            <text:p>WEEKNUM<text:s />serial<text:s />2958466</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958466" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B209];[.C209])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 2958466">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />2958466</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958466" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B210])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 2147483647">
+            <text:p>WEEKNUM<text:s />serial<text:s />2147483647</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2147483647" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B211];[.C211])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 2147483647">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />2147483647</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2147483647" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B212])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 2147483648">
+            <text:p>WEEKNUM<text:s />serial<text:s />2147483648</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2147483648" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B213];[.C213])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 2147483648">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />2147483648</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2147483648" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B214])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -2147483648">
+            <text:p>WEEKNUM<text:s />serial<text:s />-2147483648</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-2147483648" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B215];[.C215])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -2147483648">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-2147483648</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-2147483648" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B216])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -2147483649">
+            <text:p>WEEKNUM<text:s />serial<text:s />-2147483649</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-2147483649" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B217];[.C217])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -2147483649">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-2147483649</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-2147483649" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B218])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 1e20">
+            <text:p>WEEKNUM<text:s />serial<text:s />1e20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e20" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B219];[.C219])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 1e20">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />1e20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e20" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B220])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1e20">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1e20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e20" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B221];[.C221])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1e20">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1e20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e20" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B222])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 1e100">
+            <text:p>WEEKNUM<text:s />serial<text:s />1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e100" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B223];[.C223])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 1e100">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e100" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B224])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1e100">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e100" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B225];[.C225])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1e100">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e100" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B226])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial 1e308">
+            <text:p>WEEKNUM<text:s />serial<text:s />1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B227];[.C227])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial 1e308">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B228])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="WEEKNUM serial -1e308">
+            <text:p>WEEKNUM<text:s />serial<text:s />-1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e308" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B229];[.C229])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISOWEEKNUM serial -1e308">
+            <text:p>ISOWEEKNUM<text:s />serial<text:s />-1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e308" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B230])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 4294967295.9999995">
+            <text:p>binary<text:s />boundary<text:s />4294967295.9999995</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4294967295.9999995" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B231];[.C231])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -4294967295.9999995">
+            <text:p>binary<text:s />boundary<text:s />-4294967295.9999995</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4294967295.9999995" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B232];[.C232])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 4294967296.0">
+            <text:p>binary<text:s />boundary<text:s />4294967296.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4294967296.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B233];[.C233])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -4294967296.0">
+            <text:p>binary<text:s />boundary<text:s />-4294967296.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4294967296.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B234];[.C234])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 4294967296.000001">
+            <text:p>binary<text:s />boundary<text:s />4294967296.000001</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4294967296.000001" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B235];[.C235])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -4294967296.000001">
+            <text:p>binary<text:s />boundary<text:s />-4294967296.000001</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4294967296.000001" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B236];[.C236])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 9007199254740991.0">
+            <text:p>binary<text:s />boundary<text:s />9007199254740991.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9007199254740991.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B237];[.C237])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -9007199254740991.0">
+            <text:p>binary<text:s />boundary<text:s />-9007199254740991.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-9007199254740991.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B238];[.C238])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 9007199254740992.0">
+            <text:p>binary<text:s />boundary<text:s />9007199254740992.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9007199254740992.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B239];[.C239])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -9007199254740992.0">
+            <text:p>binary<text:s />boundary<text:s />-9007199254740992.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-9007199254740992.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B240];[.C240])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 9007199254740994.0">
+            <text:p>binary<text:s />boundary<text:s />9007199254740994.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9007199254740994.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B241];[.C241])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -9007199254740994.0">
+            <text:p>binary<text:s />boundary<text:s />-9007199254740994.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-9007199254740994.0" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B242];[.C242])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.8014398509481982e+16">
+            <text:p>binary<text:s />boundary<text:s />1.8014398509481982e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.8014398509481982e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B243];[.C243])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.8014398509481982e+16">
+            <text:p>binary<text:s />boundary<text:s />-1.8014398509481982e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.8014398509481982e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B244];[.C244])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.8014398509481984e+16">
+            <text:p>binary<text:s />boundary<text:s />1.8014398509481984e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.8014398509481984e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B245];[.C245])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.8014398509481984e+16">
+            <text:p>binary<text:s />boundary<text:s />-1.8014398509481984e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.8014398509481984e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B246];[.C246])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.8014398509481988e+16">
+            <text:p>binary<text:s />boundary<text:s />1.8014398509481988e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.8014398509481988e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B247];[.C247])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.8014398509481988e+16">
+            <text:p>binary<text:s />boundary<text:s />-1.8014398509481988e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.8014398509481988e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B248];[.C248])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.6028797018963964e+16">
+            <text:p>binary<text:s />boundary<text:s />3.6028797018963964e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.6028797018963964e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B249];[.C249])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.6028797018963964e+16">
+            <text:p>binary<text:s />boundary<text:s />-3.6028797018963964e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.6028797018963964e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B250];[.C250])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.602879701896397e+16">
+            <text:p>binary<text:s />boundary<text:s />3.602879701896397e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.602879701896397e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B251];[.C251])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.602879701896397e+16">
+            <text:p>binary<text:s />boundary<text:s />-3.602879701896397e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.602879701896397e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B252];[.C252])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.6028797018963976e+16">
+            <text:p>binary<text:s />boundary<text:s />3.6028797018963976e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.6028797018963976e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B253];[.C253])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.6028797018963976e+16">
+            <text:p>binary<text:s />boundary<text:s />-3.6028797018963976e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.6028797018963976e+16" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B254];[.C254])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.2676506002282293e+30">
+            <text:p>binary<text:s />boundary<text:s />1.2676506002282293e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.2676506002282293e+30" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B255];[.C255])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.2676506002282293e+30">
+            <text:p>binary<text:s />boundary<text:s />-1.2676506002282293e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.2676506002282293e+30" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B256];[.C256])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.2676506002282294e+30">
+            <text:p>binary<text:s />boundary<text:s />1.2676506002282294e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.2676506002282294e+30" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B257];[.C257])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.2676506002282294e+30">
+            <text:p>binary<text:s />boundary<text:s />-1.2676506002282294e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.2676506002282294e+30" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B258];[.C258])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.2676506002282297e+30">
+            <text:p>binary<text:s />boundary<text:s />1.2676506002282297e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.2676506002282297e+30" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B259];[.C259])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.2676506002282297e+30">
+            <text:p>binary<text:s />boundary<text:s />-1.2676506002282297e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.2676506002282297e+30" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B260];[.C260])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.2733906078961415e+150">
+            <text:p>binary<text:s />boundary<text:s />3.2733906078961415e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.2733906078961415e+150" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B261];[.C261])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.2733906078961415e+150">
+            <text:p>binary<text:s />boundary<text:s />-3.2733906078961415e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.2733906078961415e+150" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B262];[.C262])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.273390607896142e+150">
+            <text:p>binary<text:s />boundary<text:s />3.273390607896142e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.273390607896142e+150" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B263];[.C263])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.273390607896142e+150">
+            <text:p>binary<text:s />boundary<text:s />-3.273390607896142e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.273390607896142e+150" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B264];[.C264])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.2733906078961426e+150">
+            <text:p>binary<text:s />boundary<text:s />3.2733906078961426e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.2733906078961426e+150" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B265];[.C265])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.2733906078961426e+150">
+            <text:p>binary<text:s />boundary<text:s />-3.2733906078961426e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.2733906078961426e+150" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B266];[.C266])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 8.988465674311579e+307">
+            <text:p>binary<text:s />boundary<text:s />8.988465674311579e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8.988465674311579e+307" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B267];[.C267])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -8.988465674311579e+307">
+            <text:p>binary<text:s />boundary<text:s />-8.988465674311579e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8.988465674311579e+307" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B268];[.C268])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 8.98846567431158e+307">
+            <text:p>binary<text:s />boundary<text:s />8.98846567431158e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8.98846567431158e+307" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B269];[.C269])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -8.98846567431158e+307">
+            <text:p>binary<text:s />boundary<text:s />-8.98846567431158e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8.98846567431158e+307" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B270];[.C270])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 8.988465674311582e+307">
+            <text:p>binary<text:s />boundary<text:s />8.988465674311582e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8.988465674311582e+307" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B271];[.C271])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -8.988465674311582e+307">
+            <text:p>binary<text:s />boundary<text:s />-8.988465674311582e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8.988465674311582e+307" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B272];[.C272])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 0">
+            <text:p>mode<text:s />0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B273];[.C273])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3">
+            <text:p>mode<text:s />3</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B274];[.C274])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 10">
+            <text:p>mode<text:s />10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B275];[.C275])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 18">
+            <text:p>mode<text:s />18</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="18" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B276];[.C276])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 20">
+            <text:p>mode<text:s />20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="20" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B277];[.C277])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 22">
+            <text:p>mode<text:s />22</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="22" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B278];[.C278])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 149">
+            <text:p>mode<text:s />149</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="149" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B279];[.C279])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 151">
+            <text:p>mode<text:s />151</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="151" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B280];[.C280])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode -1">
+            <text:p>mode<text:s />-1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="-1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B281];[.C281])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 32768">
+            <text:p>mode<text:s />32768</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="32768" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B282];[.C282])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1e308">
+            <text:p>mode<text:s />1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B283];[.C283])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1.9">
+            <text:p>mode<text:s />1.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="1.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B284];[.C284])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2.9">
+            <text:p>mode<text:s />2.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="2.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B285];[.C285])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11.9">
+            <text:p>mode<text:s />11.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="11.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B286];[.C286])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17.9">
+            <text:p>mode<text:s />17.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="17.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B287];[.C287])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 21.9">
+            <text:p>mode<text:s />21.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="21.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B288];[.C288])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 150.9">
+            <text:p>mode<text:s />150.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="150.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B289];[.C289])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 0.9999999999999999">
+            <text:p>mode<text:s />0.9999999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="0.9999999999999999" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B290];[.C290])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 10.999999999999998">
+            <text:p>mode<text:s />10.999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="10.999999999999998" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B291];[.C291])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 20.999999999999996">
+            <text:p>mode<text:s />20.999999999999996</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="20.999999999999996" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B292];[.C292])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 149.99999999999997">
+            <text:p>mode<text:s />149.99999999999997</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="149.99999999999997" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B293];[.C293])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': '2'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />'2'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="string" office:string-value="2">
+            <text:p>2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B294];[.C294])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': ' 150 '}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />'<text:s />150<text:s />'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="string" office:string-value=" 150 ">
+            <text:p><text:s />150<text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B295];[.C295])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': ''}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B296];[.C296])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': 'bad'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />'bad'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="string" office:string-value="bad">
+            <text:p>bad</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B297];[.C297])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'boolean', 'value': 'true'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'true'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B298];[.C298])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'boolean', 'value': 'false'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'false'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B299];[.C299])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'blank', 'value': ''}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'blank',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B300];[.C300])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'error', 'value': '#N/A'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#N/A'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B301];[.C301])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="optional mode default">
+            <text:p>optional<text:s />mode<text:s />default</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B302])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="optional mode empty">
+            <text:p>optional<text:s />mode<text:s />empty</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="44197" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B303];)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 0001-01-01">
+            <text:p>ISO<text:s />text<text:s />0001-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0001-01-01">
+            <text:p>0001-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B304];[.C304])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 1582-10-14">
+            <text:p>ISO<text:s />text<text:s />1582-10-14</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-14">
+            <text:p>1582-10-14</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B305];[.C305])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 1582-10-15">
+            <text:p>ISO<text:s />text<text:s />1582-10-15</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-15">
+            <text:p>1582-10-15</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B306];[.C306])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 1600-02-29">
+            <text:p>ISO<text:s />text<text:s />1600-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1600-02-29">
+            <text:p>1600-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B307];[.C307])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 1899-12-30">
+            <text:p>ISO<text:s />text<text:s />1899-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1899-12-30">
+            <text:p>1899-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B308];[.C308])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 1900-02-28">
+            <text:p>ISO<text:s />text<text:s />1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28">
+            <text:p>1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B309];[.C309])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 1900-03-01">
+            <text:p>ISO<text:s />text<text:s />1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-01">
+            <text:p>1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B310];[.C310])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 2000-02-29">
+            <text:p>ISO<text:s />text<text:s />2000-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2000-02-29">
+            <text:p>2000-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B311];[.C311])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 2024-02-29">
+            <text:p>ISO<text:s />text<text:s />2024-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29">
+            <text:p>2024-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B312];[.C312])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 2400-02-29">
+            <text:p>ISO<text:s />text<text:s />2400-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2400-02-29">
+            <text:p>2400-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B313];[.C313])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO text 9999-12-31">
+            <text:p>ISO<text:s />text<text:s />9999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="9999-12-31">
+            <text:p>9999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="150" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B314];[.C314])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text ' 2024-02-29 '">
+            <text:p>date<text:s />text<text:s />'<text:s />2024-02-29<text:s />'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=" 2024-02-29 ">
+            <text:p><text:s />2024-02-29<text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B315];[.C315])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text '2024-02-29T23:59:59.9999999999999'">
+            <text:p>date<text:s />text<text:s />'2024-02-29T23:59:59.9999999999999'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29T23:59:59.9999999999999">
+            <text:p>2024-02-29T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B316];[.C316])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text '1900-02-28 23:59:59.9999999999999'">
+            <text:p>date<text:s />text<text:s />'1900-02-28<text:s />23:59:59.9999999999999'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28 23:59:59.9999999999999">
+            <text:p>1900-02-28<text:s />23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B317];[.C317])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text '1900-02-28T25:00:00'">
+            <text:p>date<text:s />text<text:s />'1900-02-28T25:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28T25:00:00">
+            <text:p>1900-02-28T25:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B318];[.C318])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text '2/29/2024'">
+            <text:p>date<text:s />text<text:s />'2/29/2024'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2/29/2024">
+            <text:p>2/29/2024</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B319];[.C319])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text '1/1/29'">
+            <text:p>date<text:s />text<text:s />'1/1/29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1/1/29">
+            <text:p>1/1/29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B320];[.C320])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="date text '1/1/30'">
+            <text:p>date<text:s />text<text:s />'1/1/30'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1/1/30">
+            <text:p>1/1/30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B321];[.C321])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '0000-01-01'">
+            <text:p>invalid<text:s />text<text:s />'0000-01-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0000-01-01">
+            <text:p>0000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B322];[.C322])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '1900-02-29'">
+            <text:p>invalid<text:s />text<text:s />'1900-02-29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-29">
+            <text:p>1900-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B323];[.C323])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2023-02-29'">
+            <text:p>invalid<text:s />text<text:s />'2023-02-29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2023-02-29">
+            <text:p>2023-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B324];[.C324])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-02-30'">
+            <text:p>invalid<text:s />text<text:s />'2024-02-30'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-30">
+            <text:p>2024-02-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B325];[.C325])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-13-01'">
+            <text:p>invalid<text:s />text<text:s />'2024-13-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-13-01">
+            <text:p>2024-13-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B326];[.C326])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-01-00'">
+            <text:p>invalid<text:s />text<text:s />'2024-01-00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-01-00">
+            <text:p>2024-01-00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B327];[.C327])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-02-29Tbad'">
+            <text:p>invalid<text:s />text<text:s />'2024-02-29Tbad'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29Tbad">
+            <text:p>2024-02-29Tbad</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B328];[.C328])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text ''">
+            <text:p>invalid<text:s />text<text:s />''</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B329];[.C329])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '   '">
+            <text:p>invalid<text:s />text<text:s />'<text:s /><text:s /><text:s />'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="   ">
+            <text:p><text:s /><text:s /><text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B330];[.C330])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text 'not a date'">
+            <text:p>invalid<text:s />text<text:s />'not<text:s />a<text:s />date'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="not a date">
+            <text:p>not<text:s />a<text:s />date</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="21" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B331];[.C331])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text 60">
+            <text:p>numeric<text:s />text<text:s />60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60">
+            <text:p>60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B332];[.C332])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text 60.75">
+            <text:p>numeric<text:s />text<text:s />60.75</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60.75">
+            <text:p>60.75</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B333];[.C333])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text -1.25">
+            <text:p>numeric<text:s />text<text:s />-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-1.25">
+            <text:p>-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B334];[.C334])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text 1e100">
+            <text:p>numeric<text:s />text<text:s />1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1e100">
+            <text:p>1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B335];[.C335])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'boolean', 'value': 'true'}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'true'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B336];[.C336])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'boolean', 'value': 'true'}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'true'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B337])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'boolean', 'value': 'false'}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'false'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B338];[.C338])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'boolean', 'value': 'false'}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'false'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B339])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'blank', 'value': ''}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'blank',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B340];[.C340])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'blank', 'value': ''}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'blank',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B341])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'error', 'value': '#N/A'}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#N/A'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B342];[.C342])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'error', 'value': '#N/A'}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#N/A'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B343])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'error', 'value': '#DIV/0!'}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#DIV/0!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B344];[.C344])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'error', 'value': '#DIV/0!'}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#DIV/0!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B345])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'error', 'value': '#VALUE!'}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#VALUE!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#VALUE!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B346];[.C346])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'error', 'value': '#VALUE!'}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#VALUE!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#VALUE!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B347])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date WEEKNUM {'type': 'error', 'value': '#REF!'}">
+            <text:p>typed<text:s />date<text:s />WEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#REF!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B348];[.C348])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date ISOWEEKNUM {'type': 'error', 'value': '#REF!'}">
+            <text:p>typed<text:s />date<text:s />ISOWEEKNUM<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#REF!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B349])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="week floor boundary -6.25 WEEKNUM">
+            <text:p>week<text:s />floor<text:s />boundary<text:s />-6.25<text:s />WEEKNUM</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-6.25" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B350];[.C350])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="week floor boundary -6.25 ISOWEEKNUM">
+            <text:p>week<text:s />floor<text:s />boundary<text:s />-6.25<text:s />ISOWEEKNUM</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-6.25" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B351])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="week floor boundary 7.999999999999999 WEEKNUM">
+            <text:p>week<text:s />floor<text:s />boundary<text:s />7.999999999999999<text:s />WEEKNUM</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="7.999999999999999" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=WEEKNUM([.B352];[.C352])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="week floor boundary 7.999999999999999 ISOWEEKNUM">
+            <text:p>week<text:s />floor<text:s />boundary<text:s />7.999999999999999<text:s />ISOWEEKNUM</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="7.999999999999999" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=ISOWEEKNUM([.B353])" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

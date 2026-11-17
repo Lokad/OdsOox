@@ -82,6 +82,8 @@ public sealed class CalendarPartConversionTests
     [InlineData("YEAR()")] [InlineData("YEAR(1;2)")] [InlineData("YEAR(;)")]
     [InlineData("MONTH()")] [InlineData("MONTH(1;2)")] [InlineData("MONTH(;)")]
     [InlineData("DAY()")] [InlineData("DAY(1;2)")] [InlineData("DAY(;)")]
+    [InlineData("WEEKNUM()")] [InlineData("WEEKNUM(;)")] [InlineData("WEEKNUM(;1)")] [InlineData("WEEKNUM(1;2;3)")]
+    [InlineData("ISOWEEKNUM()")] [InlineData("ISOWEEKNUM(;)")] [InlineData("ISOWEEKNUM(1;2)")]
     public async Task ExactlyOneNonemptyArgumentIsRequiredUnderBothPolicies(string expression)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -102,6 +104,13 @@ public sealed class CalendarPartConversionTests
     [InlineData("WEEKDAY(60;[.A:.B])", "")]
     [InlineData("WEEKDAY(60)", "<table:calculation-settings table:null-year=\"1950\"/>")]
     [InlineData("WEEKDAY(60)", "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>")]
+    [InlineData("WEEKNUM([.A1:.A2];2)", "")]
+    [InlineData("WEEKNUM(60;[.A:.B])", "")]
+    [InlineData("ISOWEEKNUM([.A1:.A2])", "")]
+    [InlineData("WEEKNUM(60)", "<table:calculation-settings table:null-year=\"1950\"/>")]
+    [InlineData("ISOWEEKNUM(60)", "<table:calculation-settings table:null-year=\"1950\"/>")]
+    [InlineData("WEEKNUM(60)", "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>")]
+    [InlineData("ISOWEEKNUM(60)", "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>")]
     public async Task UnqualifiedAreasAndCalendarsRequireDiagnosedOmission(string expression, string settings)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

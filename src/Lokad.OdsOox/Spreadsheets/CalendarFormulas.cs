@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.Text;
 
 namespace Lokad.OdsOox;
@@ -7,7 +8,7 @@ internal sealed partial class OpenFormula
     private string? CompileCalendarPart(MappedCall call)
     {
         var weekday = call.Name == "WEEKDAY";
-        if (call.Arguments.Count < 1 || call.Arguments.Count > (weekday ? 2 : 1) || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
+        if (call.Arguments.Count < 1 || call.Arguments.Count > (weekday || call.Name == "WEEKNUM" ? 2 : 1) || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
         if (!DateCalendarSupported || NullYear != 1930)
         { return UnsupportedReference("Calendar extraction requires the default epoch and qualified default text-year window; this formula is omitted."); }
         if (!ScalarArguments(call)) { return null; }
@@ -39,6 +40,61 @@ internal sealed partial class OpenFormula
         {
             Bind("rawMode", call.Arguments.Count == 1 ? "1" : call.Arguments[1].Start == call.Arguments[1].End ? "0" : Argument(call.Arguments[1]));
             Bind("mode", "QUOTIENT(" + prefix + "rawMode*1,1)");
+            BindSignificand();
+            // 2^32 = 4 mod 7; powers of two repeat every three exponents mod 7.
+            // Only small exact integers reach native MOD, even for huge serials.
+            Bind("residue", "MOD(((" + prefix + "high-7*QUOTIENT(" + prefix + "high,7))*4+" + prefix + "low-7*QUOTIENT(" + prefix + "low,7))*POWER(2,MOD(" + prefix + "power,3)),7)");
+            Bind("monday", "MOD(SIGN(" + prefix + "whole)*" + prefix + "residue+5,7)");
+            Bind("result", "IF(" + prefix + "mode=3," + prefix + "monday,IF(OR(" + prefix + "mode=1," + prefix + "mode=17),MOD(" + prefix + "monday+1,7)+1,IF(" + prefix + "mode=2," + prefix + "monday+1,IF(AND(" + prefix + "mode>=11," + prefix + "mode<=16),MOD(" + prefix + "monday-" + prefix + "mode+11,7)+1,#VALUE!))))");
+            output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(ISERROR(").Append(prefix).Append("mode),").Append(prefix).Append("mode,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result))))");
+            var weekdayFormula = output.ToString(); CheckNesting(weekdayFormula, call.Name); return weekdayFormula;
+        }
+        if (call.Name is "WEEKNUM" or "ISOWEEKNUM")
+        {
+            BindSignificand();
+            // Reduce the exact integer significand and its binary exponent modulo
+            // the Gregorian 400-year cycle. No huge quotient reaches native MOD.
+            // 2^32 = 7690 mod 146097; all modular products stay below 2^35.
+            Bind("wordResidue", "MOD((" + prefix + "high-146097*QUOTIENT(" + prefix + "high,146097))*7690+" + prefix + "low-146097*QUOTIENT(" + prefix + "low,146097),146097)");
+            long factor = 2; var previous = "1";
+            // Ten bits cover the exponent of every finite binary64 significand.
+            for (var bit = 0; bit < 10; bit++)
+            {
+                var name = "powerResidue" + bit.ToString(CultureInfo.InvariantCulture);
+                Bind(name, "MOD(" + previous + "*IF(MOD(QUOTIENT(" + prefix + "power," + (1 << bit).ToString(CultureInfo.InvariantCulture) + "),2)=1," + factor.ToString(CultureInfo.InvariantCulture) + ",1),146097)");
+                previous = prefix + name; factor = factor * factor % 146097;
+            }
+            Bind("residue", "MOD(" + prefix + "wordResidue*" + previous + ",146097)");
+            Bind("shifted", "36586+MOD(SIGN(" + prefix + "whole)*" + prefix + "residue-36586,146097)");
+            Bind("thursday", prefix + "shifted+3-MOD(" + prefix + "shifted+5,7)");
+            Bind("isoWeek", "QUOTIENT(" + prefix + "thursday-DATE(YEAR(" + prefix + "thursday),1,1),7)+1");
+            var week = prefix + "isoWeek";
+            if (call.Name == "WEEKNUM")
+            {
+                Bind("rawMode", call.Arguments.Count == 1 || call.Arguments[1].Start == call.Arguments[1].End ? "1" : Argument(call.Arguments[1]));
+                Bind("mode", "QUOTIENT(" + prefix + "rawMode*1,1)"); var mode = prefix + "mode";
+                Bind("january", "DATE(YEAR(" + prefix + "shifted),1,1)");
+                Bind("firstDay", "IF(OR(" + mode + "=1," + mode + "=17),6,IF(" + mode + "=2,0," + mode + "-11))");
+                Bind("ordinaryWeek", "QUOTIENT(" + prefix + "shifted-" + prefix + "january+MOD(" + prefix + "january+5-" + prefix + "firstDay,7),7)+1");
+                // Calc can wrap a conventional December week into week 1. Compile
+                // the January-1 rule explicitly; ISO modes use the week's Thursday.
+                week = "IF(ISERROR(" + mode + ")," + mode + ",IF(OR(" + mode + "=1," + mode + "=2,AND(" + mode + ">=11," + mode + "<=17)," + mode + "=21," + mode + "=150),IF(OR(" + mode + "=21," + mode + "=150)," + prefix + "isoWeek," + prefix + "ordinaryWeek),#VALUE!))";
+            }
+            Bind("result", week);
+            output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result)))");
+            var weekFormula = output.ToString(); CheckNesting(weekFormula, call.Name); return weekFormula;
+        }
+        Bind("cycles", "INT((" + prefix + "whole-36586)/" + GregorianCycleDays + ")");
+        Bind("shifted", prefix + "whole-" + GregorianCycleDays + "*" + prefix + "cycles");
+        // The inverse cycle keeps native extraction within 2000-03-01..2400-02-29,
+        // avoiding both negative-date rejection and the fictitious 1900 leap day.
+        var result = call.Name + "(" + prefix + "shifted)" + (call.Name == "YEAR" ? "+400*" + prefix + "cycles" : "");
+        output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(AND(")
+            .Append(prefix).Append("whole>=").Append(MinDateSerial).Append(',').Append(prefix).Append("whole<=").Append(MaxDateSerial).Append("),")
+            .Append(result).Append(",#VALUE!)))");
+        var formula = output.ToString(); CheckNesting(formula, call.Name); return formula;
+        void BindSignificand()
+        {
             Bind("absolute", "IF(" + prefix + "whole<0,-" + prefix + "whole," + prefix + "whole)");
             // Scaling by a power of two is exact. The two-bit margin tolerates LOG
             // rounding at binade boundaries while keeping an integer significand.
@@ -51,23 +107,7 @@ internal sealed partial class OpenFormula
             Bind("correction", "MIN(0,SIGN(" + prefix + "lower))");
             Bind("high", prefix + "upper+" + prefix + "correction");
             Bind("low", prefix + "lower-4294967296*" + prefix + "correction");
-            // 2^32 = 4 mod 7; powers of two repeat every three exponents mod 7.
-            // Only small exact integers reach native MOD, even for huge serials.
-            Bind("residue", "MOD(((" + prefix + "high-7*QUOTIENT(" + prefix + "high,7))*4+" + prefix + "low-7*QUOTIENT(" + prefix + "low,7))*POWER(2,MOD(" + prefix + "power,3)),7)");
-            Bind("monday", "MOD(SIGN(" + prefix + "whole)*" + prefix + "residue+5,7)");
-            Bind("result", "IF(" + prefix + "mode=3," + prefix + "monday,IF(OR(" + prefix + "mode=1," + prefix + "mode=17),MOD(" + prefix + "monday+1,7)+1,IF(" + prefix + "mode=2," + prefix + "monday+1,IF(AND(" + prefix + "mode>=11," + prefix + "mode<=16),MOD(" + prefix + "monday-" + prefix + "mode+11,7)+1,#VALUE!))))");
-            output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(ISERROR(").Append(prefix).Append("mode),").Append(prefix).Append("mode,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result))))");
-            var weekdayFormula = output.ToString(); CheckNesting(weekdayFormula, call.Name); return weekdayFormula;
         }
-        Bind("cycles", "INT((" + prefix + "whole-36586)/" + GregorianCycleDays + ")");
-        Bind("shifted", prefix + "whole-" + GregorianCycleDays + "*" + prefix + "cycles");
-        // The inverse cycle keeps native extraction within 2000-03-01..2400-02-29,
-        // avoiding both negative-date rejection and the fictitious 1900 leap day.
-        var result = call.Name + "(" + prefix + "shifted)" + (call.Name == "YEAR" ? "+400*" + prefix + "cycles" : "");
-        output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(AND(")
-            .Append(prefix).Append("whole>=").Append(MinDateSerial).Append(',').Append(prefix).Append("whole<=").Append(MaxDateSerial).Append("),")
-            .Append(result).Append(",#VALUE!)))");
-        var formula = output.ToString(); CheckNesting(formula, call.Name); return formula;
         void Bind(string name, string expression) => output.Append(prefix).Append(name).Append(',').Append(expression).Append(',');
     }
 }

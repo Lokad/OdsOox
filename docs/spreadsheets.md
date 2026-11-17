@@ -279,6 +279,13 @@ Numeric serials use mathematical floor and exact weekday residues, including neg
 values beyond native date ranges. ISO years 0001–9999 use the Gregorian calendar. Coercion,
 single evaluation, cache retention, LET and calendar/area restrictions follow YEAR/MONTH/DAY.
 
+`WEEKNUM(date;mode)` supports modes 1, 2, 11–17, 21 and 150; an omitted or empty mode is 1.
+Modes truncate toward zero; invalid modes give `#VALUE!`. `ISOWEEKNUM(date)` and modes 21/150
+use ISO weeks. Conventional weeks start with the week containing January 1 and can reach 54.
+Exact Gregorian cycles preserve negative and large numeric serials; coercion, single evaluation,
+LET and calendar/area restrictions follow WEEKDAY. Source importers can disagree on year ends,
+mode 150 and extreme serials; the native arithmetic retains the declared week rules.
+
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
 ODF regex settings: escaped punctuation is literal; regex operators require loss permission.

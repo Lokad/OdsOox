@@ -1145,5 +1145,15 @@
       "content",
       "later"
     ]
+  },
+  {
+    "name": "weeknum",
+    "family": "ods",
+    "source": "tests/fixtures/features/weeknum.ods.xml",
+    "expectations": "tests/fixtures/features/weeknum-expectations.json",
+    "intents": [
+      "content",
+      "weeks"
+    ]
   }
 ]
