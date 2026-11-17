@@ -35,7 +35,8 @@ public sealed class SpreadsheetImageIntentTests(SpreadsheetImageIntentFixture fi
             var x = SpreadsheetImageTests.D; var a = SpreadsheetImageTests.A;
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                var part = "xl/drawings/drawing1.xml"; var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+                const string part = "xl/drawings/drawing1.xml";
+                var doc = SpreadsheetConversionTests.ReadXml(zip, part);
                 var first = doc.Root?.Elements().First() ?? throw new InvalidDataException();
                 var metadata = first.Descendants(x + "cNvPr").Single(); var twoCell = doc.Root?.Element(x + "twoCellAnchor") ?? throw new InvalidDataException();
                 switch (mutation)
@@ -60,14 +61,11 @@ public sealed class SpreadsheetImageIntentTests(SpreadsheetImageIntentFixture fi
                     case "unused-media":
                         zip.GetEntry("xl/media/image2.png")?.Delete(); var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
                         types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/xl/media/image2.png").Remove(); Write("[Content_Types].xml", types); break;
-                    default:
-                        first.Element(x + "from")?.Element(x + "colOff")?.SetValue("10"); part = "xl/drawings/alternate.xml";
-                        Write("xl/drawings/_rels/alternate.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/_rels/drawing1.xml.rels"));
-                        var links = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/_rels/sheet1.xml.rels"); links.Root?.Elements().Single(e => (string?)e.Attribute("Id") == "rIdDrawing").SetAttributeValue("Target", "../drawings/alternate.xml"); Write("xl/worksheets/_rels/sheet1.xml.rels", links);
-                        var ct = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
-                        ct.Root?.Add(new XElement(c + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.drawing+xml"))); Write("[Content_Types].xml", ct); break;
+                    case "drawing-target": first.Element(x + "from")?.Element(x + "colOff")?.SetValue("10"); break;
                 }
-                Write(part, doc);
+                if (mutation == "drawing-target")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/worksheets/sheet1.xml", part, "xl/drawings/alternate.xml", "drawing", doc); }
+                else { Write(part, doc); }
                 void Write(string name, XDocument xml) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); xml.Save(stream); }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expectations, "pictures"));

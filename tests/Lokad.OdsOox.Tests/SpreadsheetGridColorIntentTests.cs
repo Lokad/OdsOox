@@ -34,7 +34,7 @@ public sealed class SpreadsheetGridColorIntentTests(SpreadsheetGridColorIntentFi
                 case "cache": sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B1").Element(S + "v")?.SetValue("14"); break;
             }
             Write(zip, part, sheet);
-            if (mutation == "live-styles") { RedirectStyles(zip, styles); }
+            if (mutation == "live-styles") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/grid-palette.xml", "styles", styles); }
             else { Write(zip, "xl/styles.xml", styles); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "grid"));
@@ -60,19 +60,10 @@ public sealed class SpreadsheetGridColorIntentTests(SpreadsheetGridColorIntentFi
                 { view.SetAttributeValue("colorId", (int?)view.Attribute("colorId") == 0 ? defaults ? 22 : 1 : defaults ? 2 : 0); }
                 Write(zip, part, sheet);
             }
-            RedirectStyles(zip, styles);
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/grid-palette.xml", "styles", styles);
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "grid")); Assert.Empty(ContentExpectations.Check(path, expected, "other"));
     });
 
-    private static void RedirectStyles(ZipArchive zip, XDocument styles)
-    {
-        const string part = "xl/_rels/workbook.xml.rels"; var links = SpreadsheetConversionTests.ReadXml(zip, part);
-        links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "grid-palette.xml");
-        Write(zip, part, links); Write(zip, "xl/grid-palette.xml", styles);
-        var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-        var type = new XElement(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/xl/styles.xml") ?? throw new InvalidDataException());
-        type.SetAttributeValue("PartName", "/xl/grid-palette.xml"); types.Root?.Add(type); Write(zip, "[Content_Types].xml", types);
-    }
     private static void Write(ZipArchive zip, string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
 }

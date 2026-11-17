@@ -19,16 +19,9 @@ public sealed class SpreadsheetPathIntentTests(PolygonPathFixture fixture) : ICl
     [InlineData("label")] [InlineData("live-path")]
     public Task SchemaValidPathChangesFailGeometryIndependentlyOfStoredCells(string mutation) => fixture.WithCopyAsync((path, expected) =>
     {
-        var part = "xl/drawings/drawing1.xml";
-        if (mutation == "live-path")
-        {
-            using var stream = new MemoryStream(); stream.Write(File.ReadAllBytes(path));
-            part = "xl/drawings/live-paths.xml";
-            NativeDocumentMutation.RedirectRelatedPart(stream, "xl/worksheets/sheet1.xml", "xl/drawings/drawing1.xml", part, "drawing");
-            File.WriteAllBytes(path, stream.ToArray());
-        }
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
+            const string part = "xl/drawings/drawing1.xml";
             var doc = SpreadsheetConversionTests.ReadXml(zip, part); var paths = doc.Descendants(A + "path").ToArray();
             var first = paths[0]; var points = first.Descendants(A + "pt").ToArray();
             switch (mutation)
@@ -47,7 +40,9 @@ public sealed class SpreadsheetPathIntentTests(PolygonPathFixture fixture) : ICl
                 case "miter-limit": doc.Descendants(A + "miter").First().SetAttributeValue("lim", "800000"); break;
                 case "label": doc.Descendants(A + "t").Single().Value = "Changed"; break;
             }
-            Write(zip, part, doc);
+            if (mutation == "live-path")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/worksheets/sheet1.xml", part, "xl/drawings/live-paths.xml", "drawing", doc); }
+            else { Write(zip, part, doc); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "geometry"));
         Assert.Empty(ContentExpectations.Check(path, expected, "content"));

@@ -177,10 +177,8 @@ public sealed class ComplexFormattingTests
         {
             var live = Read(zip, "word/document.xml");
             if (mutate) { Run(live, "Base العربية.").Element(W + "rPr")?.Element(W + "szCs")?.SetAttributeValue(W + "val", "38"); }
-            Write(zip, "word/active.xml", live); Write(zip, "word/_rels/active.xml.rels", Read(zip, "word/_rels/document.xml.rels"));
-            AddType(zip, "/word/document.xml", "/word/active.xml");
+            NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/active.xml", "officeDocument", live);
         }
-        Change(output, "_rels/.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "word/active.xml"));
         await Inspect(output.ToArray(), path =>
         {
             var errors = ContentExpectations.CheckNative(path, Expectations, "complex-formatting");
@@ -200,7 +198,7 @@ public sealed class ComplexFormattingTests
         });
         Change(output, "word/styles.xml", xml => xml.Root?.Add(new XElement(W + "style", new XAttribute(W + "type", "character"), new XAttribute(W + "styleId", "Metric"),
             new XElement(W + "name", new XAttribute(W + "val", "Metric")), new XElement(W + "rPr", new XElement(W + "szCs", new XAttribute(W + "val", "27"))))));
-        RelocateStyles(output);
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles");
         await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "complex-formatting")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(node => (string?)node.Attribute(W + "styleId") == "Metric").Descendants(W + "szCs").Single().SetAttributeValue(W + "val", "28"));
         await Inspect(output.ToArray(), path => Assert.Contains("Run formatting differs: complexSize", ContentExpectations.CheckNative(path, Expectations, "complex-formatting")));
@@ -309,16 +307,7 @@ public sealed class ComplexFormattingTests
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
     private static void Change(MemoryStream input, string part, Action<XDocument> change)
     { using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } input.Position = 0; }
-    private static void AddType(ZipArchive zip, string original, string active)
-    {
-        var types = Read(zip, "[Content_Types].xml"); var type = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == original) ?? throw new InvalidDataException());
-        type.SetAttributeValue("PartName", active); types.Root?.Add(type); Write(zip, "[Content_Types].xml", types);
-    }
-    private static void RelocateStyles(MemoryStream output)
-    {
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true)) { Write(zip, "word/active-styles.xml", Read(zip, "word/styles.xml")); AddType(zip, "/word/styles.xml", "/word/active-styles.xml"); }
-        Change(output, "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "active-styles.xml"));
-    }
+
     private static async Task Inspect(byte[] bytes, Action<string> inspect)
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");

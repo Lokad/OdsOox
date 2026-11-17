@@ -591,14 +591,8 @@ public sealed class FontHintTests
             if (change.StartsWith("live-", StringComparison.Ordinal) || change is "equivalent-styles" or "equivalent-font-table")
             {
                 var current = document ? "word/currentFonts.xml" : "xl/currentStyles.xml";
-                var linkPart = document ? "word/_rels/document.xml.rels" : "xl/_rels/workbook.xml.rels";
-                var links = Read(zip, linkPart);
-                links.Root?.Elements().Single(node => ((string?)node.Attribute("Type"))?.EndsWith(document ? "/fontTable" : "/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", current.Split('/')[1]);
-                Write(zip, linkPart, links);
-                var types = Read(zip, "[Content_Types].xml");
-                var extra = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/" + part) ?? throw new InvalidDataException());
-                extra.SetAttributeValue("PartName", "/" + current); types.Root?.Add(extra); Write(zip, "[Content_Types].xml", types);
-                Write(zip, current, xml);
+                NativeDocumentMutation.RedirectRelatedPart(zip, document ? "word/document.xml" : "xl/workbook.xml", part,
+                    current, document ? "fontTable" : "styles", xml);
             }
             else { Write(zip, part, xml); }
         }

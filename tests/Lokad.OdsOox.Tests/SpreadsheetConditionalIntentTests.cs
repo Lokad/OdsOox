@@ -74,11 +74,11 @@ public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalInte
                     case "blank-value": cells["C3"].Add(new XElement(S + "v", "123")); break;
                     case "live-styles":
                         format.Descendants(S + "color").First().SetAttributeValue("rgb", "FF112233");
-                        Retarget(zip, "styles", "activeStyles.xml", "xl/styles.xml", "xl/activeStyles.xml", styles);
+                        NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/activeStyles.xml", "styles", styles);
                         styles = Read(zip, "xl/styles.xml"); break;
                     case "live-sheet":
                         sheet.Descendants(S + "conditionalFormatting").Remove();
-                        Retarget(zip, "worksheet", "worksheets/active.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/active.xml", sheet);
+                        NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/active.xml", "worksheet", sheet);
                         sheet = Read(zip, "xl/worksheets/sheet1.xml"); break;
                 }
                 Replace(zip, "xl/worksheets/sheet1.xml", sheet); Replace(zip, "xl/worksheets/sheet2.xml", second); Replace(zip, "xl/styles.xml", styles);
@@ -131,8 +131,8 @@ public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalInte
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                Retarget(zip, "styles", "activeStyles.xml", "xl/styles.xml", "xl/activeStyles.xml", Read(zip, "xl/styles.xml"));
-                Retarget(zip, "worksheet", "worksheets/active.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/active.xml", Read(zip, "xl/worksheets/sheet1.xml"));
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/activeStyles.xml", "styles", Read(zip, "xl/styles.xml"));
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/active.xml", "worksheet", Read(zip, "xl/worksheets/sheet1.xml"));
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "conditional"));
         });
@@ -158,12 +158,5 @@ public sealed class SpreadsheetConditionalIntentTests(SpreadsheetConditionalInte
     private static XDocument Read(ZipArchive zip, string part) => SpreadsheetConversionTests.ReadXml(zip, part);
     private static void Replace(ZipArchive zip, string part, XDocument xml)
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
-    private static void Retarget(ZipArchive zip, string type, string target, string original, string replacement, XDocument payload)
-    {
-        var rels = Read(zip, "xl/_rels/workbook.xml.rels");
-        rels.Root?.Elements().Single(n => ((string?)n.Attribute("Type"))?.EndsWith("/" + type, StringComparison.Ordinal) == true && (string?)n.Attribute("Target") == original[3..]).SetAttributeValue("Target", target);
-        Replace(zip, "xl/_rels/workbook.xml.rels", rels); Replace(zip, replacement, payload);
-        var types = Read(zip, "[Content_Types].xml"); var content = new XElement(types.Root?.Elements().Single(n => (string?)n.Attribute("PartName") == "/" + original) ?? throw new InvalidDataException("Missing original content type."));
-        content.SetAttributeValue("PartName", "/" + replacement); types.Root?.Add(content); Replace(zip, "[Content_Types].xml", types);
-    }
+
 }

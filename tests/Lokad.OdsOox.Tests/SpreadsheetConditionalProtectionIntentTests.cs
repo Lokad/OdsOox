@@ -48,14 +48,12 @@ public sealed class SpreadsheetConditionalProtectionIntentTests(SpreadsheetCondi
                 case "predicate": Rule("A").SetAttributeValue("operator", "greaterThanOrEqual"); break;
                 case "range": Rule("A").Parent?.SetAttributeValue("sqref", "G1:G4"); break;
                 case "live-styles":
-                    Differential("A").Element(S + "protection")?.SetAttributeValue("locked", "1"); Write("xl/conditional-protection-styles.xml", styles);
-                    var links = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                    links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "conditional-protection-styles.xml"); Write("xl/_rels/workbook.xml.rels", links);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/xl/conditional-protection-styles.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"))); Write("[Content_Types].xml", types);
-                    styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml"); break;
+                    Differential("A").Element(S + "protection")?.SetAttributeValue("locked", "1"); break;
             }
-            Write(part, sheet); Write("xl/styles.xml", styles);
+            Write(part, sheet);
+            if (mutation == "live-styles")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/conditional-protection-styles.xml", "styles", styles); }
+            else { Write("xl/styles.xml", styles); }
             void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "protected"));

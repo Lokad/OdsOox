@@ -241,15 +241,7 @@ public sealed class DocumentSettingsTests
             }
             if (mutation is "live-settings" or "equivalent-settings")
             {
-                XNamespace rel = "http://schemas.openxmlformats.org/package/2006/relationships";
-                var links = TextDocumentConversionTests.Read(zip, "word/_rels/document.xml.rels");
-                links.Descendants(rel + "Relationship").Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/settings", StringComparison.Ordinal) == true).SetAttributeValue("Target", "current-settings.xml");
-                Write(zip, "word/_rels/document.xml.rels", links);
-                var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml");
-                var original = types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/settings.xml") ?? throw new InvalidDataException();
-                var extra = new XElement(original); extra.SetAttributeValue("PartName", "/word/current-settings.xml"); types.Root?.Add(extra);
-                Write(zip, "[Content_Types].xml", types);
-                Write(zip, "word/current-settings.xml", settings);
+                NativeDocumentMutation.RedirectRelatedPart(zip, "word/document.xml", "word/settings.xml", "word/current-settings.xml", "settings", settings);
             }
             else { Write(zip, "word/settings.xml", settings); }
         }

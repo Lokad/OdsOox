@@ -109,7 +109,7 @@ public sealed class ContextualSpacingTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync("contextual-spacing.odt.xml"); using var output = Copy(fixture.Output);
         Change(output, "word/document.xml", xml => xml.Descendants(W + "p").First().Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after")?.Remove());
-        RelocateStyles(output); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "P (contextual spacing)").Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "after", "300"));
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph spacing differs: after", ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
     }
@@ -167,14 +167,7 @@ public sealed class ContextualSpacingTests
     private static MemoryStream Copy(byte[] bytes) { var stream = new MemoryStream(); stream.Write(bytes); stream.Position = 0; return stream; }
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
     private static void Change(MemoryStream stream, string part, Action<XDocument> change) { using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } stream.Position = 0; }
-    private static void RelocateStyles(MemoryStream stream)
-    {
-        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true))
-        {
-            Write(zip, "word/active-styles.xml", Read(zip, "word/styles.xml")); var types = Read(zip, "[Content_Types].xml"); var item = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/styles.xml") ?? throw new InvalidDataException()); item.SetAttributeValue("PartName", "/word/active-styles.xml"); types.Root?.Add(item); Write(zip, "[Content_Types].xml", types);
-        }
-        Change(stream, "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "active-styles.xml"));
-    }
+
     private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy)
     { using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); try { await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None); return output.ToArray(); } finally { Assert.Equal(0, budget.Current); } }
     private static async Task PairIntent(byte[] bytes, bool suppressed, bool differs)

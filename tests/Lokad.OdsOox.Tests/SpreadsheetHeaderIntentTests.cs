@@ -55,14 +55,11 @@ public sealed class SpreadsheetHeaderIntentTests(SpreadsheetHeaderIntentFixture 
                     case "body-margin": doc.Root?.Element(s + "pageMargins")?.SetAttributeValue("top", ".5"); break;
                     case "header-margin": doc.Root?.Element(s + "pageMargins")?.SetAttributeValue("header", ".25"); break;
                     case "footer": h.Element(s + "firstFooter")?.Remove(); break;
-                    default:
-                        header.Value = header.Value.Replace("Left", "Lost", StringComparison.Ordinal); part = "xl/worksheets/alternate-header.xml";
-                        var rel = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                        rel.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/alternate-header.xml"); Write("xl/_rels/workbook.xml.rels", rel);
-                        var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                        types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"))); Write("[Content_Types].xml", types); break;
+                    case "worksheet-target": header.Value = header.Value.Replace("Left", "Lost", StringComparison.Ordinal); break;
                 }
-                Write(part, doc);
+                if (mutation == "worksheet-target")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/alternate-header.xml", "worksheet", doc); }
+                else { Write(part, doc); }
                 void Write(string name, XDocument xml) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); xml.Save(stream); }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expectations, "print-headers"));

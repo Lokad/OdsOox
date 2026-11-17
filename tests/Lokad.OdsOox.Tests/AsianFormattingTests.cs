@@ -168,7 +168,7 @@ public sealed class AsianFormattingTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync("asian-formatting.odt.xml"); using var output = Copy(fixture.Output);
         Change(output, "word/document.xml", xml => Run(xml, "漢字").Element(W + "rPr")?.Element(W + "sz")?.Remove());
-        RelocateStyles(output); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "asian-formatting")));
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "asian-formatting")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Attribute(W + "styleId") == "ADefault").Descendants(W + "sz").Single().SetAttributeValue(W + "val", "22"));
         await Inspect(output.ToArray(), path => Assert.Contains("Run formatting differs: size", ContentExpectations.CheckNative(path, Expectations, "asian-formatting")));
     }
@@ -255,15 +255,7 @@ public sealed class AsianFormattingTests
     private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
     private static void Change(MemoryStream input, string part, Action<XDocument> change) { using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } input.Position = 0; }
-    private static void RelocateStyles(MemoryStream output)
-    {
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-        {
-            Write(zip, "word/active-styles.xml", Read(zip, "word/styles.xml")); var types = Read(zip, "[Content_Types].xml"); var type = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/styles.xml") ?? throw new InvalidDataException());
-            type.SetAttributeValue("PartName", "/word/active-styles.xml"); types.Root?.Add(type); Write(zip, "[Content_Types].xml", types);
-        }
-        Change(output, "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "active-styles.xml"));
-    }
+
     private static async Task Inspect(byte[] bytes, Action<string> inspect)
     { var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx"); try { await File.WriteAllBytesAsync(path, bytes); Assert.Empty(TargetValidation.Validate(path)); inspect(path); } finally { File.Delete(path); } }
 }

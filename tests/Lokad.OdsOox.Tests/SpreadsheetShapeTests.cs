@@ -38,7 +38,8 @@ public sealed class SpreadsheetShapeIntentTests(PrimitiveShapeFixture fixture) :
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
-            var part = "xl/drawings/drawing1.xml"; var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            const string part = "xl/drawings/drawing1.xml";
+            var doc = SpreadsheetConversionTests.ReadXml(zip, part);
             var first = doc.Root?.Elements().First() ?? throw new InvalidDataException(); var shape = first.Element(X + "sp") ?? throw new InvalidDataException();
             switch (mutation)
             {
@@ -51,21 +52,15 @@ public sealed class SpreadsheetShapeIntentTests(PrimitiveShapeFixture fixture) :
                 case "line-width": shape.Element(X + "spPr")?.Element(A + "ln")?.SetAttributeValue("w", "0"); break;
                 case "radius": doc.Descendants(A + "avLst").Elements(A + "gd").Single().SetAttributeValue("fmla", "val 72000"); break;
                 case "scaled-radius": doc.Descendants(A + "avLst").Elements(A + "gd").Single().SetAttributeValue("fmla", "*/ w 1 10"); break;
-                case "label": shape.Descendants(A + "t").First().Value = "Changed "; break;
+                case "label": case "live-drawing": shape.Descendants(A + "t").First().Value = "Changed "; break;
                 case "font": shape.Descendants(A + "rPr").First().Element(A + "latin")?.SetAttributeValue("typeface", "Arial"); break;
                 case "weight": shape.Descendants(A + "rPr").Last().SetAttributeValue("b", "0"); break;
                 case "inset-default": shape.Descendants(A + "bodyPr").Single().Attribute("lIns")?.Remove(); break;
                 case "description": shape.Descendants(X + "cNvPr").Single().SetAttributeValue("descr", "Changed"); break;
-                case "live-drawing":
-                    shape.Descendants(A + "t").First().Value = "Changed "; part = "xl/drawings/active-shapes.xml";
-                    var links = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/_rels/sheet1.xml.rels");
-                    links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/drawing", StringComparison.Ordinal) == true).SetAttributeValue("Target", "../drawings/active-shapes.xml");
-                    Write(zip, "xl/worksheets/_rels/sheet1.xml.rels", links);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(c + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.drawing+xml")));
-                    Write(zip, "[Content_Types].xml", types); break;
             }
-            Write(zip, part, doc);
+            if (mutation == "live-drawing")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/worksheets/sheet1.xml", part, "xl/drawings/active-shapes.xml", "drawing", doc); }
+            else { Write(zip, part, doc); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "geometry"));
         Assert.Empty(ContentExpectations.Check(path, expected, "content"));

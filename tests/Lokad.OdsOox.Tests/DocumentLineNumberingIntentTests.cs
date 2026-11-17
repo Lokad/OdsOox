@@ -37,9 +37,8 @@ public sealed class DocumentLineNumberingIntentTests(DocumentLineNumberingIntent
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
-            const string replacement = "word/alternate-styles.xml"; var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml"); ChangeFont(styles, "color"); Write(zip, replacement, styles);
-            const string rels = "word/_rels/document.xml.rels"; var links = TextDocumentConversionTests.Read(zip, rels); links.Root?.Elements().Single(link => ((string?)link.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "alternate-styles.xml"); Write(zip, rels, links);
-            const string contentTypes = "[Content_Types].xml"; var types = TextDocumentConversionTests.Read(zip, contentTypes); var original = types.Root?.Elements().Single(item => (string?)item.Attribute("PartName") == "/word/styles.xml") ?? throw new InvalidDataException(); var copy = new XElement(original); copy.SetAttributeValue("PartName", "/" + replacement); types.Root?.Add(copy); Write(zip, contentTypes, types);
+            var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml"); ChangeFont(styles, "color");
+            NativeDocumentMutation.RedirectRelatedPart(zip, "word/document.xml", "word/styles.xml", "word/alternate-styles.xml", "styles", styles);
         }
         Changed(path, expected);
     });

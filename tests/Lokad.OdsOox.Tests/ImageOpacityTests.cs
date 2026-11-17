@@ -116,19 +116,8 @@ public sealed class ImageOpacityTests
             if (document) { NativeDocumentMutation.Redirect(output, "document.xml", "current.xml", "officeDocument"); part = "word/current.xml"; }
             else
             {
-                using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-                {
-                    var active = "xl/drawings/current.xml";
-                    Write(zip, active, TextDocumentConversionTests.Read(zip, part));
-                    Write(zip, "xl/drawings/_rels/current.xml.rels", TextDocumentConversionTests.Read(zip, "xl/drawings/_rels/drawing1.xml.rels"));
-                    var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml");
-                    var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/" + part) ?? throw new InvalidDataException());
-                    declaration.SetAttributeValue("PartName", "/" + active); types.Root?.Add(declaration); Write(zip, "[Content_Types].xml", types);
-                    var links = TextDocumentConversionTests.Read(zip, "xl/worksheets/_rels/sheet1.xml.rels");
-                    links.Root?.Elements().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/drawing", StringComparison.Ordinal) == true).SetAttributeValue("Target", "../drawings/current.xml");
-                    Write(zip, "xl/worksheets/_rels/sheet1.xml.rels", links); part = active;
-                }
-                output.Position = 0;
+                NativeDocumentMutation.RedirectRelatedPart(output, "xl/worksheets/sheet1.xml", part, "xl/drawings/current.xml", "drawing");
+                part = "xl/drawings/current.xml";
             }
         }
         Change(output, part, xml =>

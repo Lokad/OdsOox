@@ -42,15 +42,11 @@ public sealed class SpreadsheetViewportIntentTests(SpreadsheetViewportIntentFixt
                 case "first-view":
                     var views = workbook.Root?.Element(S + "bookViews") ?? throw new InvalidDataException(); var reversed = views.Elements().Reverse().ToArray(); views.ReplaceNodes(reversed); break;
                 case "live-workbook":
-                    viewport.SetAttributeValue("ref", "A1:C3"); Write("xl/alternate-window.xml", workbook);
-                    Write("xl/_rels/alternate-window.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"));
-                    var links = SpreadsheetConversionTests.ReadXml(zip, "_rels/.rels");
-                    links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "xl/alternate-window.xml"); Write("_rels/.rels", links);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/xl/alternate-window.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"))); Write("[Content_Types].xml", types);
-                    workbook = SpreadsheetConversionTests.ReadXml(zip, part); break;
+                    viewport.SetAttributeValue("ref", "A1:C3"); break;
             }
-            Write(part, workbook);
+            if (mutation == "live-workbook")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "", part, "xl/alternate-window.xml", "officeDocument", workbook); }
+            else { Write(part, workbook); }
             void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "viewport"));
