@@ -1,0 +1,26 @@
+{
+  "license": "MIT; original mixed-script characters and independent Asian-only emphasis intent.",
+  "documents": {
+    "content": {
+      "storedParagraphs": ["漢字 Latin", "日本 Plain", "東京 Roman", "文章 Other", "開始取消再開 End", "継承 Ordinary"]
+    },
+    "emphasis": {
+      "runFormatting": [
+        { "text": "漢字", "emphasis": "dot" },
+        { "text": "Latin", "emphasis": "none" },
+        { "text": "日本", "emphasis": "circle" },
+        { "text": "Plain", "emphasis": "none" },
+        { "text": "東京", "emphasis": "comma" },
+        { "text": "Roman", "emphasis": "none" },
+        { "text": "文章", "emphasis": "underDot" },
+        { "text": "Other", "emphasis": "none" },
+        { "text": "開始", "emphasis": "dot" },
+        { "text": "取消", "emphasis": "none" },
+        { "text": "再開", "emphasis": "dot" },
+        { "text": "End", "emphasis": "none" },
+        { "text": "継承", "emphasis": "circle" },
+        { "text": "Ordinary", "emphasis": "none" }
+      ]
+    }
+  }
+}

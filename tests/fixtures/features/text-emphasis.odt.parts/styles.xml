@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.3">
+  <office:styles>
+    <style:style style:name="DiscParent" style:family="text"><style:text-properties style:text-emphasize="disc above"/></style:style>
+    <style:style style:name="CircleParent" style:family="text"><style:text-properties style:text-emphasize="circle above"/></style:style>
+    <style:style style:name="Off" style:family="text" style:parent-style-name="DiscParent"><style:text-properties style:text-emphasize="none"/></style:style>
+    <style:style style:name="Inherited" style:family="text" style:parent-style-name="CircleParent"/>
+  </office:styles>
+</office:document-styles>

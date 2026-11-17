@@ -41,6 +41,8 @@ public static class RunFormattingExpectations
         CheckFlag("bold", resolver.Bold(run)); CheckFlag("italic", resolver.Italic(run));
         CheckFlag("hidden", resolver.Hidden(run));
         CheckFlag("smallCaps", resolver.SmallCaps(run)); CheckFlag("allCaps", resolver.AllCaps(run));
+        if (item.TryGetProperty("emphasis", out var emphasis) && resolver.Emphasis(run) != emphasis.GetString())
+        { errors.Add("Run formatting differs: emphasis"); }
         CheckFlag("complexBold", resolver.ComplexBold(run)); CheckFlag("complexItalic", resolver.ComplexItalic(run));
         if (item.TryGetProperty("underline", out var underline) && resolver.Underline(run) != underline.GetString())
         { errors.Add("Run formatting differs: underline"); }

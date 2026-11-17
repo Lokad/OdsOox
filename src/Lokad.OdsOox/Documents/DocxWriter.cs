@@ -553,6 +553,15 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         }
         if (format.Background is { } background) { await BackgroundAsync(writer, background).ConfigureAwait(false); }
         if (vertical is not null) { await Value(writer, "vertAlign", vertical).ConfigureAwait(false); }
+        var emphasis = format.Emphasis ?? (format.AsianEmphasis is not null ? WordEmphasis.None : (WordEmphasis?)null);
+        if (emphasis is { } markStyle)
+        {
+            await Value(writer, "em", markStyle switch
+            {
+                WordEmphasis.Dot => "dot", WordEmphasis.Circle => "circle", WordEmphasis.Comma => "comma",
+                WordEmphasis.UnderDot => "underDot", _ => "none"
+            }).ConfigureAwait(false);
+        }
         if (format.LatinLanguage.Value is not null || format.AsianLanguage.Value is not null || format.ComplexLanguage.Value is not null)
         {
             await Start(writer, "lang").ConfigureAwait(false);

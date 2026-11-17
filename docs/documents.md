@@ -67,6 +67,12 @@ lowercase and capitalization transformations require diagnosed loss, retaining c
 the independent font variant. Word and pinned Writer retain native small caps and formatting
 edits; their ODT imports misread some declarations/resets.
 
+Text `style:text-emphasize` retains Asian-only filled circles above/below, hollow circles above,
+accents above and explicit `none` resets. Script selection follows the ODF ranges; Latin and
+complex text remain unmarked. Calligraphic dots, hollow circles/accents below and mixed-script
+numbering labels with active emphasis require diagnosed loss. Word and pinned Writer render
+the native marks and retain edits; mark size, placement and original ODT imports differ.
+
 Text and paragraph `fo:background-color` retain solid RGB colors and explicit `transparent`
 resets through defaults, named parents, automatic styles and nested spans. Their layers remain
 separate from table-cell shading. Headers, notes and numbering labels use the same text mapping.

@@ -16,9 +16,12 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             await Attribute(writer, "abstractNumId", Invariant(pattern.Id)).ConfigureAwait(false);
             await Value(writer, "multiLevelType", "multilevel").ConfigureAwait(false);
             await Value(writer, "name", pattern.Name).ConfigureAwait(false);
+            // One pattern has at most nine levels. Reused policies need one resolution
+            // and one loss diagnostic, independent of generated native level templates.
+            var fonts = new Dictionary<(WordRunFormat, WordLabelScripts), WordRunFormat>(pattern.Levels.Count);
             for (var index = 0; index < pattern.Levels.Count; index++)
             {
-                await WriteLevelAsync(writer, index, pattern.Levels[index]).ConfigureAwait(false);
+                await WriteLevelAsync(writer, index, pattern.Levels[index], fonts).ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
@@ -28,12 +31,17 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
             await Start(writer, "num").ConfigureAwait(false);
             await Attribute(writer, "numId", Invariant(instance.Id)).ConfigureAwait(false);
             await Value(writer, "abstractNumId", Invariant(instance.AbstractId)).ConfigureAwait(false);
+            Dictionary<(WordRunFormat, WordLabelScripts), WordRunFormat>? fonts = null;
             for (var level = 0; level < instance.Starts.Count; level++)
             {
                 await Start(writer, "lvlOverride").ConfigureAwait(false);
                 await Attribute(writer, "ilvl", Invariant(level)).ConfigureAwait(false);
                 await Value(writer, "startOverride", Invariant(instance.Starts[level])).ConfigureAwait(false);
-                if (instance.Overrides[level] is { } definition) { await WriteLevelAsync(writer, level, definition).ConfigureAwait(false); }
+                if (instance.Overrides[level] is { } definition)
+                {
+                    fonts ??= new(instance.Starts.Count);
+                    await WriteLevelAsync(writer, level, definition, fonts).ConfigureAwait(false);
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -41,7 +49,7 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level)
+    private async Task WriteLevelAsync(XmlWriter writer, int index, WordListLevel level, Dictionary<(WordRunFormat, WordLabelScripts), WordRunFormat> fonts)
     {
         await Start(writer, "lvl").ConfigureAwait(false);
         await Attribute(writer, "ilvl", Invariant(index)).ConfigureAwait(false);
@@ -54,8 +62,13 @@ internal sealed class WordNumberingWriter(TextNumbering numbering, ConversionCon
         await Value(writer, "lvlText", level.Text).ConfigureAwait(false);
         await Value(writer, "lvlJc", level.Layout.Alignment).ConfigureAwait(false);
         await WriteParagraphPropertiesAsync(writer, null, new() { Left = level.Layout.Left, FirstLine = level.Layout.FirstLine }, new(null, index, level.Layout), null, false, context).ConfigureAwait(false);
-        level.Font.ValidateLanguages(context);
-        await WriteRunPropertiesAsync(writer, level.Font.ForLabel(level.Text, context), null, context).ConfigureAwait(false);
+        var scripts = level.Font.ScriptsForLabel(level.Text, context);
+        var key = (level.Font, scripts);
+        if (!fonts.TryGetValue(key, out var font))
+        {
+            level.Font.ValidateLanguages(context); font = level.Font.ForLabel(scripts, context); fonts.Add(key, font);
+        }
+        await WriteRunPropertiesAsync(writer, font, null, context).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

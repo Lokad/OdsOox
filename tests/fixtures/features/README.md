@@ -92,6 +92,7 @@ Names below use the suffix `.odt.xml`.
 | hyphenation-boundaries | Independent stored text, paragraph masks and page/column keeping; standard and explicit word/whole-line controls, inheritance and mode conflicts |
 | hidden-text | Stored Unicode text and independent hidden/visible policies, inherited character/paragraph styles, nested visible resets and the fixed hidden condition |
 | small-caps | Original character case, independent small-cap/normal policies, inherited paragraph/character styles and nested resets; separate `small-caps-expectations.json` |
+| text-emphasis | Asian-only mark kind/position, mixed scripts, inherited styles and nested resets; separate stored characters and native-mark intent in `text-emphasis-expectations.json` |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
 | svg-images | SVG-only and authored raster fallbacks in body/repeated/header/note pictures; separate content/image intents in `svg-images-expectations.json` |
 | theme-palettes | Twelve named RGB roles and independent paragraph/font/palette bindings; separate `theme-palettes-expectations.json` |

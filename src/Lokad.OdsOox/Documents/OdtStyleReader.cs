@@ -239,6 +239,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             else if (ns == Fo && name == "letter-spacing") { format = format with { CharacterSpacing = ReadCharacterSpacing(value) }; }
             else if (ns == Style && name == "text-position")
             { format = format with { Position = OdtTextPosition.Parse(value, context) }; styles.UseTextPosition(); }
+            else if (ns == Style && name == "text-emphasize") { format = format with { AsianEmphasis = OdtTextEmphasis.Parse(value, context) }; }
             else if (ns == Fo && name == "color")
             {
                 if (!OdfLexical.TryRgbColor(value, out var rgb)) { context.Invalid("The text color is invalid."); }

@@ -950,6 +950,13 @@
     "intents": ["content", "variant"]
   },
   {
+    "name": "text-emphasis",
+    "family": "odt",
+    "source": "tests/fixtures/features/text-emphasis.odt.xml",
+    "expectations": "tests/fixtures/features/text-emphasis-expectations.json",
+    "intents": ["content", "emphasis"]
+  },
+  {
     "name": "diagonal-borders",
     "family": "ods",
     "source": "tests/fixtures/features/diagonal-borders.ods.xml",

@@ -4,6 +4,8 @@ namespace Lokad.OdsOox;
 
 // A present value with no color explicitly clears inherited shading.
 internal readonly record struct WordBackground(string? Color);
+[Flags]
+internal enum WordLabelScripts { None = 0, Latin = 1, Asian = 2, Complex = 4 }
 
 internal sealed record WordRunFormat
 {
@@ -21,6 +23,8 @@ internal sealed record WordRunFormat
     public bool? ComplexItalic { get; init; }
     public bool? Strike { get; init; }
     public bool? SmallCaps { get; init; }
+    public WordEmphasis? AsianEmphasis { get; init; }
+    public WordEmphasis? Emphasis { get; init; }
     public bool? Kerning { get; init; }
     public int? CharacterSpacing { get; init; }
     public OdtTextPosition? Position { get; init; }
@@ -40,9 +44,11 @@ internal sealed record WordRunFormat
     public bool? UnderlineEnabled { get; init; }
     public string? UnderlineType { get; init; }
     public bool HasRelativeSizes => Size is { Relative: true } || AsianSize is { Relative: true } || ComplexSize is { Relative: true };
-    public bool HasAsianFormatting => AsianSize is not null || AsianBold is not null || AsianItalic is not null;
-    public bool NeedsAsianFormatting => (AsianSize ?? Size)?.HalfPoints != Size?.HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
-    public WordRunFormat ForAsian() => this with { Size = AsianSize ?? Size, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic };
+    public bool HasAsianFormatting => AsianSize is not null || AsianBold is not null || AsianItalic is not null || AsianEmphasis is not null;
+    private bool NeedsAsianMetrics => (AsianSize ?? Size)?.HalfPoints != Size?.HalfPoints || (AsianBold ?? Bold) != Bold || (AsianItalic ?? Italic) != Italic;
+    private bool NeedsAsianEmphasis => AsianEmphasis is not (null or WordEmphasis.None) && AsianEmphasis != Emphasis;
+    public bool NeedsAsianFormatting => NeedsAsianMetrics || NeedsAsianEmphasis;
+    public WordRunFormat ForAsian() => this with { Size = AsianSize ?? Size, Bold = AsianBold ?? Bold, Italic = AsianItalic ?? Italic, Emphasis = AsianEmphasis ?? Emphasis };
     public bool NeedsComplexPosition => Position is { UsesFontBasis: true } && (ComplexSize ?? Size)?.Value != Size?.Value;
     public WordRunFormat ForComplexPosition() => this with { Size = ComplexSize ?? Size };
     // A relative character-style placement cannot be compiled before its use-site
@@ -53,18 +59,28 @@ internal sealed record WordRunFormat
         // A native fill also selects its color. Bind color-dependent opacity at actual use sites.
         return format.HasUnboundOpacity ? format with { Opacity = null } : format;
     }
-    public WordRunFormat ForLabel(string text, ConversionContext context)
+    public WordLabelScripts ScriptsForLabel(string text, ConversionContext context)
     {
-        if (!NeedsAsianFormatting && !NeedsComplexPosition) { return this; }
-        var previous = TextScript.Latin; var latin = false; var asian = false; var complex = false;
+        var result = WordLabelScripts.None;
+        if (!NeedsAsianFormatting && !NeedsComplexPosition) { return result; }
+        var previous = TextScript.Latin;
         foreach (var rune in text.EnumerateRunes())
         {
             context.CancellationToken.ThrowIfCancellationRequested(); previous = OdfTextScript.Advance(rune, previous);
-            latin |= previous == TextScript.Latin; asian |= previous == TextScript.Asian; complex |= previous == TextScript.Complex;
+            result |= previous switch { TextScript.Asian => WordLabelScripts.Asian, TextScript.Complex => WordLabelScripts.Complex, _ => WordLabelScripts.Latin };
         }
-        if (NeedsAsianFormatting && latin && asian)
+        return result;
+    }
+    public WordRunFormat ForLabel(string text, ConversionContext context) => ForLabel(ScriptsForLabel(text, context), context);
+    public WordRunFormat ForLabel(WordLabelScripts scripts, ConversionContext context)
+    {
+        if (!NeedsAsianFormatting && !NeedsComplexPosition) { return this; }
+        var latin = (scripts & WordLabelScripts.Latin) != 0; var asian = (scripts & WordLabelScripts.Asian) != 0; var complex = (scripts & WordLabelScripts.Complex) != 0;
+        var mixedEmphasis = NeedsAsianEmphasis && asian && (latin || complex);
+        if (NeedsAsianMetrics && latin && asian)
         {
             context.Unsupported("Different East Asian and Latin metrics within one native label require loss permission; Latin metrics are retained.");
+            if (mixedEmphasis) { EmphasisLoss(); }
             return this;
         }
         if (Position is { UsesFontBasis: true } && complex
@@ -72,9 +88,12 @@ internal sealed record WordRunFormat
                 || (asian && (ComplexSize ?? Size)?.Value != (AsianSize ?? Size)?.Value)))
         {
             context.Unsupported("Different script-relative baseline offsets within one native label require loss permission; the Latin offset is retained.");
+            if (mixedEmphasis) { EmphasisLoss(); }
             return this;
         }
+        if (mixedEmphasis) { EmphasisLoss(); return this; }
         return asian ? ForAsian() : complex && NeedsComplexPosition ? ForComplexPosition() : this;
+        void EmphasisLoss() => context.Unsupported("East Asian-only emphasis cannot be selected separately within one mixed-script native label; emphasis is omitted.");
     }
     public WordRunFormat Overlay(WordRunFormat child) => new()
     {
@@ -83,6 +102,7 @@ internal sealed record WordRunFormat
         Bold = child.Bold ?? Bold, AsianBold = child.AsianBold ?? AsianBold, ComplexBold = child.ComplexBold ?? ComplexBold,
         Italic = child.Italic ?? Italic, AsianItalic = child.AsianItalic ?? AsianItalic, ComplexItalic = child.ComplexItalic ?? ComplexItalic, Strike = child.Strike ?? Strike,
         SmallCaps = child.SmallCaps ?? SmallCaps,
+        AsianEmphasis = child.AsianEmphasis ?? AsianEmphasis, Emphasis = child.Emphasis ?? Emphasis,
         Kerning = child.Kerning ?? Kerning, CharacterSpacing = child.CharacterSpacing ?? CharacterSpacing,
         Position = child.Position ?? Position,
         Color = child.Color ?? Color, AutomaticColor = child.AutomaticColor ?? AutomaticColor,
