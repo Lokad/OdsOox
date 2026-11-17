@@ -18,13 +18,16 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
     private readonly NoteSettings?[] settings = new NoteSettings?[2];
     private long bytes;
     private int count;
-    public bool Footnotes { get; private set; }
+    private bool footnoteBodies;
+    public bool Footnotes => footnoteBodies || Separator is not null;
+    public DocumentFootnoteSeparator? Separator { get; set; }
+    public bool HasBodies(bool endnote) => endnote ? Endnotes : footnoteBodies;
     public bool Endnotes { get; private set; }
     public bool Any => Footnotes || Endnotes;
     public NoteSettings Settings(bool endnote) => settings[endnote ? 1 : 0] ?? (endnote ? DefaultEndnote : DefaultFootnote);
     public IReadOnlyList<DocumentNote> At(XmlSourcePosition position) => notes.TryGetValue(position, out var found) ? found : [];
     public void Observe(XmlPart xml)
-    { if (Class(xml.Reader.GetAttribute("note-class", OdfPackage.Text))) { Endnotes = true; } else { Footnotes = true; } }
+    { if (Class(xml.Reader.GetAttribute("note-class", OdfPackage.Text))) { Endnotes = true; } else { footnoteBodies = true; } }
 
     public async Task WritePropertiesAsync(XmlWriter writer)
     {
@@ -136,7 +139,7 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         if (!notes.TryGetValue(position, out var found)) { found = []; notes.Add(position, found); }
         found.Add(note);
         if (identity is not null) { identities.TryAdd(identity, position); }
-        if (endnote) { Endnotes = true; } else { Footnotes = true; }
+        if (endnote) { Endnotes = true; } else { footnoteBodies = true; }
         return note;
     }
 

@@ -75,6 +75,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await using var xml = new XmlPart(stream, budget, context);
             await layouts.PlanAsync(xml).ConfigureAwait(false);
         }
+        Notes.Separator = pages.FootnoteSeparator;
         if (styles.HasListReferences && contentNeeds.Lists)
         {
             context.Part = "content.xml";

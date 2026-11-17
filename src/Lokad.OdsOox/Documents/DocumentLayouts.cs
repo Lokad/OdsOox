@@ -62,6 +62,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         if (hasBlock && !current.Columns.Same(page.Columns))
         { End(); current = new(page, page.Columns, "continuous", null); enabled = true; }
         Final = enabled ? current : null;
+        if (!hasBlock) { pages.SelectPage(page); }
 
         void Push(Kind kind, DocumentColumns? columns)
         {

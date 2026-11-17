@@ -1,0 +1,13 @@
+{
+  "license": "MIT; original footnote separator policy and independent document content.",
+  "documents": {
+    "geometry": {
+      "footnoteSeparator": { "thickness": 40, "percentage": 25, "color": "336699", "alignment": "right", "before": 120, "after": 180, "lineStyle": "solid" }
+    },
+    "content": {
+      "paragraphs": ["Body with note.", "Last body paragraph."],
+      "notes": [{ "kind": "footnote", "paragraph": 0, "offset": 14, "paragraphs": ["Footnote body."] }],
+      "footnoteSettings": { "format": "decimal", "start": 1, "restart": "continuous" }
+    }
+  }
+}

@@ -36,7 +36,8 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     if (seen) { context.Invalid("Page layout properties are duplicated."); }
                     seen = true;
                     patch = patch.Overlay(ReadPageProperties(xml));
-                    patch = patch with { Columns = await ReadColumnGroupAsync(xml).ConfigureAwait(false) };
+                    var children = await ReadLayoutContentAsync(xml, true).ConfigureAwait(false);
+                    patch = patch with { Columns = children.Columns, FootnoteSeparator = children.Separator };
                 }
                 else if (xml.Is(Style, "header-style") || xml.Is(Style, "footer-style"))
                 {
@@ -112,7 +113,7 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                     if (seen) { context.Invalid("Section properties are duplicated."); }
                     seen = true;
                     ReadSectionProperties(xml);
-                    columns = await ReadColumnGroupAsync(xml).ConfigureAwait(false);
+                    columns = (await ReadLayoutContentAsync(xml, false).ConfigureAwait(false)).Columns;
                 }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { context.Unsupported("This section style group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -177,6 +178,14 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 || ns == Fo && name == "background-color" && value == "transparent"
                 || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && value == "none"
                 || ns == Style && name == "layout-grid-mode" && value == "none") { }
+            else if (ns == Style && name == "footnote-max-height")
+            {
+                if (value.Length < 3 || OdfLexical.SignedDecimal(value.AsSpan(0, value.Length - 2), context.CancellationToken) != DecimalSyntax.Valid)
+                { context.Invalid("The maximum footnote-area height is invalid."); }
+                var height = properties.UnroundedLength(value, 20, false, out _);
+                if (height is not null && value.AsSpan(0, value.Length - 2).IndexOfAnyInRange('1', '9') >= 0)
+                { xml.Unsupported("Finite maximum footnote-area heights have no qualified native mapping and are omitted."); }
+            }
             else { xml.Unsupported("This page layout property and its behavior have no mapping and are omitted."); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
@@ -201,11 +210,13 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
         xml.Reader.MoveToElement();
     }
 
-    private async Task<DocumentColumns?> ReadColumnGroupAsync(XmlPart xml)
+    private async Task<(DocumentColumns? Columns, DocumentFootnoteSeparator? Separator)> ReadLayoutContentAsync(XmlPart xml, bool page)
     {
         DocumentColumns? columns = null;
+        DocumentFootnoteSeparator? separator = null;
+        var seenSeparator = false;
         var depth = xml.Reader.Depth;
-        if (xml.Reader.IsEmptyElement) { return null; }
+        if (xml.Reader.IsEmptyElement) { return (null, null); }
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
@@ -245,11 +256,17 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 { context.Unsupported("Outer text-column margins have no qualified mapping and are omitted."); weights[0] = weights[0] with { Left = 0 }; weights[^1] = weights[^1] with { Right = 0 }; }
                 columns = new(count, weights.Count == 0 ? gap : 0, weights.ToArray());
             }
+            else if (page && xml.Is(Style, "footnote-sep"))
+            {
+                if (seenSeparator) { context.Invalid("A page footnote separator is duplicated."); }
+                seenSeparator = true;
+                separator = await DocumentFootnoteSeparator.ReadAsync(xml, properties, context).ConfigureAwait(false);
+            }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             { xml.Unsupported("This page/section property group and its behavior are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected page/section property text."); }
         }
-        return columns;
+        return (columns, separator);
         int Margin(string name)
         {
             var margin = xml.Reader.GetAttribute(name, Fo) is { } value ? properties.Length(value.Trim(), 20, true) ?? 0 : 0;

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.4">
+  <office:styles>
+    <style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:line-height="14pt"/><style:text-properties fo:font-family="Times New Roman" fo:font-size="12pt"/></style:default-style>
+    <style:style style:name="Note" style:family="paragraph"><style:paragraph-properties fo:line-height="12pt"/><style:text-properties fo:font-size="10pt"/></style:style>
+    <text:notes-configuration text:note-class="footnote" text:default-style-name="Note" style:num-format="1"/>
+  </office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="Layout"><style:page-layout-properties fo:page-width="612pt" fo:page-height="792pt" fo:margin="72pt" style:footnote-max-height="0pt"><style:footnote-sep style:width="2pt" style:distance-before-sep="6pt" style:distance-after-sep="9pt" style:line-style="solid" style:adjustment="right" style:rel-width="25%" style:color="#336699"/></style:page-layout-properties></style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles><style:master-page style:name="Page" style:page-layout-name="Layout"/></office:master-styles>
+</office:document-styles>

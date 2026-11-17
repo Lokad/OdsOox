@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4">
+  <office:automatic-styles><style:style style:name="First" style:family="paragraph" style:master-page-name="Page"/></office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="First">Body with note<text:note text:id="n1" text:note-class="footnote"><text:note-citation>1</text:note-citation><text:note-body><text:p text:style-name="Note">Footnote body.</text:p></text:note-body></text:note>.</text:p>
+    <text:p>Last body paragraph.</text:p>
+  </office:text></office:body>
+</office:document-content>

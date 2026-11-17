@@ -418,6 +418,16 @@ document-end. Each repeated note gets a new native body/ID. Cross-story links re
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices
 need diagnosed fallback; nested notes and notes in headers/footers are unsupported.
 
+Complete page-layout footnote separators retain solid/disabled paint, RGB color, thickness,
+alignment, before/after spacing and body-relative width from 0 to 100% in 0.1% increments.
+The native rule also applies to continued notes and survives without existing note bodies.
+The first selected body layout chooses this document-wide policy; differing selected policies
+require diagnosed loss. Patterned lines, incomplete declarations and finer/out-of-range percentages
+need fallback. Zero maximum footnote-area height means unbounded; finite caps are unsupported.
+Word retains the rule through save/reopen and dimension edits; its renderer draws a minimum
+hairline at zero width. LibreOffice misimports these native special-story rules. Whole-page
+rendering and insertion-style parity remain unqualified.
+
 ## Comments
 
 Main-story annotations become native point or range comments, including ranges across paragraphs

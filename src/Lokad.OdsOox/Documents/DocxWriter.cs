@@ -301,7 +301,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         {
             if (endnote ? !notes.Endnotes : !notes.Footnotes) { continue; }
             var kind = endnote ? "endnote" : "footnote"; var part = kind + "s.xml";
-            if (reader.HasListHints) { await reader.VisitNotesAsync(endnote, (xml, _) => reader.ReadNoteHintsAsync(xml)).ConfigureAwait(false); }
+            if (notes.HasBodies(endnote) && reader.HasListHints) { await reader.VisitNotesAsync(endnote, (xml, _) => reader.ReadNoteHintsAsync(xml)).ConfigureAwait(false); }
             links.SelectPart(part);
             await WritePartAsync("word/" + part, async writer =>
             {
@@ -309,18 +309,27 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 foreach (var separator in new[] { (Id: "-1", Type: "separator"), (Id: "0", Type: "continuationSeparator") })
                 {
                     await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "type", separator.Type).ConfigureAwait(false); await Attribute(writer, "id", separator.Id).ConfigureAwait(false);
+                    if (!endnote && notes.Separator is { } authored)
+                    {
+                        await authored.WriteAsync(writer, separator.Id == "0", context).ConfigureAwait(false);
+                        await writer.WriteEndElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
                     await Start(writer, "p").ConfigureAwait(false); await Start(writer, "r").ConfigureAwait(false); await Start(writer, separator.Type).ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
                     await writer.WriteEndElementAsync().ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await reader.VisitNotesAsync(endnote, async (xml, note) =>
+                if (notes.HasBodies(endnote))
                 {
-                    await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", Invariant(note.Id)).ConfigureAwait(false);
-                    await reader.WriteNoteBodyAsync(xml, writer, note).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
-                }).ConfigureAwait(false);
+                    await reader.VisitNotesAsync(endnote, async (xml, note) =>
+                    {
+                        await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", Invariant(note.Id)).ConfigureAwait(false);
+                        await reader.WriteNoteBodyAsync(xml, writer, note).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
-            await WriteStoryRelationshipsAsync(part).ConfigureAwait(false);
+            if (notes.HasBodies(endnote)) { await WriteStoryRelationshipsAsync(part).ConfigureAwait(false); }
         }
         links.SelectPart("document");
     }

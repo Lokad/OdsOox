@@ -95,6 +95,7 @@ Names below use the suffix `.odt.xml`.
 | pages | Master/page assignments, geometry, breaks, columns/restoration, numbering and region links |
 | headers | Story variants/clearing, scoped styles, lists/pictures and part-local relationships |
 | notes | Footnote/endnote calls, starts/custom marks, bodies, rich content and local relationships |
+| footnote-separators | Live special-story bindings, relative length, paint, thickness, alignment and spacing; separate body/note and geometry intents in `footnote-separators-expectations.json` |
 | document-comments | Point/range attribution, rich/list bodies and repeated attachments through live relationships, independently of main text; separate `document-comments-expectations.json` |
 | document-insertions | Authored attribution, inline/paragraph membership, both accepted/rejected text views and repeats through live main/settings relationships; separate `document-insertions-expectations.json` |
 | document-deletions | Inactive rich text, paragraph reconstruction, repeated bodies and attribution through live main/settings/styles relationships; separate `document-deletions-expectations.json` |

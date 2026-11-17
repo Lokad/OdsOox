@@ -101,6 +101,13 @@
     "intents": ["content", "geometry"]
   },
   {
+    "name": "footnote-separators",
+    "family": "odt",
+    "source": "tests/fixtures/features/footnote-separators.odt.xml",
+    "expectations": "tests/fixtures/features/footnote-separators-expectations.json",
+    "intents": ["content", "geometry"]
+  },
+  {
     "name": "criteria",
     "family": "ods",
     "source": "tests/fixtures/features/criteria.ods.xml",
