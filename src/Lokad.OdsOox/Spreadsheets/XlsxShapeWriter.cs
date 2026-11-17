@@ -47,14 +47,18 @@ internal static class XlsxShapeWriter
             await End().ConfigureAwait(false);
         }
         await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-        if (shape.Paragraphs.Count != 0)
+        if (shape.Paragraphs.Count != 0 || paint.Wrap is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
             await Number("tIns", paint.Top ?? 0).ConfigureAwait(false); await Number("bIns", paint.Bottom ?? 0).ConfigureAwait(false);
-            await Attr("wrap", "square").ConfigureAwait(false); await Attr("anchor", paint.Vertical switch { "middle" => "ctr", "bottom" => "b", "justify" => "just", _ => "t" }).ConfigureAwait(false);
+            await Attr("wrap", paint.Wrap == false ? "none" : "square").ConfigureAwait(false); await Attr("anchor", paint.Vertical switch { "middle" => "ctr", "bottom" => "b", "justify" => "just", _ => "t" }).ConfigureAwait(false);
             await End().ConfigureAwait(false); await Start(A, "lstStyle").ConfigureAwait(false); await Start(A, "defPPr").ConfigureAwait(false);
             await Font("defRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+            if (shape.Paragraphs.Count == 0)
+            {
+                await Start(A, "p").ConfigureAwait(false); await Font("endParaRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
+            }
             var previous = TextScript.Latin;
             foreach (var paragraph in shape.Paragraphs)
             {

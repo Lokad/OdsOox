@@ -77,15 +77,18 @@ public static class SpreadsheetShapes
                 Require(nodes.Length <= 1 && (nodes.Length == 0 ? "round" : nodes[0].Name.LocalName) == join.GetString(), "The shape line join differs.");
                 if (join.GetString() == "miter") { Require(nodes.Length == 1 && Number(nodes[0], "lim") == 400000, "The shape miter limit differs."); }
             }
-            var paragraphs = shape.Element(x + "txBody")?.Elements(a + "p").ToArray() ?? [];
+            var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
+            if (e.TryGetProperty("wrap", out var wrap))
+            { Require(((string?)bodyPr?.Attribute("wrap") ?? "square") == wrap.GetString(), "Shape text wrapping differs."); }
+            var paragraphs = body?.Elements(a + "p").ToArray() ?? [];
             var wanted = e.GetProperty("paragraphs").EnumerateArray().ToArray();
             if (wanted.Length == 0)
             {
-                Require(paragraphs.All(p => p.Value.Length == 0 && p.Elements().All(n => n.Name == a + "endParaRPr")), "A shape without authored text contains additional label content.");
+                Require(paragraphs.All(p => p.Value.Length == 0 && p.Elements().All(n => n.Name == a + "endParaRPr"
+                    || n.Name == a + "pPr" && n.Elements().All(c => c.Name == a + "defRPr" || c.Name == a + "buNone"))), "A shape without authored text contains additional label content.");
                 continue;
             }
             Require(paragraphs.Length == wanted.Length, "The shape paragraph count differs.");
-            var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
             Require(((string?)bodyPr?.Attribute("anchor") ?? "t") == e.GetProperty("vertical").GetString(), "Shape text vertical alignment differs.");
             var insets = e.GetProperty("insets").EnumerateArray().Select(v => v.GetInt64());
             Require(new[] { bodyPr?.Attribute("lIns") is null ? 91440 : Number(bodyPr, "lIns"), bodyPr?.Attribute("tIns") is null ? 45720 : Number(bodyPr, "tIns"),

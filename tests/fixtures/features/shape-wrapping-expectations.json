@@ -1,0 +1,353 @@
+{
+  "license": "MIT; authored wrapping, shape geometry, exact labels and independent worksheet content.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Shapes",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Original worksheet cells"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        }
+      }
+    },
+    "geometry": {
+      "sheet": "Shapes",
+      "shapes": [
+        {
+          "name": "DefaultNoWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            4320000,
+            360000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "ALPHA BRAVO CHARLIE DELTA ECHO FOXTROT",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 38,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none"
+        },
+        {
+          "name": "NamedWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            360000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "ALPHA BRAVO CHARLIE DELTA ECHO FOXTROT",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 38,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square"
+        },
+        {
+          "name": "InheritedWrap",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            360000,
+            1800000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "ALPHA BRAVO CHARLIE DELTA ECHO FOXTROT",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 38,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square"
+        },
+        {
+          "name": "ResetNoWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            4320000,
+            1800000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "ALPHA BRAVO CHARLIE DELTA ECHO FOXTROT",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 38,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none"
+        },
+        {
+          "name": "RestoredWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            3240000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "ALPHA BRAVO CHARLIE DELTA ECHO FOXTROT",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 38,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square"
+        },
+        {
+          "name": "AutomaticNoWrap",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            4320000,
+            3240000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "ALPHA BRAVO CHARLIE DELTA ECHO FOXTROT",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 38,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none"
+        },
+        {
+          "name": "EmptyWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            4680000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square"
+        },
+        {
+          "name": "EmptyNoWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            4320000,
+            4680000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none"
+        },
+        {
+          "name": "HardBreakNoWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            4320000,
+            6120000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": null,
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": [
+            {
+              "text": "HARD BEFORE\nHARD AFTER",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 22,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none"
+        }
+      ]
+    }
+  }
+}

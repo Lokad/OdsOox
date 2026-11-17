@@ -180,6 +180,12 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     }
                     else if (ns == Draw && name == "textarea-vertical-align")
                     { patch = patch with { Shape = patch.Shape with { Vertical = Enum(value, "top", "middle", "bottom", "justify") } }; }
+                    else if (ns == Fo && name == "wrap-option")
+                    {
+                        var wrapping = value.AsSpan().Trim(" \t\r\n");
+                        if (wrapping is not ("wrap" or "no-wrap")) { context.Invalid("A shape text-wrap selector is invalid."); }
+                        patch = patch with { Shape = patch.Shape with { Wrap = wrapping is "wrap" } };
+                    }
                     else if (ns == Fo && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")
                     {
                         var size = OdsDrawingLength.Read(value, false, context);

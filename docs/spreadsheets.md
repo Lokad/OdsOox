@@ -357,7 +357,10 @@ to EMUs; zero sizes and negative positions remain explicit. Cell endpoints retai
 Sheet, cell and cell-paragraph placements share picture anchoring, stacking and repeat rules.
 Explicit solid/no-fill and solid/no-stroke policies retain RGB, fill opacity and line width;
 unqualified application paint defaults require loss permission. Paragraphs, styled spans, explicit
-spaces, tabs and line breaks retain text, supported script fonts and alignment/insets. Shape
+spaces, tabs and line breaks retain text, supported script fonts and alignment/insets. Graphic
+`fo:wrap-option` preserves wrap/no-wrap through defaults, parents and explicit resets. Empty
+shapes retain that policy for later text insertion; hard line breaks remain independent.
+Calc can drop the policy when resaving an empty shape. Overflow visibility depends on the consumer. Shape
 paragraphs can exceed the cell text bound under admission. Physical corner radii use native guides
 that survive resizing in Excel; Calc misinterprets these guides. Labels use the existing font
 profile; automatic text color needs diagnosed fixed-color fallback. Partial circles/ellipses

@@ -1,0 +1,21 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3">
+  <office:font-face-decls>
+    <style:font-face style:name="Face" svg:font-family="DejaVu Sans" />
+  </office:font-face-decls>
+  <office:styles>
+    <style:default-style style:family="graphic">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" fo:padding="0cm" fo:wrap-option="no-wrap" />
+      <style:text-properties style:font-name="Face" fo:font-size="10pt" fo:color="#112233" />
+    </style:default-style>
+    <style:style style:name="Wrap" style:family="graphic">
+      <style:graphic-properties fo:wrap-option="wrap" />
+    </style:style>
+    <style:style style:name="Same" style:family="graphic">
+      <style:graphic-properties fo:wrap-option="wrap" />
+    </style:style>
+  <style:style style:name="Reset" style:family="graphic" style:parent-style-name="Wrap">
+      <style:graphic-properties fo:wrap-option="no-wrap" />
+    </style:style>
+    </office:styles>
+</office:document-styles>
