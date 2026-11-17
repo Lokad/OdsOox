@@ -111,7 +111,7 @@ public sealed class TextDocumentImageAdmissionTests
         }
     }
 
-    private static byte[] LargePng()
+    internal static byte[] LargePng()
     {
         var original = Png;
         var data = new byte[4 * 1024 * 1024];

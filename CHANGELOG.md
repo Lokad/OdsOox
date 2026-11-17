@@ -12,6 +12,7 @@
 - Settings-loss diagnostics identify each omitted key or registry without exposing scalar values.
 - Document settings retain independent font-embedding and common-system-font policies for editor saves.
 - Embedded document fonts retain original static TrueType/CFF bytes and native family/variant bindings.
+- Raster/SVG copying and XML lookahead admission handle fragmented asynchronous input reads.
 - Workbook settings preserve independent read-only recommendations and compatible legacy
   password-to-modify verifiers, with explicit loss diagnostics for other verifier forms.
 - Embedded workbook windows retain aligned cell ranges on the first active sheet; partial crops

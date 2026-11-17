@@ -26,6 +26,12 @@ internal class AsyncOnlyStream(Stream inner, bool seekable) : Stream
     protected override void Dispose(bool disposing) { Disposed = true; base.Dispose(disposing); }
 }
 
+internal sealed class FragmentedInputStream(Stream inner, int maximumRead) : AsyncOnlyStream(inner, true)
+{
+    public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+        => base.ReadAsync(buffer[..Math.Min(maximumRead, buffer.Length)], token);
+}
+
 internal abstract class GatedWriteStream(Stream inner) : AsyncOnlyStream(inner, false)
 {
     public TaskCompletionSource Entered { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
@@ -94,7 +100,7 @@ internal sealed class ZipPartReadStream(byte[] source, string part) : AsyncOnlyS
         return count;
     }
 
-    private static long FindPayload(byte[] source, string part)
+    internal static long FindPayload(byte[] source, string part)
     {
         var offset = 0;
         while (offset <= source.Length - 30 && BinaryPrimitives.ReadUInt32LittleEndian(source.AsSpan(offset)) == 0x04034b50)

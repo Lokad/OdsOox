@@ -216,16 +216,23 @@ internal sealed class XmlPart : IAsyncDisposable
         private int Admit(int requested)
         {
             var count = Math.Min(requested, 4096);
-            operationBytes = checked(operationBytes + count);
             // Headroom covers the reader's byte/character buffers, growth overlap and attribute
             // strings before supplying more input. Keep the high-water charge until disposal:
             // XmlReader retains grown buffer capacity even after advancing to a smaller node.
-            context.Grow(reservation, checked(128 * 1024 + 8 * operationBytes));
+            // Only completed bytes advance lookahead; short reads do not consume whole windows.
+            context.Grow(reservation, checked(128 * 1024 + 8 * (operationBytes + count)));
             return count;
         }
-        public override int Read(byte[] buffer, int offset, int count) => inner.Read(buffer, offset, Admit(count));
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
-            => inner.ReadAsync(buffer[..Admit(buffer.Length)], context.CancellationToken);
+        public override int Read(byte[] buffer, int offset, int count)
+        {
+            var read = inner.Read(buffer, offset, Admit(count));
+            operationBytes = checked(operationBytes + read); return read;
+        }
+        public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
+        {
+            var read = await inner.ReadAsync(buffer[..Admit(buffer.Length)], context.CancellationToken).ConfigureAwait(false);
+            operationBytes = checked(operationBytes + read); return read;
+        }
         public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken token)
             => ReadAsync(buffer.AsMemory(offset, count), token).AsTask();
         public override bool CanRead => true;

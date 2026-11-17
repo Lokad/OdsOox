@@ -12,7 +12,7 @@ internal sealed class ImageCopyStream(Stream source, Stream destination) : Strea
     public override int Read(byte[] buffer, int offset, int count) => throw new NotSupportedException();
     public override async ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken cancellationToken)
     {
-        var count = await source.ReadAsync(buffer, cancellationToken).ConfigureAwait(false);
+        var count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, cancellationToken).ConfigureAwait(false);
         if (count != 0) { await destination.WriteAsync(buffer[..count], cancellationToken).ConfigureAwait(false); }
         return count;
     }

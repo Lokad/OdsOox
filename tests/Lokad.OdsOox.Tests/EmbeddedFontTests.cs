@@ -323,14 +323,8 @@ public sealed class EmbeddedFontTests(EmbeddedFontIntentFixture fixture, Embedde
     [Fact]
     public async Task FragmentedAsynchronousReadsRetainExactFontAndPackageBytes()
     {
-        using var input = new FragmentedInput(new MemoryStream(fixture.Source, false));
+        using var input = new FragmentedInputStream(new MemoryStream(fixture.Source, false), 3);
         Assert.Equal(fixture.Native, await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
-    }
-
-    private sealed class FragmentedInput(Stream inner) : AsyncOnlyStream(inner, true)
-    {
-        public override ValueTask<int> ReadAsync(Memory<byte> buffer, CancellationToken token)
-            => base.ReadAsync(buffer[..Math.Min(3, buffer.Length)], token);
     }
 
     private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy, IConversionDiagnosticSink sink)

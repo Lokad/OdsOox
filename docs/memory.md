@@ -18,6 +18,8 @@ a non-seekable output starts at a fresh destination. Input and output are distin
 Both streams remain open; input position changes. Completion includes every part, the ZIP
 central directory and output flushing. Output is not transactional: discard it after failure
 or cancellation. Caller-owned storage, including output `MemoryStream` growth, belongs to the host.
+Short reads preserve encoded image and output package bytes; they do not multiply XML lookahead
+admission. The next read window is admitted before I/O and unused capacity stays available for it.
 
 | Outcome | Result |
 | --- | --- |

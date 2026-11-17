@@ -81,7 +81,7 @@ internal sealed class PackageImages : IDisposable
             }
             var validator = new ImageContainer(image.Media, context);
             int count;
-            while ((count = await source.ReadAsync(buffer, context.CancellationToken).ConfigureAwait(false)) != 0)
+            while ((count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, context.CancellationToken).ConfigureAwait(false)) != 0)
             {
                 validator.Append(buffer.AsSpan(0, count));
                 await destination.WriteAsync(buffer.AsMemory(0, count), context.CancellationToken).ConfigureAwait(false);
