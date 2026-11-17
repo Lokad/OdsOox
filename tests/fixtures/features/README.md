@@ -16,6 +16,8 @@ Names below use the suffix `.ods.xml`.
 | --- | --- |
 | empty-scripts | Original cells under empty script/event registries; shared `empty-scripts-expectations.json` |
 | basic-shapes | Native rectangle/ellipse/line geometry, physical rounded corners, paint, metadata and styled labels; independent cell and drawing intents in `basic-shapes-expectations.json` |
+| polygon-paths | Original open/closed vertices, view boxes, paint, labels and stored cells with independent geometry/content intent in `polygon-paths-expectations.json`; source/native editor rendering remains separate |
+| bezier-paths | Original cubic/quadratic contours and independent native controls in `bezier-paths.native.xml`; geometry and stored-cell checks are separate. Runtime conversion of `draw:path` remains unsupported. |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |
 | fractions | Fixed/improper/mixed fractions, independent variable limits and alignment; scoped styles, formula caches and percentage/currency units have separate intents |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
@@ -131,7 +133,6 @@ Names below use the suffix `.odt.xml`.
 | text-position | Automatic super/subscript, explicit shifts/heights, nested baseline resets and per-script font bases; separate `text-position-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | font-embedding-policy | Independent editor-save policies for embedding and common system fonts; unchanged text and separate policy intent in `font-embedding-policy-expectations.json`; selective font embedding remains unsupported |
-| polygon-paths | Original open/closed vertices, view boxes, paint, labels and stored cells with independent geometry/content intent in `polygon-paths-expectations.json`; source/native editor rendering remains separate |
 | embedded-fonts / embedded-fonts-cff / embedded-fonts-symbol | Original TrueType/CFF and private-use symbol fonts, with four native variants; separate font-byte/binding, live run selection and body-text intents in the corresponding expectations files |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |

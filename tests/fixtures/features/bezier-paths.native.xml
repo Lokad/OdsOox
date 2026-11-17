@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main">
+  <!-- Independent native contours, scaled by three from the authored view boxes. -->
+  <a:path w="300" h="240">
+    <a:moveTo><a:pt x="0" y="0" /></a:moveTo>
+    <a:cubicBezTo><a:pt x="75" y="-60" /><a:pt x="225" y="60" /><a:pt x="300" y="120" /></a:cubicBezTo>
+    <a:quadBezTo><a:pt x="150" y="360" /><a:pt x="0" y="240" /></a:quadBezTo>
+    <a:lnTo><a:pt x="0" y="0" /></a:lnTo>
+    <a:close />
+  </a:path>
+  <a:path w="300" h="300" fill="none">
+    <a:moveTo><a:pt x="0" y="150" /></a:moveTo>
+    <a:quadBezTo><a:pt x="150" y="0" /><a:pt x="300" y="150" /></a:quadBezTo>
+    <a:cubicBezTo><a:pt x="450" y="300" /><a:pt x="-150" y="300" /><a:pt x="0" y="150" /></a:cubicBezTo>
+  </a:path>
+  <a:path w="300" h="300" fill="none">
+    <a:moveTo><a:pt x="0" y="0" /></a:moveTo>
+    <a:quadBezTo><a:pt x="150" y="300" /><a:pt x="300" y="0" /></a:quadBezTo>
+    <a:close />
+    <a:moveTo><a:pt x="0" y="0" /></a:moveTo>
+    <a:lnTo><a:pt x="60" y="60" /></a:lnTo>
+    <a:moveTo><a:pt x="60" y="60" /></a:moveTo>
+    <a:cubicBezTo><a:pt x="60" y="240" /><a:pt x="240" y="60" /><a:pt x="240" y="240" /></a:cubicBezTo>
+  </a:path>
+</paths>

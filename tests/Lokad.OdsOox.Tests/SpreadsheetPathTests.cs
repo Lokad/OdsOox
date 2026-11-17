@@ -66,6 +66,20 @@ public sealed class SpreadsheetPathIntentTests(PolygonPathFixture fixture) : ICl
     });
 
     [Fact]
+    public Task AnEmptyNativeTextPlaceholderRetainsAnUnlabelledPath() => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            const string part = "xl/drawings/drawing1.xml"; var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            doc.Descendants(SpreadsheetImageTests.D + "sp").First().Add(new XElement(SpreadsheetImageTests.D + "txBody",
+                new XElement(A + "bodyPr"), new XElement(A + "lstStyle"), new XElement(A + "p", new XElement(A + "endParaRPr", new XAttribute("lang", "en-US")))));
+            Write(zip, part, doc);
+        }
+        Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "geometry"));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+    });
+
+    [Fact]
     public Task OriginalCellValuesRemainIndependentOfVectorGeometry() => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))

@@ -1,0 +1,94 @@
+{
+  "license": "MIT; original cubic, quadratic and compound contours, viewport, labels and stored values.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Curves",
+      "cells": {
+        "A1": { "type": "string", "value": "Independent curve cells" },
+        "B1": { "type": "number", "value": "42.125" },
+        "C1": { "type": "boolean", "value": "0" }
+      }
+    },
+    "geometry": {
+      "sheet": "Curves",
+      "shapes": [
+        {
+          "name": "Closed curve",
+          "title": "Original cubic and quadratic",
+          "anchor": "absolute",
+          "position": [360000, 360000],
+          "extent": [1800000, 1080000],
+          "geometry": "path",
+          "fillRegion": "norm",
+          "viewBox": [10, -20, 100, 80],
+          "commands": [
+            ["M", 10, -20],
+            ["C", 35, -40, 85, 0, 110, 20],
+            ["Q", 60, 100, 10, 60],
+            ["L", 10, -20],
+            ["Z"]
+          ],
+          "fill": { "color": "44CC88", "opacity": 100000 },
+          "stroke": { "color": "2244AA", "opacity": 100000 },
+          "strokeWidth": 15875,
+          "strokeJoin": "round",
+          "strokeCap": "butt",
+          "paragraphs": []
+        },
+        {
+          "name": "Open curve",
+          "title": "Open curve without an implicit stroke closure",
+          "anchor": "absolute",
+          "position": [2520000, 360000],
+          "extent": [1440000, 1080000],
+          "geometry": "path",
+          "fillRegion": "none",
+          "viewBox": [-50, -50, 100, 100],
+          "commands": [
+            ["M", -50, 0],
+            ["Q", 0, -50, 50, 0],
+            ["C", 100, 50, -100, 50, -50, 0]
+          ],
+          "fill": null,
+          "stroke": { "color": "2244AA", "opacity": 100000 },
+          "strokeWidth": 15875,
+          "strokeJoin": "bevel",
+          "strokeCap": "round",
+          "vertical": "t",
+          "insets": [0, 0, 0, 0],
+          "paragraphs": [
+            {
+              "text": "Curve label Ω.",
+              "alignment": "l",
+              "runs": [ { "start": 0, "length": 14, "font": "DejaVu Sans", "size": 11, "bold": false, "color": "112233" } ]
+            }
+          ]
+        },
+        {
+          "name": "Compound curve",
+          "title": "Closed and open contours",
+          "anchor": "absolute",
+          "position": [360000, 1800000],
+          "extent": [1800000, 1080000],
+          "geometry": "path",
+          "fillRegion": "none",
+          "viewBox": [0, 0, 100, 100],
+          "commands": [
+            ["M", 0, 0],
+            ["Q", 50, 100, 100, 0],
+            ["Z"],
+            ["L", 20, 20],
+            ["M", 20, 20],
+            ["C", 20, 80, 80, 20, 80, 80]
+          ],
+          "fill": null,
+          "stroke": { "color": "2244AA", "opacity": 100000 },
+          "strokeWidth": 15875,
+          "strokeJoin": "bevel",
+          "strokeCap": "round",
+          "paragraphs": []
+        }
+      ]
+    }
+  }
+}

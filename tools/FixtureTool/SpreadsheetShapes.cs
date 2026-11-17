@@ -1,6 +1,5 @@
 using System.Globalization;
 using System.IO.Compression;
-using System.Numerics;
 using System.Text;
 using System.Text.Json;
 using System.Xml.Linq;
@@ -79,8 +78,13 @@ public static class SpreadsheetShapes
                 if (join.GetString() == "miter") { Require(nodes.Length == 1 && Number(nodes[0], "lim") == 400000, "The shape miter limit differs."); }
             }
             var paragraphs = shape.Element(x + "txBody")?.Elements(a + "p").ToArray() ?? [];
-            var wanted = e.GetProperty("paragraphs").EnumerateArray().ToArray(); Require(paragraphs.Length == wanted.Length, "The shape paragraph count differs.");
-            if (wanted.Length == 0) { continue; }
+            var wanted = e.GetProperty("paragraphs").EnumerateArray().ToArray();
+            if (wanted.Length == 0)
+            {
+                Require(paragraphs.All(p => p.Value.Length == 0 && p.Elements().All(n => n.Name == a + "endParaRPr")), "A shape without authored text contains additional label content.");
+                continue;
+            }
+            Require(paragraphs.Length == wanted.Length, "The shape paragraph count differs.");
             var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
             Require(((string?)bodyPr?.Attribute("anchor") ?? "t") == e.GetProperty("vertical").GetString(), "Shape text vertical alignment differs.");
             var insets = e.GetProperty("insets").EnumerateArray().Select(v => v.GetInt64());
@@ -122,27 +126,7 @@ public static class SpreadsheetShapes
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
         void CheckPath(XElement? properties, JsonElement expectedPath)
         {
-            var paths = properties?.Element(a + "custGeom")?.Element(a + "pathLst")?.Elements(a + "path").ToArray() ?? [];
-            Require(properties?.Element(a + "prstGeom") is null && paths.Length == 1, "The point sequence has no single live custom path.");
-            if (paths.Length != 1) { return; }
-            var path = paths[0]; var width = Number(path, "w"); var height = Number(path, "h");
-            Require(width > 0 && height > 0, "The path lost its scalable coordinate system.");
-            var commands = path.Elements().ToArray(); var closed = expectedPath.GetProperty("closed").GetBoolean();
-            Require((closed ? path.Attribute("fill") is null or { Value: "norm" } : (string?)path.Attribute("fill") == "none")
-                && path.Attribute("stroke") is null or { Value: "1" or "true" }, "The path fill region or stroke applicability differs.");
-            Require(commands.Length > 0 && (commands[^1].Name == a + "close") == closed, "The path closure differs.");
-            if (closed && commands.Length > 0 && commands[^1].Name == a + "close") { commands = commands[..^1]; }
-            var points = expectedPath.GetProperty("points").EnumerateArray().Select(p => p.EnumerateArray().Select(v => v.GetInt64()).ToArray()).ToArray();
-            var box = expectedPath.GetProperty("viewBox").EnumerateArray().Select(v => v.GetInt64()).ToArray();
-            Require(commands.Length == points.Length, "The path vertex count differs.");
-            for (var index = 0; index < Math.Min(commands.Length, points.Length); index++)
-            {
-                Require(commands[index].Name == a + (index == 0 ? "moveTo" : "lnTo") && commands[index].Elements().Count() == 1, "A path segment is not the intended straight edge.");
-                var point = commands[index].Element(a + "pt");
-                Require(point is not null && (BigInteger)Number(point, "x") * box[2] == ((BigInteger)points[index][0] - box[0]) * width
-                    && (BigInteger)Number(point, "y") * box[3] == ((BigInteger)points[index][1] - box[1]) * height,
-                    "A path vertex or viewport mapping differs, including after resizing.");
-            }
+            Require(NativeDrawingPath.Check(properties, expectedPath), "The path contour, viewport, fill region or stroke applicability differs.");
         }
         long Number(XElement? node, string name) => long.TryParse((string?)node?.Attribute(name), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : 0;
         long Scalar(XElement? node) => long.TryParse(node?.Value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : long.MinValue;
