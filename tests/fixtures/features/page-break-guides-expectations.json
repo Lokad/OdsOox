@@ -1,0 +1,10 @@
+{
+  "license": "MIT; authored guide policies, manual boundaries and independent original cells.",
+  "spreadsheets": {
+    "guides": {"sheet": "Printed", "pageBreakGuides": false},
+    "guides-later": {"sheet": "Later", "pageBreakGuides": false},
+    "breaks": {"sheet": "Printed", "pageBreaks": {"rows": [21], "columns": [4]}},
+    "content": {"sheet": "Printed", "cells": {"A1": {"type": "string", "value": "Original print cell"}, "B1": {"type": "number", "value": "42.125"}, "C1": {"type": "number", "value": "84.25", "formula": "B1*2"}, "A21": {"type": "string", "value": "Manual row break"}, "F80": {"type": "number", "value": "7"}}, "sheetCount": 2},
+    "later": {"sheet": "Later", "cells": {"A1": {"type": "string", "value": "Independent later sheet"}}, "sheetCount": 2}
+  }
+}

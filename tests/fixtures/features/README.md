@@ -18,6 +18,7 @@ Names below use the suffix `.ods.xml`.
 | basic-shapes | Native rectangle/ellipse/line geometry, physical rounded corners, paint, metadata and styled labels; independent cell and drawing intents in `basic-shapes-expectations.json` |
 | shape-wrapping | Inherited/default/reset wrap policies, empty-shape text insertion and hard breaks; exact geometry, labels and independent cells in `shape-wrapping-expectations.json` |
 | shape-direction | Horizontal, Asian vertical and sideways flow, paragraph base directions and page inheritance; exact labels, geometry and independent cells in `shape-direction-expectations.json` |
+| page-break-guides | Stored guide policy on both sheets, independent manual boundaries and original cells/caches in `page-break-guides-expectations.json` |
 | circle-geometry | Circle/ellipse centers, radii, bounding boxes, zero sizes, negative positions and separate cells/labels/paint; independent `circle-geometry-expectations.json` |
 | polygon-paths | Original open/closed vertices, view boxes, paint, labels and stored cells with independent geometry/content intent in `polygon-paths-expectations.json`; source/native editor rendering remains separate |
 | bezier-paths | Original cubic/quadratic/compound contours with separate geometry and stored-cell checks; `bezier-paths.native.xml` supplies independent equivalent native contours |

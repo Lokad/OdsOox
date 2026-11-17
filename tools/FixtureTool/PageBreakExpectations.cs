@@ -8,6 +8,18 @@ namespace Lokad.OdsOox.FixtureTool;
 // Full-axis manual boundaries are independent of cells, styles and automatic pagination.
 public static class PageBreakExpectations
 {
+    public static IReadOnlyList<string> CheckGuides(string path, JsonElement intent)
+    {
+        using var zip = ZipFile.OpenRead(path); List<string> errors = [];
+        var sheet = NativeWorksheet.ReadSheet(zip, intent.GetProperty("sheet").GetString() ?? "", errors);
+        if (sheet is null) { return errors; }
+        XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        var value = (string?)sheet.Root?.Element(s + "sheetPr")?.Element(s + "pageSetUpPr")?.Attribute("autoPageBreaks") ?? "true";
+        if (value is not ("true" or "1" or "false" or "0")) { errors.Add("The page-break guide flag is malformed."); }
+        else if ((value is "true" or "1") != intent.GetProperty("pageBreakGuides").GetBoolean()) { errors.Add("Page-break guide visibility differs."); }
+        return errors;
+    }
+
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();

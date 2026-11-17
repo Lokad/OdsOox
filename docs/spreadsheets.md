@@ -490,15 +490,21 @@ without truncation.
 
 Calc settings map ordered workbook/worksheet views: active/selected sheets/cells, scroll origins,
 frozen axes, percentage zoom, preview mode and grid/header/zero/outline/tab flags. Frozen counts
-are relative to the visible origin. Page-break guide visibility remains unsupported; preview mode
-is a separate mapped setting. Default zoom is 100% normal and 60% preview; out-of-range
+are relative to the visible origin. Preview mode is separate from guide visibility.
+Default zoom is 100% normal and 60% preview; out-of-range
 10–400% needs warning/clamping. Movable splits lose their split behavior with diagnosed fallback
 to active-pane scrolling. Dynamic fitting and other unmapped settings require loss permission.
 Zero display and print-zero policy must agree strictly; lossy mode keeps view flags and data.
 Document configuration supplies grid/header/zero/outline/tab defaults when a view omits them;
-explicit views override these defaults. With no saved views, display configuration creates one
+explicit views override these defaults. With no saved views, these defaults create one
 native view. Configuration flags require unique typed Boolean values. Unmapped configuration
 requires loss permission and names each skipped key or outer registry in its own diagnostic.
+
+Document configuration `ShowPageBreaks` retains the stored guide policy for every worksheet,
+including blank sheets, without creating views or changing manual breaks, scaling or pagination.
+Excel may initialize current guide display during pagination queries; that current state is
+separate from the stored policy. Calc ignores the native hide-guides flag and drops it on resave.
+View-scoped declarations remain diagnosed exclusions.
 
 `GridColor` accepts typed integers: 24-bit RGB or `-1` for automatic color. A view overrides the
 configuration default, including an explicit automatic reset. Distinct final RGB colors share a

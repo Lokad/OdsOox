@@ -192,6 +192,13 @@
     "intents": ["content", "geometry"]
   },
   {
+    "name": "page-break-guides",
+    "family": "ods",
+    "source": "tests/fixtures/features/page-break-guides.ods.xml",
+    "expectations": "tests/fixtures/features/page-break-guides-expectations.json",
+    "intents": ["guides", "guides-later", "breaks", "content", "later"]
+  },
+  {
     "name": "basic-shapes",
     "family": "ods",
     "source": "tests/fixtures/features/basic-shapes.ods.xml",

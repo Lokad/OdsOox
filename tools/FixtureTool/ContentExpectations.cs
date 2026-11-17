@@ -40,6 +40,7 @@ public static class ContentExpectations
             Formatting("fractionFormats", () => FractionFormatExpectations.Check(packagePath, intent));
             Formatting("cellBorders", () => CellBorderExpectations.Check(packagePath, intent));
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
+            Formatting("pageBreakGuides", () => PageBreakExpectations.CheckGuides(packagePath, intent));
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
             Formatting("shapes", () => SpreadsheetShapes.Check(packagePath, intent));

@@ -19,6 +19,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     public IReadOnlyList<WorkbookView> Views => views;
     public IReadOnlyList<int> GridColors => gridColors;
     public bool? AutomaticCalculation { get; private set; }
+    public bool? PageBreakGuides { get; private set; }
     public bool ReadOnlyRecommended { get; private set; }
     public ushort ModifyPasswordHash { get; private set; }
     public SpreadsheetLinkUpdate? LinkUpdate { get; private set; }
@@ -185,7 +186,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         }
         var type = name switch
         {
-            "AutoCalculate" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" => "boolean",
+            "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" => "boolean",
             "GridColor" or "ModifyPasswordHash" => "int",
             "LinkUpdateMode" => "short",
             _ => null
@@ -233,6 +234,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         }
         if (!OdfLexical.TryBoolean(scalar, out var value)) { context.Invalid("A spreadsheet configuration flag is invalid."); }
         if (name == "AutoCalculate") { AutomaticCalculation = value; return; }
+        if (name == "ShowPageBreaks") { PageBreakGuides = value; return; }
         if (name == "LoadReadonly") { ReadOnlyRecommended = value; return; }
         defaults ??= new();
         switch (name)

@@ -24,15 +24,19 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
         {
             await writer.WriteStartElementAsync(null, "worksheet", Main).ConfigureAwait(false);
             var codeName = settings.CodeName(name);
-            if (print is not null || filter?.Active == true || codeName is not null)
+            var hasPageSetupProperties = print is not null || settings.PageBreakGuides is not null;
+            if (hasPageSetupProperties || filter?.Active == true || codeName is not null)
             {
                 await writer.WriteStartElementAsync(null, "sheetPr", Main).ConfigureAwait(false);
                 if (codeName is not null) { await writer.WriteAttributeStringAsync(null, "codeName", null, codeName).ConfigureAwait(false); }
                 if (filter?.Active == true) { await writer.WriteAttributeStringAsync(null, "filterMode", null, "1").ConfigureAwait(false); }
-                if (print is not null)
+                if (hasPageSetupProperties)
                 {
                     await writer.WriteStartElementAsync(null, "pageSetUpPr", Main).ConfigureAwait(false);
-                    await writer.WriteAttributeStringAsync(null, "fitToPage", null, print.Layout.FitWidth is not null || print.Layout.FitHeight is not null ? "1" : "0").ConfigureAwait(false);
+                    if (print is not null)
+                    { await writer.WriteAttributeStringAsync(null, "fitToPage", null, print.Layout.FitWidth is not null || print.Layout.FitHeight is not null ? "1" : "0").ConfigureAwait(false); }
+                    if (settings.PageBreakGuides is { } guides)
+                    { await writer.WriteAttributeStringAsync(null, "autoPageBreaks", null, guides ? "1" : "0").ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
