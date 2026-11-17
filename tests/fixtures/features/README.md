@@ -23,6 +23,7 @@ Names below use the suffix `.ods.xml`.
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
 | time-formulas | Fractional, negative, multi-day and extreme finite durations; typed operands/errors, unchanged stale caches and independent rational calculation/operand-edit intent; separate `time-formulas-expectations.json` |
 | hour-formulas | Fractional-day clock hours, negative/large serials, text-time coercion, typed errors and unchanged caches; independent original/edited calculations in `hour-formulas-expectations.json` |
+| clock-components | Rounded-second MINUTE/SECOND policy, signed serials, half ties, ISO fields and typed errors; separate stale caches and original/edited calculations in `clock-components-expectations.json` |
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |
 | wildcard-matching | Whole-cell patterns, escaped punctuation, mixed types, blanks, Unicode/newlines and unchanged caches; independent matching calculations and operand edits in `wildcard-matching-expectations.json`; active patterns require REGEXTEST |
 | native-errors | ODF 1.4 errors versus identical text, unchanged stale caches and independent calculation/operand edits; separate `native-errors-expectations.json` |

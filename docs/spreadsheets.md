@@ -237,7 +237,7 @@ Supported functions, with their existing argument order:
 `TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
 including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
 like Excel's `TIME`. Arguments retain their grouping and live dependencies; stored caches remain
-unchanged. Other date/time functions, apart from HOUR and DATE below, and general date-system
+unchanged. Other date/time functions, apart from the clock functions and DATE below, and general date-system
 dependency translation remain unsupported.
 
 `HOUR(value)` extracts hours 0–23 from the fractional day, including negative and multi-day
@@ -245,7 +245,14 @@ serials. Its operand is evaluated once using native LET. Text uses the consumer'
 coercion; explicit ISO clock fields avoid carrying fractional seconds into the next hour.
 Locale-specific and extended text parsing can differ between consumers. Blank cells give zero;
 empty text gives an error. Logical values use 1/0 and source errors retain their identity. Explicit area operands
-require diagnosed formula omission. MINUTE and SECOND remain unsupported.
+require diagnosed formula omission.
+
+`MINUTE` and `SECOND` select ODF's shared rounded-second algorithm: round to the nearest second
+with half ties away from zero, then extract minutes/seconds in 0–59. ODF also gives contradictory
+alternate algorithms; the floor-minute and unwrapped-second alternatives are not combined here.
+Signed day fractions avoid overflow on large serials. Exact doubling and integer quotients avoid
+native approximate half-tie comparisons/rounding. ISO fields retain precision before conversion
+to a day count. Coercion, single operand evaluation, cache retention and area limits follow HOUR.
 
 `DATE(year;month;day)` accepts scalar expressions, truncates fields toward zero and rolls months
 and days across Gregorian years. It preserves input errors and distinguishes empty text from blank.

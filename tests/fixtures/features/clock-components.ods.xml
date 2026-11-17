@@ -1,0 +1,402 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Clock">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>zero</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell table:formula="of:=MINUTE([.B1])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B1])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>half day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".5" />
+          <table:table-cell table:formula="of:=MINUTE([.B2])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B2])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>multiple days</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.5" />
+          <table:table-cell table:formula="of:=MINUTE([.B3])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B3])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative quarter</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-.25" />
+          <table:table-cell table:formula="of:=MINUTE([.B4])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B4])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>fraction</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".12345" />
+          <table:table-cell table:formula="of:=MINUTE([.B5])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B5])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative fraction</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-.12345" />
+          <table:table-cell table:formula="of:=MINUTE([.B6])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B6])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>large day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1000000.12345" />
+          <table:table-cell table:formula="of:=MINUTE([.B7])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B7])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>large negative day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1000000.12345" />
+          <table:table-cell table:formula="of:=MINUTE([.B8])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B8])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>maximum scale</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell table:formula="of:=MINUTE([.B9])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B9])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative maximum scale</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e308" />
+          <table:table-cell table:formula="of:=MINUTE([.B10])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B10])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>tiny positive</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e-300" />
+          <table:table-cell table:formula="of:=MINUTE([.B11])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B11])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>tiny negative</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e-300" />
+          <table:table-cell table:formula="of:=MINUTE([.B12])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B12])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>before minute carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.000688541666666666666666666666666666666666666666666666666666667" />
+          <table:table-cell table:formula="of:=MINUTE([.B13])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B13])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>minute carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.000688773148148148148148148148148148148148148148148148148148148" />
+          <table:table-cell table:formula="of:=MINUTE([.B14])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B14])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>before hour carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.0416607638888888888888888888888888888888888888888888888888889" />
+          <table:table-cell table:formula="of:=MINUTE([.B15])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B15])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>hour carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.0416609953703703703703703703703703703703703703703703703703704" />
+          <table:table-cell table:formula="of:=MINUTE([.B16])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B16])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>day carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.999994328703703703703703703703703703703703703703703703703704" />
+          <table:table-cell table:formula="of:=MINUTE([.B17])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B17])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative second</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.0000115740740740740740740740740740740740740740740740740740740741" />
+          <table:table-cell table:formula="of:=MINUTE([.B18])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B18])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.000688773148148148148148148148148148148148148148148148148148148" />
+          <table:table-cell table:formula="of:=MINUTE([.B19])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B19])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative before carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.000688541666666666666666666666666666666666666666666666666666667" />
+          <table:table-cell table:formula="of:=MINUTE([.B20])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B20])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>positive half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.00000578703703703703703703703703703703703703703703703703703703704" />
+          <table:table-cell table:formula="of:=MINUTE([.B21])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B21])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.00000578703703703703703703703703703703703703703703703703703703704" />
+          <table:table-cell table:formula="of:=MINUTE([.B22])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B22])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>below half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5.787037037037036e-06" />
+          <table:table-cell table:formula="of:=MINUTE([.B23])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B23])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>above half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5.787037037037038e-06" />
+          <table:table-cell table:formula="of:=MINUTE([.B24])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B24])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative below half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-5.787037037037036e-06" />
+          <table:table-cell table:formula="of:=MINUTE([.B25])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B25])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative above half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-5.787037037037038e-06" />
+          <table:table-cell table:formula="of:=MINUTE([.B26])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B26])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=".12345" />
+          <table:table-cell table:formula="of:=MINUTE([.B27])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B27])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-.12345" />
+          <table:table-cell table:formula="of:=MINUTE([.B28])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B28])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="12:34:56" />
+          <table:table-cell table:formula="of:=MINUTE([.B29])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B29])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>short ISO</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="06:30" />
+          <table:table-cell table:formula="of:=MINUTE([.B30])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B30])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO fraction</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="12:34:56.5" />
+          <table:table-cell table:formula="of:=MINUTE([.B31])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B31])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO minute carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="12:34:59.5" />
+          <table:table-cell table:formula="of:=MINUTE([.B32])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B32])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO hour carry</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="23:59:59.6" />
+          <table:table-cell table:formula="of:=MINUTE([.B33])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B33])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>combined date</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29 12:34:59.5" />
+          <table:table-cell table:formula="of:=MINUTE([.B34])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B34])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>extended clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="49:34:59.5" />
+          <table:table-cell table:formula="of:=MINUTE([.B35])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B35])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative clock extension</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-06:30:01" />
+          <table:table-cell table:formula="of:=MINUTE([.B36])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B36])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>empty text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="" />
+          <table:table-cell table:formula="of:=MINUTE([.B37])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B37])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="not a time" />
+          <table:table-cell table:formula="of:=MINUTE([.B38])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B38])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO whitespace</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=" 12:34:56.5 " />
+          <table:table-cell table:formula="of:=MINUTE([.B39])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B39])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>logical true</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell table:formula="of:=MINUTE([.B40])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B40])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>logical false</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=MINUTE([.B41])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B41])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>blank</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell table:formula="of:=MINUTE([.B42])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B42])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>division error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell table:formula="of:=MINUTE([.B43])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B43])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>reference error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell table:formula="of:=MINUTE([.B44])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B44])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>unavailable error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell table:formula="of:=MINUTE([.B45])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B45])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>maximum numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1e308" />
+          <table:table-cell table:formula="of:=MINUTE([.B46])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B46])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO below half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="00:00:00.4999999999999999" />
+          <table:table-cell table:formula="of:=MINUTE([.B47])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B47])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO exact half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="00:00:00.5" />
+          <table:table-cell table:formula="of:=MINUTE([.B48])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B48])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO above half</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="00:00:00.5000000000000001" />
+          <table:table-cell table:formula="of:=MINUTE([.B49])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=SECOND([.B49])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

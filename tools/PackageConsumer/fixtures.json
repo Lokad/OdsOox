@@ -120,6 +120,13 @@
     "intents": ["content", "clock"]
   },
   {
+    "name": "clock-components",
+    "family": "ods",
+    "source": "tests/fixtures/features/clock-components.ods.xml",
+    "expectations": "tests/fixtures/features/clock-components-expectations.json",
+    "intents": ["content", "clock"]
+  },
+  {
     "name": "date-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/date-formulas.ods.xml",
