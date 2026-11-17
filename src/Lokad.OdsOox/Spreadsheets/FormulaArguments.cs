@@ -102,7 +102,9 @@ internal sealed partial class OpenFormula
     private (int Start, int End) Unwrap((int Start, int End) argument)
     {
         var (start, end) = argument;
-        while (end - start >= 2 && tokens[start].Text == "(" && tokens[end - 1].Text == ")") { start++; end--; }
+        // Only remove an enclosing pair recorded by the parser. The end tokens of
+        // (A1)+(B1) belong to different groups; removing them changes the expression.
+        while (end - start >= 2 && tokens[start].GroupEnd == end - 1) { start++; end--; }
         return (start, end);
     }
 

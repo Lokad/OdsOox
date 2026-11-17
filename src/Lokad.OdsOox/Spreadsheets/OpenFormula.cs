@@ -57,6 +57,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (frames.Count == 1) { Invalid(); }
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
+                if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 FinishArgument(frame);
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
@@ -364,14 +365,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         characters += 2; CheckLength();
     }
     private void Add(string text) => Add(text, null);
-    private void Add(string text, FormulaArea? area) { characters = checked(characters + text.Length); CheckLength(); tokens.Add(new(text, false, false, area)); }
+    private void Add(string text, FormulaArea? area) { characters = checked(characters + text.Length); CheckLength(); tokens.Add(new(text, false, false, 0, area)); }
     private void CheckLength() { if (characters > 8192) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
     private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
     private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
     private ReferenceEnd? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
     private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
-    private readonly record struct Token(string Text, bool Before, bool After, FormulaArea? Area);
+    private readonly record struct Token(string Text, bool Before, bool After, int GroupEnd, FormulaArea? Area);
     private readonly record struct Frame(bool Function, int Start, int Separators, bool Union, MappedCall? Mapped);
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
