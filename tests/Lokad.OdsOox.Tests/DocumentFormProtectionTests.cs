@@ -101,7 +101,7 @@ public sealed class DocumentFormProtectionTests
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
         {
-            using var input = TextDocumentConversionTests.Package("<text:section text:name=\"Locked\" text:protected=\"true\"><text:p>keep</text:p></text:section>", "", ""); DocumentSettingsTests.AddSettings(input, Group("configuration-settings", Item("true", "boolean"))); var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            using var input = TextDocumentConversionTests.Package("<table:table><table:table-column/><table:table-row><table:table-cell><text:section text:name=\"Locked\" text:protected=\"true\"><text:p>keep</text:p></text:section></table:table-cell></table:table-row></table:table>", "", ""); DocumentSettingsTests.AddSettings(input, Group("configuration-settings", Item("true", "boolean"))); var sink = new SpreadsheetConversionTests.DiagnosticSink();
             if (policy == UnsupportedContentHandling.Strict)
             { Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => DocumentInsertionBoundaryTests.Convert(input, policy, sink))).Failure); }
             else

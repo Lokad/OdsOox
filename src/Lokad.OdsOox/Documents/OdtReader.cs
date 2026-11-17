@@ -26,6 +26,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
     public DocumentVariables Variables { get; } = new(links, budget, context);
+    public bool HasProtectedSections => layouts.HasProtectedSections;
     private DocumentNote? noteBody;
     private bool commentBody;
     private bool noteMarkerPending;
@@ -80,6 +81,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await using var xml = new XmlPart(stream, budget, context);
             await layouts.PlanAsync(xml).ConfigureAwait(false);
         }
+        formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
         styles.MultipleColumns = layouts.MultipleColumns;
         if (styles.HasListReferences && contentNeeds.Lists)
@@ -763,8 +765,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var display = xml.Reader.GetAttribute("display", OdfPackage.Text);
         if (display is not (null or "true" or "none" or "condition")) { context.Invalid("The section display value is invalid."); }
         if (display is not (null or "true")) { context.Unsupported("Conditional/hidden section display has no mapping; section text is retained visibly."); }
-        if (xml.Reader.GetAttribute("protected", OdfPackage.Text) is { } protection && new OdtListStyleReader(StyleReader(), numbering, context).Boolean(protection))
-        { context.Unsupported("Section protection has no native editing mapping and is omitted."); }
+        if (DocumentLayouts.ReadProtection(xml.Reader, context) && (cellDepth != 0 || stylesDocument || noteBody is not null || commentBody || deletionBody is not null))
+        { context.Unsupported("Section protection inside cells or secondary/historical stories has no native editing mapping and is omitted."); }
         xml.CheckAttributes((OdfPackage.Text, "name"), (OdfPackage.Text, "style-name"), (OdfPackage.Text, "display"), (OdfPackage.Text, "protected"));
         if (bookmark is not null) { await DocumentLinks.WriteBookmarkAsync(writer, bookmark, false).ConfigureAwait(false); }
         var previousSectionDepth = sectionDepth;

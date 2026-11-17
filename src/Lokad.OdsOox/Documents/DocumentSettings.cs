@@ -155,6 +155,17 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
+    public void RequireSectionProtection()
+    {
+        if (protectForm == false)
+        {
+            var part = context.Part; context.Part = "settings.xml";
+            try { context.Unsupported("Protected source sections require native form enforcement; the explicitly disabled document form mode cannot be retained independently."); }
+            finally { context.Part = part; }
+        }
+        protectForm = true; seen |= Property.ProtectForm;
+    }
+
     public async Task WritePropertiesAsync(XmlWriter writer, bool mirrorMargins)
     {
         if (readOnly is { } recommended)

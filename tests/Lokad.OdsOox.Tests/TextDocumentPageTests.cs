@@ -234,7 +234,7 @@ public sealed class TextDocumentPageTests
 
     [Theory]
     [InlineData("<text:section text:name=\"s\" text:display=\"none\"><text:p>cached</text:p></text:section>")]
-    [InlineData("<text:section text:name=\"s\" text:protected=\"true\"><text:p>cached</text:p></text:section>")]
+    [InlineData("<text:section text:name=\"s\" text:protected=\"true\" text:protection-key=\"AA==\"><text:p>cached</text:p></text:section>")]
     [InlineData("<text:section text:name=\"s\"><text:section-source xlink:href=\"https://example.invalid/source.odt\"/><text:p>cached</text:p></text:section>")]
     public async Task UnmappedSectionBehaviorRequiresLossPermissionAndRetainsCachedText(string content)
     {

@@ -98,9 +98,8 @@ internal static class WordSectionWriter
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        // ODF's document form mode leaves unprotected regions editable; DOCX defaults
-        // every native section to protected when its document form mode is enforced.
-        if (formModeDeclared) { await DocxWriter.Value(writer, "formProt", "0").ConfigureAwait(false); }
+        // Every native section needs its own policy when form mode is enforced.
+        if (formModeDeclared) { await DocxWriter.Value(writer, "formProt", section.Protected ? "1" : "0").ConfigureAwait(false); }
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
         if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", section.FirstPage && bindings.First ? "1" : "0").ConfigureAwait(false); }
         if (page.RightGutter) { await DocxWriter.Value(writer, "rtlGutter", "1").ConfigureAwait(false); }

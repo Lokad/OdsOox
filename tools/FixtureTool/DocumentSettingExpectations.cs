@@ -21,6 +21,28 @@ public static class DocumentSettingExpectations
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "protectedParagraphs")
+            {
+                using var stream = (zip.GetEntry(main) ?? throw new InvalidDataException()).Open(); var document = XDocument.Load(stream);
+                var protection = Single(root, "documentProtection"); var enforced = Flag(protection, "enforcement", false); var mode = (string?)protection?.Attribute(w + "edit") ?? "none";
+                var policies = new bool[document.Descendants(w + "p").Count()]; var paragraph = -1; var filled = 0;
+                foreach (var node in document.Descendants())
+                {
+                    if (node.Name == w + "p") { paragraph++; }
+                    if (node.Name != w + "sectPr") { continue; }
+                    var locked = enforced && (mode is "readOnly" or "comments" || mode == "forms" && Flag(Single(node, "formProt"), "val", true));
+                    while (filled <= paragraph) { policies[filled++] = locked; }
+                }
+                while (filled < policies.Length) { policies[filled++] = enforced && mode is "forms" or "readOnly" or "comments"; }
+                if (!policies.SequenceEqual(property.Value.EnumerateArray().Select(v => v.GetBoolean()))) { errors.Add("The effective paragraph editing policies differ."); }
+                continue;
+            }
+            if (property.Name == "sectionProtectionEnds")
+            {
+                var ends = DocumentSections.Read(zip, main, null).Select(s => s.EndParagraph);
+                if (!ends.SequenceEqual(property.Value.EnumerateArray().Select(v => v.GetInt32()))) { errors.Add("The native protection section boundaries differ."); }
+                continue;
+            }
             if (property.Name == "sectionProtection")
             {
                 using var stream = (zip.GetEntry(main) ?? throw new InvalidDataException()).Open();

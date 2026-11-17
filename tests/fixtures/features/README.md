@@ -109,6 +109,7 @@ Names below use the suffix `.odt.xml`.
 | document-deletions | Inactive rich text, paragraph reconstruction, repeated bodies and attribution through live main/settings/styles relationships; separate `document-deletions-expectations.json` |
 | revision-display | Independent markup visibility, retained insertion/deletion history and current text/comments through live settings relationships; separate `revision-display-expectations.json` |
 | form-protection | Form mode, unprotected section policy and stored text checked independently; separate `form-protection-expectations.json` |
+| protected-sections | Editing boundaries and protected/unprotected regions, independently of stored text; separate `protected-sections-expectations.json` |
 | collapsed-borders | Width-based visible edges across style weights, merges, repeats, resets and nesting; independent edge/text intents in `collapsed-borders-expectations.json` |
 | page-gutters | Declared gutters, physical body margins, weighted columns, page defaults and resets; independent geometry/text intents in `page-gutters-expectations.json` |
 | mirrored-pages | Odd/even physical margins and declared gutters; independent geometry/text intents in `mirrored-pages-expectations.json` |

@@ -40,8 +40,8 @@ permission: device-independent layout survives, but its virtual-printer resoluti
 equivalent. `UseOldPrinterMetrics` is a separate legacy setting and remains unsupported.
 Missing settings invent no source policy. Duplicate/malformed mapped settings fail; other settings
 require diagnosed omission. Notes, headers and static variables share the same settings part.
-Form mode is independent of read-only advice and change recording/display. Native sections remain
-explicitly unprotected in this profile; protected source sections still require diagnosed loss.
+Form mode is independent of read-only advice and change recording/display. Protected body sections
+require native form enforcement; an explicitly disabled form mode then requires diagnosed loss.
 `FieldAutoUpdate` requires omission: DOCX's `updateFields` requests refresh on open and does not
 retain Writer's automatic editing policy. Field instructions and saved caches remain independent.
 Native settings retention does not certify identical editor view selection or rendered layout.
@@ -426,8 +426,15 @@ and restore enclosing columns on exit. Continuous/page boundaries attach to exis
 after a table, a one-twip carrier is needed. Final columns can restore without another paragraph.
 Source nesting and future style-driven layout edits are not reconstructed.
 
+Password-free body-section protection retains locked and editable ranges across paragraphs,
+lists, tables and supported column boundaries. Each section's declared/default policy applies to
+its own region, including nested exceptions; adjacent locked regions keep distinct boundaries.
+A terminal locked region stays locked through the document end. Password keys, empty policy ranges
+and protection in cells or secondary/history stories require diagnosed loss. Nested regions can
+split a containing range into multiple native sections; unlocking those fragments is not atomic.
+
 Automatic different-master changes, side-only pages, backgrounds/borders, column separators,
-outer indents, unbalanced columns and protected/conditional/hidden/linked section behavior require
+outer indents, unbalanced columns and conditional/hidden/linked section behavior require
 loss permission. Cached section text survives; external sections are never fetched. Cell column/
 page changes and incompatible boundary combinations require loss. Negative margins become zero with
 warnings; invalid/cyclic/missing references and unrepresentable geometry remain errors.

@@ -1,0 +1,7 @@
+{
+  "license": "MIT; original independent section editing boundaries and stored text.",
+  "documents": {
+    "protection": {"documentSettings":{"editingRestriction":"forms","protectedParagraphs":[false,true,true,false]}},
+    "content": {"paragraphs":["Before.","Locked first.","Locked second.","After."]}
+  }
+}

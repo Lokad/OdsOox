@@ -908,6 +908,13 @@
     "intents": ["history", "content"]
   },
   {
+    "name": "protected-sections",
+    "family": "odt",
+    "source": "tests/fixtures/features/protected-sections.odt.xml",
+    "expectations": "tests/fixtures/features/protected-sections-expectations.json",
+    "intents": ["content", "protection"]
+  },
+  {
     "name": "form-protection",
     "family": "odt",
     "source": "tests/fixtures/features/form-protection.odt.xml",

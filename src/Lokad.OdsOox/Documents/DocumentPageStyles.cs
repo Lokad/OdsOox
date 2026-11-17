@@ -52,6 +52,8 @@ internal sealed record PageGeometry(int Width, int Height, int Left, int Right, 
 internal sealed record NativeSection(PageGeometry Page, DocumentColumns Columns, string Start, int? NumberStart)
 {
     public bool FirstPage { get; init; }
+    public XmlSourcePosition? ProtectionRegion { get; init; }
+    public bool Protected => ProtectionRegion is not null;
 }
 internal sealed record DocumentMaster(string Name, string Layout, string? Next, string Part);
 
