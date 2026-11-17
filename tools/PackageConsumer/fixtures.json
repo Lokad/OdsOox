@@ -908,6 +908,13 @@
     "intents": ["history", "content"]
   },
   {
+    "name": "form-protection",
+    "family": "odt",
+    "source": "tests/fixtures/features/form-protection.odt.xml",
+    "expectations": "tests/fixtures/features/form-protection-expectations.json",
+    "intents": ["content", "protection"]
+  },
+  {
     "name": "revision-display",
     "family": "odt",
     "source": "tests/fixtures/features/revision-display.odt.xml",

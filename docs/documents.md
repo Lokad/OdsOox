@@ -19,6 +19,7 @@ sets to one linked native DOCX settings part:
 | `InBrowseMode` | Web or print view |
 | `ShowRedlineChanges` | Show or hide insertion/deletion and formatting markup; retain history and comment visibility |
 | `LoadReadonly` | Recommend opening read-only; no enforced protection or password is invented |
+| `ProtectForm` | Retain form-protection mode while keeping unprotected sections editable |
 | `EmbedFonts` | Retain the font-embedding policy for a future editor save |
 | `EmbedSystemFonts` | Include or exclude common system fonts independently of the embedding switch |
 | `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |
@@ -39,6 +40,8 @@ permission: device-independent layout survives, but its virtual-printer resoluti
 equivalent. `UseOldPrinterMetrics` is a separate legacy setting and remains unsupported.
 Missing settings invent no source policy. Duplicate/malformed mapped settings fail; other settings
 require diagnosed omission. Notes, headers and static variables share the same settings part.
+Form mode is independent of read-only advice and change recording/display. Native sections remain
+explicitly unprotected in this profile; protected source sections still require diagnosed loss.
 `FieldAutoUpdate` requires omission: DOCX's `updateFields` requests refresh on open and does not
 retain Writer's automatic editing policy. Field instructions and saved caches remain independent.
 Native settings retention does not certify identical editor view selection or rendered layout.

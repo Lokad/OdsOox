@@ -21,6 +21,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private int cellDepth;
     private int sectionDepth;
     private bool stylesDocument;
+    private bool formModeDeclared;
     public DocumentNotes Notes { get; } = new(budget, context);
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
@@ -30,8 +31,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private bool noteMarkerPending;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
-    public async Task ReadStylesAsync(bool? configuredRelativeTabs)
+    public async Task ReadStylesAsync(bool? configuredRelativeTabs, bool configuredFormMode)
     {
+        formModeDeclared = configuredFormMode;
         if (package.Contains("styles.xml")) { await ReadStylePartAsync("styles.xml", true).ConfigureAwait(false); }
         await ReadStylePartAsync("content.xml", false).ConfigureAwait(false);
         var stylePart = context.Part;
@@ -177,11 +179,12 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
         }
-        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, context).ConfigureAwait(false); }
-        else if (Notes.Any)
+        if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context).ConfigureAwait(false); }
+        else if (Notes.Any || formModeDeclared)
         {
             await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
             await Notes.WritePropertiesAsync(writer).ConfigureAwait(false);
+            if (formModeDeclared) { await DocxWriter.Value(writer, "formProt", "0").ConfigureAwait(false); }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
     }
@@ -386,7 +389,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
             pageBreak,
-            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, context),
+            end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context),
             xml.Is(OdfPackage.Text, "h"));
         var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
@@ -741,7 +744,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await DocxWriter.Attribute(writer, "line", "1").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "lineRule", "exact").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
-        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, context).ConfigureAwait(false); }
+        if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, budget, context);
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);

@@ -1,0 +1,7 @@
+{
+  "license": "MIT; original form mode, unprotected sections and independent stored text.",
+  "documents": {
+    "protection": {"documentSettings":{"editingRestriction":"forms","sectionProtection":[false],"readOnlyRecommended":false}},
+    "content": {"paragraphs":["Protected body.","Editable after protection is removed."]}
+  }
+}

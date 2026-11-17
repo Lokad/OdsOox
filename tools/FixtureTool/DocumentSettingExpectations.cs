@@ -21,6 +21,21 @@ public static class DocumentSettingExpectations
         if (root?.Name != w + "settings") { errors.Add("The live document settings root is invalid."); return errors; }
         foreach (var property in intent.EnumerateObject())
         {
+            if (property.Name == "sectionProtection")
+            {
+                using var stream = (zip.GetEntry(main) ?? throw new InvalidDataException()).Open();
+                var document = XDocument.Load(stream); var sections = document.Descendants(w + "sectPr").ToArray();
+                var values = sections.Length == 0 ? [true] : sections.Select(s => Flag(Single(s, "formProt"), "val", true)).ToArray();
+                if (!values.SequenceEqual(property.Value.EnumerateArray().Select(v => v.GetBoolean()))) { errors.Add("The native section protection policies differ."); }
+                continue;
+            }
+            if (property.Name == "editingRestriction")
+            {
+                var node = Single(root, "documentProtection");
+                var mode = Flag(node, "enforcement", false) ? (string?)node?.Attribute(w + "edit") ?? "none" : "none";
+                if (mode != property.Value.GetString()) { errors.Add("The enforced document editing restriction differs."); }
+                continue;
+            }
             if (property.Name == "compatibilityMode")
             {
                 var value = (string?)CompatibilitySetting("compatibilityMode")?.Attribute(w + "val") ?? "12";

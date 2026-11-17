@@ -10,11 +10,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
     private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
     private bool? punctuationKerning;
-    private bool? showChanges;
+    private bool? showChanges, protectForm;
     private bool? embedFonts, embedSystemFonts;
     private string? characterCompression;
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
+    public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool Any => (seen & ~Property.RelativeTabs) != Property.None;
@@ -63,6 +64,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.View, "InBrowseMode") => Property.Browse,
                     (Group.View, "ShowRedlineChanges") => Property.ShowChanges,
                     (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
+                    (Group.Configuration, "ProtectForm") => Property.ProtectForm,
                     (Group.Configuration, "AddExternalLeading") => Property.ExternalLeading,
                     (Group.Configuration, "MsWordUlTrailSpace") => Property.UnderlineTrailingSpace,
                     (Group.Configuration, "DoNotJustifyLinesWithManualBreak") => Property.ManualBreak,
@@ -116,6 +118,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 {
                     case Property.Browse: browse = value; break;
                     case Property.ReadOnly: readOnly = value; break;
+                    case Property.ProtectForm: protectForm = value; break;
                     case Property.ExternalLeading: externalLeading = value; break;
                     case Property.UnderlineTrailingSpace: underlineTrailingSpace = value; break;
                     case Property.ManualBreak: manualBreak = value; break;
@@ -140,6 +143,15 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await DocxWriter.Start(writer, "revisionView").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "insDel", show ? "1" : "0").ConfigureAwait(false);
         await DocxWriter.Attribute(writer, "formatting", show ? "1" : "0").ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public async Task WriteProtectionAsync(XmlWriter writer)
+    {
+        if (protectForm is not { } protect) { return; }
+        await DocxWriter.Start(writer, "documentProtection").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "edit", "forms").ConfigureAwait(false);
+        await DocxWriter.Attribute(writer, "enforcement", protect ? "1" : "0").ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -204,5 +216,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
         BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
-        EmbedFonts = 16384, EmbedSystemFonts = 32768 }
+        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536 }
 }

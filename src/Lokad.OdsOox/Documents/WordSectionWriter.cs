@@ -6,7 +6,7 @@ namespace Lokad.OdsOox;
 
 internal static class WordSectionWriter
 {
-    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, NativeSection section, DocumentNotes notes, DocumentLineNumbering? lineNumbers, bool mirrorMargins, bool formModeDeclared, ConversionContext context)
     {
         var page = section.Page;
         await DocxWriter.Start(writer, "sectPr").ConfigureAwait(false);
@@ -98,6 +98,9 @@ internal static class WordSectionWriter
             }
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        // ODF's document form mode leaves unprotected regions editable; DOCX defaults
+        // every native section to protected when its document form mode is enforced.
+        if (formModeDeclared) { await DocxWriter.Value(writer, "formProt", "0").ConfigureAwait(false); }
         if (page.Vertical is { } vertical) { await DocxWriter.Value(writer, "vAlign", vertical).ConfigureAwait(false); }
         if (bindings is not null && section.Start != "continuous") { await DocxWriter.Value(writer, "titlePg", section.FirstPage && bindings.First ? "1" : "0").ConfigureAwait(false); }
         if (page.RightGutter) { await DocxWriter.Value(writer, "rtlGutter", "1").ConfigureAwait(false); }
