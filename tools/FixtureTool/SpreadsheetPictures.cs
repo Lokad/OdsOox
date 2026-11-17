@@ -11,7 +11,7 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class SpreadsheetPictures
 {
     private sealed record Picture(string Name, string? Title, string? Description, string Anchor, string ImageSha256,
-        bool FlipHorizontal, bool FlipVertical, decimal Opacity, long[] Start, long[] End, long[] Position, long[] Extent, PicturePart? Fallback);
+        bool FlipHorizontal, bool FlipVertical, decimal Opacity, long[] Start, long[] End, long[] Position, long[] Extent, PicturePart? Fallback, XElement Drawing);
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
@@ -57,13 +57,14 @@ public static class SpreadsheetPictures
                 var position = anchor.Element(x + "pos") ?? transform?.Element(a + "off");
                 actual.Add(new((string?)props?.Attribute("name") ?? "", (string?)props?.Attribute("title"), (string?)props?.Attribute("descr"), mode,
                     binding.Primary.Sha256, Flag(transform, "flipH"), Flag(transform, "flipV"), NativeImageOpacity.Read(blip, errors),
-                    Marker(anchor.Element(x + "from")), Marker(anchor.Element(x + "to")), Pair(position, "x", "y"), Pair(extent, "cx", "cy"), binding.Fallback));
+                    Marker(anchor.Element(x + "from")), Marker(anchor.Element(x + "to")), Pair(position, "x", "y"), Pair(extent, "cx", "cy"), binding.Fallback, pic));
             }
             var wanted = spec.GetProperty("placements").EnumerateArray().ToArray();
             Require(actual.Count == wanted.Length, "Picture placement count differs.");
             for (var i = 0; i < Math.Min(actual.Count, wanted.Length); i++)
             {
                 var p = actual[i]; var e = wanted[i];
+                if (e.TryGetProperty("shadow", out var shadow)) { errors.AddRange(NativeDrawingShadow.Check(p.Drawing, shadow)); }
                 Require(p.Name == e.GetProperty("name").GetString() && p.Title == e.GetProperty("title").GetString()
                     && p.Description == e.GetProperty("description").GetString(), "Picture name/title/description differs.");
                 Require(p.Anchor == e.GetProperty("anchor").GetString(), "Picture move/resize policy differs.");

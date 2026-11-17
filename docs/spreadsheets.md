@@ -384,11 +384,13 @@ Cell text, notes and print headers/footers still diagnose unmapped paragraph dir
 Excel and Calc source importers can ignore graphic modes. Calc does not fully render Mongolian
 shape text and can discard horizontal column direction when importing native drawings.
 
-Shape shadows preserve inherited visibility, RGB, opacity and signed page offsets, including
+Shape and picture shadows preserve inherited visibility, RGB, opacity and signed page offsets, including
 hidden resets and mirrored lines. Native polar offsets quantize distance to EMUs and direction to
 1/60000 degree; resizing keeps the physical offset. Visible shadows require a resolved color and
 both offsets. Hidden shadows emit no effect; inactive parameters are not retained for later toggling.
-Opacity follows the fill's 0.001% precision bound. Image/note shadows and blur remain unmapped.
+Opacity follows the fill's 0.001% precision bound and stays independent of image opacity/pixel alpha.
+Note shadows and blur remain unmapped. Source importers can render mirrored picture shadows with
+different offsets despite reporting the same parameters; native page-vector policy stays explicit.
 
 Polygons, polylines and SVG paths retain editable contours and view-box scaling. Paths support
 absolute/relative moves, lines, horizontal/vertical segments, cubic/quadratic curves, smooth

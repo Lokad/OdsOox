@@ -23,6 +23,17 @@ internal sealed record SpreadsheetShapeFormat
     public long? Top { get; init; }
     public long? Bottom { get; init; }
 
+    public SpreadsheetShadow? ReadShadow(ConversionContext context)
+    {
+        if (ShadowVisible != true) { return null; }
+        if (ShadowColor is null || ShadowX is null || ShadowY is null)
+        {
+            context.Unsupported("A visible drawing shadow requires an explicit or inherited color and both offsets; the incomplete shadow is omitted.");
+            return null;
+        }
+        return new(ShadowColor, ShadowOpacity ?? 100000, ShadowX.Value, ShadowY.Value);
+    }
+
     public SpreadsheetShapeFormat Overlay(SpreadsheetShapeFormat child)
     {
         if (child == Empty) { return this; }

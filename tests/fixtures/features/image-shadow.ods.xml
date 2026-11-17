@@ -1,0 +1,142 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.4">
+  <office:font-face-decls>
+    <style:font-face style:name="Face" svg:font-family="DejaVu Sans" />
+  </office:font-face-decls>
+  <office:automatic-styles>
+    <style:style style:name="ZeroOpacity" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-opacity="0%" />
+    </style:style>
+    <style:style style:name="Negative" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="-3pt" draw:shadow-offset-y="-4pt" draw:shadow-opacity="100%" />
+    </style:style>
+    <style:style style:name="Horizontal" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="-5pt" draw:shadow-offset-y="0pt" draw:shadow-color="#804020" />
+    </style:style>
+    <style:style style:name="Vertical" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="0pt" draw:shadow-offset-y="-5pt" />
+    </style:style>
+    <style:style style:name="Unfilled" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" />
+    </style:style>
+    <style:style style:name="Transparent" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:opacity="40%" draw:shadow-opacity="70%" />
+    </style:style>
+    <style:style style:name="Line" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" svg:stroke-width="3pt" draw:shadow-opacity="100%" />
+    </style:style>
+    <style:style style:name="ZeroOffset" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="0pt" draw:shadow-offset-y="0pt" />
+    </style:style>
+    <style:style style:name="Oblique" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="5.5pt" draw:shadow-offset-y="-2.5pt" draw:shadow-opacity="12.345%" />
+    </style:style>
+    <style:style style:name="Same" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-color="#804020" draw:shadow-opacity="25%" draw:shadow-offset-x="-3pt" />
+    </style:style>
+    <style:style style:name="Columns" style:family="table-column">
+      <style:table-column-properties style:column-width="0.8cm" />
+    </style:style>
+    <style:style style:name="Rows" style:family="table-row">
+      <style:table-row-properties style:row-height="0.5cm" />
+    </style:style>
+    <style:style style:name="Table" style:family="table" style:master-page-name="Default">
+      <style:table-properties table:display="true" />
+    </style:style>
+    <style:style style:name="Image" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" draw:image-opacity="100%" />
+    </style:style>
+    <style:style style:name="ImageAlpha" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" draw:image-opacity="40%" />
+    </style:style>
+    <style:style style:name="ImageFlip" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" style:mirror="horizontal vertical" />
+    </style:style>
+    <style:style style:name="ImageHidden" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" draw:shadow="hidden" />
+    </style:style>
+    <style:style style:name="ImageNone" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" draw:shadow-opacity="0%" />
+    </style:style>
+    <style:style style:name="ImageNegative" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" draw:shadow-offset-x="-3pt" draw:shadow-offset-y="-4pt" />
+    </style:style>
+    <style:style style:name="ImageFraction" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:fill="none" draw:stroke="none" draw:shadow-opacity="12.345%" />
+    </style:style>
+    <style:style style:name="ImageTransparent" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:image-opacity="0%" draw:fill="none" draw:stroke="none" />
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Shapes" table:style-name="Table" table:print-ranges="Shapes.A1:Shapes.S48">
+        <table:shapes>
+          <draw:frame draw:name="Jpeg" draw:style-name="Image" svg:x="1cm" svg:y="1.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="AlphaPixels" draw:style-name="Image" svg:x="9cm" svg:y="1.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="GlobalOpacity" draw:style-name="ImageAlpha" svg:x="1cm" svg:y="4.5cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="Mirrored" draw:style-name="ImageFlip" svg:x="9cm" svg:y="4.5cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="Hidden" draw:style-name="ImageHidden" svg:x="1cm" svg:y="8.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="ZeroShadow" draw:style-name="ImageNone" svg:x="9cm" svg:y="8.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="Negative" draw:style-name="ImageNegative" svg:x="1cm" svg:y="11.5cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="Fraction" draw:style-name="ImageFraction" svg:x="9cm" svg:y="11.5cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="Svg" draw:style-name="Image" svg:x="1cm" svg:y="15.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/vector.svg" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="SvgAlpha" draw:style-name="ImageAlpha" svg:x="9cm" svg:y="15.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/vector.svg" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="TransparentImage" draw:style-name="ImageTransparent" svg:x="1cm" svg:y="18.5cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+        </table:shapes>
+        <table:table-column table:number-columns-repeated="19" table:style-name="Columns" />
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <text:p>Original Shapes</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42.125" />
+        </table:table-row>
+        <table:table-row table:style-name="Rows" table:number-rows-repeated="47">
+          <table:table-cell />
+        </table:table-row>
+      </table:table>
+      <table:table table:name="Later" table:style-name="Table" table:print-ranges="Later.A1:Later.S48">
+        <table:shapes>
+          <draw:frame draw:name="LaterJpeg" draw:style-name="Image" svg:x="1cm" svg:y="1.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple" />
+          </draw:frame>
+          <draw:frame draw:name="LaterAlpha" draw:style-name="ImageAlpha" svg:x="9cm" svg:y="1.0cm" svg:width="5cm" svg:height="2cm">
+            <draw:image xlink:href="Pictures/alpha.png" xlink:type="simple" />
+          </draw:frame>
+        </table:shapes>
+        <table:table-column table:number-columns-repeated="19" table:style-name="Columns" />
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <text:p>Original Later</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42.125" />
+        </table:table-row>
+        <table:table-row table:style-name="Rows" table:number-rows-repeated="47">
+          <table:table-cell />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

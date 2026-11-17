@@ -77,28 +77,7 @@ public static class SpreadsheetShapes
                 Require(nodes.Length <= 1 && (nodes.Length == 0 ? "round" : nodes[0].Name.LocalName) == join.GetString(), "The shape line join differs.");
                 if (join.GetString() == "miter") { Require(nodes.Length == 1 && Number(nodes[0], "lim") == 400000, "The shape miter limit differs."); }
             }
-            if (e.TryGetProperty("shadow", out var shadow))
-            {
-                var effects = props?.Element(a + "effectLst"); var nativeShadow = effects?.Element(a + "outerShdw");
-                Require(props?.Element(a + "effectDag") is null, "A shape shadow has an unqualified effect graph.");
-                var styleEffect = shape.Element(x + "style")?.Element(a + "effectRef");
-                Require(styleEffect is null || Number(styleEffect, "idx") == 0, "A shape shadow depends on an unqualified live effect-style binding.");
-                if (shadow.ValueKind == JsonValueKind.Null)
-                { Require(effects is null || !effects.Elements().Any(), "A hidden shape shadow is visible."); }
-                else
-                {
-                    Require(nativeShadow is not null && effects?.Elements().Count() == 1, "The shape shadow effect is missing or duplicated.");
-                    var angle = Number(nativeShadow, "dir") * Math.PI / 10800000;
-                    var distance = Number(nativeShadow, "dist");
-                    Require(Math.Abs(distance * Math.Cos(angle) - shadow.GetProperty("x").GetDouble()) <= 1
-                        && Math.Abs(distance * Math.Sin(angle) - shadow.GetProperty("y").GetDouble()) <= 1, "Shape shadow Cartesian offsets differ.");
-                    Require(Number(nativeShadow, "blurRad") == 0 && !Flag(nativeShadow, "rotWithShape")
-                        && nativeShadow?.Attribute("rotWithShape") is not null, "The shape shadow blur or page-vector policy differs.");
-                    Require(new[] { "sx", "sy" }.All(n => nativeShadow?.Attribute(n) is null || (string?)nativeShadow.Attribute(n) is "100000" or "100%")
-                        && new[] { "kx", "ky" }.All(n => nativeShadow?.Attribute(n) is null || Number(nativeShadow, n) == 0), "The shape shadow is scaled or skewed.");
-                    Require(Color(nativeShadow) == (shadow.GetProperty("color").GetString(), shadow.GetProperty("opacity").GetDecimal()), "Shape shadow color/opacity differs.");
-                }
-            }
+            if (e.TryGetProperty("shadow", out var shadow)) { errors.AddRange(NativeDrawingShadow.Check(shape, shadow)); }
             var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
             if (e.TryGetProperty("wrap", out var wrap))
             { Require(((string?)bodyPr?.Attribute("wrap") ?? "square") == wrap.GetString(), "Shape text wrapping differs."); }

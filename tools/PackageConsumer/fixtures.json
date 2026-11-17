@@ -86,6 +86,13 @@
     "intents": ["geometry", "geometry-later", "content", "content-later"]
   },
   {
+    "name": "image-shadow",
+    "family": "ods",
+    "source": "tests/fixtures/features/image-shadow.ods.xml",
+    "expectations": "tests/fixtures/features/image-shadow-expectations.json",
+    "intents": ["pictures", "content", "later"]
+  },
+  {
     "name": "date-style",
     "family": "ods",
     "source": "tests/fixtures/features/conformant/date-style.ods.xml",

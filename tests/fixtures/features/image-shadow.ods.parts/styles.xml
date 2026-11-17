@@ -1,0 +1,33 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.4">
+  <office:font-face-decls>
+    <style:font-face style:name="Face" svg:font-family="DejaVu Sans" />
+  </office:font-face-decls>
+  <office:styles>
+    <style:default-style style:family="graphic">
+      <style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-color="#112233" svg:stroke-width="1pt" fo:padding="0cm" fo:wrap-option="no-wrap" draw:shadow="hidden" draw:shadow-color="#336699" draw:shadow-offset-x="1pt" draw:shadow-offset-y="1pt" />
+      <style:text-properties style:font-name="Face" fo:font-size="10pt" fo:color="#112233" />
+    </style:default-style>
+    <style:style style:name="Visible" style:family="graphic">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#DDEEFF" draw:shadow="visible" draw:shadow-color="#204060" draw:shadow-opacity="75%" draw:shadow-offset-x="3pt" draw:shadow-offset-y="4pt" />
+    </style:style>
+    <style:style style:name="Inherited" style:family="graphic" style:parent-style-name="Visible" />
+    <style:style style:name="Hidden" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow="hidden" />
+    </style:style>
+    <style:style style:name="Restored" style:family="graphic" style:parent-style-name="Hidden">
+      <style:graphic-properties draw:shadow="visible" />
+    </style:style>
+    <style:style style:name="Same" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-color="#804020" />
+    </style:style>
+  </office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="Page">
+      <style:page-layout-properties fo:page-width="21cm" fo:page-height="29.7cm" fo:margin="1cm" style:print-orientation="portrait" />
+    </style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="Default" style:page-layout-name="Page" />
+  </office:master-styles>
+</office:document-styles>

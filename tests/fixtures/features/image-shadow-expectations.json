@@ -1,0 +1,370 @@
+{
+  "license": "MIT; original JPEG, encoded-alpha PNG and SVG assets, picture geometry/opacity and independent physical shadow vectors. Shadow parameters are separate from encoded pixel alpha and original cells.",
+  "spreadsheets": {
+    "pictures": {
+      "pictures": {
+        "media": [
+          {
+            "type": "image/png",
+            "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D"
+          },
+          {
+            "type": "image/jpeg",
+            "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106"
+          },
+          {
+            "type": "image/svg+xml",
+            "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3"
+          }
+        ],
+        "sheets": [
+          {
+            "sheet": "Shapes",
+            "placements": [
+              {
+                "name": "Jpeg",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  360000,
+                  360000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "AlphaPixels",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  3240000,
+                  360000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "GlobalOpacity",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 40000,
+                "position": [
+                  360000,
+                  1620000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "Mirrored",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": true,
+                "flipVertical": true,
+                "opacity": 100000,
+                "position": [
+                  3240000,
+                  1620000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "Hidden",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  360000,
+                  2880000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": null
+              },
+              {
+                "name": "ZeroShadow",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  3240000,
+                  2880000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 0
+                }
+              },
+              {
+                "name": "Negative",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  360000,
+                  4140000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": -38100,
+                  "y": -50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "Fraction",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  3240000,
+                  4140000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 12345
+                }
+              },
+              {
+                "name": "Svg",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  360000,
+                  5400000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "SvgAlpha",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 40000,
+                "position": [
+                  3240000,
+                  5400000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "TransparentImage",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 0,
+                "position": [
+                  360000,
+                  6660000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              }
+            ]
+          },
+          {
+            "sheet": "Later",
+            "placements": [
+              {
+                "name": "LaterJpeg",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 100000,
+                "position": [
+                  360000,
+                  360000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              },
+              {
+                "name": "LaterAlpha",
+                "title": null,
+                "description": null,
+                "anchor": "absolute",
+                "imageSha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+                "flipHorizontal": false,
+                "flipVertical": false,
+                "opacity": 40000,
+                "position": [
+                  3240000,
+                  360000
+                ],
+                "extent": [
+                  1800000,
+                  720000
+                ],
+                "shadow": {
+                  "x": 38100,
+                  "y": 50800,
+                  "color": "204060",
+                  "opacity": 75000
+                }
+              }
+            ]
+          }
+        ]
+      }
+    },
+    "content": {
+      "sheet": "Shapes",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Original Shapes"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        }
+      }
+    },
+    "later": {
+      "sheet": "Later",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Original Later"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        }
+      }
+    }
+  }
+}

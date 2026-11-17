@@ -132,8 +132,6 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         { context.Unsupported("Graphic fill or stroke on an image frame has no qualified mapping; the original image is retained."); }
         if (style.Shape.StrokeJoin is not null || style.Shape.StrokeCap is not null)
         { context.Unsupported("Graphic stroke caps and joins on an image frame have no qualified mapping; the original image is retained."); }
-        if (style.Shape.ShadowVisible == true)
-        { context.Unsupported("A shadow on an image frame has no qualified mapping; the original image is retained without its shadow."); }
         var representations = new ImageRepresentations();
         var depth = r.Depth;
         if (!r.IsEmptyElement)
@@ -190,7 +188,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         var intrinsicX = metrics.Width * 914400m / metrics.DpiX; var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        pictures.Add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000), name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+        pictures.Add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000) { Shadow = style.Shape.ReadShadow(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
             style.PictureFlipHorizontal == true, style.PictureFlipVertical == true), columns, rows);
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
@@ -273,11 +271,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
-            if (format.ShadowVisible == true && (format.ShadowColor is null || format.ShadowX is null || format.ShadowY is null))
-            {
-                context.Unsupported("A visible shape shadow requires an explicit or inherited color and both offsets; the incomplete shadow is omitted.");
-                format = format with { ShadowVisible = false };
-            }
+            var shadow = format.ReadShadow(context);
             var preset = source switch { "rect" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)
@@ -309,7 +303,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
             pictures.Add(new(new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
                 {
-                    Path = path, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
+                    Shadow = shadow, Path = path, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
                     DefaultAlignment = paragraphs.Count == 0 && defaultDirection is not null
                         ? declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal ?? "start" : null
                 }, name, title, description, start, end, x, y,
