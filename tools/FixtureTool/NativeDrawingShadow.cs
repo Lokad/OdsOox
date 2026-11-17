@@ -9,7 +9,7 @@ internal static class NativeDrawingShadow
 {
     public static IReadOnlyList<string> Check(XElement drawing, JsonElement shadow)
     {
-        XNamespace x = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace x = drawing.Name.Namespace, a = "http://schemas.openxmlformats.org/drawingml/2006/main";
         var errors = new List<string>(); var props = drawing.Element(x + "spPr"); var effects = props?.Element(a + "effectLst"); var native = effects?.Element(a + "outerShdw");
         Require(props?.Element(a + "effectDag") is null, "A shape shadow has an unqualified effect graph.");
         var style = drawing.Element(x + "style")?.Element(a + "effectRef");

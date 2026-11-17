@@ -80,6 +80,7 @@ public static class ContentExpectations
             Feature("variableFields", _ => VariableExpectations.Check(packagePath, intent));
             Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
             Feature("images", _ => DocumentPictures.Check(packagePath, intent));
+            Feature("pictureShadows", _ => DocumentPictures.CheckShadows(packagePath, intent));
             Feature("themePalette", value => ThemePaletteExpectations.Check(packagePath, value));
             Feature("labels", value => DocumentNumbering.Labels(packagePath).SequenceEqual(value.EnumerateArray().Select(l => l.GetString()))
                 ? [] : ["Native list labels/counters/levels differ."]);

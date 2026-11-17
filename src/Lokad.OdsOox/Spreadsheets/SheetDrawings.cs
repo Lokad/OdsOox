@@ -5,10 +5,9 @@ internal readonly record struct DrawingMarker(int Column, int Row, long X, long 
     public bool AbsoluteColumn { get; init; }
     public bool AbsoluteRow { get; init; }
 }
-internal sealed record SpreadsheetShadow(string Color, int Opacity, long X, long Y);
 internal abstract record SpreadsheetDrawingContent
 {
-    public SpreadsheetShadow? Shadow { get; init; }
+    public DrawingShadow? Shadow { get; init; }
 }
 internal sealed record SpreadsheetImageContent(ImageContent Image, int Opacity) : SpreadsheetDrawingContent;
 internal sealed record SpreadsheetDrawing(SpreadsheetDrawingContent Content, string Name, string? Title, string? Description,

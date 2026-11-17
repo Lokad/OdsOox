@@ -66,7 +66,7 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
             }
         }
         comments.Add(new(author ?? "", text.RetainText(), text.RetainRuns(), visible, x, y, width, height, alignment ?? "Left")
-        { Shadow = graphic.Shape.ReadShadow(context) }, column, row, columns, rows);
+        { Shadow = graphic.Shape.Shadow.Resolve(context) }, column, row, columns, rows);
 
         decimal? Length(string name, bool negative)
         {

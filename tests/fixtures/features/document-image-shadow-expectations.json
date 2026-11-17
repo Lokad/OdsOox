@@ -1,0 +1,631 @@
+{
+  "license": "MIT; original encoded pictures, authored shadows and independent body/story geometry/text. Shadow vectors and opacity are independent from image opacity and pixel alpha.",
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "Inherited ",
+        "Alpha ",
+        "Restored ",
+        "Negative ",
+        "Fraction ",
+        "ZeroShadow ",
+        "ZeroImage ",
+        "Hidden ",
+        "Mirrored ",
+        "Vector ",
+        "Opaque ",
+        "Float",
+        "Shared ",
+        "Repeated ",
+        "Repeated ",
+        "Repeated ",
+        "Repeated ",
+        "End"
+      ],
+      "images": [
+        {
+          "paragraph": 0,
+          "offset": 10,
+          "inline": true,
+          "name": "Inherited",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 1,
+          "offset": 6,
+          "inline": true,
+          "name": "Alpha",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/png",
+          "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 2,
+          "offset": 9,
+          "inline": true,
+          "name": "Restored",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/png",
+          "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 3,
+          "offset": 9,
+          "inline": true,
+          "name": "Negative",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 4,
+          "offset": 9,
+          "inline": true,
+          "name": "Fraction",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/png",
+          "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 5,
+          "offset": 11,
+          "inline": true,
+          "name": "ZeroShadow",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/png",
+          "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 6,
+          "offset": 10,
+          "inline": true,
+          "name": "ZeroImage",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/png",
+          "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D",
+          "opacity": 0,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 7,
+          "offset": 7,
+          "inline": true,
+          "name": "Hidden",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 8,
+          "offset": 9,
+          "inline": true,
+          "name": "Mirrored",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": true,
+          "flipVertical": true
+        },
+        {
+          "paragraph": 9,
+          "offset": 7,
+          "inline": true,
+          "name": "Vector",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false,
+          "fallback": {
+            "media": "image/png",
+            "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D"
+          }
+        },
+        {
+          "paragraph": 10,
+          "offset": 7,
+          "inline": true,
+          "name": "Opaque",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 11,
+          "offset": 5,
+          "inline": false,
+          "name": "Float",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false,
+          "horizontalReference": "page",
+          "horizontalPosition": "5461000",
+          "verticalReference": "page",
+          "verticalPosition": "7747000",
+          "wrap": "wrapNone",
+          "zOrder": 4,
+          "layoutInCell": true
+        },
+        {
+          "paragraph": 12,
+          "offset": 7,
+          "inline": true,
+          "name": "Shared",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 13,
+          "offset": 9,
+          "inline": true,
+          "name": "Repeated",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 14,
+          "offset": 9,
+          "inline": true,
+          "name": "Repeated",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 15,
+          "offset": 9,
+          "inline": true,
+          "name": "Repeated",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        },
+        {
+          "paragraph": 16,
+          "offset": 9,
+          "inline": true,
+          "name": "Repeated",
+          "width": 914400,
+          "height": 457200,
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+          "opacity": 100000,
+          "flipHorizontal": false,
+          "flipVertical": false
+        }
+      ],
+      "imageParts": [
+        {
+          "media": "image/jpeg",
+          "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106"
+        },
+        {
+          "media": "image/png",
+          "sha256": "77A97F390F71C48A268EB98C6DDF8430FF2DE4DD5E8F168547B86BED5A8A153D"
+        },
+        {
+          "media": "image/svg+xml",
+          "sha256": "83EDAB9D1DE28731C532C3B3DDB10DFE6E90A7258861E7E18B4E1DCF86D449D3"
+        }
+      ]
+    },
+    "shadows": {
+      "pictureShadows": [
+        {
+          "name": "Inherited",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Alpha",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Restored",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Negative",
+          "shadow": {
+            "x": -38100,
+            "y": -50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            38100,
+            50800,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Fraction",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 12345
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "ZeroShadow",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 0
+          },
+          "effectExtent": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "ZeroImage",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Hidden",
+          "shadow": null,
+          "effectExtent": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Mirrored",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Vector",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Opaque",
+          "shadow": {
+            "x": 12700,
+            "y": -25400,
+            "color": "56789A",
+            "opacity": 100000
+          },
+          "effectExtent": [
+            0,
+            25400,
+            12700,
+            0
+          ]
+        },
+        {
+          "name": "Float",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Shared",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "112233",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Repeated",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Repeated",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Repeated",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        },
+        {
+          "name": "Repeated",
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          },
+          "effectExtent": [
+            0,
+            0,
+            38100,
+            50800
+          ]
+        }
+      ]
+    },
+    "header": {
+      "evenAndOddHeaders": false,
+      "headerFooterParts": [
+        {
+          "key": "h",
+          "footer": false,
+          "paragraphs": [
+            "Header "
+          ],
+          "images": [
+            {
+              "paragraph": 0,
+              "offset": 7,
+              "inline": true,
+              "name": "Header",
+              "width": 457200,
+              "height": 228600,
+              "media": "image/jpeg",
+              "sha256": "51EACEE0AEA2BAFAF450252185FD8AB643B0E201A0BDBC61AAFC7F340E8D7106",
+              "opacity": 100000,
+              "flipHorizontal": false,
+              "flipVertical": false
+            }
+          ]
+        },
+        {
+          "key": "none",
+          "footer": true,
+          "paragraphs": [
+            ""
+          ]
+        }
+      ],
+      "headerFooterSections": [
+        {
+          "endParagraph": 17,
+          "firstPage": false,
+          "header": [
+            "h",
+            "h",
+            "h"
+          ],
+          "footer": [
+            "none",
+            "none",
+            "none"
+          ]
+        }
+      ]
+    },
+    "header-shadows": {
+      "evenAndOddHeaders": false,
+      "headerFooterParts": [
+        {
+          "key": "h",
+          "footer": false,
+          "paragraphs": [
+            "Header "
+          ],
+          "pictureShadows": [
+            {
+              "name": "Header",
+              "shadow": {
+                "x": 25400,
+                "y": -38100,
+                "color": "663399",
+                "opacity": 80000
+              },
+              "effectExtent": [
+                0,
+                38100,
+                25400,
+                0
+              ]
+            }
+          ]
+        },
+        {
+          "key": "none",
+          "footer": true,
+          "paragraphs": [
+            ""
+          ]
+        }
+      ],
+      "headerFooterSections": [
+        {
+          "endParagraph": 17,
+          "firstPage": false,
+          "header": [
+            "h",
+            "h",
+            "h"
+          ],
+          "footer": [
+            "none",
+            "none",
+            "none"
+          ]
+        }
+      ]
+    }
+  }
+}

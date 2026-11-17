@@ -8,7 +8,7 @@ internal static class WordImageWriter
     public const string Wp = "http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing";
     public const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     public const string Pic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
-    public static async Task WriteAsync(XmlWriter writer, ImageFrame frame, string? click, WordHyperlink? link)
+    public static async Task WriteAsync(XmlWriter writer, ImageFrame frame, string? click, WordHyperlink? link, ConversionContext context)
     {
         var format = frame.Format;
         await DocxWriter.Start(writer, "drawing").ConfigureAwait(false);
@@ -31,7 +31,11 @@ internal static class WordImageWriter
         await Start("wp", "extent", Wp).ConfigureAwait(false);
         await Attr("cx", frame.Width).ConfigureAwait(false); await Attr("cy", frame.Height).ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("wp", "effectExtent", Wp).ConfigureAwait(false);
-        foreach (var side in new[] { "l", "t", "r", "b" }) { await Attr(side, 0).ConfigureAwait(false); }
+        // Reserve the geometric effect box without decoding image alpha/ink bounds.
+        var effect = frame.Shadow is { Opacity: > 0 } && format.ImageOpacity != 0 ? frame.Shadow : null;
+        foreach (var (side, extent) in new[] { ("l", Math.Max(0L, -(effect?.X ?? 0))), ("t", Math.Max(0L, -(effect?.Y ?? 0))),
+            ("r", Math.Max(0L, effect?.X ?? 0)), ("b", Math.Max(0L, effect?.Y ?? 0)) })
+        { await Attr(side, extent).ConfigureAwait(false); }
         await End().ConfigureAwait(false);
         if (!frame.Inline)
         {
@@ -72,11 +76,12 @@ internal static class WordImageWriter
         await Start("a", "off", A).ConfigureAwait(false); await Attr("x", 0).ConfigureAwait(false); await Attr("y", 0).ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("a", "ext", A).ConfigureAwait(false); await Attr("cx", frame.Width).ConfigureAwait(false); await Attr("cy", frame.Height).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start("a", "prstGeom", A).ConfigureAwait(false); await TextAttr("prst", "rect").ConfigureAwait(false); await Start("a", "avLst", A).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        await DrawingShadowWriter.WriteAsync(writer, frame.Shadow, context).ConfigureAwait(false);
         await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
 
         Task Start(string prefix, string name, string ns) => writer.WriteStartElementAsync(prefix, name, ns);
         Task End() => writer.WriteEndElementAsync();
-        Task Attr(string name, int value) => TextAttr(name, value.ToString(CultureInfo.InvariantCulture));
+        Task Attr(string name, long value) => TextAttr(name, value.ToString(CultureInfo.InvariantCulture));
         Task TextAttr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
         async Task Position(string element, string relative, string? align, int offset, string physical)
         {

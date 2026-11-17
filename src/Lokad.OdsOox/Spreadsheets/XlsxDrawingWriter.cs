@@ -46,7 +46,7 @@ internal static class XlsxDrawingWriter
             }
             await writer.WriteStartElementAsync("a", "prstGeom", A).ConfigureAwait(false); await Attr("prst", "rect").ConfigureAwait(false);
             await writer.WriteStartElementAsync("a", "avLst", A).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-            await WriteShadowAsync(writer, image.Shadow, context).ConfigureAwait(false);
+            await DrawingShadowWriter.WriteAsync(writer, image.Shadow, context).ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
         await Start("clientData").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
@@ -64,27 +64,6 @@ internal static class XlsxDrawingWriter
             }
             await End().ConfigureAwait(false);
         }
-    }
-
-    public static async Task WriteShadowAsync(XmlWriter writer, SpreadsheetShadow? shadow, ConversionContext context)
-    {
-        if (shadow is null) { return; }
-        var distance = Math.Round(Math.Sqrt((double)shadow.X * shadow.X + (double)shadow.Y * shadow.Y), MidpointRounding.AwayFromZero);
-        if (distance > 27273042316900)
-        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The drawing shadow offset exceeds the native radial distance bound."); }
-        var direction = (long)Math.Round(Math.Atan2(shadow.Y, shadow.X) * 10800000 / Math.PI, MidpointRounding.AwayFromZero);
-        direction = (direction + 21600000) % 21600000;
-        await Start("effectLst").ConfigureAwait(false); await Start("outerShdw").ConfigureAwait(false);
-        await Number("blurRad", 0).ConfigureAwait(false); await Number("dist", (long)distance).ConfigureAwait(false); await Number("dir", direction).ConfigureAwait(false);
-        // ODF offsets are page vectors, independently of drawing mirrors.
-        await Attr("rotWithShape", "0").ConfigureAwait(false);
-        await Start("srgbClr").ConfigureAwait(false); await Attr("val", shadow.Color[2..]).ConfigureAwait(false);
-        await Start("alpha").ConfigureAwait(false); await Number("val", shadow.Opacity).ConfigureAwait(false);
-        await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-        Task Start(string name) => writer.WriteStartElementAsync("a", name, A);
-        Task End() => writer.WriteEndElementAsync();
-        Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
-        Task Number(string name, long value) => Attr(name, value.ToString(CultureInfo.InvariantCulture));
     }
 
     public static async Task WriteIdentityAsync(XmlWriter writer, DrawingPlacement placement)

@@ -174,7 +174,7 @@ internal sealed class WordParagraph : IDisposable
         await StartRunAsync().ConfigureAwait(false);
         await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false).ConfigureAwait(false);
         links.UseImage(frame.Image);
-        await WordImageWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink).ConfigureAwait(false);
+        await WordImageWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink, context).ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
     }
 

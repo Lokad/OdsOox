@@ -48,13 +48,13 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                 context.Unsupported("A circle or ellipse center/radius length has no native mapping; the whole shape is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false); return;
             }
-            x = OdsDrawingLength.Round(cx - rx, true, context); y = OdsDrawingLength.Round(cy - ry, true, context);
+            x = OdfDrawingLength.Round(cx - rx, true, context); y = OdfDrawingLength.Round(cy - ry, true, context);
             derivedWidth = 2 * rx; derivedHeight = 2 * ry;
 
             decimal CenterLength(string attribute, bool negative)
             {
                 var value = r.GetAttribute(attribute, Svg); if (value is null) { context.Invalid("Center/radius geometry requires both centers and all radii."); }
-                if (!OdsDrawingLength.TryReadValue(value, context, out var result)) { supported = false; }
+                if (!OdfDrawingLength.TryReadValue(value, context, out var result)) { supported = false; }
                 if (!negative && result < 0) { context.Invalid("A circle or ellipse radius must not be negative."); }
                 return result;
             }
@@ -87,8 +87,8 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         else if (r.GetAttribute("end-x", OdfPackage.Table) is not null || r.GetAttribute("end-y", OdfPackage.Table) is not null)
         { context.Invalid("Image endpoint offsets require an endpoint cell."); }
         // ODF 19.636/19.637: explicit cell endpoints supersede the shape size attributes.
-        var width = end is null ? (derivedWidth is { } knownWidth ? OdsDrawingLength.Round(knownWidth, false, context) : Length("width", false)) : null;
-        var height = end is null ? (derivedHeight is { } knownHeight ? OdsDrawingLength.Round(knownHeight, false, context) : Length("height", false)) : null;
+        var width = end is null ? (derivedWidth is { } knownWidth ? OdfDrawingLength.Round(knownWidth, false, context) : Length("width", false)) : null;
+        var height = end is null ? (derivedHeight is { } knownHeight ? OdfDrawingLength.Round(knownHeight, false, context) : Length("height", false)) : null;
         if (partial)
         {
             context.Unsupported("Partial circle or ellipse geometry has no qualified mapping; the whole shape is omitted.");
@@ -188,12 +188,12 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         var intrinsicX = metrics.Width * 914400m / metrics.DpiX; var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        pictures.Add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000) { Shadow = style.Shape.ReadShadow(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+        pictures.Add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
             style.PictureFlipHorizontal == true, style.PictureFlipVertical == true), columns, rows);
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
-        long? Measure(string value, bool negative) => OdsDrawingLength.Read(value, negative, context);
-        long Coordinate(decimal value, bool negative) => OdsDrawingLength.Round(value, negative, context);
+        long? Measure(string value, bool negative) => OdfDrawingLength.Read(value, negative, context);
+        long Coordinate(decimal value, bool negative) => OdfDrawingLength.Round(value, negative, context);
         void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
         long Endpoint(string attribute)
         {
@@ -271,7 +271,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
-            var shadow = format.ReadShadow(context);
+            var shadow = format.Shadow.Resolve(context);
             var preset = source switch { "rect" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)

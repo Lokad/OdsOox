@@ -34,6 +34,7 @@ Names below use the suffix `.ods.xml`.
 | shape-shadow | Inherited/reset shadows on two sheets, signed physical vectors, opacity, hidden/transparent and mirrored-line controls; geometry/text and original cells have independent intent |
 | image-shadow | JPEG, encoded-alpha PNG and SVG picture shadows; image/shadow opacity, mirrors, original bytes, geometry and cells have independent checks |
 | note-shadow | Inherited/reset note shadows on two sheets; signed offsets, fractional/zero opacity and hidden notes; live VML effects and original cells have independent intent |
+| document-image-shadow | Inherited picture shadows in body/repeated/header placements, SVG fallback, mirrors and independent image/shadow opacity; media/geometry/text and effects use separate live intent |
 | weeknum | Conventional/ISO weeks, all ODF modes, year/fraction/binary boundaries and typed operands; live calculations and operand edits remain independent of stale caches |
 | wildcard-matching | Whole-cell patterns, escaped punctuation, mixed types, blanks, Unicode/newlines and unchanged caches; independent matching calculations and operand edits in `wildcard-matching-expectations.json`; active patterns require REGEXTEST |
 | native-errors | ODF 1.4 errors versus identical text, unchanged stale caches and independent calculation/operand edits; separate `native-errors-expectations.json` |

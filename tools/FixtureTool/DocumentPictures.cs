@@ -41,6 +41,27 @@ public sealed record ImagePlacement
 }
 public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, IReadOnlyList<PicturePart> Parts, IReadOnlyList<string> Errors)
 {
+    internal sealed record EffectBinding(string Name, XElement Picture, XElement? Extent);
+    internal IReadOnlyList<EffectBinding> Effects { get; init; } = [];
+
+    public static IReadOnlyList<string> CheckShadows(string path, JsonElement intent)
+        => CheckShadows(Read(path), intent.GetProperty("pictureShadows"));
+
+    internal static IReadOnlyList<string> CheckShadows(DocumentPictures pictures, JsonElement specifications)
+    {
+        var errors = pictures.Errors.ToList(); var expected = specifications.EnumerateArray().ToArray();
+        if (pictures.Effects.Count != expected.Length) { errors.Add("Picture shadow binding count differs."); }
+        for (var index = 0; index < Math.Min(pictures.Effects.Count, expected.Length); index++)
+        {
+            var binding = pictures.Effects[index]; var spec = expected[index];
+            if (binding.Name != spec.GetProperty("name").GetString()) { errors.Add("Picture shadow identity differs."); }
+            errors.AddRange(NativeDrawingShadow.Check(binding.Picture, spec.GetProperty("shadow")));
+            var bounds = spec.GetProperty("effectExtent").EnumerateArray().Select(e => e.GetInt64()).ToArray();
+            var actual = new[] { "l", "t", "r", "b" }.Select(n => long.TryParse((string?)binding.Extent?.Attribute(n), NumberStyles.Integer, CultureInfo.InvariantCulture, out var value) ? value : long.MinValue);
+            if (!actual.SequenceEqual(bounds)) { errors.Add("Picture shadow flow extents differ."); }
+        }
+        return errors;
+    }
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         var pictures = Read(path);
@@ -91,6 +112,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
             parts[part] = new(media, Convert.ToHexString(SHA256.HashData(stream)));
         }
         var placements = new List<ImagePlacement>();
+        var effects = new List<EffectBinding>();
         var ids = new HashSet<string>();
         var paragraph = -1;
         var offset = 0;
@@ -105,6 +127,10 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                 if (frame is null) { errors.Add("Drawing has no inline/anchor frame."); continue; }
                 var inline = frame.Name == wp + "inline";
                 var properties = frame.Element(wp + "docPr");
+                XNamespace pic = "http://schemas.openxmlformats.org/drawingml/2006/picture";
+                var pictures = frame.Descendants(pic + "pic").ToArray();
+                if (pictures.Length == 1) { effects.Add(new((string?)properties?.Attribute("name") ?? "", pictures[0], frame.Element(wp + "effectExtent"))); }
+                else { errors.Add("A drawing picture binding is missing or ambiguous."); }
                 if (!ids.Add((string?)properties?.Attribute("id") ?? "")) { errors.Add("Drawing IDs are duplicated."); }
                 var binding = NativeImageBinding.Read(frame.Descendants(a + "blip").SingleOrDefault(), ResolveImage, errors);
                 if (binding is null) { continue; }
@@ -143,7 +169,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                 if (inline) { offset++; }
             }
         }
-        return new(placements, parts.Values.ToArray(), errors);
+        return new(placements, parts.Values.ToArray(), errors) { Effects = effects };
 
         PicturePart? ResolveImage(string id)
         {

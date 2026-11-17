@@ -1155,5 +1155,17 @@
       "content",
       "weeks"
     ]
+  },
+  {
+    "name": "document-image-shadow",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-image-shadow.odt.xml",
+    "expectations": "tests/fixtures/features/document-image-shadow-expectations.json",
+    "intents": [
+      "content",
+      "shadows",
+      "header",
+      "header-shadows"
+    ]
   }
 ]

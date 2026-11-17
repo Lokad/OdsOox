@@ -1,0 +1,40 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.4">
+  <office:font-face-decls>
+    <style:font-face style:name="Roman" svg:font-family="Times New Roman"/>
+  </office:font-face-decls>
+  <office:styles>
+    <style:default-style style:family="paragraph">
+      <style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt"/>
+      <style:text-properties style:font-name="Roman" fo:font-size="12pt"/>
+    </style:default-style>
+    <style:style style:name="Start" style:family="paragraph" style:master-page-name="Standard"/>
+    <style:style style:name="Base" style:family="graphic">
+      <style:graphic-properties draw:shadow="visible" draw:shadow-color="#204060" draw:shadow-offset-x="3pt" draw:shadow-offset-y="4pt" draw:shadow-opacity="75%"/>
+    </style:style>
+    <style:style style:name="HiddenBase" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:shadow="hidden"/>
+    </style:style>
+    <style:style style:name="OpaqueBase" style:family="graphic">
+      <style:graphic-properties draw:shadow="visible" draw:shadow-color="#204060" draw:shadow-offset-x="3pt" draw:shadow-offset-y="4pt"/>
+    </style:style>
+  </office:styles>
+  <office:automatic-styles>
+    <style:style style:name="Shared" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:shadow-color="#663399" draw:shadow-opacity="80%" draw:shadow-offset-x="2pt" draw:shadow-offset-y="-3pt"/>
+    </style:style>
+    <style:page-layout style:name="L">
+      <style:page-layout-properties fo:page-width="8.5in" fo:page-height="11in" fo:margin="1in"/>
+      <style:header-style>
+        <style:header-footer-properties fo:min-height="0.3in" fo:margin-bottom="0.1in"/>
+      </style:header-style>
+    </style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="Standard" style:page-layout-name="L">
+      <style:header>
+        <text:p>Header <draw:frame draw:name="Header" draw:style-name="Shared" text:anchor-type="as-char" svg:width="36pt" svg:height="18pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      </style:header>
+    </style:master-page>
+  </office:master-styles>
+</office:document-styles>

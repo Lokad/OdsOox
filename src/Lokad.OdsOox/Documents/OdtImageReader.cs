@@ -10,6 +10,7 @@ internal sealed class ImageFrame(IMemoryReservation memory) : IDisposable
     public required uint Id { get; init; }
     public required string Name { get; init; }
     public required GraphicFormat Format { get; init; }
+    public DrawingShadow? Shadow { get; init; }
     public required string Anchor { get; init; }
     public required int Width { get; init; }
     public required int Height { get; init; }
@@ -179,6 +180,7 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
             {
                 Image = image, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = format, Anchor = anchor, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
+                Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = horizontalRelative, VerticalRelative = verticalRelative, Baseline = baseline, ZOrder = zOrder
             };
 

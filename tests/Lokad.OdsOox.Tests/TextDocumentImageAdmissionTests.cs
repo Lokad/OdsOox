@@ -9,6 +9,8 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class TextDocumentImageAdmissionTests
 {
+    private static string ShadowStyle => TextDocumentImageTests.InlineStyle.Replace("<style:graphic-properties", "<style:graphic-properties " + DocumentImageShadowConversionTests.Properties, StringComparison.Ordinal);
+
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
@@ -17,7 +19,7 @@ public sealed class TextDocumentImageAdmissionTests
         var frame = Frame("svg:width=\"30pt\" svg:height=\"18pt\"");
         var body = "<draw:frame text:anchor-type=\"page\" text:anchor-page-number=\"1\" svg:width=\"30pt\" svg:height=\"18pt\"><draw:image xlink:href=\"Pictures/image.png\"/><svg:desc>" + new string('x', 9000) + "</svg:desc></draw:frame><text:p>first</text:p>"
             + TextDocumentTableEdgeTests.Table("<table:table-row table:number-rows-repeated=\"2\"><table:table-cell><text:p>before " + frame + " after</text:p></table:table-cell></table:table-row>");
-        using var original = ImagePackage(body, InlineStyle, "", Png, "image/png");
+        using var original = ImagePackage(body, ShadowStyle, "", Png, "image/png");
         var source = original.ToArray();
         await ConversionAdmissionAssertions.SweepAsync(source, Convert, cancel, 32 * 1024 * 1024);
     }
@@ -29,7 +31,7 @@ public sealed class TextDocumentImageAdmissionTests
         var large = LargePng();
         foreach (var (payload, count) in new[] { (Png, 1), (large, 1), (Png, 1000) })
         {
-            using var input = ImagePackage("<text:p>" + string.Concat(Enumerable.Repeat(Frame("svg:width=\"30pt\" svg:height=\"18pt\""), count)) + "</text:p>", InlineStyle, "", payload, "image/png");
+            using var input = ImagePackage("<text:p>" + string.Concat(Enumerable.Repeat(Frame("svg:width=\"30pt\" svg:height=\"18pt\""), count)) + "</text:p>", ShadowStyle, "", payload, "image/png");
             using var output = new MemoryStream();
             using var budget = new TrackingBudget(8 * 1024 * 1024);
             await Convert(input, output, budget, new DiagnosticSink(), CancellationToken.None);
@@ -48,7 +50,7 @@ public sealed class TextDocumentImageAdmissionTests
     [Fact]
     public async Task AsyncOnlyOverlappingAndUnboundedImageConversionsHaveIdenticalBytes()
     {
-        using var original = ImagePackage("<text:p>" + Frame("svg:width=\"30pt\" svg:height=\"18pt\"") + "</text:p>", InlineStyle, "", Jpeg, "image/jpeg");
+        using var original = ImagePackage("<text:p>" + Frame("svg:width=\"30pt\" svg:height=\"18pt\"") + "</text:p>", ShadowStyle, "", Jpeg, "image/jpeg");
         var source = original.ToArray();
         var expected = await ConvertBytes(original);
         using var budget = new TrackingBudget(32 * 1024 * 1024);
@@ -83,7 +85,7 @@ public sealed class TextDocumentImageAdmissionTests
         var title = new string(Enumerable.Range(0, 100000).Select(_ => (char)random.Next(33, 127)).ToArray());
         var description = new XElement(XName.Get("desc", "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"), title).ToString(SaveOptions.DisableFormatting);
         var frame = Frame("svg:width=\"30pt\" svg:height=\"18pt\"").Replace("</draw:frame>", description + "</draw:frame>", StringComparison.Ordinal);
-        using var input = ImagePackage("<text:p>" + frame + "</text:p>", InlineStyle, "", Png, "image/png");
+        using var input = ImagePackage("<text:p>" + frame + "</text:p>", ShadowStyle, "", Png, "image/png");
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         using var backing = new MemoryStream();
         using var output = new ImageGateStream(backing, budget, metadata);

@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace Lokad.OdsOox;
 
-internal static class OdsDrawingLength
+internal static class OdfDrawingLength
 {
     private const long MaxCoordinate = 27273042316900;
     private const long MinCoordinate = -27273042329600;

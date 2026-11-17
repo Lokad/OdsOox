@@ -80,6 +80,8 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 else { Unsupported(); }
             }
             else if (ns == Draw && name == "image-opacity") { value = value with { ImageOpacity = OdfOpacity.Read(reader.Value, context) }; }
+            else if (ns == Draw && value.Shadow.TryRead(name, reader.Value, context, out var shadow))
+            { value = value with { Shadow = shadow }; }
             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
             {
                 var length = properties.Length(text, 12700, false);

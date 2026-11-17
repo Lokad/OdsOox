@@ -3,7 +3,7 @@ namespace Lokad.OdsOox;
 internal sealed record SpreadsheetComment(string Author, string Text, IReadOnlyList<TextRun> Runs,
     bool Visible, decimal? X, decimal? Y, decimal Width, decimal Height, string Alignment)
 {
-    public SpreadsheetShadow? Shadow { get; init; }
+    public DrawingShadow? Shadow { get; init; }
 }
 internal readonly record struct CommentPlacement(int Column, int Row, int Author, SpreadsheetComment Comment);
 

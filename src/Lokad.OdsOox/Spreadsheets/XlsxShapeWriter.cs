@@ -47,7 +47,7 @@ internal static class XlsxShapeWriter
             await End().ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
-        await XlsxDrawingWriter.WriteShadowAsync(writer, shape.Shadow, context).ConfigureAwait(false);
+        await DrawingShadowWriter.WriteAsync(writer, shape.Shadow, context).ConfigureAwait(false);
         await End().ConfigureAwait(false);
         if (shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null || shape.DefaultRightToLeft is not null)
         {

@@ -1,0 +1,60 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.4">
+  <office:automatic-styles>
+    <style:style style:name="Inherited" style:family="graphic" style:parent-style-name="Base"/>
+    <style:style style:name="Restored" style:family="graphic" style:parent-style-name="HiddenBase">
+      <style:graphic-properties draw:shadow="visible"/>
+    </style:style>
+    <style:style style:name="Negative" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:shadow-offset-x="-3pt" draw:shadow-offset-y="-4pt"/>
+    </style:style>
+    <style:style style:name="Fraction" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:shadow-opacity="12.345%"/>
+    </style:style>
+    <style:style style:name="ZeroShadow" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:shadow-opacity="0%"/>
+    </style:style>
+    <style:style style:name="ZeroImage" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:image-opacity="0%"/>
+    </style:style>
+    <style:style style:name="Hidden" style:family="graphic" style:parent-style-name="HiddenBase"/>
+    <style:style style:name="Mirrored" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties style:mirror="horizontal vertical"/>
+    </style:style>
+    <style:style style:name="Shared" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties draw:shadow-color="#112233"/>
+    </style:style>
+    <style:style style:name="Opaque" style:family="graphic" style:parent-style-name="OpaqueBase">
+      <style:graphic-properties draw:shadow-color="#56789A" draw:shadow-offset-x="1pt" draw:shadow-offset-y="-2pt"/>
+    </style:style>
+    <style:style style:name="Float" style:family="graphic" style:parent-style-name="Base">
+      <style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" style:wrap="run-through"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:text>
+      <text:p text:style-name="Start">Inherited <draw:frame draw:name="Inherited" draw:style-name="Inherited" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Alpha <draw:frame draw:name="Alpha" draw:style-name="Inherited" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/alpha.png" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Restored <draw:frame draw:name="Restored" draw:style-name="Restored" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/alpha.png" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Negative <draw:frame draw:name="Negative" draw:style-name="Negative" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Fraction <draw:frame draw:name="Fraction" draw:style-name="Fraction" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/alpha.png" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>ZeroShadow <draw:frame draw:name="ZeroShadow" draw:style-name="ZeroShadow" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/alpha.png" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>ZeroImage <draw:frame draw:name="ZeroImage" draw:style-name="ZeroImage" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/alpha.png" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Hidden <draw:frame draw:name="Hidden" draw:style-name="Hidden" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Mirrored <draw:frame draw:name="Mirrored" draw:style-name="Mirrored" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Vector <draw:frame draw:name="Vector" draw:style-name="Inherited" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/vector.svg" xlink:type="simple"/><draw:image xlink:href="Pictures/alpha.png" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Opaque <draw:frame draw:name="Opaque" draw:style-name="Opaque" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Float <draw:frame draw:name="Float" draw:style-name="Float" text:anchor-type="paragraph" svg:width="72pt" svg:height="36pt" svg:x="430pt" svg:y="610pt" draw:z-index="4"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <text:p>Shared <draw:frame draw:name="Shared" draw:style-name="Shared" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+      <table:table table:name="Repeated">
+        <table:table-column table:number-columns-repeated="2"/>
+        <table:table-row table:number-rows-repeated="2">
+          <table:table-cell table:number-columns-repeated="2">
+            <text:p>Repeated <draw:frame draw:name="Repeated" draw:style-name="Inherited" text:anchor-type="as-char" svg:width="72pt" svg:height="36pt"><draw:image xlink:href="Pictures/photo.jpg" xlink:type="simple"/></draw:frame></text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <text:p>End</text:p>
+    </office:text>
+  </office:body>
+</office:document-content>

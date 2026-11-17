@@ -57,6 +57,8 @@ public static class HeaderFooterExpectations
                 var part = match.Part;
                 var navigation = DocumentNavigation.Read(path, part); errors.AddRange(navigation.Errors.Select(e => key + ": " + e));
                 var pictures = DocumentPictures.Read(path, part); errors.AddRange(pictures.Errors.Select(e => key + ": " + e));
+                if (expected.TryGetProperty("pictureShadows", out var shadows))
+                { errors.AddRange(DocumentPictures.CheckShadows(pictures, shadows).Select(e => key + ": " + e)); }
                 if (expected.TryGetProperty("runFormatting", out var runs))
                 {
                     if (formatting is null && DocumentPackage.RelatedPart(zip, main, "styles", errors, true) is { } stylePart)
