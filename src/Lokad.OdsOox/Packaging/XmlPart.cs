@@ -138,14 +138,17 @@ internal sealed class XmlPart : IAsyncDisposable
         var name = Reader.LocalName;
         var ns = Reader.NamespaceURI;
         var source = ExpandedName(ns, name);
-        if (Reader.NodeType == XmlNodeType.Attribute)
+        var attribute = Reader.NodeType == XmlNodeType.Attribute;
+        if (attribute) { Reader.MoveToElement(); }
+        var identity = Reader.NamespaceURI == OdfSettings.Config ? Reader.GetAttribute("name", OdfSettings.Config) : null;
+        if (attribute)
         {
             // Capture the owner while preserving the caller's attribute iteration.
-            Reader.MoveToElement();
             source = "attribute " + source + " on element " + ExpandedName(Reader.NamespaceURI, Reader.LocalName);
             Reader.MoveToAttribute(name, ns);
         }
         else { source = "element " + source; }
+        if (identity is not null) { source += " with config:name \"" + Bound(identity, 128) + "\""; }
         context.Unsupported(message + " Source " + source + ".");
 
         static string ExpandedName(string ns, string name) => "{" + Bound(ns, 128) + "}" + Bound(name, 64);
@@ -153,7 +156,7 @@ internal sealed class XmlPart : IAsyncDisposable
         {
             var length = Math.Min(value.Length, maximum);
             if (length < value.Length && char.IsHighSurrogate(value[length - 1]) && char.IsLowSurrogate(value[length])) { length--; }
-            var text = value[..length].Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal)
+            var text = value[..length].Replace("\\", "\\\\", StringComparison.Ordinal).Replace("\"", "\\\"", StringComparison.Ordinal).Replace("\r", "\\r", StringComparison.Ordinal)
                 .Replace("\n", "\\n", StringComparison.Ordinal).Replace("\t", "\\t", StringComparison.Ordinal);
             return length < value.Length ? text + "…" : text;
         }

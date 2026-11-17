@@ -24,7 +24,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await using var stream = await package.OpenPartAsync("settings.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var groups = new Group[3];
-        var root = false; var settings = false; var view = false; var configuration = false; var loss = false;
+        var root = false; var settings = false; var view = false; var configuration = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -77,11 +77,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 } : Property.None;
                 if (property == Property.None)
                 {
-                    if (!loss)
-                    {
-                        context.Unsupported("Unmapped text-document settings are omitted; supported view, edit recommendation and compatibility flags are preserved.");
-                        loss = true;
-                    }
+                    xml.Unsupported("This text-document setting has no preservation mapping and is omitted.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }

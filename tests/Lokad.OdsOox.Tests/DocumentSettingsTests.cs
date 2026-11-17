@@ -186,12 +186,14 @@ public sealed class DocumentSettingsTests
     }
 
     [Fact]
-    public async Task OneOmissionWarningDoesNotHideLaterMappedFlagsOrInventASettingsPartForAnEmptyDocument()
+    public async Task NamedOmissionWarningsDoNotHideLaterMappedFlagsOrInventASettingsPartForAnEmptyDocument()
     {
         using var input = Source(Group("configuration-settings", Item("Unknown", "string", "unmapped") + Item("LoadReadonly", "boolean", "true") + Item("UnknownAgain", "int", "2")));
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         var output = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
-        Assert.Single(sink.Diagnostics);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Contains("config:name \"Unknown\"", sink.Diagnostics[0].Message, StringComparison.Ordinal);
+        Assert.Contains("config:name \"UnknownAgain\"", sink.Diagnostics[1].Message, StringComparison.Ordinal);
         using (var zip = new ZipArchive(new MemoryStream(output))) { Assert.Equal("1", (string?)TextDocumentConversionTests.Read(zip, "word/settings.xml").Descendants(W + "writeProtection").Single().Attribute(W + "recommended")); }
         using var empty = Source("");
         using var absent = TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "");

@@ -172,7 +172,7 @@ public sealed class SpreadsheetConfigurationTests
     }
 
     [Fact]
-    public async Task UnmappedConfigurationIsDiagnosedOnceAndDoesNotHideLaterMappedSettings()
+    public async Task UnmappedConfigurationNamesEachOmissionWithoutHidingLaterMappedSettings()
     {
         var configuration = Configuration(Item("UnknownA", "boolean", "true") + Item("AutoCalculate", "boolean", "false") + Item("UnknownB", "int", "9"));
         using var input = Source(configuration, true);
@@ -183,10 +183,13 @@ public sealed class SpreadsheetConfigurationTests
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Equal(0, budget.Current);
-        var warning = Assert.Single(sink.Diagnostics);
-        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
-        Assert.Equal("settings.xml", warning.Part);
-        Assert.Equal("Unmapped spreadsheet configuration settings are omitted; supported calculation and display flags are preserved.", warning.Message);
+        Assert.Equal(2, sink.Diagnostics.Count);
+        foreach (var (warning, name) in sink.Diagnostics.Zip(new[] { "UnknownA", "UnknownB" }))
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+            Assert.Equal("settings.xml", warning.Part);
+            Assert.Contains("config:name \"" + name + "\"", warning.Message, StringComparison.Ordinal);
+        }
         output.Position = 0;
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);

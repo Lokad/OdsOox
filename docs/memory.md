@@ -36,6 +36,9 @@ stable codes and source part/sheet/cell locations where available. ODT diagnosti
 or cell coordinates. The sink owns retained messages; a sink exception stops conversion.
 Unmapped XML attributes and style/layout groups carry expanded source names independently of
 prefixes; long names are visibly truncated, and namespace line breaks are escaped.
+Unmapped application settings identify each skipped scalar or outer registry by its bounded
+`config:name`; scalar values stay out of diagnostics. A skipped registry receives one diagnostic
+for its whole subtree.
 
 ## Host adapter contract
 

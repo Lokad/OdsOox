@@ -9,6 +9,7 @@
   conditional styles and properties.
 - Compatible calculation settings retain formulas; literal and wildcard matching share the
   criteria/lookup compiler. Active wildcards require a REGEXTEST-capable consumer.
+- Settings-loss diagnostics identify each omitted key or registry without exposing scalar values.
 - Workbook settings preserve independent read-only recommendations and compatible legacy
   password-to-modify verifiers, with explicit loss diagnostics for other verifier forms.
 - Embedded workbook windows retain aligned cell ranges on the first active sheet; partial crops

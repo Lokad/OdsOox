@@ -15,7 +15,6 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
     private readonly Dictionary<string, ScriptIdentity> scripts = new(StringComparer.Ordinal);
     private readonly Dictionary<string, ScriptIdentity> codeNameOwners = new(StringComparer.OrdinalIgnoreCase);
     private WorkbookView? defaults;
-    private bool configurationLoss;
     private long bytes;
     public IReadOnlyList<WorkbookView> Views => views;
     public IReadOnlyList<int> GridColors => gridColors;
@@ -120,7 +119,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             }
             else
             {
-                context.Unsupported("This spreadsheet setting or settings structure has no preservation mapping.");
+                xml.Unsupported("This spreadsheet setting or settings structure has no preservation mapping and is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
         }
@@ -193,11 +192,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         };
         if (!xml.Is(Config, "config-item") || name is null || type is null)
         {
-            if (!configurationLoss)
-            {
-                context.Unsupported("Unmapped spreadsheet configuration settings are omitted; supported calculation and display flags are preserved.");
-                configurationLoss = true;
-            }
+            xml.Unsupported("This spreadsheet configuration setting has no preservation mapping and is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
             return;
         }
@@ -285,7 +280,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var globalOnly = name is "ActiveTable" or "ViewId" or "GridColor" or "ShowPageBreakPreview" or "ShowZeroValues" or "HasColumnRowHeaders" or "HasSheetTabs" or "IsOutlineSymbolsSet";
         if (expected is null || sheet is null && tableOnly || sheet is not null && globalOnly)
         {
-            context.Unsupported("This spreadsheet view property has no preservation mapping."); await xml.SkipElementAsync().ConfigureAwait(false); return;
+            xml.Unsupported("This spreadsheet view property has no preservation mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); return;
         }
         if (!properties.Seen.Add(name)) { context.Invalid("A spreadsheet view property is duplicated."); }
         if (type != expected) { context.Invalid("A spreadsheet view property has the wrong declared scalar type."); }
