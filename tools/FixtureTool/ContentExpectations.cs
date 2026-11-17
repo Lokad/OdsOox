@@ -11,6 +11,17 @@ namespace Lokad.OdsOox.FixtureTool;
 // package differences and are not a general-purpose equivalence proof.
 public static class ContentExpectations
 {
+    private static readonly HashSet<string> SpreadsheetProperties = new(StringComparer.Ordinal)
+    {
+        "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "comments",
+        "conditionalFormatting", "date1904", "definedNames", "embeddedViewport", "fileSharing", "filtering",
+        "fontFaces", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
+        "native", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
+        "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
+        "sheetProtection", "sourceInventory", "sourceNames", "themePalette", "validationData", "validations",
+        "views", "workbookCodeName"
+    };
+
     public static IReadOnlyList<string> Check(string packagePath, string expectationsPath, string fixture)
         => Check(packagePath, expectationsPath, fixture, false);
 
@@ -26,13 +37,15 @@ public static class ContentExpectations
         if (Path.GetExtension(packagePath) == ".xlsx")
         {
             var intent = expected.RootElement.GetProperty("spreadsheets").GetProperty(fixture);
-            var hasCalculations = false;
-            foreach (var group in new[] { "calculations", "criteriaCalculations", "lookupCalculations", "errorCalculations", "timeCalculations", "dateCalculations", "hourCalculations" })
+            HashSet<string> properties = new(StringComparer.Ordinal);
+            foreach (var property in intent.EnumerateObject())
             {
-                if (!intent.TryGetProperty(group, out var calculations)) { continue; }
-                hasCalculations = true;
-                errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations));
+                if (!properties.Add(property.Name)) { errors.Add("Duplicate spreadsheet intent property: " + property.Name + "."); }
+                if (!SpreadsheetProperties.Contains(property.Name)) { errors.Add("Unknown spreadsheet intent property: " + property.Name + "."); }
             }
+            if (errors.Count != 0) { return errors; }
+            var hasCalculations = intent.TryGetProperty("calculations", out var calculations);
+            if (hasCalculations) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations)); }
             if (intent.TryGetProperty("sourceInventory", out var inventory)) { errors.AddRange(PackageInventory.Check(packagePath, inventory)); }
             var hasFormatting = false;
             Formatting("fontFaces", () => FontExpectations.Check(packagePath, intent, false));

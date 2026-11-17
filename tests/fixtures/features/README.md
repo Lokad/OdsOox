@@ -7,6 +7,8 @@ intent and diagnosed exclusions; they are not reference-generated expected outpu
 The generated manifest uses the source content's declared ODF version.
 Spreadsheet `fontFaces` intents can omit `cells` to check font/color bindings independently
 from scalar content; text selections follow inline or live shared-string runs.
+Spreadsheet `calculations` intents check live results and operand edits independently of saved
+`cells`; top-level intent fields must be known and unique.
 
 ## Spreadsheet sources
 

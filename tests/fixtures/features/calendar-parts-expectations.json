@@ -409,7 +409,7 @@
     },
     "calendar": {
       "sheet": "Calendar",
-      "dateCalculations": {
+      "calculations": {
         "data": [{"sheet": "Calendar", "bounds": [1, 2, 80, 2]}],
         "cases": [
           {"cell": "C1", "label": "serial 0 YEAR",

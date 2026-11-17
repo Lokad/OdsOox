@@ -48,7 +48,7 @@
         "F7": {"type": "boolean", "value": "0", "formula": "ISERROR(A7)"}
       },
       "calculation": {"mode": "manual", "fullOnLoad": false, "forceFull": false, "onSave": false},
-      "errorCalculations": {
+      "calculations": {
         "data": [{"sheet": "Errors", "bounds": [1, 1, 7, 2]}],
         "cases": [
           {"cell": "C1", "type": "number", "value": "41",

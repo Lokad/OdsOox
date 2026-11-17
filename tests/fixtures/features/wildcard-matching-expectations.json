@@ -273,7 +273,7 @@
     },
     "calculations": {
       "sheet": "Patterns",
-      "criteriaCalculations": {
+      "calculations": {
         "array": true,
         "data": [
           {

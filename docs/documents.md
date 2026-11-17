@@ -172,9 +172,13 @@ default paragraph `style:tab-stop-distance` maps to the native global interval. 
 attributes on ordinary styles are ignored as ODF specifies; a cell-family default interval
 requires diagnosed loss.
 
-Dot, hyphen, underscore and middle-dot textual leaders survive; textual leaders override line
-style. Single solid/dotted/dash lines map to native leaders. Other delimiters, patterns, double
-lines and independent leader color/width require diagnosed loss. An active tab with a declared
+Character alignment is qualified for `.` with explicit `en-US`. Word decimal tabs use the
+[host's regional separator](https://support.microsoft.com/en-gb/word/use-decimal-tabs-to-line-up-numbers-with-decimal-points);
+DOCX's [decimalSymbol](https://learn.microsoft.com/en-us/dotnet/api/documentformat.openxml.wordprocessing.decimalsymbol)
+controls field evaluation. Other delimiters require loss permission.
+Dot, hyphen, underscore and middle-dot textual leaders override line style. Single solid/dotted/
+dash lines map to native leaders; other patterns, double lines and independent leader color/width
+require diagnosed loss. An active tab with a declared
 zero interval or an indent-relative automatic grid out of phase with the native grid also requires
 loss permission. The converter preserves explicit stops and the stored interval in those cases;
 it does not synthesize a page-wide automatic grid or promise editing-time indent propagation.

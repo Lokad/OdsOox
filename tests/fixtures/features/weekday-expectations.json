@@ -828,7 +828,7 @@
     },
     "weekday": {
       "sheet": "Weekdays",
-      "dateCalculations": {
+      "calculations": {
         "data": [{"sheet": "Weekdays", "bounds": [1, 2, 205, 3]}],
         "cases": [
           {"cell": "D1", "label": "mode 1, day 45351", "ranges": [{"sheet": "Weekdays", "bounds": [1, 2, 1, 2]}, {"sheet": "Weekdays", "bounds": [1, 3, 1, 3]}], "probes": [{"changes": [{"sheet": "Weekdays", "cell": "B1", "type": "string", "value": "2032-02-29"}], "type": "number", "value": "1"}, {"changes": [{"sheet": "Weekdays", "cell": "C1", "type": "number", "value": "12"}], "type": "number", "value": "3"}], "type": "number", "value": "5"},

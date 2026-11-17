@@ -477,7 +477,7 @@
     },
     "clock": {
       "sheet": "Hour",
-      "hourCalculations": {
+      "calculations": {
         "data": [
           {
             "sheet": "Hour",

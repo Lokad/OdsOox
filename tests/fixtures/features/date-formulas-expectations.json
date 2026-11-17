@@ -1017,7 +1017,7 @@
     },
     "calendar": {
       "sheet": "Date",
-      "dateCalculations": {
+      "calculations": {
         "data": [
           {
             "sheet": "Date",

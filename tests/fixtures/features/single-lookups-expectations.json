@@ -348,7 +348,7 @@
     },
     "single-calculation": {
       "sheet": "Single",
-      "lookupCalculations": {
+      "calculations": {
         "array": true,
         "data": [
           {
@@ -3876,7 +3876,7 @@
     },
     "horizontal-calculation": {
       "sheet": "Horizontal",
-      "lookupCalculations": {
+      "calculations": {
         "array": true,
         "data": [
           {

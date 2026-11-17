@@ -458,7 +458,7 @@
     },
     "duration": {
       "sheet": "Time",
-      "timeCalculations": {
+      "calculations": {
         "data": [
           {
             "sheet": "Time",

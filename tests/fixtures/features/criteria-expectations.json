@@ -472,7 +472,7 @@
           "value": "999"
         }
       },
-      "criteriaCalculations": {
+      "calculations": {
         "data": [
           {
             "sheet": "Criteria",

@@ -1,4 +1,6 @@
 using System.IO.Compression;
+using System.Text;
+using System.Text.Json.Nodes;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 
@@ -55,9 +57,46 @@ public sealed class SpreadsheetNativeErrorIntentTests(SpreadsheetNativeErrorInte
             sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "C1").Element(S + "v")?.SetValue("41"); Write(zip, part, sheet);
         }
         using var intent = System.Text.Json.JsonDocument.Parse(File.ReadAllBytes(expected)); var errors = intent.RootElement.GetProperty("spreadsheets").GetProperty("errors");
-        Assert.Empty(ArrayCalculationExpectations.Check(path, errors, errors.GetProperty("errorCalculations")));
+        Assert.Empty(ArrayCalculationExpectations.Check(path, errors, errors.GetProperty("calculations")));
         Assert.NotEmpty(ContentExpectations.Check(path, expected, "errors"));
     });
+
+    [Theory]
+    [InlineData("criteriaCalculations")]
+    [InlineData("lookupCalculations")]
+    [InlineData("errorCalculations")]
+    [InlineData("timeCalculations")]
+    [InlineData("dateCalculations")]
+    [InlineData("hourCalculations")]
+    [InlineData("calcualtions")]
+    [InlineData("Calculations")]
+    public Task UnknownIntentFieldsCannotSilentlyReduceCalculationChecksToSavedCaches(string property)
+        => WithMutatedExpectations(text =>
+        {
+            var document = JsonNode.Parse(text) ?? throw new InvalidDataException();
+            var errors = document["spreadsheets"]?["errors"]?.AsObject() ?? throw new InvalidDataException();
+            var calculation = errors["calculations"]?.DeepClone() ?? throw new InvalidDataException();
+            errors.Remove("calculations"); errors[property] = calculation;
+            return document.ToJsonString();
+        }, errors => Assert.Equal("Unknown spreadsheet intent property: " + property + ".", Assert.Single(errors)));
+
+    [Fact]
+    public Task DuplicateIntentFieldsCannotHideAnEarlierCalculationModel()
+        => WithMutatedExpectations(text => text.Replace("\"calculations\":", "\"calculations\":{},\"calculations\":", StringComparison.Ordinal),
+            errors => Assert.Equal("Duplicate spreadsheet intent property: calculations.", Assert.Single(errors)));
+
+    private Task WithMutatedExpectations(Func<string, string> mutate, Action<IReadOnlyList<string>> inspect)
+        => fixture.WithCopyAsync(async (path, expected) =>
+        {
+            var changed = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".json");
+            try
+            {
+                var text = await File.ReadAllTextAsync(expected, Encoding.UTF8);
+                await File.WriteAllBytesAsync(changed, Encoding.UTF8.GetBytes(mutate(text)));
+                inspect(ContentExpectations.Check(path, changed, "errors"));
+            }
+            finally { File.Delete(changed); }
+        });
 
     private static void Write(ZipArchive zip, string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
 }

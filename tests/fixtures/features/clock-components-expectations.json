@@ -793,7 +793,7 @@
     },
     "clock": {
       "sheet": "Clock",
-      "timeCalculations": {
+      "calculations": {
         "data": [
           {
             "sheet": "Clock",
