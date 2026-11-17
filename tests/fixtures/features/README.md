@@ -30,6 +30,7 @@ Names below use the suffix `.ods.xml`.
 | clock-components | Rounded-second MINUTE/SECOND policy, signed serials, half ties, ISO fields and typed errors; separate stale caches and original/edited calculations in `clock-components-expectations.json` |
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |
 | calendar-parts | Gregorian YEAR/MONTH/DAY, negative and fractional serials, ISO dates/date-times, typed operands/errors and separate stale caches/live edits in `calendar-parts-expectations.json` |
+| weekday | All ten weekday modes, early/negative/large serials, binary boundaries, typed operands/errors and independent stale caches/date and mode edits in `weekday-expectations.json` |
 | wildcard-matching | Whole-cell patterns, escaped punctuation, mixed types, blanks, Unicode/newlines and unchanged caches; independent matching calculations and operand edits in `wildcard-matching-expectations.json`; active patterns require REGEXTEST |
 | native-errors | ODF 1.4 errors versus identical text, unchanged stale caches and independent calculation/operand edits; separate `native-errors-expectations.json` |
 | spreadsheet-automatic-color | Cell/rich-run automatic selectors, dormant RGB, inherited resets, blank/numeric/formula cells and separate color/content intent; separate `spreadsheet-automatic-color-expectations.json` |

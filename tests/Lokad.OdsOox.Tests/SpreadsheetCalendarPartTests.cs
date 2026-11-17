@@ -98,6 +98,10 @@ public sealed class CalendarPartConversionTests
     [InlineData("MONTH([.A:.B])", "")]
     [InlineData("DAY(60)", "<table:calculation-settings table:null-year=\"1950\"/>")]
     [InlineData("YEAR(60)", "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>")]
+    [InlineData("WEEKDAY([.A1:.A2];2)", "")]
+    [InlineData("WEEKDAY(60;[.A:.B])", "")]
+    [InlineData("WEEKDAY(60)", "<table:calculation-settings table:null-year=\"1950\"/>")]
+    [InlineData("WEEKDAY(60)", "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>")]
     public async Task UnqualifiedAreasAndCalendarsRequireDiagnosedOmission(string expression, string settings)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

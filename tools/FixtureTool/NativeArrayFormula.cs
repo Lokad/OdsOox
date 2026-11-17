@@ -164,6 +164,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var remainder = number - divisor * Math.Floor(number / divisor);
                 return double.IsFinite(remainder) ? FormulaScalar.Numeric(remainder) : FormulaScalar.Failure("#NUM!");
             }
+            if (call.Name is "LOG" or "POWER" && call.Arguments.Length == 2)
+            {
+                var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);
+                if (a.Error is not null) { return a; } if (b.Error is not null) { return b; }
+                if (!Number(a, out var number) || !Number(b, out var second)) { return FormulaScalar.Failure("#VALUE!"); }
+                var result = call.Name == "LOG" ? Math.Log(number, second) : Math.Pow(number, second);
+                return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
+            }
             if (call.Name == "NA" && call.Arguments.Length == 0) { return FormulaScalar.Failure("#N/A"); }
             if (call.Name == "MATCH" && call.Arguments.Length == 3)
             {

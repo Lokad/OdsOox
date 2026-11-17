@@ -6,7 +6,8 @@ internal sealed partial class OpenFormula
 {
     private string? CompileCalendarPart(MappedCall call)
     {
-        if (call.Arguments.Count != 1 || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
+        var weekday = call.Name == "WEEKDAY";
+        if (call.Arguments.Count < 1 || call.Arguments.Count > (weekday ? 2 : 1) || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }
         if (!DateCalendarSupported || NullYear != 1930)
         { return UnsupportedReference("Calendar extraction requires the default epoch and qualified default text-year window; this formula is omitted."); }
         if (!ScalarArguments(call)) { return null; }
@@ -34,6 +35,30 @@ internal sealed partial class OpenFormula
         // SIGN of the retained remainder avoids approximate native INT/comparisons
         // moving a fractional serial across midnight, including negative serials.
         Bind("whole", "QUOTIENT(" + prefix + "number,1)+MIN(0,SIGN(" + prefix + "number-QUOTIENT(" + prefix + "number,1)))");
+        if (weekday)
+        {
+            Bind("rawMode", call.Arguments.Count == 1 ? "1" : call.Arguments[1].Start == call.Arguments[1].End ? "0" : Argument(call.Arguments[1]));
+            Bind("mode", "QUOTIENT(" + prefix + "rawMode*1,1)");
+            Bind("absolute", "IF(" + prefix + "whole<0,-" + prefix + "whole," + prefix + "whole)");
+            // Scaling by a power of two is exact. The two-bit margin tolerates LOG
+            // rounding at binade boundaries while keeping an integer significand.
+            Bind("power", "IF(" + prefix + "absolute<18014398509481984,0,QUOTIENT(LOG(" + prefix + "absolute,2),1)-54)");
+            Bind("significand", prefix + "absolute/POWER(2," + prefix + "power)");
+            Bind("upper", "QUOTIENT(" + prefix + "significand,4294967296)");
+            Bind("lower", prefix + "significand-" + prefix + "upper*4294967296");
+            // A consumer may round a quotient just below an integer upwards.
+            // The retained signed remainder corrects that single-word boundary.
+            Bind("correction", "MIN(0,SIGN(" + prefix + "lower))");
+            Bind("high", prefix + "upper+" + prefix + "correction");
+            Bind("low", prefix + "lower-4294967296*" + prefix + "correction");
+            // 2^32 = 4 mod 7; powers of two repeat every three exponents mod 7.
+            // Only small exact integers reach native MOD, even for huge serials.
+            Bind("residue", "MOD(((" + prefix + "high-7*QUOTIENT(" + prefix + "high,7))*4+" + prefix + "low-7*QUOTIENT(" + prefix + "low,7))*POWER(2,MOD(" + prefix + "power,3)),7)");
+            Bind("monday", "MOD(SIGN(" + prefix + "whole)*" + prefix + "residue+5,7)");
+            Bind("result", "IF(" + prefix + "mode=3," + prefix + "monday,IF(OR(" + prefix + "mode=1," + prefix + "mode=17),MOD(" + prefix + "monday+1,7)+1,IF(" + prefix + "mode=2," + prefix + "monday+1,IF(AND(" + prefix + "mode>=11," + prefix + "mode<=16),MOD(" + prefix + "monday-" + prefix + "mode+11,7)+1,#VALUE!))))");
+            output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(ISERROR(").Append(prefix).Append("mode),").Append(prefix).Append("mode,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result))))");
+            var weekdayFormula = output.ToString(); CheckNesting(weekdayFormula, call.Name); return weekdayFormula;
+        }
         Bind("cycles", "INT((" + prefix + "whole-36586)/" + GregorianCycleDays + ")");
         Bind("shifted", prefix + "whole-" + GregorianCycleDays + "*" + prefix + "cycles");
         // The inverse cycle keeps native extraction within 2000-03-01..2400-02-29,

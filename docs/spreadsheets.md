@@ -232,7 +232,7 @@ Supported functions, with their existing argument order:
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Dates/durations | DATE, YEAR, MONTH, DAY, TIME, HOUR, MINUTE, SECOND; mappings below |
+| Dates/durations | DATE, YEAR, MONTH, DAY, WEEKDAY, TIME, HOUR, MINUTE, SECOND; mappings below |
 
 `TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
 including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
@@ -272,6 +272,12 @@ and two-digit-year parsing; results can differ between consumers. Numeric text r
 blank cells and logicals use 0 and 1/0, empty text errors, and source errors keep their identity.
 Each operand is evaluated once. Non-default source epochs or null years and explicit area operands
 require diagnosed formula omission. The early typed-calendar dependency guard still applies.
+
+`WEEKDAY(date;type)` supports types 1–3 and 11–17; the omitted type is 1 (Sunday = 1).
+Types truncate toward zero; an empty second argument or invalid type gives `#VALUE!`.
+Numeric serials use mathematical floor and exact weekday residues, including negative and large
+values beyond native date ranges. ISO years 0001–9999 use the Gregorian calendar. Coercion,
+single evaluation, cache retention, LET and calendar/area restrictions follow YEAR/MONTH/DAY.
 
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default

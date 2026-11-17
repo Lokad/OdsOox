@@ -72,6 +72,13 @@
     "intents": ["content", "calendar"]
   },
   {
+    "name": "weekday",
+    "family": "ods",
+    "source": "tests/fixtures/features/weekday.ods.xml",
+    "expectations": "tests/fixtures/features/weekday-expectations.json",
+    "intents": ["content", "weekday"]
+  },
+  {
     "name": "date-style",
     "family": "ods",
     "source": "tests/fixtures/features/conformant/date-style.ods.xml",

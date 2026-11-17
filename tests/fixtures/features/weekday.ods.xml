@@ -1,0 +1,1722 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Weekdays">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45351">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B1];[.C1])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45352">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B2];[.C2])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45353">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B3];[.C3])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45354">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B4];[.C4])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45355">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B5];[.C5])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45356">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B6];[.C6])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1, day 45357">
+            <text:p>mode<text:s />1,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B7];[.C7])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45351">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B8];[.C8])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45352">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B9];[.C9])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45353">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B10];[.C10])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45354">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B11];[.C11])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45355">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B12];[.C12])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45356">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B13];[.C13])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2, day 45357">
+            <text:p>mode<text:s />2,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B14];[.C14])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45351">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B15];[.C15])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45352">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B16];[.C16])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45353">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B17];[.C17])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45354">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B18];[.C18])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45355">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B19];[.C19])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45356">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B20];[.C20])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3, day 45357">
+            <text:p>mode<text:s />3,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B21];[.C21])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45351">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B22];[.C22])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45352">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B23];[.C23])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45353">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B24];[.C24])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45354">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B25];[.C25])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45355">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B26];[.C26])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45356">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B27];[.C27])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11, day 45357">
+            <text:p>mode<text:s />11,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="11" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B28];[.C28])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45351">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B29];[.C29])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45352">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B30];[.C30])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45353">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B31];[.C31])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45354">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B32];[.C32])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45355">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B33];[.C33])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45356">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B34];[.C34])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 12, day 45357">
+            <text:p>mode<text:s />12,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B35];[.C35])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45351">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B36];[.C36])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45352">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B37];[.C37])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45353">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B38];[.C38])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45354">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B39];[.C39])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45355">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B40];[.C40])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45356">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B41];[.C41])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 13, day 45357">
+            <text:p>mode<text:s />13,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="13" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B42];[.C42])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45351">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B43];[.C43])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45352">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B44];[.C44])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45353">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B45];[.C45])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45354">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B46];[.C46])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45355">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B47];[.C47])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45356">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B48];[.C48])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 14, day 45357">
+            <text:p>mode<text:s />14,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="14" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B49];[.C49])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45351">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B50];[.C50])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45352">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B51];[.C51])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45353">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B52];[.C52])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45354">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B53];[.C53])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45355">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B54];[.C54])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45356">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B55];[.C55])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 15, day 45357">
+            <text:p>mode<text:s />15,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="15" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B56];[.C56])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45351">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B57];[.C57])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45352">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B58];[.C58])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45353">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B59];[.C59])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45354">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B60];[.C60])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45355">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B61];[.C61])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45356">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B62];[.C62])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 16, day 45357">
+            <text:p>mode<text:s />16,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B63];[.C63])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45351">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45351</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B64];[.C64])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45352">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45352</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45352" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B65];[.C65])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45353">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45353</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45353" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B66];[.C66])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45354">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45354</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45354" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B67];[.C67])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45355">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45355</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45355" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B68];[.C68])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45356">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45356</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45356" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B69];[.C69])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17, day 45357">
+            <text:p>mode<text:s />17,<text:s />day<text:s />45357</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45357" />
+          <table:table-cell office:value-type="float" office:value="17" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B70];[.C70])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 0">
+            <text:p>serial<text:s />0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B71];[.C71])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 1">
+            <text:p>serial<text:s />1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B72];[.C72])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 2">
+            <text:p>serial<text:s />2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B73];[.C73])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 59">
+            <text:p>serial<text:s />59</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="59" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B74];[.C74])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 60">
+            <text:p>serial<text:s />60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B75];[.C75])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 61">
+            <text:p>serial<text:s />61</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="61" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B76];[.C76])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 62">
+            <text:p>serial<text:s />62</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="62" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B77];[.C77])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1">
+            <text:p>serial<text:s />-1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B78];[.C78])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -0.25">
+            <text:p>serial<text:s />-0.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.25" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B79];[.C79])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1.25">
+            <text:p>serial<text:s />-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.25" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B80];[.C80])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 0.9999999999999999">
+            <text:p>serial<text:s />0.9999999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.9999999999999999" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B81];[.C81])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 1.9999999999999998">
+            <text:p>serial<text:s />1.9999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.9999999999999998" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B82];[.C82])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 60.99999999999999">
+            <text:p>serial<text:s />60.99999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60.99999999999999" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B83];[.C83])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1.0000000000000002">
+            <text:p>serial<text:s />-1.0000000000000002</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.0000000000000002" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B84];[.C84])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1e-300">
+            <text:p>serial<text:s />-1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e-300" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B85];[.C85])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 1e-300">
+            <text:p>serial<text:s />1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e-300" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B86];[.C86])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -115858">
+            <text:p>serial<text:s />-115858</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115858" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B87];[.C87])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 2958466">
+            <text:p>serial<text:s />2958466</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958466" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B88];[.C88])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 2147483647">
+            <text:p>serial<text:s />2147483647</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2147483647" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B89];[.C89])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 2147483648">
+            <text:p>serial<text:s />2147483648</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2147483648" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B90];[.C90])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -2147483648">
+            <text:p>serial<text:s />-2147483648</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-2147483648" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B91];[.C91])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -2147483649">
+            <text:p>serial<text:s />-2147483649</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-2147483649" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B92];[.C92])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 1e20">
+            <text:p>serial<text:s />1e20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e20" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B93];[.C93])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1e20">
+            <text:p>serial<text:s />-1e20</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e20" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B94];[.C94])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 1e100">
+            <text:p>serial<text:s />1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e100" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B95];[.C95])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1e100">
+            <text:p>serial<text:s />-1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e100" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B96];[.C96])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial 1e308">
+            <text:p>serial<text:s />1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B97];[.C97])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="serial -1e308">
+            <text:p>serial<text:s />-1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e308" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B98];[.C98])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 4294967295.9999995">
+            <text:p>binary<text:s />boundary<text:s />4294967295.9999995</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4294967295.9999995" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B99];[.C99])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -4294967295.9999995">
+            <text:p>binary<text:s />boundary<text:s />-4294967295.9999995</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4294967295.9999995" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B100];[.C100])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 4294967296.0">
+            <text:p>binary<text:s />boundary<text:s />4294967296.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4294967296.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B101];[.C101])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -4294967296.0">
+            <text:p>binary<text:s />boundary<text:s />-4294967296.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4294967296.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B102];[.C102])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 4294967296.000001">
+            <text:p>binary<text:s />boundary<text:s />4294967296.000001</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4294967296.000001" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B103];[.C103])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -4294967296.000001">
+            <text:p>binary<text:s />boundary<text:s />-4294967296.000001</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4294967296.000001" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B104];[.C104])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 9007199254740991.0">
+            <text:p>binary<text:s />boundary<text:s />9007199254740991.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9007199254740991.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B105];[.C105])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -9007199254740991.0">
+            <text:p>binary<text:s />boundary<text:s />-9007199254740991.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-9007199254740991.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B106];[.C106])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 9007199254740992.0">
+            <text:p>binary<text:s />boundary<text:s />9007199254740992.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9007199254740992.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B107];[.C107])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -9007199254740992.0">
+            <text:p>binary<text:s />boundary<text:s />-9007199254740992.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-9007199254740992.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B108];[.C108])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 9007199254740994.0">
+            <text:p>binary<text:s />boundary<text:s />9007199254740994.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="9007199254740994.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B109];[.C109])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -9007199254740994.0">
+            <text:p>binary<text:s />boundary<text:s />-9007199254740994.0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-9007199254740994.0" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B110];[.C110])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.8014398509481982e+16">
+            <text:p>binary<text:s />boundary<text:s />1.8014398509481982e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.8014398509481982e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B111];[.C111])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.8014398509481982e+16">
+            <text:p>binary<text:s />boundary<text:s />-1.8014398509481982e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.8014398509481982e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B112];[.C112])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.8014398509481984e+16">
+            <text:p>binary<text:s />boundary<text:s />1.8014398509481984e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.8014398509481984e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B113];[.C113])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.8014398509481984e+16">
+            <text:p>binary<text:s />boundary<text:s />-1.8014398509481984e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.8014398509481984e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B114];[.C114])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.8014398509481988e+16">
+            <text:p>binary<text:s />boundary<text:s />1.8014398509481988e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.8014398509481988e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B115];[.C115])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.8014398509481988e+16">
+            <text:p>binary<text:s />boundary<text:s />-1.8014398509481988e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.8014398509481988e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B116];[.C116])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.6028797018963964e+16">
+            <text:p>binary<text:s />boundary<text:s />3.6028797018963964e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.6028797018963964e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B117];[.C117])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.6028797018963964e+16">
+            <text:p>binary<text:s />boundary<text:s />-3.6028797018963964e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.6028797018963964e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B118];[.C118])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.602879701896397e+16">
+            <text:p>binary<text:s />boundary<text:s />3.602879701896397e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.602879701896397e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B119];[.C119])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.602879701896397e+16">
+            <text:p>binary<text:s />boundary<text:s />-3.602879701896397e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.602879701896397e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B120];[.C120])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.6028797018963976e+16">
+            <text:p>binary<text:s />boundary<text:s />3.6028797018963976e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.6028797018963976e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B121];[.C121])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.6028797018963976e+16">
+            <text:p>binary<text:s />boundary<text:s />-3.6028797018963976e+16</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.6028797018963976e+16" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B122];[.C122])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.2676506002282293e+30">
+            <text:p>binary<text:s />boundary<text:s />1.2676506002282293e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.2676506002282293e+30" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B123];[.C123])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.2676506002282293e+30">
+            <text:p>binary<text:s />boundary<text:s />-1.2676506002282293e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.2676506002282293e+30" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B124];[.C124])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.2676506002282294e+30">
+            <text:p>binary<text:s />boundary<text:s />1.2676506002282294e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.2676506002282294e+30" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B125];[.C125])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.2676506002282294e+30">
+            <text:p>binary<text:s />boundary<text:s />-1.2676506002282294e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.2676506002282294e+30" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B126];[.C126])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 1.2676506002282297e+30">
+            <text:p>binary<text:s />boundary<text:s />1.2676506002282297e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.2676506002282297e+30" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B127];[.C127])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -1.2676506002282297e+30">
+            <text:p>binary<text:s />boundary<text:s />-1.2676506002282297e+30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.2676506002282297e+30" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B128];[.C128])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.2733906078961415e+150">
+            <text:p>binary<text:s />boundary<text:s />3.2733906078961415e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.2733906078961415e+150" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B129];[.C129])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.2733906078961415e+150">
+            <text:p>binary<text:s />boundary<text:s />-3.2733906078961415e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.2733906078961415e+150" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B130];[.C130])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.273390607896142e+150">
+            <text:p>binary<text:s />boundary<text:s />3.273390607896142e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.273390607896142e+150" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B131];[.C131])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.273390607896142e+150">
+            <text:p>binary<text:s />boundary<text:s />-3.273390607896142e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.273390607896142e+150" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B132];[.C132])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 3.2733906078961426e+150">
+            <text:p>binary<text:s />boundary<text:s />3.2733906078961426e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3.2733906078961426e+150" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B133];[.C133])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -3.2733906078961426e+150">
+            <text:p>binary<text:s />boundary<text:s />-3.2733906078961426e+150</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-3.2733906078961426e+150" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B134];[.C134])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 8.988465674311579e+307">
+            <text:p>binary<text:s />boundary<text:s />8.988465674311579e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8.988465674311579e+307" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B135];[.C135])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -8.988465674311579e+307">
+            <text:p>binary<text:s />boundary<text:s />-8.988465674311579e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8.988465674311579e+307" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B136];[.C136])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 8.98846567431158e+307">
+            <text:p>binary<text:s />boundary<text:s />8.98846567431158e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8.98846567431158e+307" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B137];[.C137])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -8.98846567431158e+307">
+            <text:p>binary<text:s />boundary<text:s />-8.98846567431158e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8.98846567431158e+307" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B138];[.C138])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary 8.988465674311582e+307">
+            <text:p>binary<text:s />boundary<text:s />8.988465674311582e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8.988465674311582e+307" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B139];[.C139])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="binary boundary -8.988465674311582e+307">
+            <text:p>binary<text:s />boundary<text:s />-8.988465674311582e+307</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8.988465674311582e+307" />
+          <table:table-cell office:value-type="float" office:value="12" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B140];[.C140])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 0">
+            <text:p>mode<text:s />0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B141];[.C141])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 4">
+            <text:p>mode<text:s />4</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="4" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B142];[.C142])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 10">
+            <text:p>mode<text:s />10</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B143];[.C143])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 18">
+            <text:p>mode<text:s />18</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="18" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B144];[.C144])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode -1">
+            <text:p>mode<text:s />-1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="-1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B145];[.C145])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 32768">
+            <text:p>mode<text:s />32768</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="32768" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B146];[.C146])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1e308">
+            <text:p>mode<text:s />1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B147];[.C147])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1.9">
+            <text:p>mode<text:s />1.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="1.9" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B148];[.C148])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 2.9">
+            <text:p>mode<text:s />2.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="2.9" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B149];[.C149])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 3.9">
+            <text:p>mode<text:s />3.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="3.9" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B150];[.C150])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 11.9">
+            <text:p>mode<text:s />11.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="11.9" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B151];[.C151])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17.9">
+            <text:p>mode<text:s />17.9</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="17.9" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B152];[.C152])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 0.9999999999999999">
+            <text:p>mode<text:s />0.9999999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="0.9999999999999999" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B153];[.C153])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 1.9999999999999998">
+            <text:p>mode<text:s />1.9999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="1.9999999999999998" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B154];[.C154])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 10.999999999999998">
+            <text:p>mode<text:s />10.999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="10.999999999999998" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B155];[.C155])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mode 17.000000000000004">
+            <text:p>mode<text:s />17.000000000000004</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="float" office:value="17.000000000000004" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B156];[.C156])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': '2'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />'2'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="string" office:string-value="2">
+            <text:p>2</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=WEEKDAY([.B157];[.C157])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': ' 12 '}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />'<text:s />12<text:s />'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="string" office:string-value=" 12 ">
+            <text:p><text:s />12<text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=WEEKDAY([.B158];[.C158])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': ''}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell table:formula="of:=WEEKDAY([.B159];[.C159])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'string', 'value': 'bad'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'string',<text:s />'value':<text:s />'bad'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="string" office:string-value="bad">
+            <text:p>bad</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=WEEKDAY([.B160];[.C160])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'boolean', 'value': '1'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'1'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B161];[.C161])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'boolean', 'value': '0'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'0'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B162];[.C162])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'blank', 'value': ''}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'blank',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell />
+          <table:table-cell table:formula="of:=WEEKDAY([.B163];[.C163])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed mode {'type': 'error', 'value': '#N/A'}">
+            <text:p>typed<text:s />mode<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#N/A'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="45351" />
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B164];[.C164])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="second argument default">
+            <text:p>second<text:s />argument<text:s />default</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B165])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="second argument empty">
+            <text:p>second<text:s />argument<text:s />empty</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B166];)" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 0001-01-01">
+            <text:p>ISO<text:s />0001-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0001-01-01">
+            <text:p>0001-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B167];[.C167])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 1582-10-14">
+            <text:p>ISO<text:s />1582-10-14</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-14">
+            <text:p>1582-10-14</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B168];[.C168])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 1582-10-15">
+            <text:p>ISO<text:s />1582-10-15</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-15">
+            <text:p>1582-10-15</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B169];[.C169])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 1600-02-29">
+            <text:p>ISO<text:s />1600-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1600-02-29">
+            <text:p>1600-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B170];[.C170])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 1899-12-30">
+            <text:p>ISO<text:s />1899-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1899-12-30">
+            <text:p>1899-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B171];[.C171])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 1900-02-28">
+            <text:p>ISO<text:s />1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28">
+            <text:p>1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B172];[.C172])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 1900-03-01">
+            <text:p>ISO<text:s />1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-01">
+            <text:p>1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B173];[.C173])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 2000-02-29">
+            <text:p>ISO<text:s />2000-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2000-02-29">
+            <text:p>2000-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B174];[.C174])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 2024-02-29">
+            <text:p>ISO<text:s />2024-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29">
+            <text:p>2024-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B175];[.C175])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 2400-02-29">
+            <text:p>ISO<text:s />2400-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2400-02-29">
+            <text:p>2400-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B176];[.C176])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO 9999-12-31">
+            <text:p>ISO<text:s />9999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="9999-12-31">
+            <text:p>9999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B177];[.C177])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text ' 2024-02-29 '">
+            <text:p>text<text:s />'<text:s />2024-02-29<text:s />'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=" 2024-02-29 ">
+            <text:p><text:s />2024-02-29<text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B178];[.C178])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text '2024-02-29T23:59:59.9999999999999'">
+            <text:p>text<text:s />'2024-02-29T23:59:59.9999999999999'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29T23:59:59.9999999999999">
+            <text:p>2024-02-29T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B179];[.C179])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text '1900-02-28 23:59:59.9999999999999'">
+            <text:p>text<text:s />'1900-02-28<text:s />23:59:59.9999999999999'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28 23:59:59.9999999999999">
+            <text:p>1900-02-28<text:s />23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B180];[.C180])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text '1900-02-28T25:00:00'">
+            <text:p>text<text:s />'1900-02-28T25:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28T25:00:00">
+            <text:p>1900-02-28T25:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B181];[.C181])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text '2/29/2024'">
+            <text:p>text<text:s />'2/29/2024'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2/29/2024">
+            <text:p>2/29/2024</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B182];[.C182])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text '1/1/29'">
+            <text:p>text<text:s />'1/1/29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1/1/29">
+            <text:p>1/1/29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B183];[.C183])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text '1/1/30'">
+            <text:p>text<text:s />'1/1/30'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1/1/30">
+            <text:p>1/1/30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B184];[.C184])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '0000-01-01'">
+            <text:p>invalid<text:s />text<text:s />'0000-01-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0000-01-01">
+            <text:p>0000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B185];[.C185])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '1900-02-29'">
+            <text:p>invalid<text:s />text<text:s />'1900-02-29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-29">
+            <text:p>1900-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B186];[.C186])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2023-02-29'">
+            <text:p>invalid<text:s />text<text:s />'2023-02-29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2023-02-29">
+            <text:p>2023-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B187];[.C187])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-02-30'">
+            <text:p>invalid<text:s />text<text:s />'2024-02-30'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-30">
+            <text:p>2024-02-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B188];[.C188])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-13-01'">
+            <text:p>invalid<text:s />text<text:s />'2024-13-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-13-01">
+            <text:p>2024-13-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B189];[.C189])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-01-00'">
+            <text:p>invalid<text:s />text<text:s />'2024-01-00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-01-00">
+            <text:p>2024-01-00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B190];[.C190])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '2024-02-29Tbad'">
+            <text:p>invalid<text:s />text<text:s />'2024-02-29Tbad'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29Tbad">
+            <text:p>2024-02-29Tbad</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B191];[.C191])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text ''">
+            <text:p>invalid<text:s />text<text:s />''</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B192];[.C192])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text '   '">
+            <text:p>invalid<text:s />text<text:s />'<text:s /><text:s /><text:s />'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="   ">
+            <text:p><text:s /><text:s /><text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B193];[.C193])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid text 'not a date'">
+            <text:p>invalid<text:s />text<text:s />'not<text:s />a<text:s />date'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="not a date">
+            <text:p>not<text:s />a<text:s />date</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B194];[.C194])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text 60">
+            <text:p>numeric<text:s />text<text:s />60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60">
+            <text:p>60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B195];[.C195])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text 60.75">
+            <text:p>numeric<text:s />text<text:s />60.75</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60.75">
+            <text:p>60.75</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B196];[.C196])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text -1.25">
+            <text:p>numeric<text:s />text<text:s />-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-1.25">
+            <text:p>-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B197];[.C197])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text 1e100">
+            <text:p>numeric<text:s />text<text:s />1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1e100">
+            <text:p>1e100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B198];[.C198])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'boolean', 'value': '1'}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'1'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B199];[.C199])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'boolean', 'value': '0'}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'boolean',<text:s />'value':<text:s />'0'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B200];[.C200])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'blank', 'value': ''}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'blank',<text:s />'value':<text:s />''}</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B201];[.C201])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'error', 'value': '#N/A'}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#N/A'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B202];[.C202])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'error', 'value': '#DIV/0!'}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#DIV/0!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B203];[.C203])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'error', 'value': '#VALUE!'}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#VALUE!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#VALUE!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B204];[.C204])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed date {'type': 'error', 'value': '#REF!'}">
+            <text:p>typed<text:s />date<text:s />{'type':<text:s />'error',<text:s />'value':<text:s />'#REF!'}</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=WEEKDAY([.B205];[.C205])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>
