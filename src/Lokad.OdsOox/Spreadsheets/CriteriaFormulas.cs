@@ -20,7 +20,7 @@ internal sealed partial class OpenFormula
         }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
-        var depth = call.Name == "COUNTIF" ? predicateDepth + 1 : 4;
+        var depth = call.Name == "COUNTIF" ? predicateDepth + 1 : Math.Max(4, predicateDepth + 2);
         if (functions + depth > 64) { Limit("A translated criteria formula exceeds the XLSX 64-function nesting bound."); }
         arrayFormula = true;
         return call.Name == "COUNTIF" ? "SUMPRODUCT(" + predicate + ")"
@@ -60,13 +60,9 @@ internal sealed partial class OpenFormula
         else
         {
             if (op is not ("=" or "<>")) { return UnsupportedReference("Ordered text criteria have no implemented collation mapping."); }
-            if (text.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || text.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
-                || text.StartsWith('#') || char.IsAsciiDigit(text[0]) || text[0] is '+' or '-'
-                || text.Any(char.IsDigit) && text.Any(c => char.IsWhiteSpace(c) || c is '/' or ':' or '-'))
-            { return UnsupportedReference("This criterion can require locale-specific numeric, date or error coercion and is omitted."); }
-            var literal = RegexLiteral(text);
-            if (literal is null) { return null; }
-            equal = TextPredicate(range, literal);
+            var predicate = MatchingPredicate(range, text, false, out nesting);
+            if (predicate is null) { return null; }
+            equal = predicate;
         }
         return op == "<>" ? "(1-(" + equal + "))" : equal;
 

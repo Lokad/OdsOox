@@ -191,18 +191,18 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     }
 
     [Fact]
-    public async Task ExplicitCalculationSettingsDisableDependentCriteriaWithoutChangingCaches()
+    public async Task LiteralCalculationSettingsRetainDependentCriteriaAndTheirCaches()
     {
         const string settings = "<table:calculation-settings table:use-regular-expressions=\"false\"/>";
         using var input = SettingsInput(settings, "");
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        Assert.Null(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
+        Assert.NotNull(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
         Assert.Equal("999", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "v")?.Value);
-        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Empty(sink.Diagnostics);
         Assert.Equal(0, budget.Current);
     }
 

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text;
+using System.Text.RegularExpressions;
 
 namespace Lokad.OdsOox.FixtureTool;
 
@@ -69,6 +70,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
                 if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
+                if (binary.Operator == "&") { return FormulaScalar.String(Text(left) + Text(right)); }
                 if (binary.Operator is "+" or "-" or "*" or "/")
                 {
                     if (!Number(left, out var a) || !Number(right, out var b)) { return FormulaScalar.Failure("#VALUE!"); }
@@ -183,6 +185,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var result = Evaluate(call.Arguments[0], row, column);
                 return result.Error is null ? result : Evaluate(call.Arguments[1], row, column);
             }
+            if (call.Name == "_XLFN.REGEXTEST" && call.Arguments.Length == 3)
+            {
+                var text = Evaluate(call.Arguments[0], row, column); var pattern = Evaluate(call.Arguments[1], row, column); var mode = Evaluate(call.Arguments[2], row, column);
+                if (text.Error is not null) { return text; } if (pattern.Error is not null) { return pattern; } if (mode.Error is not null) { return mode; }
+                if (pattern.Text is null || mode.Number is not (0 or 1)) { return FormulaScalar.Failure("#VALUE!"); }
+                // PCRE2 UTF dots consume Unicode scalars. The .NET test reader consumes
+                // UTF-16 units, so adapt the two dot-all forms in this bounded grammar.
+                const string scalar = "(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\uD800-\\uDFFF])";
+                var expression = pattern.Text.Replace("(?s:.)", scalar, StringComparison.Ordinal).Replace("(?s:.*)", scalar + "*", StringComparison.Ordinal);
+                var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
+                return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
+            }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             var argument = Evaluate(call.Arguments[0], row, column);
             if (call.Name is "TRUNC" or "INT")
@@ -190,6 +204,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (argument.Error is not null) { return argument; }
                 if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
                 return FormulaScalar.Numeric(call.Name == "TRUNC" ? Math.Truncate(number) : Math.Floor(number));
+            }
+            if (call.Name == "NOT")
+            {
+                if (argument.Error is not null) { return argument; }
+                return Number(argument, out var flag) ? FormulaScalar.Boolean(flag == 0) : FormulaScalar.Failure("#VALUE!");
             }
             return FormulaScalar.Boolean(call.Name switch
             {
@@ -201,6 +220,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 _ => throw new FormatException("Unexpected native calculation function.")
             });
         }
+        static string Text(FormulaScalar value) => value.Text ?? (value.Logical is { } logical ? logical ? "TRUE" : "FALSE"
+            : value.Number?.ToString("G15", CultureInfo.InvariantCulture) ?? "");
     }
 
     private static IEnumerable<Area> Areas(Node node)
@@ -220,9 +241,16 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
     private Node Expression()
     {
-        var node = Additive();
+        var node = Concatenation();
         foreach (var op in new[] { "<=", ">=", "<>", "=", "<", ">" })
-        { if (Take(op)) { return new Binary(op, node, Additive()); } }
+        { if (Take(op)) { return new Binary(op, node, Concatenation()); } }
+        return node;
+    }
+
+    private Node Concatenation()
+    {
+        var node = Additive();
+        while (Take("&")) { node = new Binary("&", node, Additive()); }
         return node;
     }
 

@@ -140,17 +140,21 @@ public sealed class ValidationExpressionTests
     }
 
     [Fact]
-    public async Task ExpressionMatchingKeepsTheCalculationSettingsExclusion()
+    public async Task ExpressionMatchingRetainsExplicitDefaultCalculationSettings()
     {
-        var rule = SpreadsheetValidationTests.Rule("cell-content-is-decimal-number() and cell-content()>COUNTIF([.$B$1:.$B$2];1)", "", "");
+        var rule = SpreadsheetValidationTests.Rule("cell-content-is-decimal-number() and cell-content()>COUNTIF([$Entry.$B$1:.$B$2];1)", "", "");
         using var input = SpreadsheetStyleTests.Package("", "", "<table:calculation-settings/>"
             + "<table:content-validations>" + rule + "</table:content-validations>"
             + SpreadsheetValidationTests.Table("<table:table-row>" + SpreadsheetValidationTests.Cell + "<table:table-cell table:formula=\"of:=1+2\" office:value-type=\"float\" office:value=\"999\"/></table:table-row>"));
         using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Equal(0, budget.Current); Assert.Contains(sink.Diagnostics, d => d.Message.Contains("Matching formulas require", StringComparison.Ordinal));
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current); Assert.Empty(sink.Diagnostics);
         output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var s = SpreadsheetPrintTests.S;
-        Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation")); Assert.Equal("1+2", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "f")).Value);
+        var binding = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation")).Element(s + "formula1")?.Value;
+        var definition = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
+        Assert.Equal(definition.Attribute("name")?.Value, binding);
+        Assert.Contains("SUMPRODUCT", definition.Value, StringComparison.Ordinal);
+        Assert.Equal("1+2", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "f")).Value);
     }
 
     [Theory]

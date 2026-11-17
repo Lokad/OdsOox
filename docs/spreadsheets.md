@@ -66,8 +66,9 @@ through year 9999. Early typed dates with numeric/elapsed formats also fail. A w
 pre-March-1900 typed dates with cell formulas or used value-validation predicates fails under
 both policies: date-system-aware dependencies are not translated. This conservative guard covers
 lists, numeric/date/time and text-length checks; unused rules and prompt-only controls do not trigger it.
-ODF calculation parameters and custom null dates require diagnosed loss; DATE honors a qualified
-null year under that permission, as described below. The application-defined
+Compatible calculation parameters and qualified null-year windows are preserved without loss.
+Other epochs, case-sensitive comparisons, displayed precision, partial-cell matching and iteration
+require diagnosed loss; dependent matching formulas are omitted. The application-defined
 `AutoCalculate` flag maps separately to the native automatic/manual policy.
 
 Number styles resolve in their declaring part, with common named fallback, inheritance and
@@ -241,7 +242,7 @@ translation remain unsupported.
 and days across Gregorian years. It preserves input errors and distinguishes empty text from blank.
 The qualified result range is 1582-10-15 through 9999-12-31; invalid/out-of-range dates return
 `#VALUE!`. Years 0–99 use the ODF default 1930–2029 window, or an explicit positive null year up to
-9999 when other calculation settings are knowingly lost. A different source epoch omits dependent
+9999. A different source epoch omits dependent
 DATE formulas under loss permission. Direct multi-cell/whole-axis arguments remain unsupported.
 The generated native formula requires a **LET-capable consumer** (Excel 2021/Microsoft 365 or
 equivalent). Its Gregorian serials use the ODF epoch 1899-12-30, including the 1900 boundary;
@@ -250,10 +251,15 @@ the early typed-calendar dependency guard above still applies. Stored caches rem
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
 ODF regex settings: escaped punctuation is literal; regex operators require loss permission.
+Explicit literal mode treats punctuation literally. Wildcard mode supports `*`, `?` and escaped
+`~*`, `~?`, `~~`, with whole-cell, case-insensitive matching. Active wildcards use anchored
+`REGEXTEST` and require **Microsoft 365** or an equivalent consumer; literal queries retain
+the existing formulas. Logical values convert to `TRUE`/`FALSE`; numbers use native text conversion.
+Other tilde escapes and locale-dependent coercions remain unsupported.
 Single-cell native array expressions preserve numeric/text/logical distinctions, blank matching and
 selected sum errors. `SUMIF` sizes its sum area from its top-left cell and the criteria geometry,
 clipping at the native grid. Saved caches remain unchanged. Dynamic criteria, ordered text,
-locale-dependent coercion, 3D criteria ranges and explicit calculation settings are unsupported.
+locale-dependent coercion and 3D criteria ranges are unsupported.
 
 `MATCH`, `VLOOKUP` and `HLOOKUP` support explicit exact-match mode, bounded worksheet rectangles,
 literal numeric/logical or text keys, and in-range positive integer result indexes.
@@ -261,8 +267,8 @@ literal numeric/logical or text keys, and in-range positive integer result index
 empty-string, logical and error results retain their native meanings. The compiler emits a
 single-cell array formula, including when composed or repeated, and preserves the saved cache.
 One-cell key vectors retain the same exact-match and no-match behavior as larger vectors.
-Numeric/logical keys compare with numeric/logical values; text keys match text values. Regex
-punctuation must be escaped under the default ODF settings. Empty, digit-leading and other text
+Numeric/logical keys compare with numeric/logical values; literal text keys match text values.
+Text keys use the same regex/literal/wildcard policies described above. Empty, digit-leading and other literal text
 keys requiring numeric/logical/error/date coercion are unsupported, as are approximate modes,
 dynamic keys/indexes, whole axes, 3D areas and lookup named definitions.
 

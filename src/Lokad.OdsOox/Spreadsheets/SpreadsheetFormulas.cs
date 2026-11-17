@@ -18,12 +18,22 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
     public bool HasCells { get; private set; }
 
-    public void DisableMatching() => compiler.MatchingEnabled = false;
-
-    public async Task ReadCalendarSettingsAsync(XmlPart xml)
+    public async Task ReadCalculationSettingsAsync(XmlPart xml)
     {
         const string table = OdfPackage.Table;
         ConfigureNullYear();
+        var regular = Flag("use-regular-expressions") ?? true;
+        var wildcards = Flag("use-wildcards") ?? false;
+        var sensitive = Flag("case-sensitive"); var displayed = Flag("precision-as-shown"); var whole = Flag("search-criteria-must-apply-to-whole-cell");
+        _ = Flag("automatic-find-labels"); // Quoted label syntax is excluded independently by the formula grammar.
+        if (regular && wildcards) { context.Invalid("Regular-expression and wildcard calculation modes are mutually exclusive."); }
+        compiler.MatchingSyntax = wildcards ? FormulaMatchSyntax.Wildcard : regular ? FormulaMatchSyntax.RegularExpression : FormulaMatchSyntax.Literal;
+        if (sensitive == true) { Unmapped("Case-sensitive formula comparisons have no qualified mapping; native case-insensitive comparisons remain and matching formulas are omitted."); }
+        if (displayed == true) { Unmapped("Calculation using displayed precision has no qualified mapping; full stored precision remains and matching formulas are omitted."); }
+        if (whole == false) { Unmapped("Partial-cell matching has no qualified mapping; dependent matching formulas are omitted."); }
+        if (!xml.CheckAttributes((table, "null-year"), (table, "use-regular-expressions"), (table, "use-wildcards"),
+            (table, "case-sensitive"), (table, "precision-as-shown"), (table, "search-criteria-must-apply-to-whole-cell"), (table, "automatic-find-labels")))
+        { compiler.MatchingEnabled = false; }
         if (xml.Reader.IsEmptyElement) { return; }
         var depth = xml.Reader.Depth; var date = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -34,9 +44,14 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
                 if (date) { context.Invalid("The calculation epoch is duplicated."); }
                 date = true;
                 var source = xml.Reader.GetAttribute("date-value", table);
-                if (source is not null && !source.AsSpan().Trim(" \t\r\n").SequenceEqual("1899-12-30")) { compiler.DateCalendarSupported = false; }
+                if (source is not null && !source.AsSpan().Trim(" \t\r\n").SequenceEqual("1899-12-30"))
+                {
+                    compiler.DateCalendarSupported = false;
+                    Unmapped("This calculation epoch has no date-system-aware mapping; dependent date and matching formulas are omitted.");
+                }
                 if (xml.Reader.GetAttribute("value-type", table) is { } type && type != "date") { context.Invalid("The calculation epoch must have date type."); }
-                if (!xml.CheckAttributes((table, "date-value"), (table, "value-type"))) { compiler.DateCalendarSupported = false; }
+                if (!xml.CheckAttributes((table, "date-value"), (table, "value-type")))
+                { compiler.DateCalendarSupported = false; compiler.MatchingEnabled = false; }
                 if (!xml.Reader.IsEmptyElement)
                 {
                     var epochDepth = xml.Reader.Depth;
@@ -48,7 +63,8 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
                     }
                 }
             }
-            else if (xml.Reader.NodeType == XmlNodeType.Element) { await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (xml.Reader.NodeType == XmlNodeType.Element)
+            { xml.Unsupported("This calculation property group has no qualified mapping; dependent matching formulas are omitted."); compiler.MatchingEnabled = false; await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in calculation settings."); }
         }
 
@@ -61,8 +77,19 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
             if (value.IsEmpty || value.IndexOfAnyExceptInRange('0', '9') >= 0 || value.IndexOfAnyExcept('0') < 0)
             { context.Invalid("The calculation null year must be a positive integer."); }
             if (int.TryParse(value, NumberStyles.None, CultureInfo.InvariantCulture, out var year) && year <= 9999) { compiler.NullYear = year; }
-            else { compiler.DateCalendarSupported = false; }
+            else
+            {
+                compiler.DateCalendarSupported = false;
+                Unmapped("The calculation null year exceeds the qualified DATE window; dependent date and matching formulas are omitted.");
+            }
         }
+        bool? Flag(string name)
+        {
+            if (xml.Reader.GetAttribute(name, table) is not { } text) { return null; }
+            if (!OdfLexical.TryBoolean(text.AsSpan().Trim(" \t\r\n"), out var value)) { context.Invalid("A calculation settings flag is invalid: " + name + "."); }
+            return value;
+        }
+        void Unmapped(string message) { compiler.MatchingEnabled = false; context.Unsupported(message); }
     }
 
     public string? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)

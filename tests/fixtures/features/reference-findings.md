@@ -312,6 +312,12 @@ individual validation/filter/conditional/name components pass. Word reference SD
 logical alignment/Boolean spellings accepted by the base schemas. Validation-only handling of
 mc:Ignorable or XML-schema imports is recorded separately; production packages are not rewritten.
 
+The wildcard grid's original and edited values agree in pinned Calc's ODS source and Excel
+16.0/build 20527's converter target. Calc cannot evaluate the target REGEXTEST expressions;
+active wildcards require a [REGEXTEST-capable consumer](https://support.microsoft.com/en-us/excel/functions/regextest-function).
+Saved caches remain authored values until an editor recalculates. This is calculation evidence,
+without rendering or package-equality claims.
+
 No study here establishes universal raw/payload/normalized equality, pixel parity or future editor
 behavior. Reference repeat payloads can agree while ZIP bytes differ. Forced recalculation,
 in-memory validity, parser import/reexport, actual UI interaction and rendering are different

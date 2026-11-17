@@ -87,6 +87,16 @@
     "intents": ["content", "calendar"]
   },
   {
+    "name": "wildcard-matching",
+    "family": "ods",
+    "source": "tests/fixtures/features/wildcard-matching.ods.xml",
+    "expectations": "tests/fixtures/features/wildcard-matching-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "basic-shapes",
     "family": "ods",
     "source": "tests/fixtures/features/basic-shapes.ods.xml",

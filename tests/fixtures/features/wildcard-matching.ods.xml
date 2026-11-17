@@ -1,0 +1,152 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:calculation-settings table:automatic-find-labels="false" table:use-regular-expressions="false" table:use-wildcards="true"/>
+      <table:table table:name="Patterns">
+        <table:table-column table:number-columns-repeated="5"/><table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>red</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>*</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;*&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;*&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;*&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>RED</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>?</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;?&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;?&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;?&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>red.a</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>??</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;??&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;??&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;??&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>literal*mark</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>red*</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;red*&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;red*&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;red*&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>literal?mark</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>*a</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;*a&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;*a&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;*a&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>literal~mark</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>literal~*mark</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;literal~*mark&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;literal~*mark&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;literal~*mark&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p/>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>literal~?mark</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;literal~?mark&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;literal~?mark&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;literal~?mark&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string">
+            <text:p>literal~~mark</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;literal~~mark&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;literal~~mark&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;literal~~mark&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell office:value-type="string">
+            <text:p>r?d</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;r?d&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;r?d&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;r?d&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="5"/>
+          <table:table-cell office:value-type="string">
+            <text:p>r*d.a</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;r*d.a&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;r*d.a&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;r*d.a&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>😀</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>*😀*</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;*😀*&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;*😀*&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;*😀*&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>😀x</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>😀?</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;😀?&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;😀?&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;😀?&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>a<text:line-break/>b</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string">
+            <text:p>&lt;&gt;red*</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=COUNTIF([.A1:.A14];&quot;&lt;&gt;red*&quot;)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=MATCH(&quot;&lt;&gt;red*&quot;;[.A1:.A14];0)"/>
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=SUMIF([.A1:.A14];&quot;&lt;&gt;red*&quot;;[.A1:.A14])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>~q</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

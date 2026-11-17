@@ -4,6 +4,7 @@ using System.Text;
 namespace Lokad.OdsOox;
 
 internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array);
+internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
@@ -23,6 +24,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private bool validationScalar;
     private Func<string, string?>? validationName;
     public bool MatchingEnabled { get; set; } = true;
+    public FormulaMatchSyntax MatchingSyntax { get; set; } = FormulaMatchSyntax.RegularExpression;
     public bool DateCalendarSupported { get; set; } = true;
     public int NullYear { get; set; } = 1930;
     public string? RelativeBaseSheet => nameBase?.Sheet;

@@ -31,7 +31,7 @@ internal sealed partial class OpenFormula
         var horizontal = match ? top == bottom : call.Name == "HLOOKUP";
         var vector = match ? table : Vector();
         var key = Argument(call.Arguments[0]);
-        string predicate;
+        string predicate; var predicateDepth = 2;
         if (key is "TRUE()" or "FALSE()" || FiniteNumber(key))
         {
             if (key is "TRUE()" or "FALSE()") { key = key == "TRUE()" ? "1" : "0"; }
@@ -43,18 +43,14 @@ internal sealed partial class OpenFormula
             if (end != start + 1 || key.Length < 2 || key[0] != '"' || key[^1] != '"')
             { return UnsupportedReference("Lookup keys currently require literal numeric, logical or text values."); }
             var text = key[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
-            if (text.Length == 0 || FiniteNumber(text) || char.IsAsciiDigit(text[0]) || text[0] is '+' or '-'
-                || text.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || text.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
-                || text.StartsWith('#') || text.Any(char.IsDigit) && text.Any(c => char.IsWhiteSpace(c) || c is '/' or ':'))
-            { return UnsupportedReference("Empty or coercible text lookup keys require separately qualified numeric, logical, error or date matching and are omitted."); }
-            var literal = RegexLiteral(text);
-            if (literal is null) { return null; }
-            predicate = TextPredicate(vector, literal);
+            var textPredicate = MatchingPredicate(vector, text, true, out predicateDepth);
+            if (textPredicate is null) { return null; }
+            predicate = textPredicate;
         }
         // Excel does not treat a computed scalar as MATCH's lookup array.
         var single = horizontal ? left == right : top == bottom;
         var position = single ? "IF(" + predicate + ",1,NA())" : "MATCH(1," + predicate + ",0)";
-        var depth = match ? 3 : 4;
+        var depth = predicateDepth + (match ? 1 : 2);
         if (functions + depth > 64) { Limit("A translated lookup exceeds the XLSX 64-function nesting bound."); }
         arrayFormula = true;
         if (match) { return position; }

@@ -21,6 +21,7 @@ Names below use the suffix `.ods.xml`.
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
 | time-formulas | Fractional, negative, multi-day and extreme finite durations; typed operands/errors, unchanged stale caches and independent rational calculation/operand-edit intent; separate `time-formulas-expectations.json` |
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |
+| wildcard-matching | Whole-cell patterns, escaped punctuation, mixed types, blanks, Unicode/newlines and unchanged caches; independent matching calculations and operand edits in `wildcard-matching-expectations.json`; active patterns require REGEXTEST |
 | native-errors | ODF 1.4 errors versus identical text, unchanged stale caches and independent calculation/operand edits; separate `native-errors-expectations.json` |
 | spreadsheet-automatic-color | Cell/rich-run automatic selectors, dormant RGB, inherited resets, blank/numeric/formula cells and separate color/content intent; separate `spreadsheet-automatic-color-expectations.json` |
 | spreadsheet-script-fonts | Three font profiles, scoped aliases, independent span metrics, weak/control characters, fixed literal pictures and note/header runs; separate `spreadsheet-script-fonts-expectations.json` |

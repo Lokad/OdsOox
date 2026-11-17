@@ -1,0 +1,2868 @@
+{
+  "license": "MIT; original mixed-type wildcard matching grid, stale result caches and independent expected calculations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Patterns",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "red"
+        },
+        "B1": {
+          "type": "string",
+          "value": "*"
+        },
+        "C1": {
+          "type": "number",
+          "value": "999"
+        },
+        "D1": {
+          "type": "number",
+          "value": "999"
+        },
+        "E1": {
+          "type": "number",
+          "value": "999"
+        },
+        "A2": {
+          "type": "string",
+          "value": "RED"
+        },
+        "B2": {
+          "type": "string",
+          "value": "?"
+        },
+        "C2": {
+          "type": "number",
+          "value": "999"
+        },
+        "D2": {
+          "type": "number",
+          "value": "999"
+        },
+        "E2": {
+          "type": "number",
+          "value": "999"
+        },
+        "A3": {
+          "type": "string",
+          "value": "red.a"
+        },
+        "B3": {
+          "type": "string",
+          "value": "??"
+        },
+        "C3": {
+          "type": "number",
+          "value": "999"
+        },
+        "D3": {
+          "type": "number",
+          "value": "999"
+        },
+        "E3": {
+          "type": "number",
+          "value": "999"
+        },
+        "A4": {
+          "type": "string",
+          "value": "literal*mark"
+        },
+        "B4": {
+          "type": "string",
+          "value": "red*"
+        },
+        "C4": {
+          "type": "number",
+          "value": "999"
+        },
+        "D4": {
+          "type": "number",
+          "value": "999"
+        },
+        "E4": {
+          "type": "number",
+          "value": "999"
+        },
+        "A5": {
+          "type": "string",
+          "value": "literal?mark"
+        },
+        "B5": {
+          "type": "string",
+          "value": "*a"
+        },
+        "C5": {
+          "type": "number",
+          "value": "999"
+        },
+        "D5": {
+          "type": "number",
+          "value": "999"
+        },
+        "E5": {
+          "type": "number",
+          "value": "999"
+        },
+        "A6": {
+          "type": "string",
+          "value": "literal~mark"
+        },
+        "B6": {
+          "type": "string",
+          "value": "literal~*mark"
+        },
+        "C6": {
+          "type": "number",
+          "value": "999"
+        },
+        "D6": {
+          "type": "number",
+          "value": "999"
+        },
+        "E6": {
+          "type": "number",
+          "value": "999"
+        },
+        "A7": {
+          "type": "string",
+          "value": ""
+        },
+        "B7": {
+          "type": "string",
+          "value": "literal~?mark"
+        },
+        "C7": {
+          "type": "number",
+          "value": "999"
+        },
+        "D7": {
+          "type": "number",
+          "value": "999"
+        },
+        "E7": {
+          "type": "number",
+          "value": "999"
+        },
+        "A8": {
+          "type": "blank",
+          "value": ""
+        },
+        "B8": {
+          "type": "string",
+          "value": "literal~~mark"
+        },
+        "C8": {
+          "type": "number",
+          "value": "999"
+        },
+        "D8": {
+          "type": "number",
+          "value": "999"
+        },
+        "E8": {
+          "type": "number",
+          "value": "999"
+        },
+        "A9": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "B9": {
+          "type": "string",
+          "value": "r?d"
+        },
+        "C9": {
+          "type": "number",
+          "value": "999"
+        },
+        "D9": {
+          "type": "number",
+          "value": "999"
+        },
+        "E9": {
+          "type": "number",
+          "value": "999"
+        },
+        "A10": {
+          "type": "number",
+          "value": "5"
+        },
+        "B10": {
+          "type": "string",
+          "value": "r*d.a"
+        },
+        "C10": {
+          "type": "number",
+          "value": "999"
+        },
+        "D10": {
+          "type": "number",
+          "value": "999"
+        },
+        "E10": {
+          "type": "number",
+          "value": "999"
+        },
+        "A11": {
+          "type": "string",
+          "value": "😀"
+        },
+        "B11": {
+          "type": "string",
+          "value": "*😀*"
+        },
+        "C11": {
+          "type": "number",
+          "value": "999"
+        },
+        "D11": {
+          "type": "number",
+          "value": "999"
+        },
+        "E11": {
+          "type": "number",
+          "value": "999"
+        },
+        "A12": {
+          "type": "string",
+          "value": "😀x"
+        },
+        "B12": {
+          "type": "string",
+          "value": "😀?"
+        },
+        "C12": {
+          "type": "number",
+          "value": "999"
+        },
+        "D12": {
+          "type": "number",
+          "value": "999"
+        },
+        "E12": {
+          "type": "number",
+          "value": "999"
+        },
+        "A13": {
+          "type": "string",
+          "value": "a\nb"
+        },
+        "B13": {
+          "type": "string",
+          "value": "<>red*"
+        },
+        "C13": {
+          "type": "number",
+          "value": "999"
+        },
+        "D13": {
+          "type": "number",
+          "value": "999"
+        },
+        "E13": {
+          "type": "number",
+          "value": "999"
+        },
+        "A14": {
+          "type": "string",
+          "value": "~q"
+        }
+      }
+    },
+    "calculations": {
+      "sheet": "Patterns",
+      "criteriaCalculations": {
+        "array": true,
+        "data": [
+          {
+            "sheet": "Patterns",
+            "bounds": [
+              1,
+              1,
+              14,
+              1
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "C1",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "13",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "13"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "14"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "13"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "13"
+              }
+            ]
+          },
+          {
+            "cell": "D1",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E1",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "6",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              }
+            ]
+          },
+          {
+            "cell": "C2",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "cell": "D2",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "10"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "10"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "10"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "10"
+              }
+            ]
+          },
+          {
+            "cell": "E2",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "5",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              }
+            ]
+          },
+          {
+            "cell": "C3",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "cell": "D3",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "12",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              }
+            ]
+          },
+          {
+            "cell": "E3",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C4",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              }
+            ]
+          },
+          {
+            "cell": "D4",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E4",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C5",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D5",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              }
+            ]
+          },
+          {
+            "cell": "E5",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C6",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D6",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "4",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "4"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "4"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "4"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "4"
+              }
+            ]
+          },
+          {
+            "cell": "E6",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C7",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D7",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "5",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              }
+            ]
+          },
+          {
+            "cell": "E7",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C8",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D8",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "6",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              }
+            ]
+          },
+          {
+            "cell": "E8",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C9",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "cell": "D9",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E9",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C10",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D10",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              }
+            ]
+          },
+          {
+            "cell": "E10",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C11",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D11",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "11",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "11"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "11"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "11"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              }
+            ]
+          },
+          {
+            "cell": "E11",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C12",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D12",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "12",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              }
+            ]
+          },
+          {
+            "cell": "E12",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "C13",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "11",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "12"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "11"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "11"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "11"
+              }
+            ]
+          },
+          {
+            "cell": "D13",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "E13",
+            "ranges": [
+              {
+                "sheet": "Patterns",
+                "bounds": [
+                  1,
+                  1,
+                  14,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "6",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A8",
+                    "type": "string",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A9",
+                    "type": "boolean",
+                    "value": "false"
+                  }
+                ],
+                "type": "number",
+                "value": "5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Patterns",
+                    "cell": "A11",
+                    "type": "string",
+                    "value": "X"
+                  }
+                ],
+                "type": "number",
+                "value": "6"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

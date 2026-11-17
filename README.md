@@ -45,6 +45,8 @@ warnings to the sink. Some unsupported ODT elements lose their entire subtree, i
 text. Invalid input, unsupported scalar domains and format limits can still fail in lossy mode.
 The converter preserves stored values and caches; it does not evaluate formulas, paginate,
 fetch external resources or execute macros.
+Some translated formulas require newer spreadsheet consumers; active wildcard matching requires
+Microsoft 365. See the [formula profile](docs/spreadsheets.md#formulas-and-names).
 
 ## Build and verify
 

@@ -189,13 +189,13 @@ public sealed class DateFormulaConversionTests
     [InlineData("null-year=\"1930\"", "year<30")]
     [InlineData("null-year=\"1950\"", "year<50")]
     [InlineData("null-year=\" +01930 \"", "year<30")]
-    public async Task DeclaredNullYearsInformDateWithoutAcceptingOtherCalculationSettings(string attribute, string threshold)
+    public async Task DeclaredNullYearsRetainDateWithoutLossPermission(string attribute, string threshold)
     {
         using var input = SpreadsheetStyleTests.Package("", "", "<table:calculation-settings table:" + attribute + "/>"
             + "<table:table table:name=\"Date\"><table:table-row><table:table-cell table:formula=\"of:=DATE(30;1;1)\" office:value-type=\"float\" office:value=\"987.125\"/></table:table-row></table:table>");
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
-        Assert.Single(sink.Diagnostics); Assert.Equal(0, budget.Current); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        Assert.Empty(sink.Diagnostics); Assert.Equal(0, budget.Current); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Contains(threshold, Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "f")).Value, StringComparison.Ordinal);
     }
 

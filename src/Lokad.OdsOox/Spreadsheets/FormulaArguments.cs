@@ -46,6 +46,52 @@ internal sealed partial class OpenFormula
         return result.ToString();
     }
 
+    private string? MatchingPredicate(string range, string source, bool lookup, out int nesting)
+    {
+        nesting = 2;
+        string? literal = source; string? pattern = null;
+        if (MatchingSyntax == FormulaMatchSyntax.RegularExpression) { literal = RegexLiteral(source); }
+        else if (MatchingSyntax == FormulaMatchSyntax.Wildcard) { (literal, pattern) = Wildcard(source); }
+        if (literal is null) { return null; }
+        if (pattern is null)
+        {
+            var key = MatchingSyntax == FormulaMatchSyntax.RegularExpression ? source : literal;
+            if (key.Length == 0 || FiniteNumber(key) || char.IsAsciiDigit(key[0]) || key[0] is '+' or '-'
+                || key.Equals("TRUE", StringComparison.OrdinalIgnoreCase) || key.Equals("FALSE", StringComparison.OrdinalIgnoreCase)
+                || key.StartsWith('#') || key.Any(char.IsDigit) && key.Any(c => char.IsWhiteSpace(c) || c is '/' or ':' || !lookup && c == '-'))
+            { return UnsupportedReference("This literal matching key can require locale-specific numeric, logical, error or date coercion and is omitted."); }
+            return TextPredicate(range, literal);
+        }
+        nesting = 4;
+        // SEARCH ignores control-character anchors in Excel. PCRE2 absolute anchors retain
+        // whole-cell semantics, including newlines and supplementary Unicode characters.
+        // ODF text conversion retains TRUE/FALSE for logical values.
+        var text = "IF(ISLOGICAL(" + range + "),IF(" + range + ",\"TRUE\",\"FALSE\")," + range + ")&\"\"";
+        return "IFERROR(NOT(ISBLANK(" + range + "))*_xlfn.REGEXTEST(" + text + "," + Quote(pattern) + ",1),0)";
+
+        (string? Literal, string? Pattern) Wildcard(string value)
+        {
+            var decoded = new StringBuilder(value.Length); var regex = new StringBuilder("\\A"); var active = false;
+            for (var i = 0; i < value.Length; i++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested(); var c = value[i];
+                if (c == '~')
+                {
+                    if (++i == value.Length || value[i] is not ('*' or '?' or '~'))
+                    { UnsupportedReference("This wildcard escape has no qualified mapping; the matching formula is omitted."); return (null, null); }
+                    c = value[i];
+                }
+                else if (c is '*' or '?')
+                { regex.Append(c == '*' ? "(?s:.*)" : "(?s:.)"); active = true; decoded.Append(c); continue; }
+                decoded.Append(c);
+                if ("\\.^$|?*+()[]{}".Contains(c)) { regex.Append('\\'); }
+                regex.Append(c);
+            }
+            regex.Append("\\z"); return (decoded.ToString(), active ? regex.ToString() : null);
+        }
+        static string Quote(string text) => "\"" + text.Replace("\"", "\"\"", StringComparison.Ordinal) + "\"";
+    }
+
     private static bool FiniteNumber(string source)
         => TryFiniteNumber(source, out _);
 

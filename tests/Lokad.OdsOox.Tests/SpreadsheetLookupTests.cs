@@ -198,7 +198,7 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
         => await Failure("MATCH(\"" + new string('a', 8170) + "\";[.A1];0)", UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
 
     [Fact]
-    public async Task ExplicitCalculationSettingsOmitDependentLookupsWithTheirCachePreserved()
+    public async Task ExplicitDefaultCalculationSettingsRetainDependentLookupsAndTheirCaches()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """
             <table:calculation-settings/>
@@ -209,11 +209,11 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(16 * 1024 * 1024);
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
-        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        Assert.Null(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
+        Assert.NotNull(SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "f"));
         Assert.Equal("999", SpreadsheetFormulaTests.Cells(zip).Single().Element(S + "v")?.Value);
-        Assert.Equal(2, sink.Diagnostics.Count);
+        Assert.Empty(sink.Diagnostics);
         Assert.Equal(0, budget.Current);
     }
 

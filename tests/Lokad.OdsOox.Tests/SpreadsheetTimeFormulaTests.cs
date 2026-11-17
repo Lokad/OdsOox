@@ -171,7 +171,7 @@ public sealed class TimeFormulaConversionTests
     public async Task ExcludedMatchingSettingsDoNotSuppressIndependentTimeArithmetic()
     {
         using var input = SpreadsheetStyleTests.Package("", "", """
-            <table:calculation-settings/>
+            <table:calculation-settings table:case-sensitive="true"/>
             <table:table table:name="Time"><table:table-row>
             <table:table-cell table:formula="of:=TIME(25;0;0)" office:value-type="float" office:value="987.125"/>
             <table:table-cell table:formula="of:=COUNTIF([.A1];1)" office:value-type="float" office:value="987.125"/>
