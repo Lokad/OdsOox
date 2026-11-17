@@ -55,6 +55,7 @@ public static class ContentExpectations
             var hasFeature = false;
             Feature("sourceInventory", value => PackageInventory.Check(packagePath, value));
             Feature("fontFaces", _ => FontExpectations.Check(packagePath, intent, true));
+            Feature("embeddedFonts", value => EmbeddedFontExpectations.Check(packagePath, value));
             Feature("lineNumbering", _ => LineNumberingExpectations.Check(packagePath, intent));
             Feature("annotations", value => DocumentAnnotations.Check(packagePath, value));
             Feature("hyphenation", value => DocumentHyphenation.Check(packagePath, value));

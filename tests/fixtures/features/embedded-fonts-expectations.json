@@ -1,0 +1,35 @@
+{
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "A A A A"
+      ]
+    },
+    "fonts": {
+      "embeddedFonts": [
+        {
+          "family": "OdsOox Fixture",
+          "charset": 1,
+          "slots": [
+            {
+              "style": "regular",
+              "sha256": "d69a93fa48a726902663bb80f9d9aa3f4ca2f0cbe88ebea22cc806eb352470c1"
+            },
+            {
+              "style": "bold",
+              "sha256": "829124587e5ac6ccdb93f3f1306e822f4245ccba359178bd65cebc3fd7772b91"
+            },
+            {
+              "style": "italic",
+              "sha256": "f9876e276c2ae8fbc101f2b7821a3015aa06c4f76996df54087696056839fc02"
+            },
+            {
+              "style": "boldItalic",
+              "sha256": "012d4910135bd261955f5239e71e5c65197b414fbc283930c8f6cbf35dca2d4b"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}

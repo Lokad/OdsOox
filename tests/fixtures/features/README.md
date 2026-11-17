@@ -3,7 +3,7 @@
 Original MIT-licensed ODF sources supplement the frozen corpus. They specify supported source
 intent and diagnosed exclusions; they are not reference-generated expected outputs.
 `expectations.json` contains independent content expectations. Optional `<name>.ods.parts/` or
-`<name>.odt.parts/` sidecars supply styles, settings, metadata and original analytic PNG/JPEG/SVG assets.
+`<name>.odt.parts/` sidecars supply styles, settings, metadata and original analytic image/font assets.
 The generated manifest uses the source content's declared ODF version.
 Spreadsheet `fontFaces` intents can omit `cells` to check font/color bindings independently
 from scalar content; text selections follow inline or live shared-string runs.
@@ -131,6 +131,7 @@ Names below use the suffix `.odt.xml`.
 | text-position | Automatic super/subscript, explicit shifts/heights, nested baseline resets and per-script font bases; separate `text-position-expectations.json` |
 | settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
 | font-embedding-policy | Independent editor-save policies for embedding and common system fonts; unchanged text and separate policy intent in `font-embedding-policy-expectations.json`; font payloads and selective font embedding remain unsupported |
+| embedded-fonts | Native font-data controls for regular, bold, italic and bold-italic variants; separate font-byte/binding and body-text intents in `embedded-fonts-expectations.json`; runtime font transfer remains unsupported |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |
 | indexes | Heading selectors, named TOC ranges/titles and saved entries independent of generation |
 
@@ -138,6 +139,14 @@ Names below use the suffix `.odt.xml`.
 [source-schema audit](../SOURCE-SCHEMA.md). `boundaries/` contains historical exclusion inputs.
 Sheet/cell protection and tracked insertion cases are strict positive controls; remaining strict failures/lossy
 warnings prove exclusion handling.
+
+The four original MIT-licensed `OdsOox Fixture` fonts map `A` to a rectangle, triangle, diamond
+and plus. They require no installed font. Regenerate their deterministic bytes with development-only
+FontTools 4.66.1:
+`python tools/create-font-fixtures.py tests/fixtures/features/embedded-fonts.odt.parts/Fonts`.
+The `embeddedFonts` intent follows the live font table and part relationships, checks each original
+font hash, variant and character-set binding, and accepts raw or correctly deobfuscated bytes.
+It does not establish rendering fidelity or supply a runtime implementation.
 
 ## Run a fixture
 
