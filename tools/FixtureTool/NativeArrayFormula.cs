@@ -130,7 +130,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (operandValue.Error is not null) { return operandValue; }
                 return Number(operandValue, out var serial) ? NativeCalendarValues.Part(serial, call.Name, date1904) : FormulaScalar.Failure("#VALUE!");
             }
-            if (call.Name == "MEDIAN")
+            if (call.Name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP")
             {
                 List<double> numbers = [];
                 foreach (var item in call.Arguments)
@@ -154,6 +154,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         if (!Number(scalar, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
                         numbers.Add(number);
                     }
+                }
+                if (call.Name != "MEDIAN")
+                {
+                    var divisor = numbers.Count - (call.Name is "STDEV" or "VAR" ? 1 : 0);
+                    if (numbers.Count == 0 || divisor == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+                    // Center before scaling to retain close large values without overflowing
+                    // the differences or squaring huge magnitudes. The runtime only translates.
+                    var origin = numbers.Min() / 2 + numbers.Max() / 2;
+                    var offsets = numbers.Select(number => number - origin).ToArray();
+                    var scale = offsets.Max(Math.Abs);
+                    if (scale == 0) { return FormulaScalar.Numeric(0); }
+                    var mean = offsets.Sum(offset => offset / scale / offsets.Length);
+                    var squares = offsets.Sum(offset => Math.Pow(offset / scale - mean, 2));
+                    var statistic = call.Name is "VAR" or "VARP" ? scale * (scale * (squares / divisor)) : scale * Math.Sqrt(squares / divisor);
+                    return double.IsFinite(statistic) ? FormulaScalar.Numeric(statistic) : FormulaScalar.Failure("#NUM!");
                 }
                 if (numbers.Count == 0) { return FormulaScalar.Failure("#NUM!"); }
                 numbers.Sort(); var middle = numbers.Count / 2;

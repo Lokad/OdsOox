@@ -133,10 +133,10 @@ internal sealed partial class OpenFormula
         if (token.After) { output.Append(')'); }
     }
 
-    private string CompileMedian(MappedCall call)
+    private string CompileSequenceAggregate(MappedCall call)
     {
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
-        return "MEDIAN(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
+        return call.Name + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
     }
 
     private string CompileTime(MappedCall call)

@@ -228,7 +228,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, MEDIAN |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, MEDIAN, STDEV, STDEVP, VAR, VARP |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -238,9 +238,13 @@ Supported functions, with their existing argument order:
 `MEDIAN` requires at least one nonempty argument. It selects the middle number or averages the
 middle pair, ignoring text/logicals/blanks in references. Direct logicals and numeric text coerce
 to numbers; errors propagate and an empty numeric sequence gives `#NUM!`.
-Consumer limits remain: Excel can round large midpoints, error on opposite extreme pairs and
-flush subnormals. Calc can include referenced logicals and reject direct numeric text; its
-error-cell imports and saved-cache precision can also differ. Original values/caches stay stored.
+`STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
+Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
+for a singleton. References ignore text/logicals/blanks; direct values coerce and errors propagate.
+Native aggregate limits remain: Excel can round large midpoints, overflow even when the mathematical
+result is finite, and flush tiny results. Calc can include referenced logicals and reject direct
+numeric text; its error-cell imports and saved-cache precision also differ. Original values/caches
+stay stored; recalculated results depend on the consumer.
 
 ### Calendar and duration formulas
 

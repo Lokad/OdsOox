@@ -68,7 +68,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                     {
                         "COUNTIF" or "SUMIF" => CompileCriteria(call),
                         "TIME" => CompileTime(call),
-                        "MEDIAN" => CompileMedian(call),
+                        _ when IsSequenceAggregate(call.Name) => CompileSequenceAggregate(call),
                         "DATE" => CompileDate(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -204,10 +204,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
             if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
             {
                 var function = identifier.ToUpperInvariant();
-                if (!FunctionNames.Contains(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                if (!FunctionNames.Contains(function) && !IsSequenceAggregate(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || function is "MEDIAN" or "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
+                var call = matching || IsSequenceAggregate(function) || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -359,7 +359,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     {
         if (frame.Mapped is { } call)
         {
-            if (call.Name != "MEDIAN" && call.Arguments.Count == 4) { Invalid(); }
+            if (!IsSequenceAggregate(call.Name) && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
@@ -379,9 +379,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
+    private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP";
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
-        "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ", "MEDIAN",
+        "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",
         "ABS", "SQRT", "POWER", "MOD", "INT", "TRUNC", "ROUND", "ROUNDUP", "ROUNDDOWN", "SIGN",
         "EXP", "LN", "LOG", "LOG10", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2", "PI",
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",

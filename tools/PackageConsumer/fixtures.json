@@ -1,5 +1,12 @@
 [
   {
+    "name": "dispersion",
+    "family": "ods",
+    "source": "tests/fixtures/features/dispersion.ods.xml",
+    "expectations": "tests/fixtures/features/dispersion-expectations.json",
+    "intents": ["content", "statistics"]
+  },
+  {
     "name": "partial-ellipses",
     "family": "ods",
     "source": "tests/fixtures/features/partial-ellipses.ods.xml",
