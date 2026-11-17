@@ -19,6 +19,8 @@ sets to one linked native DOCX settings part:
 | `InBrowseMode` | Web or print view |
 | `ShowRedlineChanges` | Show or hide insertion/deletion and formatting markup; retain history and comment visibility |
 | `LoadReadonly` | Recommend opening read-only; no enforced protection or password is invented |
+| `EmbedFonts` | Retain the font-embedding policy for a future editor save |
+| `EmbedSystemFonts` | Include or exclude common system fonts independently of the embedding switch |
 | `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |
 | `MsWordUlTrailSpace` | Underline trailing spaces |
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
@@ -40,6 +42,11 @@ require diagnosed omission. Notes, headers and static variables share the same s
 `FieldAutoUpdate` requires omission: DOCX's `updateFields` requests refresh on open and does not
 retain Writer's automatic editing policy. Field instructions and saved caches remain independent.
 Native settings retention does not certify identical editor view selection or rendered layout.
+Embedding policies do not add font files: conversion neither resolves installed fonts nor copies
+embedded font assets. Font-source declarations and assets require diagnosed omission.
+`EmbedOnlyUsedFonts` selects fonts, rather than glyphs; it and the three
+script-selection settings remain unsupported and are not translated to Word's glyph-subsetting switch.
+Font eligibility and system-font classification depend on the editor and font permissions.
 Punctuation permission leaves disabled run kerning disabled. Compression and kerning remain
 independent; eligible characters and font effects depend on the reader. Pinned Writer ignores both
 native typography settings, so nonzero compression can render differently there.

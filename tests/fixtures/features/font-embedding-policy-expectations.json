@@ -1,0 +1,6 @@
+{
+  "documents": {
+    "content": { "paragraphs": ["Font embedding policy remains editable.", "Original text Ω."] },
+    "policy": { "documentSettings": { "embedFonts": true, "embedSystemFonts": false, "subsetEmbeddedFontGlyphs": false } }
+  }
+}

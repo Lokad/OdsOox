@@ -97,6 +97,16 @@
     ]
   },
   {
+    "name": "font-embedding-policy",
+    "family": "odt",
+    "source": "tests/fixtures/features/font-embedding-policy.odt.xml",
+    "expectations": "tests/fixtures/features/font-embedding-policy-expectations.json",
+    "intents": [
+      "content",
+      "policy"
+    ]
+  },
+  {
     "name": "basic-shapes",
     "family": "ods",
     "source": "tests/fixtures/features/basic-shapes.ods.xml",

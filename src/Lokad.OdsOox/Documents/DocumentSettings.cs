@@ -11,6 +11,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
     private bool? punctuationKerning;
     private bool? showChanges;
+    private bool? embedFonts, embedSystemFonts;
     private string? characterCompression;
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
@@ -73,6 +74,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
+                    (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
+                    (Group.Configuration, "EmbedSystemFonts") => Property.EmbedSystemFonts,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -123,6 +126,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
+                    case Property.EmbedFonts: embedFonts = value; break;
+                    case Property.EmbedSystemFonts: embedSystemFonts = value; break;
                 }
             }
         }
@@ -147,6 +152,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }
+        if (embedFonts is { } embed) { await DocxWriter.Value(writer, "embedTrueTypeFonts", embed ? "1" : "0").ConfigureAwait(false); }
+        if (embedSystemFonts is { } system) { await DocxWriter.Value(writer, "embedSystemFonts", system ? "1" : "0").ConfigureAwait(false); }
         if (mirrorMargins) { await DocxWriter.Value(writer, "mirrorMargins", "1").ConfigureAwait(false); }
         if (!mirrorMargins && gutterAtTop is { } top) { await DocxWriter.Value(writer, "gutterAtTop", top ? "1" : "0").ConfigureAwait(false); }
     }
@@ -196,5 +203,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private enum Group { None, Document, Settings, View, Configuration }
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
-        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192 }
+        BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
+        EmbedFonts = 16384, EmbedSystemFonts = 32768 }
 }

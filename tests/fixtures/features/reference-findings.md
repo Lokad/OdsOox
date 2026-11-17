@@ -318,6 +318,11 @@ active wildcards require a [REGEXTEST-capable consumer](https://support.microsof
 Saved caches remain authored values until an editor recalculates. This is calculation evidence,
 without rendering or package-equality claims.
 
+Writer and Word retain the two declared font-embedding policies in all four combinations and
+after independent policy edits. Their raw exports retain the original text and native policy
+intent. Font-file inclusion still depends on the consumer and font permissions. Selecting only
+used fonts is distinct from selecting only used glyphs; the former is not mapped to saveSubsetFonts.
+
 No study here establishes universal raw/payload/normalized equality, pixel parity or future editor
 behavior. Reference repeat payloads can agree while ZIP bytes differ. Forced recalculation,
 in-memory validity, parser import/reexport, actual UI interaction and rendering are different

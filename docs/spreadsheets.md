@@ -142,6 +142,8 @@ Script profiles inherit independently; unspecified fields use the Latin profile.
 notes and printed text select native fonts by the ODF script table. Weak characters follow the
 preceding script, initially Latin; tabs and line breaks select Latin. Alias lookup keeps its source
 part scope. Compiled text retains the selected fonts, without a dormant profile for later edits.
+Font-source declarations and embedded font assets require diagnosed omission; the font names
+remain. Conversion does not resolve installed fonts or fetch external font sources.
 
 Different script profiles on formula results need loss permission: a cached type/value cannot
 prove the font needed after recalculation. Lossy conversion retains Latin formatting. Number/text

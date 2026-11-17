@@ -1,3 +1,5 @@
+using System.Xml;
+
 namespace Lokad.OdsOox;
 
 internal enum FontFamilyKind { None = 0, Roman = 1, Swiss = 2, Modern = 3, Script = 4, Decorative = 5 }
@@ -40,6 +42,22 @@ internal readonly record struct FontHints(FontFamilyKind? Family, string? Pitch)
         if (string.Equals(direct, declared, StringComparison.OrdinalIgnoreCase)) { return true; }
         context.Unsupported("Direct font hints combined with a different alias font have no qualified precedence; the alias and its declared hints are retained.");
         return false;
+    }
+
+    public static async Task ReadSourcesAsync(XmlPart xml, ConversionContext context)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element)
+            {
+                xml.Unsupported("Font-source declarations have no preservation mapping; the declared font face is retained without its source.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("A font-face declaration contains unexpected text."); }
+        }
     }
 
     private static FontHints ReadValues(string? generic, string? declaredPitch, bool active, bool document, ConversionContext context)

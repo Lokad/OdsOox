@@ -15,9 +15,9 @@ Writer paragraphs, automatic text color, fonts/languages, mapped settings and au
 | Input | Strict | Lossy | Lossy warnings |
 | --- | --- | --- | ---: |
 | calc-default.ods | Unmapped settings | Declared schema/content checks pass | 95 |
-| writer-default.odt | Unmapped settings | Declared schema/content checks pass | 147 |
+| writer-default.odt | Unmapped settings | Declared schema/content checks pass | 145 |
 | calc-odf13.ods | Unmapped settings | Declared schema/content checks pass | 95 |
-| writer-odf13.odt | Unmapped settings | Declared schema/content checks pass | 147 |
+| writer-odf13.odt | Unmapped settings | Declared schema/content checks pass | 145 |
 
 Four of eight attempts qualify. Lossy warnings retain omitted settings, style/layout properties
 and the unsupported outline definition; successful bounded content checks do not establish full

@@ -30,7 +30,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 var family = FontName(Required(xml.Reader.GetAttribute("font-family", Svg)));
                 var hints = FontHints.Read(xml, true, context);
                 styles.AddFont(document, name, family, hints);
-                await ReadEmptyAsync(xml).ConfigureAwait(false);
+                await FontHints.ReadSourcesAsync(xml, context).ConfigureAwait(false);
             }
             else if (container is "styles" or "automatic-styles" && (xml.Is(Style, "style") || xml.Is(Style, "default-style")))
             {
