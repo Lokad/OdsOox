@@ -1,11 +1,9 @@
 # Text-document conversion: ODT → DOCX
 
 Call `TextDocumentConverter.ConvertAsync` with `TextDocumentConversionOptions`, a host budget,
-diagnostic sink and cancellation token. Both converters share the
-[stream, failure and ownership contract](memory.md). Inputs use ODF 1.2/1.3/1.4 ZIP32 packages
-with matching mimetype/manifest identities, safe XML and checked paths/CRCs. Encryption,
-ZIP64 fails; non-seekable input requires explicit admitted buffering. The runtime does not require an office application.
-ODF 1.4 uses the same feature profile. Page/section background fills remain outside it.
+diagnostic sink and cancellation token; see the shared [stream, failure and ownership contract](memory.md).
+Inputs use ODF 1.2/1.3/1.4 ZIP32 packages with matching mimetype/manifest identities, safe XML
+and checked paths/CRCs. Encryption and ZIP64 fail. All three versions share this feature profile.
 Empty document script/event registries are accepted; script code, event bindings and unknown
 registry content require diagnosed omission. No scripts are executed.
 
@@ -34,25 +32,21 @@ sets to one linked native DOCX settings part:
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0: none; 1: punctuation; 2: punctuation and Japanese Kana |
 
-The flags are Boolean; `PrinterIndependentLayout` is a string and `CharacterCompressionType` a
-short integer. Scalars accept XML whitespace. `low-resolution` needs loss
-permission: device-independent layout survives, but its virtual-printer resolution has no native
-equivalent. `UseOldPrinterMetrics` is a separate legacy setting and remains unsupported.
-Missing settings invent no source policy. Duplicate/malformed mapped settings fail; other settings
-require diagnosed omission. Notes, headers and static variables share the same settings part.
-Form mode is independent of read-only advice and change recording/display. Protected body sections
-require native form enforcement; an explicitly disabled form mode then requires diagnosed loss.
-`FieldAutoUpdate` requires omission: DOCX's `updateFields` requests refresh on open and does not
-retain Writer's automatic editing policy. Field instructions and saved caches remain independent.
-Native settings retention does not certify identical editor view selection or rendered layout.
-Embedding policies govern future editor saves independently of embedded source assets, which
-conversion preserves under the font profile below. Installed and external fonts are never resolved.
-`EmbedOnlyUsedFonts` selects fonts, rather than glyphs; it and the three
-script-selection settings remain unsupported and are not translated to Word's glyph-subsetting switch.
-Font eligibility and system-font classification depend on the editor and font permissions.
-Punctuation permission leaves disabled run kerning disabled. Compression and kerning remain
-independent; eligible characters and font effects depend on the reader. Pinned Writer ignores both
-native typography settings, so nonzero compression can render differently there.
+Flags are Boolean, except string `PrinterIndependentLayout` and short-integer
+`CharacterCompressionType`; XML whitespace is accepted. Missing settings add no policy;
+duplicate/malformed settings fail. Other settings require diagnosed omission.
+
+`PrinterIndependentLayout="low-resolution"` retains device-independent layout with loss permission
+for the virtual-printer resolution. `UseOldPrinterMetrics` remains unsupported. Form mode is
+independent of read-only advice and change recording/display; protected body sections require
+form enforcement, so explicitly disabling it needs loss permission. `FieldAutoUpdate` is unmapped:
+DOCX's refresh-on-open switch cannot retain Writer's automatic editing policy.
+
+Embedding settings govern editor saves independently of the [preserved font assets](#text-styles-and-navigation).
+`EmbedOnlyUsedFonts` and the three script-selection settings are unsupported; font selection is
+not glyph subsetting. Font eligibility/system classification depend on the editor and permissions.
+Punctuation permission leaves disabled kerning disabled. Compression is independent of kerning;
+pinned Writer ignores both native typography settings, so nonzero compression can render differently.
 
 ## Text, styles and navigation
 
@@ -580,12 +574,8 @@ retention is required.
 Formatting history, equations, embedded objects, user-context/database fields and general computed
 dataflow remain unsupported. Safe rejection does not establish feature support.
 
-Styles, numbering, bookmarks, layouts, stories, note/revision identities, properties and field plans have
-conversion-owned admission. Ordinary paragraphs stream with bounded text buffers. Each active
-table owns grid/merge frames; repeated rows/cells replay an admitted source snapshot through the
-same content path. Nested table/section boundaries yield to avoid synchronous stack growth.
-Notes and stories use additional streaming passes, without retaining their full text. Awaited
-I/O completes before owners are released; no processed-paragraph or nesting fuel quota is used.
+The shared [memory contract](memory.md#what-the-library-admits) describes admitted working sets,
+streaming paragraphs/stories and repeated-table storage.
 
 See [delivery checks](qualification.md), [reference policy](conversion-baseline.md) and the source
 checkout’s fixture evidence at `tests/fixtures/features/README.md`. Native schema/content checks do not

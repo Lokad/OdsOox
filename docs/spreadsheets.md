@@ -232,83 +232,64 @@ Supported functions, with their existing argument order:
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Dates/durations | DATE, YEAR, MONTH, DAY, WEEKDAY, TIME, HOUR, MINUTE, SECOND; mappings below |
+| Criteria/lookups | COUNTIF, SUMIF, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
+| Dates/durations | DATE, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, TIME, HOUR, MINUTE, SECOND |
 
-`TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
-including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
-like Excel's `TIME`. Arguments retain their grouping and live dependencies; stored caches remain
-unchanged. General date-system dependency translation remains unsupported.
+### Calendar and duration formulas
 
-`HOUR(value)` extracts hours 0–23 from the fractional day, including negative and multi-day
-serials. Its operand is evaluated once using native LET. Text uses the consumer's numeric/time
-coercion; explicit ISO clock fields avoid carrying fractional seconds into the next hour.
-Locale-specific and extended text parsing can differ between consumers. Blank cells give zero;
-empty text gives an error. Logical values use 1/0 and source errors retain their identity. Explicit area operands
-require diagnosed formula omission.
+Clock extraction, `DATE` and calendar extraction require a **LET-capable consumer**
+(Excel 2021/Microsoft 365 or equivalent). Operands retain live dependencies and are evaluated
+once; saved caches remain unchanged. Direct multi-cell/whole-axis operands require diagnosed
+omission. Blank cells coerce to zero, logicals to 1/0; empty text errors and input errors survive.
+Locale-dependent text parsing can differ between consumers.
 
-`MINUTE` and `SECOND` select ODF's shared rounded-second algorithm: round to the nearest second
-with half ties away from zero, then extract minutes/seconds in 0–59. ODF also gives contradictory
-alternate algorithms; the floor-minute and unwrapped-second alternatives are not combined here.
-Signed day fractions avoid overflow on large serials. Exact doubling and integer quotients avoid
-native approximate half-tie comparisons/rounding. ISO fields retain precision before conversion
-to a day count. Coercion, single operand evaluation, cache retention and area limits follow HOUR.
+| Function | Mapping and bounds |
+| --- | --- |
+| `TIME(hours;minutes;seconds)` | `hours/24 + minutes/1440 + seconds/86400`; fractional, negative and multi-day fields survive without native clock wrapping or field truncation |
+| `HOUR(value)` | Hours 0–23 from the fractional day, including negative/multi-day serials; ISO clock precision avoids fractional-second carry into the next hour |
+| `MINUTE`, `SECOND` | Minutes/seconds 0–59 after rounding to the nearest second, half ties away from zero; ISO field precision and large serials survive |
+| `DATE(year;month;day)` | Truncate fields toward zero and roll months/days across years; result range 1582-10-15–9999-12-31, otherwise `#VALUE!`; years 0–99 use the default 1930–2029 window or an explicit positive null year ≤9999 |
+| `YEAR`, `MONTH`, `DAY` | Gregorian components of the floored serial, in DATE's result range; negative serials survive without a fictitious 1900 leap day |
+| `WEEKDAY(date;type)` | Types 1–3, 11–17; omitted type 1 (Sunday = 1); empty/invalid type gives `#VALUE!` |
+| `WEEKNUM(date;mode)` | Modes 1, 2, 11–17, 21, 150; omitted/empty mode 1; invalid mode gives `#VALUE!`; conventional weeks contain January 1 and can reach 54 |
+| `ISOWEEKNUM(date)` | ISO weeks, also selected by WEEKNUM modes 21/150 |
 
-`DATE(year;month;day)` accepts scalar expressions, truncates fields toward zero and rolls months
-and days across Gregorian years. It preserves input errors and distinguishes empty text from blank.
-The qualified result range is 1582-10-15 through 9999-12-31; invalid/out-of-range dates return
-`#VALUE!`. Years 0–99 use the ODF default 1930–2029 window, or an explicit positive null year up to
-9999. A different source epoch omits dependent
-DATE formulas under loss permission. Direct multi-cell/whole-axis arguments remain unsupported.
-The generated native formula requires a **LET-capable consumer** (Excel 2021/Microsoft 365 or
-equivalent). Its Gregorian serials use the ODF epoch 1899-12-30, including the 1900 boundary;
-the early typed-calendar dependency guard above still applies. Stored caches remain unchanged.
+`MINUTE`/`SECOND` choose ODF's shared rounded-second algorithm; its contradictory floor-minute
+and unwrapped-second alternatives are not used. Calendar functions use the ODF epoch
+1899-12-30. Non-default epochs require omission; extraction also requires the default null year.
+The early typed-calendar dependency guard still applies; general date-system translation is unsupported.
 
-`YEAR`, `MONTH` and `DAY` extract Gregorian components from the floored serial, using the same
-epoch, result range and LET requirement as DATE. Gregorian cycles avoid Excel's fictitious 1900
-leap day and permit negative serials. ISO dates and combined date/time text (space or `T` separator)
-use the same calendar, preserving fractional seconds at midnight and native whole-hour rollover.
-Other date text uses the consumer's locale
-and two-digit-year parsing; results can differ between consumers. Numeric text retains its serial;
-blank cells and logicals use 0 and 1/0, empty text errors, and source errors keep their identity.
-Each operand is evaluated once. Non-default source epochs or null years and explicit area operands
-require diagnosed formula omission. The early typed-calendar dependency guard still applies.
+Calendar extraction accepts ISO dates/date-times (space or `T` separator), preserving midnight
+fractional precision and whole-hour rollover. Numeric text retains its serial. Week functions floor
+numeric serials and truncate modes toward zero, including negative/large serials beyond native date
+ranges; ISO years 0001–9999 retain Gregorian rules. Source importers can disagree on year ends,
+mode 150 and extreme serials.
 
-`WEEKDAY(date;type)` supports types 1–3 and 11–17; the omitted type is 1 (Sunday = 1).
-Types truncate toward zero; an empty second argument or invalid type gives `#VALUE!`.
-Numeric serials use mathematical floor and exact weekday residues, including negative and large
-values beyond native date ranges. ISO years 0001–9999 use the Gregorian calendar. Coercion,
-single evaluation, cache retention, LET and calendar/area restrictions follow YEAR/MONTH/DAY.
+### Criteria and lookup formulas
 
-`WEEKNUM(date;mode)` supports modes 1, 2, 11–17, 21 and 150; an omitted or empty mode is 1.
-Modes truncate toward zero; invalid modes give `#VALUE!`. `ISOWEEKNUM(date)` and modes 21/150
-use ISO weeks. Conventional weeks start with the week containing January 1 and can reach 54.
-Exact Gregorian cycles preserve negative and large numeric serials; coercion, single evaluation,
-LET and calendar/area restrictions follow WEEKDAY. Source importers can disagree on year ends,
-mode 150 and extreme serials; the native arithmetic retains the declared week rules.
+`COUNTIF`/`SUMIF` accept explicit worksheet ranges, literal numeric/logical criteria, numeric
+comparisons, empty strings and whole-cell text equality/inequality. Numeric/text/logical types,
+blank matching and selected sum errors stay distinct in single-cell array formulas. `SUMIF` sizes
+its sum area from the top-left cell and criteria geometry, clipping at the native grid.
 
-`COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
-numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default
-ODF regex settings: escaped punctuation is literal; regex operators require loss permission.
-Explicit literal mode treats punctuation literally. Wildcard mode supports `*`, `?` and escaped
-`~*`, `~?`, `~~`, with whole-cell, case-insensitive matching. Active wildcards use anchored
-`REGEXTEST` and require **Microsoft 365** or an equivalent consumer; literal queries retain
-the existing formulas. Logical values convert to `TRUE`/`FALSE`; numbers use native text conversion.
-Other tilde escapes and locale-dependent coercions remain unsupported.
-Single-cell native array expressions preserve numeric/text/logical distinctions, blank matching and
-selected sum errors. `SUMIF` sizes its sum area from its top-left cell and the criteria geometry,
-clipping at the native grid. Saved caches remain unchanged. Dynamic criteria, ordered text,
-locale-dependent coercion and 3D criteria ranges are unsupported.
+Text criteria and lookup keys share these case-insensitive, whole-cell policies:
 
-`MATCH`, `VLOOKUP` and `HLOOKUP` support explicit exact-match mode, bounded worksheet rectangles,
-literal numeric/logical or text keys, and in-range positive integer result indexes.
-`MATCH` requires a row or column vector. Typed predicates select the first match; selected blank,
-empty-string, logical and error results retain their native meanings. The compiler emits a
-single-cell array formula, including when composed or repeated, and preserves the saved cache.
-One-cell key vectors retain the same exact-match and no-match behavior as larger vectors.
-Numeric/logical keys compare with numeric/logical values; literal text keys match text values.
-Text keys use the same regex/literal/wildcard policies described above. Empty, digit-leading and other literal text
-keys requiring numeric/logical/error/date coercion are unsupported, as are approximate modes,
-dynamic keys/indexes, whole axes, 3D areas and lookup named definitions.
+| Source mode | Supported text |
+| --- | --- |
+| Default ODF regex | Escaped punctuation is literal; regex operators require loss permission |
+| Literal | Punctuation is literal |
+| Wildcard | `*`, `?`, `~*`, `~?`, `~~`; active wildcards require **Microsoft 365** or equivalent `REGEXTEST` support |
+
+Logicals convert to `TRUE`/`FALSE`; numbers use native text conversion. Other tilde escapes,
+locale-dependent coercion, dynamic criteria, ordered text and 3D criteria ranges are unsupported.
+
+`MATCH`/`VLOOKUP`/`HLOOKUP` require explicit exact-match mode, bounded worksheet rectangles,
+literal numeric/logical or text keys, and in-range positive integer result indexes. `MATCH` requires
+a row/column vector, including one cell. Single-cell array formulas select the first typed match;
+selected blanks, empty strings, logicals and errors retain their meanings, including in composed
+or repeated calls. Numeric/logical keys match numeric/logical values; literal text keys match text.
+Unsupported: empty/digit-leading/other text keys needing numeric/logical/error/date coercion,
+approximate modes, dynamic keys/indexes, whole axes, 3D areas and lookup named definitions.
 
 Unlisted functions, date-system-dependent, volatile/external/vendor functions,
 inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
@@ -416,22 +397,22 @@ source/native rendering may differ even when coordinates survive. Elliptical arc
 mixing open/closed contours, empty paths, groups and charts remain outside this path profile.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
-physical boxes, visibility and supported paragraph alignment survive. Empty notes do not invent
-cell values. Comments/VML coexist with picture drawings. Dates/initials, text ranges, lists,
-clickable text, arbitrary geometry/effects and multiple notes per cell require loss permission;
+physical boxes, visibility, supported paragraph alignment and shadows survive. Empty notes do not
+invent cell values. Comments/VML coexist with picture drawings. Dates/initials, text ranges, lists,
+clickable text, unsupported geometry/effects and multiple notes per cell require loss permission;
 lossy mode keeps supported text and only the first note. No threaded identities/replies are invented.
 
 ## Validation and filters
 
-Validation definitions precede sheets and bind to filled, blank, repeated or covered cells.
-Whole/decimal/date/time/text-length rules support six comparisons and inclusive between/not-between
-with literal XML decimals. Literal date bounds start at serial 61 (1900-03-01), where date systems
-agree; time bounds retain numeric day fractions, including multi-day durations. Earlier literal
-date bounds require diagnosed loss. The pre-March-1900 value/dependency
-guard also applies. A rule can instead be prompt-only. Plain help/error text,
-allow-blank, visibility, stop/warning/information actions and dropdown flags retain source defaults.
-Allow-blank/input-visible/error-visible defaults are true/false/false.
-Existing values and caches, including invalid entries, never change.
+Validation definitions bind to filled, blank, repeated or covered cells. Whole/decimal/date/time/
+text-length rules support six comparisons and inclusive between/not-between; rules can also be
+prompt-only. Plain messages, allow-blank, visibility, stop/warning/information actions and dropdown
+flags survive. Allow-blank/input-visible/error-visible default to true/false/false. Existing values
+and caches, including invalid entries, never change.
+
+Literal bounds retain their XML decimal spelling. Dates start at serial 61 (1900-03-01), where
+date systems agree; earlier literals require loss permission. Time bounds retain day fractions,
+including multi-day durations. The pre-March-1900 dependency guard also applies.
 
 Literal lists preserve order, duplicates, empties, punctuation, Unicode and formula-like text in
 veryHidden auxiliary sheets with hidden names. Only used lists create helpers; generated identities
@@ -439,22 +420,19 @@ avoid authored and unresolved helper-like references. Limits are 32,767 UTF-16 u
 1,048,576 items per list. More helper columns/sheets are not a processing allowance.
 
 Live lists retain one bracketed area or supported defined name, including cross-sheet rectangles,
-relative axes and whole rows/columns. No copied choice grid replaces the source dependency. An
-omitted base is first-source-sheet A1; explicit bases identify an existing sheet/cell. Unqualified
-areas follow the validated caller sheet. Name lookup uses the base sheet through a hidden local
-alias, while caller coordinates stay live. Undefined source names/sheets remain unresolved and
-cannot be captured by helpers. Invalid bases fail in either mode. Relative sheet displacement,
-cross-sheet areas and general predicates are unsupported.
+relative axes and whole rows/columns. An omitted base is first-source-sheet A1; explicit bases
+identify an existing sheet/cell. Unqualified areas follow the caller sheet; names resolve from the
+base sheet with live caller coordinates. Undefined names/sheets remain unresolved; invalid bases
+fail in either mode. Relative sheet displacement, areas spanning sheets and general predicates
+are unsupported.
 
-Comparison bounds can use a bracketed single cell or supported defined name, independently on
-either side. Whole/decimal/time/text-length bounds also accept the supported OpenFormula expressions,
-including scalar arithmetic, function composition, duration `TIME` and scalar `DATE`. Nested function separators
-and quoted punctuation retain their meaning. They share the list-reference base, caller and name-lookup
-rules; names retain live dependencies and reference results. Direct multi-cell operands, standalone
-text bounds and general date expressions require diagnosed loss. Explicit areas within expressions
-must be arguments of aggregation, dimension or supported matching functions; array-valued bound
-expressions are outside this profile. Coercion/error handling and edits to name definitions have consumer
-limits; pinned Calc audits retain discrepancies separately from stored reference/coordinate checks.
+Either comparison bound can use a bracketed single cell or supported name under the same base/
+caller rules. Whole/decimal/time/text-length bounds also accept supported scalar OpenFormula
+expressions, including composition, `TIME` and `DATE`; nested separators and quoted punctuation
+survive. Direct multi-cell operands, standalone text, array results and general date expressions
+require loss permission. Explicit areas inside expressions must feed aggregation, dimension or
+supported matching functions. Pinned Calc has coercion/error and name-definition-edit discrepancies;
+stored dependencies do not guarantee consumer enforcement.
 
 Sorted dropdown presentation needs diagnosed unsorted fallback. Other unsupported conditions omit
 the rule with warnings at bound records; rich messages/macros require diagnosed loss. Limits are
