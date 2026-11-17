@@ -167,6 +167,17 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         if (width > 20116800) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The shape line exceeds the native width bound."); }
                         patch = patch with { Shape = patch.Shape with { StrokeWidth = width } };
                     }
+                    else if (ns == Draw && name == "stroke-linejoin")
+                    {
+                        if (value is not ("miter" or "round" or "bevel" or "middle" or "none")) { context.Invalid("A shape line join is invalid."); }
+                        if (value is "middle" or "none") { UnsupportedProperty(); }
+                        patch = patch with { Shape = patch.Shape with { StrokeJoin = value } };
+                    }
+                    else if (ns == Svg && name == "stroke-linecap")
+                    {
+                        if (value is not ("butt" or "round" or "square")) { context.Invalid("A shape line cap is invalid."); }
+                        patch = patch with { Shape = patch.Shape with { StrokeCap = value } };
+                    }
                     else if (ns == Draw && name == "textarea-vertical-align")
                     { patch = patch with { Shape = patch.Shape with { Vertical = Enum(value, "top", "middle", "bottom", "justify") } }; }
                     else if (ns == Fo && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")

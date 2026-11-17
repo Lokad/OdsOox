@@ -10,6 +10,7 @@
 - Compatible calculation settings retain formulas; literal and wildcard matching share the
   criteria/lookup compiler. Active wildcards require a REGEXTEST-capable consumer.
 - DATE and TIME arguments retain sibling parenthesized expressions and their live operands.
+- Spreadsheet polygons/polylines retain scalable editable paths, inherited stroke joins and caps.
 - Settings-loss diagnostics identify each omitted key or registry without exposing scalar values.
 - Document settings retain independent font-embedding and common-system-font policies for editor saves.
 - Embedded document fonts retain original static TrueType/CFF bytes and native family/variant bindings.

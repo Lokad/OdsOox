@@ -13,25 +13,31 @@ internal static class NativeDocumentMutation
         => Redirect(output, "xl", "workbook.xml", original, active, kind);
 
     private static void Redirect(MemoryStream output, string folder, string main, string original, string active, string kind)
+        => RedirectRelatedPart(output, kind == "officeDocument" ? "" : folder + "/" + main, folder + "/" + original, folder + "/" + active, kind);
+
+    public static void RedirectRelatedPart(MemoryStream output, string owner, string original, string active, string kind)
     {
-        var prefix = folder + "/";
         using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
         {
-            Write(zip, prefix + active, Read(zip, prefix + original));
-            if (zip.GetEntry(prefix + "_rels/" + original + ".rels") is not null)
-            { Write(zip, prefix + "_rels/" + active + ".rels", Read(zip, prefix + "_rels/" + original + ".rels")); }
-            var types = Read(zip, "[Content_Types].xml"); var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/" + prefix + original) ?? throw new InvalidDataException());
-            declaration.SetAttributeValue("PartName", "/" + prefix + active); types.Root?.Add(declaration); Write(zip, "[Content_Types].xml", types);
-            var path = kind == "officeDocument" ? "_rels/.rels" : prefix + "_rels/" + main + ".rels";
+            Write(zip, active, Read(zip, original));
+            if (zip.GetEntry(Relationships(original)) is not null)
+            { Write(zip, Relationships(active), Read(zip, Relationships(original))); }
+            var types = Read(zip, "[Content_Types].xml"); var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/" + original) ?? throw new InvalidDataException());
+            declaration.SetAttributeValue("PartName", "/" + active); types.Root?.Add(declaration); Write(zip, "[Content_Types].xml", types);
+            var path = Relationships(owner);
             var links = Read(zip, path);
-            var source = kind == "officeDocument" ? prefix + original : original;
-            var selected = links.Descendants().Where(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true && (string?)node.Attribute("Target") == source).ToArray();
+            var basis = new Uri("https://package.invalid/" + owner);
+            var selected = links.Descendants().Where(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true
+                && node.Attribute("TargetMode") is null
+                && Uri.UnescapeDataString(new Uri(basis, (string?)node.Attribute("Target") ?? "").AbsolutePath.TrimStart('/')) == original).ToArray();
             if (selected.Length == 0) { throw new InvalidDataException("The original mutation relationship is missing."); }
-            foreach (var link in selected) { link.SetAttributeValue("Target", kind == "officeDocument" ? prefix + active : active); }
+            foreach (var link in selected) { link.SetAttributeValue("Target", basis.MakeRelativeUri(new Uri("https://package.invalid/" + active)).OriginalString); }
             Write(zip, path, links);
         }
         output.Position = 0;
     }
+    private static string Relationships(string part)
+    { var slash = part.LastIndexOf('/'); return part.Length == 0 ? "_rels/.rels" : part[..(slash + 1)] + "_rels/" + part[(slash + 1)..] + ".rels"; }
     private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
     private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
 }

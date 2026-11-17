@@ -25,7 +25,8 @@ internal static class XlsxShapeWriter
             await Start(A, "ext").ConfigureAwait(false); await Number("cx", drawing.Width).ConfigureAwait(false); await Number("cy", drawing.Height).ConfigureAwait(false); await End().ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
-        if (shape.CornerRadius is { } radius) { await Rounded(radius).ConfigureAwait(false); }
+        if (shape.Path is { } path) { await Path(path).ConfigureAwait(false); }
+        else if (shape.CornerRadius is { } radius) { await Rounded(radius).ConfigureAwait(false); }
         else
         {
             await Start(A, "prstGeom").ConfigureAwait(false); await Attr("prst", shape.Preset).ConfigureAwait(false); await Start(A, "avLst").ConfigureAwait(false);
@@ -35,9 +36,16 @@ internal static class XlsxShapeWriter
         if (shape.Preset != "line" && paint.Fill == "solid" && paint.FillColor is { } fill) { await Solid(fill, paint.FillOpacity ?? 100000).ConfigureAwait(false); }
         else { await Start(A, "noFill").ConfigureAwait(false); await End().ConfigureAwait(false); }
         await Start(A, "ln").ConfigureAwait(false); await Number("w", paint.StrokeWidth ?? 0).ConfigureAwait(false);
+        if (paint.StrokeCap is { } cap) { await Attr("cap", cap switch { "round" => "rnd", "square" => "sq", _ => "flat" }).ConfigureAwait(false); }
         if (paint.Stroke == "solid" && paint.StrokeColor is { } stroke)
         { await Solid(stroke, 100000).ConfigureAwait(false); await Start(A, "prstDash").ConfigureAwait(false); await Attr("val", "solid").ConfigureAwait(false); await End().ConfigureAwait(false); }
         else { await Start(A, "noFill").ConfigureAwait(false); await End().ConfigureAwait(false); }
+        if (paint.StrokeJoin is "round" or "bevel" or "miter")
+        {
+            await Start(A, paint.StrokeJoin).ConfigureAwait(false);
+            if (paint.StrokeJoin == "miter") { await Attr("lim", "400000").ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+        }
         await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         if (shape.Paragraphs.Count != 0)
         {
@@ -94,6 +102,26 @@ internal static class XlsxShapeWriter
         Task End() => writer.WriteEndElementAsync();
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
         Task Number(string name, long value) => Attr(name, value.ToString(CultureInfo.InvariantCulture));
+        async Task Path(SpreadsheetShapePath path)
+        {
+            await Start(A, "custGeom").ConfigureAwait(false);
+            foreach (var name in new[] { "avLst", "gdLst", "ahLst", "cxnLst" })
+            { await Start(A, name).ConfigureAwait(false); await End().ConfigureAwait(false); }
+            await Start(A, "rect").ConfigureAwait(false); await Attr("l", "0").ConfigureAwait(false); await Attr("t", "0").ConfigureAwait(false);
+            await Attr("r", "w").ConfigureAwait(false); await Attr("b", "h").ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Start(A, "pathLst").ConfigureAwait(false); await Start(A, "path").ConfigureAwait(false);
+            await Number("w", path.Width).ConfigureAwait(false); await Number("h", path.Height).ConfigureAwait(false);
+            // An open polyline has no enclosed fill region. Keep the shape's fill
+            // declaration separately, without painting an invented closing edge.
+            if (!path.Closed) { await Attr("fill", "none").ConfigureAwait(false); }
+            for (var index = 0; index < path.Points.Count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested(); var point = path.Points[index];
+                await Point(index == 0 ? "moveTo" : "lnTo", point.X.ToString(CultureInfo.InvariantCulture), point.Y.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            }
+            if (path.Closed) { await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        }
         async Task Rounded(long radius)
         {
             // ODF stores a physical radius. A preset adjustment would scale it when

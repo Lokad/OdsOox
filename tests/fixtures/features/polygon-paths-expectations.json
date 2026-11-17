@@ -1,0 +1,305 @@
+{
+  "license": "MIT; original polygon/polyline vertices, viewport, paint, labels and stored values.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Paths",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Independent path cells"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        },
+        "C1": {
+          "type": "boolean",
+          "value": "0"
+        }
+      }
+    },
+    "geometry": {
+      "sheet": "Paths",
+      "shapes": [
+        {
+          "name": "Concave",
+          "title": "Concave original vertices",
+          "anchor": "absolute",
+          "position": [
+            360000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            1080000
+          ],
+          "geometry": "path",
+          "closed": true,
+          "viewBox": [
+            10,
+            -20,
+            100,
+            80
+          ],
+          "points": [
+            [
+              10,
+              -20
+            ],
+            [
+              110,
+              -20
+            ],
+            [
+              60,
+              20
+            ],
+            [
+              110,
+              60
+            ],
+            [
+              10,
+              60
+            ]
+          ],
+          "fill": {
+            "color": "44CC88",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "2244AA",
+            "opacity": 100000
+          },
+          "strokeWidth": 15875,
+          "strokeJoin": "round",
+          "strokeCap": "butt",
+          "paragraphs": []
+        },
+        {
+          "name": "Open line",
+          "title": "Open line original vertices",
+          "anchor": "absolute",
+          "position": [
+            2520000,
+            360000
+          ],
+          "extent": [
+            1440000,
+            1080000
+          ],
+          "geometry": "path",
+          "closed": false,
+          "viewBox": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "points": [
+            [
+              0,
+              0
+            ],
+            [
+              100,
+              20
+            ],
+            [
+              20,
+              80
+            ],
+            [
+              100,
+              100
+            ]
+          ],
+          "fill": null,
+          "stroke": {
+            "color": "2244AA",
+            "opacity": 100000
+          },
+          "strokeWidth": 15875,
+          "strokeJoin": "bevel",
+          "strokeCap": "round",
+          "paragraphs": []
+        },
+        {
+          "name": "Triangle",
+          "title": "Triangle original vertices",
+          "anchor": "absolute",
+          "position": [
+            360000,
+            1800000
+          ],
+          "extent": [
+            1800000,
+            1080000
+          ],
+          "geometry": "path",
+          "closed": true,
+          "viewBox": [
+            -50,
+            -50,
+            100,
+            100
+          ],
+          "points": [
+            [
+              -50,
+              50
+            ],
+            [
+              0,
+              -50
+            ],
+            [
+              50,
+              50
+            ]
+          ],
+          "fill": {
+            "color": "FFBB44",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "2244AA",
+            "opacity": 100000
+          },
+          "strokeWidth": 15875,
+          "strokeJoin": "miter",
+          "strokeCap": "square",
+          "paragraphs": [
+            {
+              "text": "Path label Ω.",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 13,
+                  "font": "DejaVu Sans",
+                  "size": 11,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ]
+        },
+        {
+          "name": "Filled open",
+          "title": "Filled open original vertices",
+          "anchor": "absolute",
+          "position": [
+            2520000,
+            1800000
+          ],
+          "extent": [
+            1440000,
+            1080000
+          ],
+          "geometry": "path",
+          "closed": false,
+          "viewBox": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "points": [
+            [
+              12,
+              14
+            ],
+            [
+              96,
+              12
+            ],
+            [
+              80,
+              88
+            ],
+            [
+              22,
+              56
+            ]
+          ],
+          "fill": {
+            "color": "44CC88",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "2244AA",
+            "opacity": 100000
+          },
+          "strokeWidth": 15875,
+          "strokeJoin": "round",
+          "strokeCap": "butt",
+          "paragraphs": []
+        },
+        {
+          "name": "Star",
+          "title": "Star original vertices",
+          "anchor": "absolute",
+          "position": [
+            360000,
+            3240000
+          ],
+          "extent": [
+            1440000,
+            1080000
+          ],
+          "geometry": "path",
+          "closed": true,
+          "viewBox": [
+            0,
+            0,
+            100,
+            100
+          ],
+          "points": [
+            [
+              50,
+              0
+            ],
+            [
+              79,
+              91
+            ],
+            [
+              2,
+              35
+            ],
+            [
+              98,
+              35
+            ],
+            [
+              21,
+              91
+            ]
+          ],
+          "fill": {
+            "color": "FFBB44",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "2244AA",
+            "opacity": 100000
+          },
+          "strokeWidth": 15875,
+          "strokeJoin": "miter",
+          "strokeCap": "square",
+          "paragraphs": []
+        }
+      ]
+    }
+  }
+}

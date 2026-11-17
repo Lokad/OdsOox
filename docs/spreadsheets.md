@@ -338,6 +338,15 @@ that survive resizing in Excel; Calc misinterprets these guides. Labels use the 
 profile; automatic text color needs diagnosed fixed-color fallback. Partial ellipses, elliptical
 corners, text hyperlinks, richer text/layout and additional paint effects remain unmapped.
 
+Polygons and polylines retain their integer vertices and view-box scaling as editable native
+paths. Polygons close; polylines keep open, stroke-only contours and retain dormant fill paint.
+Explicit round/bevel/miter joins and butt/round/square caps inherit through graphic styles;
+miter joins use the SVG limit of four. Deprecated/unspecified join policies need loss permission.
+Zero-size view boxes require diagnosed omission; malformed coordinates fail and native coordinate
+bounds never clamp. Calc can rebase vertices and ignore declared box dimensions, so source/native
+rendering may differ even when the declared coordinates survive. Groups, curves and charts remain
+outside this path profile.
+
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility and supported paragraph alignment survive. Empty notes do not invent
 cell values. Comments/VML coexist with picture drawings. Dates/initials, text ranges, lists,
