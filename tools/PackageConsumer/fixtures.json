@@ -796,6 +796,13 @@
     "intents": ["hyphenation", "content", "ladder"]
   },
   {
+    "name": "hyphenation-boundaries",
+    "family": "odt",
+    "source": "tests/fixtures/features/hyphenation-boundaries.odt.xml",
+    "expectations": "tests/fixtures/features/hyphenation-boundaries-expectations.json",
+    "intents": ["content", "hyphenation", "documentSettings"]
+  },
+  {
     "name": "capital-hyphenation",
     "family": "odt",
     "source": "tests/fixtures/features/capital-hyphenation.odt.xml",

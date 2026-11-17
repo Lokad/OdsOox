@@ -12,9 +12,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     private const string ContentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
     private const string Word2010 = "http://schemas.microsoft.com/office/word/2010/wordml";
     internal const int MaximumBaselineHalfPoints = 3168;
+    private WordHyphenationBoundary? boundaryHyphenation;
     private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
-        || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
+        || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -53,6 +54,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public async Task FinishPartsAsync()
     {
+        boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading);
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         await WritePartAsync("word/styles.xml", async writer =>
@@ -196,7 +198,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                     { await Start(writer, kind).ConfigureAwait(false); await Attribute(writer, "id", id).ConfigureAwait(false); await writer.WriteEndElementAsync().ConfigureAwait(false); }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }
-                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity).ConfigureAwait(false);
+                await settings.WriteCompatibilityAsync(writer, styles.HasTextOpacity, boundaryHyphenation).ConfigureAwait(false);
                 await variables.WriteSettingsAsync(writer).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);

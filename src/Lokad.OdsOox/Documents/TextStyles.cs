@@ -97,10 +97,12 @@ internal enum WordLineSpacingRule { Auto, Exact, AtLeast }
 internal readonly record struct WordLineSpacing(int Value, WordLineSpacingRule Rule);
 internal enum ParagraphDirection { LeftToRight, RightToLeft, ContainingLayout }
 internal readonly record struct WordTabStop(int Position, string Alignment, string Leader, string? Delimiter);
-internal readonly record struct WordHyphenation(bool? Enabled, int? ConsecutiveLineLimit, bool? DoNotCaps, int? Zone)
+internal readonly record struct WordHyphenationBoundary(bool Allow, bool MoveLine);
+internal readonly record struct WordHyphenation(bool? Enabled, int? ConsecutiveLineLimit, bool? DoNotCaps, int? Zone, bool? Keep, string? KeepScope, bool? KeepLine)
 {
     public WordHyphenation Overlay(WordHyphenation child) => new(child.Enabled ?? Enabled,
-        child.ConsecutiveLineLimit ?? ConsecutiveLineLimit, child.DoNotCaps ?? DoNotCaps, child.Zone ?? Zone);
+        child.ConsecutiveLineLimit ?? ConsecutiveLineLimit, child.DoNotCaps ?? DoNotCaps, child.Zone ?? Zone,
+        child.Keep ?? Keep, child.KeepScope ?? KeepScope, child.KeepLine ?? KeepLine);
 }
 
 internal sealed record WordParagraphFormat
@@ -224,6 +226,9 @@ internal sealed class TextStyles : IDisposable
     private HyphenationPolicy<int> hyphenLimit;
     private HyphenationPolicy<bool> hyphenCaps;
     private HyphenationPolicy<int> hyphenZone;
+    private HyphenationPolicy<WordHyphenationBoundary> hyphenBoundary;
+    private bool pageOnlyHyphenation, unmappedHyphenBoundary;
+    public bool MultipleColumns { get; set; }
     public int? ConsecutiveHyphenLimit => hyphenLimit.Value;
     public bool? DoNotHyphenateCaps => hyphenCaps.Value;
     public int? HyphenationZone => hyphenZone.UniformValue;
@@ -237,6 +242,29 @@ internal sealed class TextStyles : IDisposable
         { context.Unsupported("Different paragraph capital-word hyphenation policies have no single document-wide native mapping; the capital-word restriction is omitted."); }
         if (!hyphenZone.Observe(policy.Zone, 0, enabled))
         { context.Unsupported("Different paragraph hyphenation zones have no single document-wide native mapping; the zone is omitted and the native default applies."); }
+        if (policy.KeepScope is not (null or "page" or "column") && !unmappedHyphenBoundary)
+        {
+            context.Unsupported("This hyphenation region has no qualified native mapping; boundary keeping is omitted.");
+            unmappedHyphenBoundary = true;
+        }
+        pageOnlyHyphenation |= policy.Keep == true && policy.KeepScope is null or "page";
+        WordHyphenationBoundary? boundary = policy.Keep is not null || policy.KeepScope is not null || policy.KeepLine is not null
+            ? new(policy.Keep != true, policy.KeepLine == false) : null;
+        // Standard keeping constrains the word. Moving one whole line can leave an earlier
+        // consecutive hyphen split across the boundary, so require that explicit extension.
+        if (!hyphenBoundary.Observe(boundary, new(true, false), enabled))
+        { context.Unsupported("Different paragraph boundary hyphenation policies have no single document-wide native mapping; boundary keeping is omitted."); }
+    }
+
+    public WordHyphenationBoundary? PrepareHyphenationBoundary(bool legacyLeading)
+    {
+        var boundary = hyphenBoundary.UniformValue;
+        if (unmappedHyphenBoundary || boundary is null) { return null; }
+        if (!boundary.Value.Allow && pageOnlyHyphenation && MultipleColumns)
+        { context.Unsupported("Page-only hyphenation keeping cannot be combined with selected multi-column layouts; the native boundary policy is omitted."); return null; }
+        if (!boundary.Value.Allow && (HyphenationZone is > 0 || legacyLeading))
+        { context.Unsupported("Boundary hyphenation keeping requires Word mode 15, which cannot preserve positive hyphenation zones or disabled external leading; the boundary policy is omitted."); return null; }
+        return boundary;
     }
 
     // Word has independent document-wide policies. A conflict in one must not erase another.

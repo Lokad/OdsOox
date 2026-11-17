@@ -15,6 +15,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     private Property seen;
     public bool? TabsRelativeToIndent { get; private set; }
     public bool GutterAtTop => gutterAtTop == true;
+    public bool RequiresLegacyLeading => externalLeading == false;
     public bool Any => (seen & ~Property.RelativeTabs) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
@@ -160,10 +161,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (characterCompression is { } compression) { await DocxWriter.Value(writer, "characterSpacingControl", compression).ConfigureAwait(false); }
     }
 
-    public async Task WriteCompatibilityAsync(XmlWriter writer, bool textEffects)
+    public async Task WriteCompatibilityAsync(XmlWriter writer, bool textEffects, WordHyphenationBoundary? boundary)
     {
         if (externalLeading is null && underlineTrailingSpace is null && manualBreak is null && tableGridHeight is null
-            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !textEffects) { return; }
+            && balanceSpaces is null && paragraphSpacing is null && printerMetrics is null && !textEffects && boundary is null) { return; }
         await DocxWriter.Start(writer, "compat").ConfigureAwait(false);
         if (externalLeading is { } leading) { await Flag("noLeading", !leading).ConfigureAwait(false); }
         // This switch also defaults to false; some readers ignore an explicit false value.
@@ -174,17 +175,26 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         if (printerMetrics is { } metrics) { await Flag("usePrinterMetrics", metrics).ConfigureAwait(false); }
         if (tableGridHeight is { } height) { await Flag("adjustLineHeightInTable", height).ConfigureAwait(false); }
         if (paragraphSpacing is { } spacing) { await Flag("doNotUseHTMLParagraphAutoSpacing", spacing).ConfigureAwait(false); }
-        if (textEffects)
+        if (textEffects || boundary is { Allow: false })
         {
-            // Word ignores text fills in the implicit Word 2007 compatibility mode.
-            await DocxWriter.Start(writer, "compatSetting").ConfigureAwait(false);
-            await DocxWriter.Attribute(writer, "name", "compatibilityMode").ConfigureAwait(false);
-            await DocxWriter.Attribute(writer, "uri", "http://schemas.microsoft.com/office/word").ConfigureAwait(false);
-            await DocxWriter.Attribute(writer, "val", "14").ConfigureAwait(false);
-            await writer.WriteEndElementAsync().ConfigureAwait(false);
+            // Text fills need mode 14 or later; boundary keeping only works in mode 15.
+            await Compatibility("compatibilityMode", boundary is { Allow: false } ? "15" : "14").ConfigureAwait(false);
+        }
+        if (boundary is { } keeping)
+        {
+            await Compatibility("allowHyphenationAtTrackBottom", keeping.Allow ? "1" : "0").ConfigureAwait(false);
+            await Compatibility("useWord2013TrackBottomHyphenation", keeping.MoveLine ? "1" : "0").ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         Task Flag(string name, bool value) => DocxWriter.Value(writer, name, value ? "1" : "0");
+        async Task Compatibility(string name, string value)
+        {
+            await DocxWriter.Start(writer, "compatSetting").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "name", name).ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "uri", "http://schemas.microsoft.com/office/word").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "val", value).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
     }
 
     private enum Group { None, Document, Settings, View, Configuration }

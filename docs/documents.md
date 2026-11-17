@@ -124,6 +124,16 @@ Word substitutes its 360-twip default for stored zero and drops that value on re
 zones work in modes 12/14; mode 15 ignores them. These consumer limits remain separate from the
 retained native measurements and paragraph masks.
 
+`fo:hyphenation-keep="auto"` permits boundary hyphenation; `page` keeps a word on one page when
+selected body layouts have one column. `loext:hyphenation-keep-type="column"` also covers columns.
+Standard keeping moves the word; `loext:hyphenation-keep-line="false"` instead moves one whole
+hyphenated line, which can leave an earlier consecutive hyphen split across the boundary.
+Explicit `true` restores word movement. Used policies must agree document-wide. Keeping requires
+Word mode 15 and conflicts with positive zones or disabled external leading; diagnosed lossy
+fallback retains those existing policies and omits keeping. Page-only keeping with multiple
+columns, other regions and per-style native storage remain unsupported. Writer treats standard
+page-only keeping as column keeping and defaults to whole-line movement; these differences remain.
+
 Line numbering supports left decimal labels, intervals 1–100, offsets up to 22 inches, continuous
 or per-page restarts, and a named character style. Paragraph inclusion inherits with explicit resets.
 Missing intervals use 1; missing offsets use native automatic spacing. Active paragraph-local

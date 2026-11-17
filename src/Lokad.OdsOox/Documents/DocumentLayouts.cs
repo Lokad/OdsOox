@@ -11,6 +11,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     public bool ColumnBreakAt(XmlSourcePosition position) => columnBreaks.Contains(position);
     public bool PageBreakAt(XmlSourcePosition position) => pageBreaks.Contains(position);
     public NativeSection? Final { get; private set; }
+    public bool MultipleColumns { get; private set; }
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
 
@@ -81,6 +82,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
             var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
             pages.SelectPage(nextPage);
             var columns = region ?? nextPage.Columns;
+            MultipleColumns |= columns.Count > 1;
             var jump = Merge(pending, Break(format.Paragraph.BreakBefore));
             if (master is { Length: > 0 }) { jump = "nextPage"; enabled = true; }
             var different = !SamePage(page, nextPage) || !current.Columns.Same(columns);

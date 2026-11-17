@@ -85,6 +85,7 @@ Names below use the suffix `.odt.xml`.
 | document-links | Exact clickable extents, resolved destinations, bookmark ranges/remapping and repeated identities |
 | hyphenation | Independent document/paragraph masks, inherited enabling/resets and a uniform consecutive-line limit; separate policy, limit and stored-text intents |
 | capital-hyphenation | All-capital, lowercase and mixed-case words; independent stored text, paragraph masks, capital-word permission, consecutive-line limits and zero-zone intent |
+| hyphenation-boundaries | Independent stored text, paragraph masks and page/column keeping; standard and explicit word/whole-line controls, inheritance and mode conflicts |
 | hidden-text | Stored Unicode text and independent hidden/visible policies, inherited character/paragraph styles, nested visible resets and the fixed hidden condition |
 | small-caps | Original character case, independent small-cap/normal policies, inherited paragraph/character styles and nested resets; separate `small-caps-expectations.json` |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |

@@ -338,6 +338,25 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             }
             else if (reader.NamespaceURI == Fo && name == "hyphenation-ladder-count")
             { format = format with { Hyphenation = format.Hyphenation with { ConsecutiveLineLimit = ReadHyphenationInteger(value, "ladder count", ushort.MaxValue) } }; }
+            else if (reader.NamespaceURI == Fo && name == "hyphenation-keep")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                if (token is not ("auto" or "page")) { context.Invalid("The boundary hyphenation policy must be auto or page."); }
+                format = format with { Hyphenation = format.Hyphenation with { Keep = token is "page" } };
+            }
+            else if (reader.NamespaceURI == Loext && name == "hyphenation-keep-type")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                var kind = token switch { "auto" => "auto", "page" => "page", "column" => "column", "spread" => "spread", "always" => "always", _ => null };
+                if (kind is null) { context.Invalid("The boundary hyphenation region is invalid."); }
+                format = format with { Hyphenation = format.Hyphenation with { KeepScope = kind } };
+            }
+            else if (reader.NamespaceURI == Loext && name == "hyphenation-keep-line")
+            {
+                var token = value.AsSpan().Trim(" \t\r\n");
+                if (token is not ("true" or "false")) { context.Invalid("The boundary hyphenation line policy is invalid."); }
+                format = format with { Hyphenation = format.Hyphenation with { KeepLine = token is "true" } };
+            }
             else if (reader.NamespaceURI == Style && name == "writing-mode")
             {
                 if (!OdfLexical.TryWritingMode(value.AsSpan().Trim(" \t\r\n"), out var mode))

@@ -1,0 +1,25 @@
+{
+  "license": "MIT; original paragraph and independent boundary policy.",
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation. Internationalization interoperability documentation consideration representation hyphenation."
+      ]
+    },
+    "hyphenation": {
+      "hyphenation": {
+        "automatic": true,
+        "paragraphs": [
+          true
+        ]
+      }
+    },
+    "documentSettings": {
+      "documentSettings": {
+        "compatibilityMode": 15,
+        "allowBoundaryHyphenation": false,
+        "moveBoundaryHyphenationLine": false
+      }
+    }
+  }
+}

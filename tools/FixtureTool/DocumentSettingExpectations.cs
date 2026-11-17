@@ -23,10 +23,8 @@ public static class DocumentSettingExpectations
         {
             if (property.Name == "compatibilityMode")
             {
-                var matches = Single(root, "compat")?.Elements(w + "compatSetting").Where(e => (string?)e.Attribute(w + "name") == "compatibilityMode"
-                    && (string?)e.Attribute(w + "uri") == "http://schemas.microsoft.com/office/word").ToArray() ?? [];
-                var value = matches.Length == 0 ? "12" : (string?)matches[0].Attribute(w + "val");
-                if (matches.Length > 1 || value != property.Value.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture))
+                var value = (string?)CompatibilitySetting("compatibilityMode")?.Attribute(w + "val") ?? "12";
+                if (value != property.Value.GetInt32().ToString(System.Globalization.CultureInfo.InvariantCulture))
                 { errors.Add("The native compatibility mode differs."); }
                 continue;
             }
@@ -87,6 +85,8 @@ public static class DocumentSettingExpectations
                 "mirrorMargins" => Flag(Single(root, "mirrorMargins"), "val", false),
                 "punctuationKerning" => !Flag(Single(root, "noPunctuationKerning"), "val", false),
                 "doNotHyphenateCaps" => Flag(Single(root, "doNotHyphenateCaps"), "val", false),
+                "allowBoundaryHyphenation" => Flag(CompatibilitySetting("allowHyphenationAtTrackBottom"), "val", false),
+                "moveBoundaryHyphenationLine" => Flag(CompatibilitySetting("useWord2013TrackBottomHyphenation"), "val", true),
                 _ => throw new InvalidDataException("Unknown document settings expectation: " + property.Name)
             };
             if (actual != property.Value.GetBoolean()) { errors.Add("Document settings behavior differs: " + property.Name); }
@@ -121,6 +121,14 @@ public static class DocumentSettingExpectations
         {
             var compat = Single(root, "compat");
             return compat is null ? null : Single(compat, name);
+        }
+        XElement? CompatibilitySetting(string name)
+        {
+            var found = Single(root, "compat")?.Elements(w + "compatSetting").Where(e => (string?)e.Attribute(w + "name") == name
+                && (string?)e.Attribute(w + "uri") == "http://schemas.microsoft.com/office/word").ToArray() ?? [];
+            if (found.Length > 1) { errors.Add("A native compatibility setting is duplicated: " + name); }
+            if (found.Length != 0 && found[0].Attribute(w + "val") is null) { errors.Add("A native compatibility setting requires a value: " + name); }
+            return found.FirstOrDefault();
         }
         bool Flag(XElement? node, string attribute, bool absent)
         {
