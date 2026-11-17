@@ -69,8 +69,19 @@ internal sealed class XlsxCommentWriter(SpreadsheetStyles styles, ConversionCont
             var x = note.X ?? placement.Column * 48m + 9; var y = note.Y ?? (placement.Row - 1) * 15m + 2;
             await Attribute("style", "position:absolute;margin-left:" + Point(x) + ";margin-top:" + Point(y)
                 + ";width:" + Point(note.Width) + ";height:" + Point(note.Height) + ";visibility:" + (note.Visible ? "visible" : "hidden")).ConfigureAwait(false);
-            await Attribute("fillcolor", "#ffffe1").ConfigureAwait(false);
+            // Excel's legacy note parser needs the note-background color role to
+            // resolve an explicit shadow RGB. The literal fallback stays unchanged.
+            await Attribute("fillcolor", note.Shadow is null ? "#ffffe1" : "#ffffe1 [80]").ConfigureAwait(false);
             await writer.WriteAttributeStringAsync("o", "insetmode", Office, "auto").ConfigureAwait(false);
+            if (note.Shadow is { } shadow)
+            {
+                await writer.WriteStartElementAsync("v", "shadow", Vml).ConfigureAwait(false);
+                await Attribute("on", "t").ConfigureAwait(false); await Attribute("type", "single").ConfigureAwait(false);
+                await Attribute("color", "#" + shadow.Color[2..]).ConfigureAwait(false);
+                await Attribute("opacity", (shadow.Opacity / 100000m).ToString("0.#####", CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                await Attribute("offset", Point(shadow.X / 12700m) + "," + Point(shadow.Y / 12700m)).ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteStartElementAsync("v", "textbox", Vml).ConfigureAwait(false);
             await writer.WriteStartElementAsync(null, "div", null).ConfigureAwait(false);
             await Attribute("style", "text-align:" + note.Alignment.ToLowerInvariant()).ConfigureAwait(false);

@@ -1134,5 +1134,16 @@
     "source": "tests/fixtures/features/underline-defaults.odt.xml",
     "expectations": "tests/fixtures/features/underline-defaults-expectations.json",
     "intents": ["content", "formatting"]
+  },
+  {
+    "name": "note-shadow",
+    "family": "ods",
+    "source": "tests/fixtures/features/note-shadow.ods.xml",
+    "expectations": "tests/fixtures/features/note-shadow-expectations.json",
+    "intents": [
+      "notes",
+      "content",
+      "later"
+    ]
   }
 ]

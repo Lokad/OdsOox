@@ -196,16 +196,14 @@ public sealed class ShapeShadowConversionTests
                 ? SpreadsheetStyleTests.Package("", "<office:automatic-styles>" + definition + "</office:automatic-styles>", "<table:table table:name=\"Notes\"><table:table-row><table:table-cell><office:annotation xmlns:draw=\"" + SpreadsheetImageTests.Draw + "\" draw:style-name=\"Shadow\"><text:p>Keep note</text:p></office:annotation></table:table-cell></table:table-row></table:table>")
                 : SpreadsheetImageTests.Source(SpreadsheetImageTests.Table("<table:shapes>" + SpreadsheetImageTests.Frame("draw:style-name=\"Shadow\" svg:width=\"2cm\" svg:height=\"2cm\"") + "</table:shapes><table:table-column/><table:table-row/>"), definition, TextDocumentImageTests.Png, "image/png");
             using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
-            if (note && policy == UnsupportedContentHandling.Strict)
-            { var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None)); Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); }
-            else
+            await SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            if (note)
             {
-                await SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); await SpreadsheetFormulaTests.Validate(output); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-                if (note) { Assert.Contains("Keep note", SpreadsheetConversionTests.ReadXml(zip, "xl/comments1.xml").Root?.Value ?? "", StringComparison.Ordinal); }
-                else { using var stream = zip.GetEntry("xl/media/image0.png")?.Open() ?? throw new InvalidDataException(); using var bytes = new MemoryStream(); await stream.CopyToAsync(bytes); Assert.Equal(TextDocumentImageTests.Png, bytes.ToArray()); }
+                Assert.Contains("Keep note", SpreadsheetConversionTests.ReadXml(zip, "xl/comments1.xml").Root?.Value ?? "", StringComparison.Ordinal);
+                Assert.Single(SpreadsheetCommentTests.Shapes(zip).Descendants(SpreadsheetCommentTests.V + "shadow"));
             }
-            if (note) { Assert.Contains(sink.Diagnostics, d => d.Message.Contains("shadow", StringComparison.OrdinalIgnoreCase)); }
-            else { Assert.Empty(sink.Diagnostics); }
+            else { using var stream = zip.GetEntry("xl/media/image0.png")?.Open() ?? throw new InvalidDataException(); using var bytes = new MemoryStream(); await stream.CopyToAsync(bytes); Assert.Equal(TextDocumentImageTests.Png, bytes.ToArray()); }
+            Assert.Empty(sink.Diagnostics);
             Assert.Equal(0, budget.Current);
         }
     }

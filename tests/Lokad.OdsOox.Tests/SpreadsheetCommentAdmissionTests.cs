@@ -4,8 +4,8 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetCommentAdmissionTests
 {
     private static MemoryStream Source() => SpreadsheetCommentTests.Source(
-        SpreadsheetCommentTests.Note("<dc:creator>Ada _x0041_</dc:creator><text:p>Body <text:span text:style-name=\"B\">bold</text:span> ðŸ§®</text:p>", "office:display=\"true\" svg:width=\"2in\""),
-        "<style:style style:name=\"B\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style>", "table:number-rows-repeated=\"3\"", "table:number-columns-repeated=\"4\"");
+        SpreadsheetCommentTests.Note("<dc:creator>Ada _x0041_</dc:creator><text:p>Body <text:span text:style-name=\"B\">bold</text:span> ðŸ§®</text:p>", "office:display=\"true\" svg:width=\"2in\" xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\" draw:style-name=\"Shadow\""),
+        SpreadsheetNoteShadowTests.Style + "<style:style style:name=\"B\" style:family=\"text\"><style:text-properties fo:font-weight=\"bold\"/></style:style>", "table:number-rows-repeated=\"3\"", "table:number-columns-repeated=\"4\"");
 
     [Theory]
     [InlineData(false)]

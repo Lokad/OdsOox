@@ -1,0 +1,241 @@
+{
+  "license": "MIT; original note shadows, cell text and note bodies with independent visibility and physical offsets.",
+  "spreadsheets": {
+    "notes": {
+      "comments": [
+        {
+          "sheet": "Notes",
+          "notes": [
+            {
+              "cell": "A1",
+              "author": "Ada",
+              "text": "Keep Visible",
+              "visible": true,
+              "x": 108,
+              "y": 30,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 0,
+              "shadow": {
+                "x": 3,
+                "y": 4,
+                "color": "204060",
+                "opacity": 75000
+              }
+            },
+            {
+              "cell": "A2",
+              "author": "Ada",
+              "text": "Keep HiddenShadow",
+              "visible": true,
+              "x": 108,
+              "y": 102,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 1,
+              "shadow": null
+            },
+            {
+              "cell": "A3",
+              "author": "Ada",
+              "text": "Keep HiddenNote",
+              "visible": false,
+              "x": 108,
+              "y": 174,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 2,
+              "shadow": {
+                "x": 3,
+                "y": 4,
+                "color": "204060",
+                "opacity": 75000
+              }
+            },
+            {
+              "cell": "A4",
+              "author": "Ada",
+              "text": "Keep Restored",
+              "visible": true,
+              "x": 108,
+              "y": 246,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 3,
+              "shadow": {
+                "x": 3,
+                "y": 4,
+                "color": "204060",
+                "opacity": 75000
+              }
+            },
+            {
+              "cell": "A5",
+              "author": "Ada",
+              "text": "Keep Negative",
+              "visible": true,
+              "x": 108,
+              "y": 318,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 4,
+              "shadow": {
+                "x": -3,
+                "y": -4,
+                "color": "204060",
+                "opacity": 75000
+              }
+            },
+            {
+              "cell": "A6",
+              "author": "Ada",
+              "text": "Keep Fraction",
+              "visible": true,
+              "x": 108,
+              "y": 390,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 5,
+              "shadow": {
+                "x": 3,
+                "y": 4,
+                "color": "204060",
+                "opacity": 12345
+              }
+            },
+            {
+              "cell": "A7",
+              "author": "Ada",
+              "text": "Keep Zero",
+              "visible": true,
+              "x": 108,
+              "y": 462,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 6,
+              "shadow": {
+                "x": 3,
+                "y": 4,
+                "color": "204060",
+                "opacity": 0
+              }
+            },
+            {
+              "cell": "A8",
+              "author": "Ada",
+              "text": "Keep OffsetZero",
+              "visible": true,
+              "x": 108,
+              "y": 534,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 7,
+              "shadow": {
+                "x": 0,
+                "y": 0,
+                "color": "204060",
+                "opacity": 75000
+              }
+            }
+          ]
+        },
+        {
+          "sheet": "Later",
+          "notes": [
+            {
+              "cell": "A1",
+              "author": "Ada",
+              "text": "Keep LaterVisible",
+              "visible": true,
+              "x": 108,
+              "y": 30,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 0,
+              "shadow": {
+                "x": 3,
+                "y": 4,
+                "color": "204060",
+                "opacity": 75000
+              }
+            },
+            {
+              "cell": "A2",
+              "author": "Ada",
+              "text": "Keep LaterHidden",
+              "visible": false,
+              "x": 108,
+              "y": 102,
+              "width": 144,
+              "height": 54,
+              "column": 0,
+              "row": 1,
+              "shadow": null
+            }
+          ]
+        }
+      ]
+    },
+    "content": {
+      "sheet": "Notes",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Cell Visible"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Cell HiddenShadow"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Cell HiddenNote"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Cell Restored"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Cell Negative"
+        },
+        "A6": {
+          "type": "string",
+          "value": "Cell Fraction"
+        },
+        "A7": {
+          "type": "string",
+          "value": "Cell Zero"
+        },
+        "A8": {
+          "type": "string",
+          "value": "Cell OffsetZero"
+        }
+      }
+    },
+    "later": {
+      "sheet": "Later",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Cell LaterVisible"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Cell LaterHidden"
+        }
+      }
+    }
+  }
+}

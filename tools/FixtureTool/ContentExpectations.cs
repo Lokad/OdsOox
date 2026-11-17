@@ -44,6 +44,7 @@ public static class ContentExpectations
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
             Formatting("shapes", () => SpreadsheetShapes.Check(packagePath, intent));
+            Formatting("comments", () => SpreadsheetComments.Check(packagePath, intent));
             Formatting("themePalette", () => ThemePaletteExpectations.Check(packagePath, intent.GetProperty("themePalette")));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
@@ -113,7 +114,6 @@ public static class ContentExpectations
             if (intent.TryGetProperty("printing", out _)) { errors.AddRange(PrintExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("views", out _)) { errors.AddRange(ViewExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("printStories", out _)) { errors.AddRange(PrintStoryExpectations.Check(packagePath, intent)); }
-            if (intent.TryGetProperty("comments", out _)) { errors.AddRange(SpreadsheetComments.Check(packagePath, intent)); }
             if (intent.TryGetProperty("validations", out _))
             {
                 errors.AddRange(ValidationExpectations.Check(packagePath, intent));

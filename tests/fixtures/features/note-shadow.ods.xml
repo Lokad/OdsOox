@@ -1,0 +1,127 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4">
+  <office:automatic-styles>
+    <style:style style:name="Inherited" style:family="graphic" style:parent-style-name="Visible" />
+    <style:style style:name="Restored" style:family="graphic" style:parent-style-name="Hidden">
+      <style:graphic-properties draw:shadow="visible" />
+    </style:style>
+    <style:style style:name="Negative" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="-3pt" draw:shadow-offset-y="-4pt" />
+    </style:style>
+    <style:style style:name="Fraction" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-opacity="12.345%" />
+    </style:style>
+    <style:style style:name="Zero" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-opacity="0%" />
+    </style:style>
+    <style:style style:name="OffsetZero" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow-offset-x="0pt" draw:shadow-offset-y="0pt" />
+    </style:style>
+    <style:style style:name="Columns" style:family="table-column">
+      <style:table-column-properties style:column-width="72pt" />
+    </style:style>
+    <style:style style:name="Rows" style:family="table-row">
+      <style:table-row-properties style:row-height="72pt" />
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Notes">
+        <table:table-column table:style-name="Columns" table:number-columns-repeated="8" />
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Visible" svg:x="108pt" svg:y="30pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep Visible</text:p>
+            </office:annotation>
+            <text:p>Cell Visible</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Hidden" svg:x="108pt" svg:y="102pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep HiddenShadow</text:p>
+            </office:annotation>
+            <text:p>Cell HiddenShadow</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="false" draw:style-name="Inherited" svg:x="108pt" svg:y="174pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep HiddenNote</text:p>
+            </office:annotation>
+            <text:p>Cell HiddenNote</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Restored" svg:x="108pt" svg:y="246pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep Restored</text:p>
+            </office:annotation>
+            <text:p>Cell Restored</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Negative" svg:x="108pt" svg:y="318pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep Negative</text:p>
+            </office:annotation>
+            <text:p>Cell Negative</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Fraction" svg:x="108pt" svg:y="390pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep Fraction</text:p>
+            </office:annotation>
+            <text:p>Cell Fraction</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Zero" svg:x="108pt" svg:y="462pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep Zero</text:p>
+            </office:annotation>
+            <text:p>Cell Zero</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="OffsetZero" svg:x="108pt" svg:y="534pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep OffsetZero</text:p>
+            </office:annotation>
+            <text:p>Cell OffsetZero</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="Later">
+        <table:table-column table:style-name="Columns" table:number-columns-repeated="8" />
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="true" draw:style-name="Inherited" svg:x="108pt" svg:y="30pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep LaterVisible</text:p>
+            </office:annotation>
+            <text:p>Cell LaterVisible</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:style-name="Rows">
+          <table:table-cell office:value-type="string">
+            <office:annotation office:display="false" draw:style-name="Hidden" svg:x="108pt" svg:y="102pt" svg:width="144pt" svg:height="54pt">
+              <dc:creator>Ada</dc:creator>
+              <text:p>Keep LaterHidden</text:p>
+            </office:annotation>
+            <text:p>Cell LaterHidden</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

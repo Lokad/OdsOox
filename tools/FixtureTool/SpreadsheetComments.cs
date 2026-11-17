@@ -36,7 +36,8 @@ public static class SpreadsheetComments
             Require(Type(commentPart) == "application/vnd.openxmlformats-officedocument.spreadsheetml.comments+xml", "The comments content type differs.");
             Require(Type(drawingPart) == "application/vnd.openxmlformats-officedocument.vmlDrawing", "The note VML content type differs.");
             var doc = Read(commentPart); var authors = doc.Root?.Element(s + "authors")?.Elements(s + "author").Select(e => ContentExpectations.DecodeXstring(e.Value)).ToArray() ?? [];
-            var notes = doc.Descendants(s + "comment").ToArray(); var shapes = Read(drawingPart).Descendants(v + "shape").Where(e => (string?)e.Element(x + "ClientData")?.Attribute("ObjectType") == "Note").ToArray();
+            var notes = doc.Descendants(s + "comment").ToArray(); var drawing = Read(drawingPart);
+            var shapes = drawing.Descendants(v + "shape").Where(e => (string?)e.Element(x + "ClientData")?.Attribute("ObjectType") == "Note").ToArray();
             var expected = spec.GetProperty("notes").EnumerateArray().ToArray();
             Require(notes.Length == expected.Length && shapes.Length == expected.Length, "Note or VML binding count differs.");
             Require(shapes.Select(e => (string?)e.Attribute("id")).Distinct(StringComparer.Ordinal).Count() == shapes.Length, "Note shape identities are duplicated.");
@@ -66,6 +67,7 @@ public static class SpreadsheetComments
                         && decimal.TryParse(value.AsSpan(0, value.Length - 2), NumberStyles.Number, CultureInfo.InvariantCulture, out var actual) && actual == number.GetDecimal(), "Note physical geometry differs: " + key);
                 }
                 if (wanted.TryGetProperty("alignment", out var alignment)) { Require(shape.Descendants(x + "TextHAlign").SingleOrDefault()?.Value == alignment.GetString(), "Note alignment differs."); }
+                if (wanted.TryGetProperty("shadow", out var shadow)) { CheckShadow(shape, drawing, shadow); }
                 if (!wanted.TryGetProperty("runs", out var runs)) { continue; }
                 var characters = text?.Elements(s + "r").SelectMany(e =>
                 {
@@ -103,5 +105,44 @@ public static class SpreadsheetComments
             ?? (string?)types.Root?.Elements(c + "Default").SingleOrDefault(e => (string?)e.Attribute("Extension") == Path.GetExtension(part).TrimStart('.'))?.Attribute("ContentType") ?? "";
         static int Number(string? value) => int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out var number) ? number : int.MinValue;
         static bool Enabled(XElement? element) => element is not null && (string?)element.Attribute("val") is not ("0" or "false");
+
+        void CheckShadow(XElement shape, XDocument drawing, JsonElement expected)
+        {
+            // Resolve the live shape type as well: a shadow on an unused shape proves nothing.
+            var reference = (string?)shape.Attribute("type") ?? "";
+            var definitions = drawing.Descendants(v + "shapetype").Where(e => "#" + (string?)e.Attribute("id") == reference).ToArray();
+            Require(definitions.Length == 1 && !definitions.Any(e => e.Elements(v + "shadow").Any()), "Note shadow template is missing, ambiguous or carries an unqualified effect.");
+            var effects = shape.Elements(v + "shadow").ToArray();
+            Require(effects.Length <= 1, "Note shadows are duplicated.");
+            var effect = effects.FirstOrDefault();
+            // VML defaults to off; type and opacity default to single and full.
+            var active = effect is not null && (string?)effect.Attribute("on") is "t" or "true" or "True" or "1";
+            if (expected.ValueKind == JsonValueKind.Null) { Require(!active, "An inactive note has a shadow."); return; }
+            Require(active, "The note shadow is missing or disabled."); if (effect is null) { return; }
+            Require(((string?)effect.Attribute("type") ?? "single") == "single", "Note shadow type differs.");
+            Require(!effect.Attributes().Any(a => a.Name.LocalName is "matrix" or "origin" or "offset2" or "color2")
+                && (string?)effect.Attribute("obscured") is null or "f" or "false" or "0", "Note shadow has another transform or silhouette policy.");
+            Require(string.Equals((string?)effect.Attribute("color"), "#" + expected.GetProperty("color").GetString(), StringComparison.OrdinalIgnoreCase), "Note shadow RGB differs.");
+            // Excel resolves the shadow RGB through its legacy note-background role.
+            var fill = ((string?)shape.Attribute("fillcolor") ?? "").Replace(" ", "", StringComparison.Ordinal);
+            Require(fill.Equals("#ffffe1[80]", StringComparison.OrdinalIgnoreCase) || fill.Equals("infoBackground[80]", StringComparison.OrdinalIgnoreCase), "Note shadow color role differs.");
+            var opacity = (string?)effect.Attribute("opacity") ?? "1";
+            var scale = opacity.EndsWith('%') ? 100m : opacity.EndsWith('f') ? 65536m : 1m;
+            var digits = scale == 1m ? opacity : opacity[..^1];
+            Require(decimal.TryParse(digits, NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var amount)
+                && amount >= 0 && amount <= scale && amount / scale * 100000m == expected.GetProperty("opacity").GetDecimal(), "Note shadow opacity differs.");
+            var offset = ((string?)effect.Attribute("offset") ?? "2pt,2pt").Split(',');
+            Require(offset.Length == 2 && Length(offset[0]) == expected.GetProperty("x").GetDecimal()
+                && Length(offset[1]) == expected.GetProperty("y").GetDecimal(), "Note shadow physical offset differs.");
+        }
+
+        static decimal? Length(string text)
+        {
+            text = text.Trim(); if (text.Length < 3) { return null; }
+            var unit = text[^2..];
+            var factor = unit switch { "pt" => 1m, "pc" => 12m, "in" => 72m, "cm" => 3600m / 127m, "mm" => 360m / 127m, _ => 0m };
+            return factor != 0m && decimal.TryParse(text.AsSpan(0, text.Length - 2), NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
+                CultureInfo.InvariantCulture, out var value) ? value * factor : null;
+        }
     }
 }

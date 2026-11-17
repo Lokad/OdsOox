@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-styles xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.4">
+  <office:styles>
+    <style:style style:name="Visible" style:family="graphic">
+      <style:graphic-properties draw:shadow="visible" draw:shadow-color="#204060" draw:shadow-opacity="75%" draw:shadow-offset-x="3pt" draw:shadow-offset-y="4pt" />
+    </style:style>
+    <style:style style:name="Hidden" style:family="graphic" style:parent-style-name="Visible">
+      <style:graphic-properties draw:shadow="hidden" />
+    </style:style>
+  </office:styles>
+</office:document-styles>
