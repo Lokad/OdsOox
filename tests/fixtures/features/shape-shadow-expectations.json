@@ -1,0 +1,940 @@
+{
+  "license": "MIT; original physical shadow vectors, colors, opacity, geometry, labels and independent cells. Cartesian shadow checks allow one EMU of native polar quantization.",
+  "spreadsheets": {
+    "geometry": {
+      "sheet": "Shapes",
+      "shapes": [
+        {
+          "name": "Opaque",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Opaque",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 12,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "Inherited",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            3240000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Inherited",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 15,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "Hidden",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            1296000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Hidden",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 12,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": null
+        },
+        {
+          "name": "Restored",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            3240000,
+            1296000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Restored",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 14,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "ZeroOpacity",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            360000,
+            2232000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label ZeroOpacity",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 17,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 0
+          }
+        },
+        {
+          "name": "Negative",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            3240000,
+            2232000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Negative",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 14,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": -38100,
+            "y": -50800,
+            "color": "204060",
+            "opacity": 100000
+          }
+        },
+        {
+          "name": "Horizontal",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            3168000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Horizontal",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 16,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": -63500,
+            "y": 0,
+            "color": "804020",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "Vertical",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            3240000,
+            3168000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Vertical",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 14,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 0,
+            "y": -63500,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "Unfilled",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            360000,
+            4104000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": null,
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Unfilled",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 14,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "Transparent",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            3240000,
+            4104000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 40000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Transparent",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 17,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 70000
+          }
+        },
+        {
+          "name": "ForwardLine",
+          "anchor": "absolute",
+          "geometry": "line",
+          "position": [
+            360000,
+            5040000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": null,
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 38100,
+          "paragraphs": [],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 100000
+          }
+        },
+        {
+          "name": "ReverseLine",
+          "anchor": "absolute",
+          "geometry": "line",
+          "position": [
+            3240000,
+            5040000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": null,
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 38100,
+          "paragraphs": [],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": true,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 100000
+          }
+        },
+        {
+          "name": "ZeroOffset",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            5976000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label ZeroOffset",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 16,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 0,
+            "y": 0,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "Oblique",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            3240000,
+            5976000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label Oblique",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 13,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 69850,
+            "y": -31750,
+            "color": "204060",
+            "opacity": 12345
+          }
+        },
+        {
+          "name": "DefaultHidden",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            360000,
+            6912000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": null,
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label DefaultHidden",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 19,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": null
+        },
+        {
+          "name": "AutomaticSame",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            3240000,
+            6912000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label AutomaticSame",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 19,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": -38100,
+            "y": 50800,
+            "color": "804020",
+            "opacity": 25000
+          }
+        }
+      ]
+    },
+    "content": {
+      "sheet": "Shapes",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Original Shapes"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        }
+      },
+      "sheetCount": 2
+    },
+    "geometry-later": {
+      "sheet": "Later",
+      "shapes": [
+        {
+          "name": "LaterInherited",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "position": [
+            360000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label LaterInherited",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 20,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": {
+            "x": 38100,
+            "y": 50800,
+            "color": "204060",
+            "opacity": 75000
+          }
+        },
+        {
+          "name": "LaterHidden",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            3240000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            468000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 100000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "strokeWidth": 12700,
+          "paragraphs": [
+            {
+              "text": "Label LaterHidden",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 17,
+                  "font": "DejaVu Sans",
+                  "size": 10,
+                  "bold": false,
+                  "color": "112233"
+                }
+              ]
+            }
+          ],
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "flipHorizontal": false,
+          "shadow": null
+        }
+      ]
+    },
+    "content-later": {
+      "sheet": "Later",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Original Later"
+        },
+        "B1": {
+          "type": "number",
+          "value": "42.125"
+        }
+      },
+      "sheetCount": 2
+    }
+  }
+}

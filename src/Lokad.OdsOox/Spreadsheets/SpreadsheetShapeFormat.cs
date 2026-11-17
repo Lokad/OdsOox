@@ -11,6 +11,11 @@ internal sealed record SpreadsheetShapeFormat
     public long? StrokeWidth { get; init; }
     public string? StrokeJoin { get; init; }
     public string? StrokeCap { get; init; }
+    public bool? ShadowVisible { get; init; }
+    public string? ShadowColor { get; init; }
+    public int? ShadowOpacity { get; init; }
+    public long? ShadowX { get; init; }
+    public long? ShadowY { get; init; }
     public string? Vertical { get; init; }
     public bool? Wrap { get; init; }
     public long? Left { get; init; }
@@ -28,6 +33,8 @@ internal sealed record SpreadsheetShapeFormat
             FillOpacity = child.FillOpacity ?? FillOpacity, Stroke = child.Stroke ?? Stroke,
             StrokeColor = child.StrokeColor ?? StrokeColor, StrokeWidth = child.StrokeWidth ?? StrokeWidth,
             StrokeJoin = child.StrokeJoin ?? StrokeJoin, StrokeCap = child.StrokeCap ?? StrokeCap,
+            ShadowVisible = child.ShadowVisible ?? ShadowVisible, ShadowColor = child.ShadowColor ?? ShadowColor,
+            ShadowOpacity = child.ShadowOpacity ?? ShadowOpacity, ShadowX = child.ShadowX ?? ShadowX, ShadowY = child.ShadowY ?? ShadowY,
             Vertical = child.Vertical ?? Vertical, Wrap = child.Wrap ?? Wrap,
             Left = child.Left ?? Left, Right = child.Right ?? Right,
             Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom

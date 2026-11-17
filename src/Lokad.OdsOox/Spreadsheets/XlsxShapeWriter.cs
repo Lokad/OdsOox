@@ -46,7 +46,23 @@ internal static class XlsxShapeWriter
             if (paint.StrokeJoin == "miter") { await Attr("lim", "400000").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
-        await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        await End().ConfigureAwait(false);
+        if (paint.ShadowVisible == true && paint.ShadowColor is { } shadowColor && paint.ShadowX is { } shadowX && paint.ShadowY is { } shadowY)
+        {
+            var distance = Math.Round(Math.Sqrt((double)shadowX * shadowX + (double)shadowY * shadowY), MidpointRounding.AwayFromZero);
+            if (distance > 27273042316900)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The shape shadow offset exceeds the native radial distance bound."); }
+            var direction = (long)Math.Round(Math.Atan2(shadowY, shadowX) * 10800000 / Math.PI, MidpointRounding.AwayFromZero);
+            direction = (direction + 21600000) % 21600000;
+            await Start(A, "effectLst").ConfigureAwait(false); await Start(A, "outerShdw").ConfigureAwait(false);
+            await Number("blurRad", 0).ConfigureAwait(false); await Number("dist", (long)distance).ConfigureAwait(false); await Number("dir", direction).ConfigureAwait(false);
+            // ODF offsets are page vectors, including for a mirrored line.
+            await Attr("rotWithShape", "0").ConfigureAwait(false);
+            await Start(A, "srgbClr").ConfigureAwait(false); await Attr("val", shadowColor[2..]).ConfigureAwait(false);
+            await Start(A, "alpha").ConfigureAwait(false); await Number("val", paint.ShadowOpacity ?? 100000).ConfigureAwait(false);
+            await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        }
+        await End().ConfigureAwait(false);
         if (shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null || shape.DefaultRightToLeft is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);

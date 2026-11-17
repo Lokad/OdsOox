@@ -132,6 +132,8 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         { context.Unsupported("Graphic fill or stroke on an image frame has no qualified mapping; the original image is retained."); }
         if (style.Shape.StrokeJoin is not null || style.Shape.StrokeCap is not null)
         { context.Unsupported("Graphic stroke caps and joins on an image frame have no qualified mapping; the original image is retained."); }
+        if (style.Shape.ShadowVisible == true)
+        { context.Unsupported("A shadow on an image frame has no qualified mapping; the original image is retained without its shadow."); }
         var representations = new ImageRepresentations();
         var depth = r.Depth;
         if (!r.IsEmptyElement)
@@ -271,6 +273,11 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
+            if (format.ShadowVisible == true && (format.ShadowColor is null || format.ShadowX is null || format.ShadowY is null))
+            {
+                context.Unsupported("A visible shape shadow requires an explicit or inherited color and both offsets; the incomplete shadow is omitted.");
+                format = format with { ShadowVisible = false };
+            }
             var preset = source switch { "rect" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)

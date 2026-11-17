@@ -164,6 +164,19 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                     else if (ns == Draw && name == "fill-color") { patch = patch with { Shape = patch.Shape with { FillColor = Color(value) } }; }
                     else if (ns == Svg && name == "stroke-color") { patch = patch with { Shape = patch.Shape with { StrokeColor = Color(value) } }; }
                     else if (ns == Draw && name == "opacity") { patch = patch with { Shape = patch.Shape with { FillOpacity = OdfOpacity.Read(value, context) } }; }
+                    else if (ns == Draw && name == "shadow")
+                    {
+                        var visibility = value.AsSpan().Trim(" \t\r\n");
+                        if (visibility is not ("visible" or "hidden")) { context.Invalid("A shape shadow visibility is invalid."); }
+                        patch = patch with { Shape = patch.Shape with { ShadowVisible = visibility is "visible" } };
+                    }
+                    else if (ns == Draw && name == "shadow-color") { patch = patch with { Shape = patch.Shape with { ShadowColor = Color(value) } }; }
+                    else if (ns == Draw && name == "shadow-opacity") { patch = patch with { Shape = patch.Shape with { ShadowOpacity = OdfOpacity.Read(value, context) } }; }
+                    else if (ns == Draw && name is "shadow-offset-x" or "shadow-offset-y")
+                    {
+                        var offset = OdsDrawingLength.Read(value, true, context);
+                        patch = patch with { Shape = name == "shadow-offset-x" ? patch.Shape with { ShadowX = offset } : patch.Shape with { ShadowY = offset } };
+                    }
                     else if (ns == Svg && name == "stroke-width")
                     {
                         var width = OdsDrawingLength.Read(value, false, context);

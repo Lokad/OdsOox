@@ -24,6 +24,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         var graphic = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
         if (graphic.PictureFlipHorizontal == true || graphic.PictureFlipVertical == true)
         { context.Unsupported("Annotation mirroring has no Excel note mapping and is omitted."); }
+        if (graphic.Shape.ShadowVisible == true)
+        { context.Unsupported("An annotation shadow has no qualified native mapping; the note's text and geometry are retained without its shadow."); }
         var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
         if (graphic.Direction is not null || graphic.AutomaticDirection == true || basePatch.Direction is not null || basePatch.AutomaticDirection == true)
         { context.Unsupported("Annotation writing direction has no qualified native mapping; the note's text and geometry are retained."); }

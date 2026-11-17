@@ -79,6 +79,13 @@
     "intents": ["content", "weekday"]
   },
   {
+    "name": "shape-shadow",
+    "family": "ods",
+    "source": "tests/fixtures/features/shape-shadow.ods.xml",
+    "expectations": "tests/fixtures/features/shape-shadow-expectations.json",
+    "intents": ["geometry", "geometry-later", "content", "content-later"]
+  },
+  {
     "name": "date-style",
     "family": "ods",
     "source": "tests/fixtures/features/conformant/date-style.ods.xml",
