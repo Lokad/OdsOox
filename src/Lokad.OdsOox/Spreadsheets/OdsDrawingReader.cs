@@ -21,11 +21,13 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         var shape = source != "frame";
         var line = source == "line";
         var partial = false;
+        var circleKind = "full";
         if (source is "circle" or "ellipse" && r.GetAttribute("kind", Draw) is { } kindText)
         {
             var kind = kindText.AsSpan().Trim(" \t\r\n");
             if (kind is not ("full" or "section" or "cut" or "arc")) { context.Invalid("The circle or ellipse kind is invalid."); }
             partial = kind is not "full";
+            circleKind = kind.ToString();
         }
         var name = r.GetAttribute("name", Draw) ?? (shape ? "Shape" : "Picture");
         var graphicStyle = r.GetAttribute("style-name", Draw);
@@ -89,11 +91,15 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         // ODF 19.636/19.637: explicit cell endpoints supersede the shape size attributes.
         var width = end is null ? (derivedWidth is { } knownWidth ? OdfDrawingLength.Round(knownWidth, false, context) : Length("width", false)) : null;
         var height = end is null ? (derivedHeight is { } knownHeight ? OdfDrawingLength.Round(knownHeight, false, context) : Length("height", false)) : null;
-        if (partial)
+        var arc = source is "circle" or "ellipse"
+            ? OdsDrawingArc.Read(circleKind, r.GetAttribute("start-angle", Draw), r.GetAttribute("end-angle", Draw), context) : null;
+        if (partial && arc is null)
         {
-            context.Unsupported("Partial circle or ellipse geometry has no qualified mapping; the whole shape is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false); return;
         }
+        if (partial && (end is null && (width.GetValueOrDefault() == 0 || height.GetValueOrDefault() == 0)
+            || end is { } last && start is { } first && (last.Column == first.Column && last.X == first.X || last.Row == first.Row && last.Y == first.Y)))
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Collapsed partial ellipse bounds have no qualified native contour."); }
         var radius = shape && r.GetAttribute("corner-radius", Draw) is { } corner ? Measure(corner, false) : null;
         var isPath = source is "polygon" or "polyline" or "path";
         var path = isPath ? ReadPath() : null;
@@ -121,7 +127,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             if (source == "circle") { attributes.Add((Svg, "r")); } else { attributes.AddRange([(Svg, "rx"), (Svg, "ry")]); }
         }
         else { attributes.AddRange([(Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height")]); }
-        if (source is "circle" or "ellipse") { attributes.Add((Draw, "kind")); }
+        if (source is "circle" or "ellipse") { attributes.AddRange([(Draw, "kind"), (Draw, "start-angle"), (Draw, "end-angle")]); }
         if (shape) { attributes.Add((Draw, "text-style-name")); }
         if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
         if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
@@ -273,6 +279,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
             var shadow = format.Shadow.Resolve(context);
             var preset = source switch { "rect" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
+            if (partial) { preset = circleKind switch { "arc" => "arc", "cut" => "chord", _ => "pie" }; }
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)
             {
@@ -303,7 +310,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
             pictures.Add(new(new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
                 {
-                    Shadow = shadow, Path = path, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
+                    Shadow = shadow, Path = path, Arc = arc, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
                     DefaultAlignment = paragraphs.Count == 0 && defaultDirection is not null
                         ? declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal ?? "start" : null
                 }, name, title, description, start, end, x, y,

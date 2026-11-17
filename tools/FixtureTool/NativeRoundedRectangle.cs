@@ -29,37 +29,7 @@ internal static class NativeRoundedRectangle
                 return Equal(Math.Min(w, h) * Math.Clamp(adjustment, 0, 50000) / 100000, radius);
             }
             var custom = properties?.Element(A + "custGeom"); if (custom is null) { return false; }
-            Dictionary<string, double> values = new(StringComparer.Ordinal)
-            {
-                ["w"] = w, ["h"] = h, ["ss"] = Math.Min(w, h), ["ssd2"] = Math.Min(w, h) / 2,
-                ["hc"] = w / 2, ["vc"] = h / 2, ["l"] = 0, ["t"] = 0, ["r"] = w, ["b"] = h,
-                ["cd4"] = 5400000, ["cd2"] = 10800000, ["3cd4"] = 16200000
-            };
-            foreach (var guide in (custom.Element(A + "avLst")?.Elements(A + "gd") ?? []).Concat(custom.Element(A + "gdLst")?.Elements(A + "gd") ?? []))
-            {
-                var name = (string?)guide.Attribute("name"); var terms = ((string?)guide.Attribute("fmla") ?? "").Split(' ', StringSplitOptions.RemoveEmptyEntries);
-                if (name is null || terms.Length < 2 || !Value(terms[1], out var first)) { return false; }
-                var result = first;
-                if (terms[0] != "val")
-                {
-                    if (terms.Length < 3 || !Value(terms[2], out var second)) { return false; }
-                    if (terms[0] is "min" or "max")
-                    { if (terms.Length != 3) { return false; } result = terms[0] == "min" ? Math.Min(first, second) : Math.Max(first, second); }
-                    else
-                    {
-                        if (terms.Length != 4 || !Value(terms[3], out var third)) { return false; }
-                        switch (terms[0])
-                        {
-                            case "+-": result = first + second - third; break;
-                            case "*/" when third != 0: result = first * second / third; break;
-                            case "pin" when first <= third: result = Math.Clamp(second, first, third); break;
-                            default: return false;
-                        }
-                    }
-                }
-                else if (terms.Length != 2) { return false; }
-                if (!double.IsFinite(result) || !values.TryAdd(name, result)) { return false; }
-            }
+            if (!NativeGeometryGuides.TryRead(custom, w, h, out var values)) { return false; }
             var paths = custom.Element(A + "pathLst")?.Elements(A + "path").ToArray() ?? [];
             if (paths.Length != 1) { return false; }
             var path = paths[0];
@@ -110,7 +80,7 @@ internal static class NativeRoundedRectangle
             return edges.Count == 0;
 
             bool Value(string? text, out double value)
-            { value = 0; return text is not null && (values.TryGetValue(text, out value) || Numeric(text, out value)); }
+            => NativeGeometryGuides.TryValue(values, text, out value);
         }
     }
 

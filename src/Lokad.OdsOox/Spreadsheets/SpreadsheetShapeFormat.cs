@@ -41,6 +41,7 @@ internal sealed record SpreadsheetShapeContent(string Preset, long? CornerRadius
     IReadOnlyList<DrawingParagraph> Paragraphs) : SpreadsheetDrawingContent
 {
     public SpreadsheetShapePath? Path { get; init; }
+    public DrawingArc? Arc { get; init; }
     public OdfWritingMode? Direction { get; init; }
     public bool? DefaultRightToLeft { get; init; }
     public string? DefaultAlignment { get; init; }

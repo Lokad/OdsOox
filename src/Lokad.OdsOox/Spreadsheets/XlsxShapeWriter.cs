@@ -25,7 +25,8 @@ internal static class XlsxShapeWriter
             await Start(A, "ext").ConfigureAwait(false); await Number("cx", drawing.Width).ConfigureAwait(false); await Number("cy", drawing.Height).ConfigureAwait(false); await End().ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
-        if (shape.Path is { } path) { await Path(path).ConfigureAwait(false); }
+        if (shape.Arc is { } arc) { await PartialEllipse(arc).ConfigureAwait(false); }
+        else if (shape.Path is { } path) { await Path(path).ConfigureAwait(false); }
         else if (shape.CornerRadius is { } radius) { await Rounded(radius).ConfigureAwait(false); }
         else
         {
@@ -120,6 +121,50 @@ internal static class XlsxShapeWriter
         Task End() => writer.WriteEndElementAsync();
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
         Task Number(string name, long value) => Attr(name, value.ToString(CultureInfo.InvariantCulture));
+        async Task PartialEllipse(DrawingArc arc)
+        {
+            await Start(A, "custGeom").ConfigureAwait(false); await Start(A, "avLst").ConfigureAwait(false);
+            await Guide("OdsOoxParam1", "val " + arc.Start.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+            await Guide("OdsOoxParam2", "val " + arc.End.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Start(A, "gdLst").ConfigureAwait(false);
+            foreach (var index in new[] { "1", "2" })
+            {
+                var p = "OdsOoxArc" + index; var parameter = "OdsOoxParam" + index;
+                await Guide(p + "Dx", "cos wd2 " + parameter).ConfigureAwait(false);
+                await Guide(p + "Dy", "sin hd2 " + parameter).ConfigureAwait(false);
+                await Guide(p + "X", "+- hc " + p + "Dx 0").ConfigureAwait(false);
+                await Guide(p + "Y", "+- vc " + p + "Dy 0").ConfigureAwait(false);
+                await Guide(p + "Raw", "at2 " + p + "Dx " + p + "Dy").ConfigureAwait(false);
+                await Guide(p + "Negative", "*/ " + p + "Raw -1 1").ConfigureAwait(false);
+                await Guide(p + "Positive", "+- " + p + "Raw 21600000 0").ConfigureAwait(false);
+                await Guide(p + "Angle", "?: " + p + "Negative " + p + "Positive " + p + "Raw").ConfigureAwait(false);
+            }
+            await Guide("OdsOoxSweepRaw", "+- OdsOoxArc2Angle 0 OdsOoxArc1Angle").ConfigureAwait(false);
+            await Guide("OdsOoxSweepPositive", "+- OdsOoxSweepRaw 21600000 0").ConfigureAwait(false);
+            await Guide("OdsOoxSweep", arc.Start == arc.End ? "val 0" : "?: OdsOoxSweepRaw OdsOoxSweepRaw OdsOoxSweepPositive").ConfigureAwait(false);
+            await Guide("OdsOoxTextDx", "cos wd2 2700000").ConfigureAwait(false);
+            await Guide("OdsOoxTextDy", "sin hd2 2700000").ConfigureAwait(false);
+            await Guide("OdsOoxTextLeft", "+- hc 0 OdsOoxTextDx").ConfigureAwait(false);
+            await Guide("OdsOoxTextRight", "+- hc OdsOoxTextDx 0").ConfigureAwait(false);
+            await Guide("OdsOoxTextTop", "+- vc 0 OdsOoxTextDy").ConfigureAwait(false);
+            await Guide("OdsOoxTextBottom", "+- vc OdsOoxTextDy 0").ConfigureAwait(false); await End().ConfigureAwait(false);
+            foreach (var name in new[] { "ahLst", "cxnLst" }) { await Start(A, name).ConfigureAwait(false); await End().ConfigureAwait(false); }
+            await Start(A, "rect").ConfigureAwait(false); await Attr("l", "OdsOoxTextLeft").ConfigureAwait(false); await Attr("t", "OdsOoxTextTop").ConfigureAwait(false);
+            await Attr("r", "OdsOoxTextRight").ConfigureAwait(false); await Attr("b", "OdsOoxTextBottom").ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Start(A, "pathLst").ConfigureAwait(false); await Start(A, "path").ConfigureAwait(false);
+            if (shape.Preset == "arc") { await Attr("fill", "none").ConfigureAwait(false); }
+            if (shape.Preset == "pie") { await Point("moveTo", "hc", "vc").ConfigureAwait(false); await Point("lnTo", "OdsOoxArc1X", "OdsOoxArc1Y").ConfigureAwait(false); }
+            else { await Point("moveTo", "OdsOoxArc1X", "OdsOoxArc1Y").ConfigureAwait(false); }
+            await Arc("wd2", "hd2", "OdsOoxArc1Angle", "OdsOoxSweep").ConfigureAwait(false);
+            if (shape.Preset != "arc") { await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+            // Preserve the declared ellipse viewport even when the painted arc occupies less of it.
+            await Start(A, "path").ConfigureAwait(false); await Attr("fill", "none").ConfigureAwait(false); await Attr("stroke", "0").ConfigureAwait(false);
+            await Point("moveTo", "l", "t").ConfigureAwait(false); await Point("lnTo", "r", "t").ConfigureAwait(false);
+            await Point("lnTo", "r", "b").ConfigureAwait(false); await Point("lnTo", "l", "b").ConfigureAwait(false);
+            await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        }
         async Task Path(SpreadsheetShapePath path)
         {
             await Start(A, "custGeom").ConfigureAwait(false);
@@ -161,9 +206,9 @@ internal static class XlsxShapeWriter
             await Attr("r", "w").ConfigureAwait(false); await Attr("b", "h").ConfigureAwait(false); await End().ConfigureAwait(false);
             await Start(A, "pathLst").ConfigureAwait(false); await Start(A, "path").ConfigureAwait(false);
             await Point("moveTo", "OdsOoxCorner", "0").ConfigureAwait(false); await Point("lnTo", "OdsOoxRight", "0").ConfigureAwait(false);
-            await Arc("16200000").ConfigureAwait(false); await Point("lnTo", "w", "OdsOoxBottom").ConfigureAwait(false);
-            await Arc("0").ConfigureAwait(false); await Point("lnTo", "OdsOoxCorner", "h").ConfigureAwait(false);
-            await Arc("5400000").ConfigureAwait(false); await Point("lnTo", "0", "OdsOoxCorner").ConfigureAwait(false); await Arc("10800000").ConfigureAwait(false);
+            await Arc("OdsOoxCorner", "OdsOoxCorner", "16200000", "5400000").ConfigureAwait(false); await Point("lnTo", "w", "OdsOoxBottom").ConfigureAwait(false);
+            await Arc("OdsOoxCorner", "OdsOoxCorner", "0", "5400000").ConfigureAwait(false); await Point("lnTo", "OdsOoxCorner", "h").ConfigureAwait(false);
+            await Arc("OdsOoxCorner", "OdsOoxCorner", "5400000", "5400000").ConfigureAwait(false); await Point("lnTo", "0", "OdsOoxCorner").ConfigureAwait(false); await Arc("OdsOoxCorner", "OdsOoxCorner", "10800000", "5400000").ConfigureAwait(false);
             await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
@@ -171,10 +216,10 @@ internal static class XlsxShapeWriter
         { await Start(A, "gd").ConfigureAwait(false); await Attr("name", name).ConfigureAwait(false); await Attr("fmla", formula).ConfigureAwait(false); await End().ConfigureAwait(false); }
         async Task Point(string kind, string x, string y)
         { await Start(A, kind).ConfigureAwait(false); await Start(A, "pt").ConfigureAwait(false); await Attr("x", x).ConfigureAwait(false); await Attr("y", y).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false); }
-        async Task Arc(string angle)
+        async Task Arc(string widthRadius, string heightRadius, string angle, string sweep)
         {
-            await Start(A, "arcTo").ConfigureAwait(false); await Attr("wR", "OdsOoxCorner").ConfigureAwait(false); await Attr("hR", "OdsOoxCorner").ConfigureAwait(false);
-            await Attr("stAng", angle).ConfigureAwait(false); await Attr("swAng", "5400000").ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Start(A, "arcTo").ConfigureAwait(false); await Attr("wR", widthRadius).ConfigureAwait(false); await Attr("hR", heightRadius).ConfigureAwait(false);
+            await Attr("stAng", angle).ConfigureAwait(false); await Attr("swAng", sweep).ConfigureAwait(false); await End().ConfigureAwait(false);
         }
         async Task Solid(string color, int opacity)
         {

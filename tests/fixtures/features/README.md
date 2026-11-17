@@ -22,6 +22,7 @@ Names below use the suffix `.ods.xml`.
 | shape-direction | Horizontal, Asian vertical and sideways flow, paragraph base directions and page inheritance; exact labels, geometry and independent cells in `shape-direction-expectations.json` |
 | page-break-guides | Stored guide policy on both sheets, independent manual boundaries and original cells/caches in `page-break-guides-expectations.json` |
 | circle-geometry | Circle/ellipse centers, radii, bounding boxes, zero sizes, negative positions and separate cells/labels/paint; independent `circle-geometry-expectations.json` |
+| partial-ellipses | Open arcs, chords and sectors; angle units/turns, circle/ellipse bounds, repeated cell endpoints and independent contour/resizing checks in `partial-ellipses-expectations.json` |
 | polygon-paths | Original open/closed vertices, view boxes, paint, labels and stored cells with independent geometry/content intent in `polygon-paths-expectations.json`; source/native editor rendering remains separate |
 | bezier-paths | Original cubic/quadratic/compound contours with separate geometry and stored-cell checks; `bezier-paths.native.xml` supplies independent equivalent native contours |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |

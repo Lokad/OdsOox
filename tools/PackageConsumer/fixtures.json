@@ -1,5 +1,12 @@
 [
   {
+    "name": "partial-ellipses",
+    "family": "ods",
+    "source": "tests/fixtures/features/partial-ellipses.ods.xml",
+    "expectations": "tests/fixtures/features/partial-ellipses-expectations.json",
+    "intents": ["content", "geometry"]
+  },
+  {
     "name": "embedded-fonts-symbol",
     "family": "odt",
     "source": "tests/fixtures/features/embedded-fonts-symbol.odt.xml",

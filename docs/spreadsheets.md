@@ -352,7 +352,7 @@ The native multiplier preserves encoded pixel alpha, media bytes and geometry.
 External images, drawing groups/charts/objects, cropping, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
 
-Rectangles, circular rounded corners, full circles/ellipses and straight lines map to native vector shapes.
+Rectangles, circular rounded corners, circles/ellipses and straight lines map to native vector shapes.
 Circles/ellipses accept center/radius or bounding-box geometry. Bounds are derived before rounding
 to EMUs; zero sizes and negative positions remain explicit. Cell endpoints retain sizing priority.
 Sheet, cell and cell-paragraph placements share picture anchoring, stacking and repeat rules.
@@ -364,9 +364,17 @@ shapes retain that policy for later text insertion; hard line breaks remain inde
 Calc can drop the policy when resaving an empty shape. Overflow visibility depends on the consumer. Shape
 paragraphs can exceed the cell text bound under admission. Physical corner radii use native guides
 that survive resizing in Excel; Calc misinterprets these guides. Labels use the existing font
-profile; automatic text color needs diagnosed fixed-color fallback. Partial circles/ellipses
-(`arc`, `cut`, `section`) require whole-object omission, including labels. Elliptical
-corners, text hyperlinks, richer text/layout and additional paint effects remain unmapped.
+profile; automatic text color needs diagnosed fixed-color fallback. Elliptical corners, text
+hyperlinks, richer text/layout and additional paint effects remain unmapped.
+
+Partial circles/ellipses (`arc`, `cut`, `section`) retain open arcs, chords or sectors, labels and
+the declared ellipse box through editable custom geometry. Both angles must be explicit; missing
+angles require whole-object omission, including labels. Degrees (bare or `deg`), `grad` and `rad`
+accept signed turns. Angles quantize to 1/60000 degree; distinct endpoints that collapse at that
+precision, or known collapsed bounds, fail with `UnsupportedInput`. Equal endpoints retain zero sweep. Native guides preserve
+ellipse parameters under unequal-axis resizing, including cell-endpoint placements. Excel's ODS
+importer can ignore suffixed angles and center/radius bounds; both reference importers can drop
+repeated source shapes. Label wrapping, fonts and page layout remain consumer-dependent.
 
 Shape writing modes preserve horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and
 sideways flow. Paragraph base direction is separate from shape flow and physical alignment;

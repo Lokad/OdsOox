@@ -62,6 +62,14 @@ public static class SpreadsheetShapes
                     : e.GetProperty("geometryProbeExtent").EnumerateArray().Select(v => v.GetInt64()).ToArray();
                 Require(NativeRoundedRectangle.Check(props, size[0], size[1], e.GetProperty("cornerRadius").GetDecimal()), "The rounded contour or its physical radius differs, including after resizing.");
             }
+            else if (e.GetProperty("geometry").GetString() is "arc" or "chord" or "pie")
+            {
+                var size = e.TryGetProperty("extent", out var fixedSize) ? fixedSize.EnumerateArray().Select(v => v.GetInt64()).ToArray()
+                    : e.GetProperty("geometryProbeExtent").EnumerateArray().Select(v => v.GetInt64()).ToArray();
+                var angles = e.GetProperty("arcAngles").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                Require(NativeDrawingArc.Check(props, size[0], size[1], e.GetProperty("geometry").GetString() ?? "", angles[0], angles[1]),
+                    "The partial ellipse contour, closure or parametric resizing differs.");
+            }
             else { Require(native == e.GetProperty("geometry").GetString() && props?.Element(a + "custGeom") is null, "The primitive geometry differs."); }
             CheckPaint(props, e.GetProperty("fill"), "fill");
             var line = props?.Element(a + "ln"); var stroke = e.GetProperty("stroke"); CheckPaint(line, stroke, "stroke");
