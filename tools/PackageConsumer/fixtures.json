@@ -65,6 +65,13 @@
     ]
   },
   {
+    "name": "calendar-parts",
+    "family": "ods",
+    "source": "tests/fixtures/features/calendar-parts.ods.xml",
+    "expectations": "tests/fixtures/features/calendar-parts-expectations.json",
+    "intents": ["content", "calendar"]
+  },
+  {
     "name": "date-style",
     "family": "ods",
     "source": "tests/fixtures/features/conformant/date-style.ods.xml",

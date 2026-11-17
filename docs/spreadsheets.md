@@ -232,13 +232,12 @@ Supported functions, with their existing argument order:
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Dates/durations | DATE, TIME, HOUR; mappings and consumer requirements below |
+| Dates/durations | DATE, YEAR, MONTH, DAY, TIME, HOUR, MINUTE, SECOND; mappings below |
 
 `TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
 including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
 like Excel's `TIME`. Arguments retain their grouping and live dependencies; stored caches remain
-unchanged. Other date/time functions, apart from the clock functions and DATE below, and general date-system
-dependency translation remain unsupported.
+unchanged. General date-system dependency translation remains unsupported.
 
 `HOUR(value)` extracts hours 0–23 from the fractional day, including negative and multi-day
 serials. Its operand is evaluated once using native LET. Text uses the consumer's numeric/time
@@ -263,6 +262,16 @@ DATE formulas under loss permission. Direct multi-cell/whole-axis arguments rema
 The generated native formula requires a **LET-capable consumer** (Excel 2021/Microsoft 365 or
 equivalent). Its Gregorian serials use the ODF epoch 1899-12-30, including the 1900 boundary;
 the early typed-calendar dependency guard above still applies. Stored caches remain unchanged.
+
+`YEAR`, `MONTH` and `DAY` extract Gregorian components from the floored serial, using the same
+epoch, result range and LET requirement as DATE. Gregorian cycles avoid Excel's fictitious 1900
+leap day and permit negative serials. ISO dates and combined date/time text (space or `T` separator)
+use the same calendar, preserving fractional seconds at midnight and native whole-hour rollover.
+Other date text uses the consumer's locale
+and two-digit-year parsing; results can differ between consumers. Numeric text retains its serial;
+blank cells and logicals use 0 and 1/0, empty text errors, and source errors keep their identity.
+Each operand is evaluated once. Non-default source epochs or null years and explicit area operands
+require diagnosed formula omission. The early typed-calendar dependency guard still applies.
 
 `COUNTIF` and `SUMIF` support explicit worksheet ranges and literal numeric/logical criteria,
 numeric comparisons, empty strings and whole-cell text equality/inequality. Text uses the default

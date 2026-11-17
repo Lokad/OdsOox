@@ -1,0 +1,825 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:calculation-settings table:null-year="1930" />
+      <table:table table:name="Calendar">
+        <table:table-column table:number-columns-repeated="5" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 0</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell table:formula="of:=YEAR([.B1])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B1])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B1])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell table:formula="of:=YEAR([.B2])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B2])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B2])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 2</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell table:formula="of:=YEAR([.B3])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B3])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B3])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 59</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="59" />
+          <table:table-cell table:formula="of:=YEAR([.B4])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B4])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B4])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 60</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60" />
+          <table:table-cell table:formula="of:=YEAR([.B5])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B5])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B5])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 61</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="61" />
+          <table:table-cell table:formula="of:=YEAR([.B6])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B6])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B6])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 62</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="62" />
+          <table:table-cell table:formula="of:=YEAR([.B7])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B7])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B7])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1" />
+          <table:table-cell table:formula="of:=YEAR([.B8])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B8])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B8])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -0.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-0.25" />
+          <table:table-cell table:formula="of:=YEAR([.B9])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B9])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B9])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -1.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.25" />
+          <table:table-cell table:formula="of:=YEAR([.B10])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B10])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B10])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 0.9999999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.9999999999999999" />
+          <table:table-cell table:formula="of:=YEAR([.B11])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B11])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B11])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 1.9999999999999998</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.9999999999999998" />
+          <table:table-cell table:formula="of:=YEAR([.B12])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B12])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B12])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 60.99999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60.99999999999999" />
+          <table:table-cell table:formula="of:=YEAR([.B13])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B13])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B13])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -1.0000000000000002</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.0000000000000002" />
+          <table:table-cell table:formula="of:=YEAR([.B14])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B14])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B14])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e-300" />
+          <table:table-cell table:formula="of:=YEAR([.B15])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B15])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B15])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 1e-300</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e-300" />
+          <table:table-cell table:formula="of:=YEAR([.B16])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B16])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B16])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 36585</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36585" />
+          <table:table-cell table:formula="of:=YEAR([.B17])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B17])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B17])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 36586</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="36586" />
+          <table:table-cell table:formula="of:=YEAR([.B18])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B18])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B18])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 146097</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="146097" />
+          <table:table-cell table:formula="of:=YEAR([.B19])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B19])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B19])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -115858</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115858" />
+          <table:table-cell table:formula="of:=YEAR([.B20])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B20])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B20])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -115858.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-115858.25" />
+          <table:table-cell table:formula="of:=YEAR([.B21])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B21])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B21])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 2958465.75</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958465.75" />
+          <table:table-cell table:formula="of:=YEAR([.B22])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B22])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B22])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 2958466</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="2958466" />
+          <table:table-cell table:formula="of:=YEAR([.B23])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B23])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B23])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial 1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell table:formula="of:=YEAR([.B24])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B24])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B24])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>serial -1e308</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e308" />
+          <table:table-cell table:formula="of:=YEAR([.B25])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B25])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B25])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1582-10-15</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-15">
+            <text:p>1582-10-15</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B26])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B26])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B26])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1600-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1600-02-29">
+            <text:p>1600-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B27])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B27])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B27])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1700-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1700-03-01">
+            <text:p>1700-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B28])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B28])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B28])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1800-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1800-03-01">
+            <text:p>1800-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B29])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B29])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B29])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1899-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1899-12-30">
+            <text:p>1899-12-30</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B30])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B30])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B30])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28">
+            <text:p>1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B31])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B31])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B31])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-01">
+            <text:p>1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B32])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B32])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B32])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 2000-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2000-02-29">
+            <text:p>2000-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B33])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B33])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B33])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 2100-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2100-03-01">
+            <text:p>2100-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B34])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B34])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B34])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 2400-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2400-02-29">
+            <text:p>2400-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B35])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B35])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B35])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO 9999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="9999-12-31">
+            <text:p>9999-12-31</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B36])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B36])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B36])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '1900-02-29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-29">
+            <text:p>1900-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B37])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B37])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B37])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '2023-02-29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2023-02-29">
+            <text:p>2023-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B38])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B38])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B38])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '2024-02-30'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-30">
+            <text:p>2024-02-30</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B39])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B39])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B39])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '2024-13-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-13-01">
+            <text:p>2024-13-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B40])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B40])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B40])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '2024-00-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-00-01">
+            <text:p>2024-00-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B41])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B41])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B41])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '2024-01-00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-01-00">
+            <text:p>2024-01-00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B42])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B42])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B42])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '0000-01-01'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0000-01-01">
+            <text:p>0000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B43])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B43])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B43])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '1582-10-14'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-14">
+            <text:p>1582-10-14</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B44])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B44])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B44])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid 'not a date'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="not a date">
+            <text:p>not<text:s />a<text:s />date</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B45])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B45])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B45])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid ''</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B46])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B46])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B46])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid '&lt;three spaces&gt;'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="   ">
+            <text:p><text:s /><text:s /><text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B47])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B47])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B47])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text ' 2024-02-29 '</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=" 2024-02-29 ">
+            <text:p><text:s />2024-02-29<text:s /></text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B48])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B48])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B48])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '2024-02-29 12:34:56'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29 12:34:56">
+            <text:p>2024-02-29<text:s />12:34:56</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B49])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B49])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B49])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '2024-02-29T12:34:56'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29T12:34:56">
+            <text:p>2024-02-29T12:34:56</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B50])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B50])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B50])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '2024-02-29 24:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29 24:00:00">
+            <text:p>2024-02-29<text:s />24:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B51])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B51])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B51])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '2024-02-29 25:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29 25:00:00">
+            <text:p>2024-02-29<text:s />25:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B52])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B52])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B52])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '2/29/2024'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2/29/2024">
+            <text:p>2/29/2024</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B53])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B53])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B53])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '1/1/29'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1/1/29">
+            <text:p>1/1/29</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B54])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B54])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B54])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '1/1/30'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1/1/30">
+            <text:p>1/1/30</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B55])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B55])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B55])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '60'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60">
+            <text:p>60</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B56])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B56])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B56])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '60.75'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60.75">
+            <text:p>60.75</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B57])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B57])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B57])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '-1.25'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-1.25">
+            <text:p>-1.25</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B58])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B58])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B58])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '0'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0">
+            <text:p>0</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B59])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B59])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B59])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '1'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1">
+            <text:p>1</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B60])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B60])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B60])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '1582-10-15T12:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1582-10-15T12:00:00">
+            <text:p>1582-10-15T12:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B61])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B61])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B61])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '1900-02-28T25:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28T25:00:00">
+            <text:p>1900-02-28T25:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B62])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B62])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B62])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '9999-12-31 24:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="9999-12-31 24:00:00">
+            <text:p>9999-12-31<text:s />24:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B63])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B63])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B63])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '2024-02-29Tbad'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29Tbad">
+            <text:p>2024-02-29Tbad</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B64])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B64])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B64])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>text '1900-02-29T12:00:00'</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-29T12:00:00">
+            <text:p>1900-02-29T12:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B65])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B65])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B65])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>typed leap date</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="date" office:date-value="2004-02-29T12:00:00" />
+          <table:table-cell table:formula="of:=YEAR([.B66])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B66])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B66])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>logical true</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell table:formula="of:=YEAR([.B67])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B67])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B67])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>logical false</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=YEAR([.B68])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B68])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B68])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>blank</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell table:formula="of:=YEAR([.B69])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B69])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B69])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>error #N/A</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell table:formula="of:=YEAR([.B70])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B70])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B70])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>error #DIV/0!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell table:formula="of:=YEAR([.B71])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B71])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B71])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>error #VALUE!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#VALUE!" />
+          <table:table-cell table:formula="of:=YEAR([.B72])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B72])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B72])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>error #REF!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell table:formula="of:=YEAR([.B73])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B73])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B73])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 2024-02-29 23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29 23:59:59.9999999999999">
+            <text:p>2024-02-29<text:s />23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B74])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B74])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B74])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 2024-02-29T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29T23:59:59.9999999999999">
+            <text:p>2024-02-29T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B75])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B75])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B75])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 1900-02-28T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28T23:59:59.9999999999999">
+            <text:p>1900-02-28T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B76])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B76])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B76])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 2000-02-29T24:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2000-02-29T24:00:00">
+            <text:p>2000-02-29T24:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B77])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B77])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B77])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 2024-12-31T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-12-31T23:59:59.9999999999999">
+            <text:p>2024-12-31T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B78])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B78])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B78])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 2024-02-29T00:00:00.0001</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29T00:00:00.0001">
+            <text:p>2024-02-29T00:00:00.0001</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B79])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B79])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B79])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO precision 9999-12-31T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="9999-12-31T23:59:59.9999999999999">
+            <text:p>9999-12-31T23:59:59.9999999999999</text:p>
+          </table:table-cell>
+          <table:table-cell table:formula="of:=YEAR([.B80])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=MONTH([.B80])" office:value-type="float" office:value="987.125" />
+          <table:table-cell table:formula="of:=DAY([.B80])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

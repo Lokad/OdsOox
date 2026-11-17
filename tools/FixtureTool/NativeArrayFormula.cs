@@ -116,6 +116,29 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 catch (Exception error) when (error is ArgumentOutOfRangeException or OverflowException) { return FormulaScalar.Failure("#NUM!"); }
             }
+            if (call.Name == "DATEVALUE" && call.Arguments.Length == 1)
+            {
+                var operandValue = Evaluate(call.Arguments[0], row, column);
+                if (operandValue.Error is not null) { return operandValue; }
+                return NativeCalendarValues.Parse(Text(operandValue), date1904);
+            }
+            if (call.Name is "YEAR" or "MONTH" or "DAY" && call.Arguments.Length == 1)
+            {
+                var operandValue = Evaluate(call.Arguments[0], row, column);
+                if (operandValue.Error is not null) { return operandValue; }
+                return Number(operandValue, out var serial) ? NativeCalendarValues.Part(serial, call.Name, date1904) : FormulaScalar.Failure("#VALUE!");
+            }
+            if (call.Name == "MIN")
+            {
+                var minimum = double.PositiveInfinity;
+                foreach (var item in call.Arguments)
+                {
+                    var operandValue = Evaluate(item, row, column); if (operandValue.Error is not null) { return operandValue; }
+                    if (!Number(operandValue, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                    minimum = Math.Min(minimum, number);
+                }
+                return FormulaScalar.Numeric(minimum);
+            }
             if (call.Name is "AND" or "OR")
             {
                 var result = call.Name == "AND";
@@ -227,6 +250,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             var argument = Evaluate(call.Arguments[0], row, column);
+            if (call.Name == "SIGN")
+            {
+                if (argument.Error is not null) { return argument; }
+                return Number(argument, out var number) ? FormulaScalar.Numeric(Math.Sign(number)) : FormulaScalar.Failure("#VALUE!");
+            }
             if (call.Name is "TRUNC" or "INT")
             {
                 if (argument.Error is not null) { return argument; }

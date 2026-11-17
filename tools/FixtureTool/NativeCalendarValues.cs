@@ -1,0 +1,44 @@
+using System.Globalization;
+using System.Text.RegularExpressions;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+// Bounded native-calendar primitives for authored en-US calculation probes.
+// These model the consumer's 1900 anomaly, independently of source-date intent.
+internal static class NativeCalendarValues
+{
+    public static FormulaScalar Part(double serial, string component, bool date1904)
+    {
+        var day = Math.Floor(serial);
+        if (day < 0 || day > (date1904 ? 2957003 : 2958465)) { return FormulaScalar.Failure("#NUM!"); }
+        if (!date1904 && day is 0 or 60)
+        { return FormulaScalar.Numeric(component == "YEAR" ? 1900 : component == "MONTH" ? day == 0 ? 1 : 2 : day == 0 ? 0 : 29); }
+        var date = date1904 ? new DateTime(1904, 1, 1).AddDays(day)
+            : new DateTime(1899, 12, 31).AddDays(day > 60 ? day - 1 : day);
+        return FormulaScalar.Numeric(component == "YEAR" ? date.Year : component == "MONTH" ? date.Month : date.Day);
+    }
+
+    public static FormulaScalar Parse(string text, bool date1904)
+    {
+        // Pin the probe's two-digit window; never use the machine's current year.
+        var culture = (CultureInfo)CultureInfo.GetCultureInfo("en-US").Clone();
+        culture.DateTimeFormat.Calendar.TwoDigitYearMax = 2029;
+        // The native DATEVALUE parser accepts combined dates with extended hours.
+        var extended = Regex.Match(text, @"^(\d{4}-\d{2}-\d{2}) (\d+):(\d{2}):(\d{2})(\.\d+)?$", RegexOptions.CultureInvariant);
+        DateTime date; double time = 0;
+        if (extended.Success)
+        {
+            if (!DateTime.TryParseExact(extended.Groups[1].Value, "yyyy-MM-dd", culture, DateTimeStyles.None, out date)
+                || !int.TryParse(extended.Groups[2].Value, out var hours) || hours > 9999
+                || int.Parse(extended.Groups[3].Value, CultureInfo.InvariantCulture) > 59
+                || int.Parse(extended.Groups[4].Value, CultureInfo.InvariantCulture) > 59) { return FormulaScalar.Failure("#VALUE!"); }
+            time = hours / 24.0 + int.Parse(extended.Groups[3].Value, CultureInfo.InvariantCulture) / 1440.0
+                + double.Parse(extended.Groups[4].Value + extended.Groups[5].Value, CultureInfo.InvariantCulture) / 86400.0;
+        }
+        else if (!DateTime.TryParse(text, culture, DateTimeStyles.AllowWhiteSpaces | DateTimeStyles.NoCurrentDateDefault, out date)
+            || text.Contains('T') || !text.Contains('/') && !text.Contains('-')) { return FormulaScalar.Failure("#VALUE!"); }
+        var epoch = date1904 ? new DateTime(1904, 1, 1) : new DateTime(1899, 12, 31);
+        if (date.Date < epoch || !date1904 && date.Year < 1900) { return FormulaScalar.Failure("#VALUE!"); }
+        return FormulaScalar.Numeric(Math.Floor((date.Date - epoch).Days + (!date1904 && date >= new DateTime(1900, 3, 1) ? 1 : 0) + time));
+    }
+}

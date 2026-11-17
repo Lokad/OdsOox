@@ -70,6 +70,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                         "TIME" => CompileTime(call),
                         "DATE" => CompileDate(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
+                        "YEAR" or "MONTH" or "DAY" => CompileCalendarPart(call),
                         _ => CompileLookup(call)
                     };
                     if (expression is null) { return null; }
@@ -205,7 +206,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (!FunctionNames.Contains(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" ? new MappedCall(function, tokens.Count) : null;
+                var call = matching || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" ? new MappedCall(function, tokens.Count) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -384,6 +385,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
-        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "MATCH", "VLOOKUP", "HLOOKUP", "TIME", "DATE", "HOUR", "MINUTE", "SECOND"
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "MATCH", "VLOOKUP", "HLOOKUP", "TIME", "DATE", "HOUR", "MINUTE", "SECOND", "YEAR", "MONTH", "DAY"
     };
 }

@@ -5,6 +5,10 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string GregorianCycleDays = "146097";
+    private const string MinDateSerial = "-115858";
+    private const string MaxDateSerial = "2958465";
+
     private string? CompileDate(MappedCall call)
     {
         var (year, month, day) = ThreeArguments(call);
@@ -25,14 +29,14 @@ internal sealed partial class OpenFormula
         Bind("cycles", "INT((" + prefix + "normalizedYear-2000)/400)");
         // Gregorian 400-year cycles contain exactly 146097 days. The only native
         // DATE call stays in 2000..2399, avoiding Excel's small-year and 1900 rules.
-        Bind("serial", "DATE(2000+MOD(" + prefix + "normalizedYear-2000,400),MOD(" + m + "-1,12)+1,1)+146097*"
+        Bind("serial", "DATE(2000+MOD(" + prefix + "normalizedYear-2000,400),MOD(" + m + "-1,12)+1,1)+" + GregorianCycleDays + "*"
             + prefix + "cycles+" + d + "-1");
         // Input errors retain their identity before calendar-domain errors are handled.
         output.Append("IF(ISERROR(").Append(y).Append("),").Append(y)
             .Append(",IF(ISERROR(").Append(m).Append("),").Append(m)
             .Append(",IF(ISERROR(").Append(d).Append("),").Append(d)
             .Append(",IF(").Append(y).Append("<0,#VALUE!,IFERROR(");
-        output.Append("IF(AND(").Append(prefix).Append("serial>=-115858,").Append(prefix).Append("serial<=2958465),")
+        output.Append("IF(AND(").Append(prefix).Append("serial>=").Append(MinDateSerial).Append(',').Append(prefix).Append("serial<=").Append(MaxDateSerial).Append("),")
             .Append(prefix).Append("serial,#VALUE!),#VALUE!))))))");
         var result = output.ToString();
         CheckNesting(result, call.Name);
