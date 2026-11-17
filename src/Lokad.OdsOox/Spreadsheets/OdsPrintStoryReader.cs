@@ -79,6 +79,8 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
     private async Task ReadParagraphAsync(XmlPart xml, bool document)
     {
         var patch = styles.HeaderStyle(StyleFamily.Paragraph, xml.Reader.GetAttribute("style-name", Text), document);
+        if (patch.Direction is not null || patch.AutomaticDirection == true)
+        { context.Unsupported("Paragraph writing direction in print headers or footers has no qualified mapping; the literal text and fonts are retained."); }
         xml.CheckAttributes((Text, "style-name"));
         if (patch.Horizontal is { } horizontal && horizontal != alignment)
         { context.Unsupported("This paragraph alignment differs from its fixed native header/footer section; section alignment is retained."); }

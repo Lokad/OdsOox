@@ -25,6 +25,8 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         if (graphic.PictureFlipHorizontal == true || graphic.PictureFlipVertical == true)
         { context.Unsupported("Annotation mirroring has no Excel note mapping and is omitted."); }
         var basePatch = styles.Layout(StyleFamily.Paragraph, r.GetAttribute("text-style-name", Draw));
+        if (graphic.Direction is not null || graphic.AutomaticDirection == true || basePatch.Direction is not null || basePatch.AutomaticDirection == true)
+        { context.Unsupported("Annotation writing direction has no qualified native mapping; the note's text and geometry are retained."); }
         xml.CheckAttributes((Office, "display"), (Office, "name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"),
             (Draw, "style-name"), (Draw, "text-style-name"));
         var text = new CellTextBuilder(scratch, context, 32767);
@@ -107,9 +109,12 @@ internal sealed class OdsCommentReader(SpreadsheetStyles styles, IMemoryBudget b
         {
             var name = r.GetAttribute("style-name", Text);
             var paragraph = name is null ? new StylePatch() : styles.Layout(StyleFamily.Paragraph, name);
+            if (paragraph.Direction is not null || paragraph.AutomaticDirection == true)
+            { context.Unsupported("Annotation paragraph direction has no qualified native mapping; the note's text is retained."); }
             var horizontal = paragraph.Horizontal ?? basePatch.Horizontal ?? "left";
             var native = horizontal switch { "left" => "Left", "right" => "Right", "center" => "Center", _ => "Left" };
             if (horizontal == "justify") { context.Unsupported("Justified note paragraphs have no qualified mapping; left alignment is used."); }
+            if (horizontal is "start" or "end") { context.Unsupported("Relative note paragraph alignment has no qualified mapping; left alignment is used."); }
             if (alignment is not null && alignment != native) { context.Unsupported("Different paragraph alignments in one note have no native mapping; the first alignment is retained."); }
             alignment ??= native;
             xml.CheckAttributes((Text, "style-name"));

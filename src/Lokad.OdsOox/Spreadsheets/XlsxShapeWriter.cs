@@ -47,13 +47,24 @@ internal static class XlsxShapeWriter
             await End().ConfigureAwait(false);
         }
         await End().ConfigureAwait(false); await End().ConfigureAwait(false);
-        if (shape.Paragraphs.Count != 0 || paint.Wrap is not null)
+        if (shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null || shape.DefaultRightToLeft is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
             await Number("tIns", paint.Top ?? 0).ConfigureAwait(false); await Number("bIns", paint.Bottom ?? 0).ConfigureAwait(false);
             await Attr("wrap", paint.Wrap == false ? "none" : "square").ConfigureAwait(false); await Attr("anchor", paint.Vertical switch { "middle" => "ctr", "bottom" => "b", "justify" => "just", _ => "t" }).ConfigureAwait(false);
+            if (shape.Direction is { } mode)
+            {
+                await Attr("vert", mode switch
+                {
+                    OdfWritingMode.VerticalRightToLeft => "eaVert", OdfWritingMode.VerticalLeftToRight => "mongolianVert",
+                    OdfWritingMode.SidewaysRightToLeft => "vert", OdfWritingMode.SidewaysLeftToRight => "vert270", _ => "horz"
+                }).ConfigureAwait(false);
+                await Attr("rtlCol", mode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false);
+            }
             await End().ConfigureAwait(false); await Start(A, "lstStyle").ConfigureAwait(false); await Start(A, "defPPr").ConfigureAwait(false);
+            if (shape.DefaultRightToLeft is { } defaults) { await Attr("rtl", defaults ? "1" : "0").ConfigureAwait(false); }
+            if (shape.DefaultAlignment is { } alignment) { await Attr("algn", Alignment(alignment, shape.DefaultRightToLeft == true)).ConfigureAwait(false); }
             await Font("defRPr", shape.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             if (shape.Paragraphs.Count == 0)
             {
@@ -64,7 +75,8 @@ internal static class XlsxShapeWriter
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await Start(A, "p").ConfigureAwait(false); await Start(A, "pPr").ConfigureAwait(false);
-                await Attr("algn", paragraph.Alignment switch { "center" => "ctr", "right" => "r", "justify" => "just", _ => "l" }).ConfigureAwait(false);
+                await Attr("algn", Alignment(paragraph.Alignment, paragraph.Direction == OdfWritingMode.RightToLeft)).ConfigureAwait(false);
+                if (paragraph.Direction is { } paragraphMode) { await Attr("rtl", paragraphMode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false); }
                 await Font("defRPr", paragraph.Font.Latin).ConfigureAwait(false); await End().ConfigureAwait(false);
                 if (paragraph.Runs.Count == 0) { await Text(0, paragraph.Text.Length, paragraph.Font).ConfigureAwait(false); }
                 else
@@ -189,4 +201,10 @@ internal static class XlsxShapeWriter
             await End().ConfigureAwait(false);
         }
     }
+
+    private static string Alignment(string alignment, bool rightToLeft) => alignment switch
+    {
+        "center" => "ctr", "right" => "r", "justify" => "just",
+        "start" when rightToLeft => "r", "end" when !rightToLeft => "r", _ => "l"
+    };
 }

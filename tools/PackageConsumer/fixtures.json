@@ -185,6 +185,13 @@
     "intents": ["content", "geometry"]
   },
   {
+    "name": "shape-direction",
+    "family": "ods",
+    "source": "tests/fixtures/features/shape-direction.ods.xml",
+    "expectations": "tests/fixtures/features/shape-direction-expectations.json",
+    "intents": ["content", "geometry"]
+  },
+  {
     "name": "basic-shapes",
     "family": "ods",
     "source": "tests/fixtures/features/basic-shapes.ods.xml",

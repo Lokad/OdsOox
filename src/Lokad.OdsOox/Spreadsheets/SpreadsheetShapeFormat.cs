@@ -28,7 +28,8 @@ internal sealed record SpreadsheetShapeFormat
             FillOpacity = child.FillOpacity ?? FillOpacity, Stroke = child.Stroke ?? Stroke,
             StrokeColor = child.StrokeColor ?? StrokeColor, StrokeWidth = child.StrokeWidth ?? StrokeWidth,
             StrokeJoin = child.StrokeJoin ?? StrokeJoin, StrokeCap = child.StrokeCap ?? StrokeCap,
-            Vertical = child.Vertical ?? Vertical, Wrap = child.Wrap ?? Wrap, Left = child.Left ?? Left, Right = child.Right ?? Right,
+            Vertical = child.Vertical ?? Vertical, Wrap = child.Wrap ?? Wrap,
+            Left = child.Left ?? Left, Right = child.Right ?? Right,
             Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom
         };
     }
@@ -38,6 +39,9 @@ internal sealed record SpreadsheetShapeContent(string Preset, long? CornerRadius
     IReadOnlyList<DrawingParagraph> Paragraphs) : SpreadsheetDrawingContent
 {
     public SpreadsheetShapePath? Path { get; init; }
+    public OdfWritingMode? Direction { get; init; }
+    public bool? DefaultRightToLeft { get; init; }
+    public string? DefaultAlignment { get; init; }
 }
 internal readonly record struct DrawingPathPoint(long X, long Y);
 internal enum DrawingPathCommand { Move, Line, Quadratic, Cubic, Close }
@@ -51,4 +55,7 @@ internal readonly record struct DrawingPathSegment(DrawingPathCommand Command, i
     };
 }
 internal sealed record SpreadsheetShapePath(long Width, long Height, bool Fill, bool MixedClosure, IReadOnlyList<DrawingPathSegment> Commands, IReadOnlyList<DrawingPathPoint> Points);
-internal sealed record DrawingParagraph(string Text, string Alignment, FontSet Font, IReadOnlyList<TextRun> Runs);
+internal sealed record DrawingParagraph(string Text, string Alignment, FontSet Font, IReadOnlyList<TextRun> Runs)
+{
+    public OdfWritingMode? Direction { get; init; }
+}

@@ -42,6 +42,7 @@ internal sealed record StylePatch
     public bool? BreakBefore { get; init; }
     public bool? BreakAfter { get; init; }
     public OdfWritingMode? Direction { get; init; }
+    public bool? AutomaticDirection { get; init; }
     public NumberStyleReference? DataStyle { get; init; }
     public string? MasterPage { get; init; }
     public PrintStart? PrintStart { get; init; }
@@ -62,7 +63,7 @@ internal sealed record StylePatch
         Protection = child.Protection ?? Protection,
         Height = child.Height ?? Height, Width = child.Width ?? Width, Optimal = child.Optimal ?? Optimal,
         BreakBefore = child.BreakBefore ?? BreakBefore, BreakAfter = child.BreakAfter ?? BreakAfter,
-        Direction = child.Direction ?? Direction,
+        Direction = child.Direction ?? Direction, AutomaticDirection = child.AutomaticDirection ?? AutomaticDirection,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
         PictureOpacity = child.PictureOpacity ?? PictureOpacity, Shape = Shape.Overlay(child.Shape)
@@ -204,6 +205,9 @@ internal sealed class SpreadsheetStyles : IDisposable
     }
 
     public StylePatch Layout(StyleFamily family, string? name) => name is null ? Default(family) : Find(family, name).Definition.Resolved ?? throw new InvalidOperationException("Resolve styles before use.");
+
+    public StylePatch Declared(StyleFamily family, string? name) => name is null ? Empty
+        : Find(family, name).Definition.Declared ?? throw new InvalidOperationException("Resolve styles before use.");
 
     public CellStyleReference CellStyle(string name)
     {

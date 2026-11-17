@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
 {
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
@@ -28,7 +28,8 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             partial = kind is not "full";
         }
         var name = r.GetAttribute("name", Draw) ?? (shape ? "Shape" : "Picture");
-        var style = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
+        var graphicStyle = r.GetAttribute("style-name", Draw);
+        var style = styles.Layout(StyleFamily.Graphic, graphicStyle);
         var paragraphStyle = shape ? r.GetAttribute("text-style-name", Draw) : null;
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
         long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L);
@@ -205,6 +206,12 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             using var scratch = new RowBuffer(budget, context);
             List<DrawingParagraph> paragraphs = [];
             var baseParagraph = styles.Layout(StyleFamily.Paragraph, paragraphStyle);
+            var defaults = styles.Layout(StyleFamily.Paragraph, null);
+            var declared = styles.Declared(StyleFamily.Paragraph, paragraphStyle);
+            var graphic = styles.Declared(StyleFamily.Graphic, graphicStyle);
+            var defaultDirection = declared.Direction ?? graphic.Direction ?? defaults.Direction ?? style.Direction;
+            var automaticDirection = declared.AutomaticDirection ?? graphic.AutomaticDirection ?? defaults.AutomaticDirection ?? style.AutomaticDirection;
+            var automaticDirectionReported = false;
             var depth = r.Depth;
             if (!r.IsEmptyElement)
             {
@@ -243,8 +250,14 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                             }
                         }
                         text.EndParagraph();
-                        paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? "left",
-                            styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns()));
+                        var localDirection = styles.Declared(StyleFamily.Paragraph, local);
+                        if (!automaticDirectionReported && (localDirection.AutomaticDirection ?? automaticDirection) == true)
+                        {
+                            context.Unsupported("Automatic paragraph-direction changes after editing have no qualified native mapping; the saved writing mode is retained.");
+                            automaticDirectionReported = true;
+                        }
+                        paragraphs.Add(new(text.RetainText(), paragraph.Horizontal ?? style.Horizontal ?? ((localDirection.Direction ?? defaultDirection) is null ? "left" : "start"),
+                            styles.HeaderFonts(FontSet.Initial, style.Font.Overlay(paragraph.Font)), text.RetainRuns()) { Direction = localDirection.Direction ?? defaultDirection });
                     }
                     else if (r.NodeType == XmlNodeType.Element)
                     { context.Unsupported("This drawing child and its content have no native shape mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -264,7 +277,35 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             {
                 preset = "roundRect"; cornerRadius = radius;
             }
-            pictures.Add(new(new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs) { Path = path }, name, title, description, start, end, x, y,
+            var direction = style.Direction;
+            if (direction == OdfWritingMode.ContainingLayout) { direction = anchorDirection; }
+            if (direction is null && paragraphs.Count != 0 && paragraphs[0].Direction is { } uniform && OdfLexical.IsVertical(uniform)
+                && paragraphs.All(p => p.Direction == uniform)) { direction = uniform; }
+            if (direction is null && paragraphs.Count == 0 && defaultDirection is { } caretMode && OdfLexical.IsVertical(caretMode)) { direction = caretMode; }
+            var orientationReported = false;
+            CheckOrientation(defaultDirection);
+            foreach (var paragraph in paragraphs) { CheckOrientation(paragraph.Direction); }
+            void CheckOrientation(OdfWritingMode? paragraphDirection)
+            {
+                if (!orientationReported && paragraphDirection is { } mode && mode != OdfWritingMode.ContainingLayout
+                    && (OdfLexical.IsVertical(mode) || direction is { } bodyMode && OdfLexical.IsVertical(bodyMode)) && mode != direction)
+                {
+                    context.Unsupported("Mixed paragraph text orientations cannot share one native shape text body; the shape's text orientation and all label text are retained.");
+                    orientationReported = true;
+                }
+            }
+            if (paragraphs.Count == 0 && automaticDirection == true)
+            { context.Unsupported("Automatic paragraph-direction changes after editing have no qualified native mapping; the saved writing mode is retained."); }
+            var defaultRightToLeft = defaultDirection is null ? (bool?)null : defaultDirection == OdfWritingMode.RightToLeft
+                || defaultDirection == OdfWritingMode.ContainingLayout && direction == OdfWritingMode.RightToLeft;
+            for (var index = 0; index < paragraphs.Count; index++)
+            { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
+            pictures.Add(new(new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
+                {
+                    Path = path, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
+                    DefaultAlignment = paragraphs.Count == 0 && defaultDirection is not null
+                        ? declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal ?? "start" : null
+                }, name, title, description, start, end, x, y,
                 width ?? 0, height ?? 0, order, flipHorizontal, flipVertical), columns, rows);
         }
         SpreadsheetShapePath? ReadPath()

@@ -1,0 +1,107 @@
+{
+  "license": "MIT; authored writing modes, paragraph directions, exact labels, geometry and independent worksheet content.",
+  "spreadsheets": {
+    "content": {"sheet": "Modes", "cells": {"A1": {"type": "string", "value": "Original cell"}}},
+    "geometry": {"sheet": "Modes", "shapes": [
+      {
+        "name": "absent", "anchor": "absolute", "geometry": "rect", "position": [360000, 360000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "horz", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "lr-tb", "anchor": "absolute", "geometry": "rect", "position": [3600000, 360000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "horz", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "lr", "anchor": "absolute", "geometry": "rect", "position": [6840000, 360000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "horz", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "rl-tb", "anchor": "absolute", "geometry": "rect", "position": [10080000, 360000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "horz", "rightToLeftColumns": true, "defaultRightToLeft": true, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "rl", "anchor": "absolute", "geometry": "rect", "position": [360000, 3240000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "horz", "rightToLeftColumns": true, "defaultRightToLeft": true, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "tb-rl", "anchor": "absolute", "geometry": "rect", "position": [3600000, 3240000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "eaVert", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "tb", "anchor": "absolute", "geometry": "rect", "position": [6840000, 3240000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "eaVert", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "tb-lr", "anchor": "absolute", "geometry": "rect", "position": [10080000, 3240000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "mongolianVert", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "sideways-rl", "anchor": "absolute", "geometry": "rect", "position": [360000, 6120000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "vert", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "sideways-lr", "anchor": "absolute", "geometry": "rect", "position": [3600000, 6120000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "vert270", "rightToLeftColumns": false, "defaultRightToLeft": false, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      },
+      {
+        "name": "page", "anchor": "absolute", "geometry": "rect", "position": [6840000, 6120000], "extent": [2880000, 2520000], "fill": null, "stroke": null, "strokeWidth": 0, "vertical": "t", "insets": [0, 0, 0, 0], "orientation": "horz", "rightToLeftColumns": true, "defaultRightToLeft": true, "wrap": "square",
+        "paragraphs": [
+          {"text": "אבג ABC 123 漢字", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}, {"start": 12, "length": 2, "font": "Microsoft YaHei", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "LTR אבג ABC", "alignment": "l", "rightToLeft": false, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "RTL אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 11, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]},
+          {"text": "PAGE אבג ABC", "alignment": "l", "rightToLeft": true, "runs": [{"start": 0, "length": 12, "font": "Arial", "size": 12, "bold": false, "color": "112233"}]}
+        ]
+      }
+    ]}
+  }
+}

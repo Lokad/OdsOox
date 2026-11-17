@@ -107,7 +107,10 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         continue;
                     }
                     if (!seen.Add(property)) { context.Invalid("A style property group is duplicated."); }
-                    patch = patch.Overlay(ReadProperties(xml, property, document));
+                    var next = ReadProperties(xml, property, document, family.Value);
+                    if (family == StyleFamily.Graphic && patch.Direction is { } priorMode && next.Direction is { } nextMode && priorMode != nextMode)
+                    { context.Invalid("Graphic and paragraph writing modes in one graphic style must agree."); }
+                    patch = patch.Overlay(next);
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text in a style definition."); }
@@ -117,7 +120,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
         else { styles.Add(new(family.Value, scope, name), parent, displayName, patch); }
     }
 
-    private StylePatch ReadProperties(XmlPart xml, string property, bool document)
+    private StylePatch ReadProperties(XmlPart xml, string property, bool document, StyleFamily family)
     {
         var patch = new StylePatch();
         var font = new FontPatch { Latin = new() { StylesDocument = document } };
@@ -186,6 +189,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         if (wrapping is not ("wrap" or "no-wrap")) { context.Invalid("A shape text-wrap selector is invalid."); }
                         patch = patch with { Shape = patch.Shape with { Wrap = wrapping is "wrap" } };
                     }
+                    else if (ns == Style && name == "writing-mode")
+                    {
+                        var mode = ShapeWritingMode(value, context);
+                        patch = patch with { Direction = mode };
+                    }
                     else if (ns == Fo && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")
                     {
                         var size = OdsDrawingLength.Read(value, false, context);
@@ -210,9 +218,17 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         || ns == Style && name == "wrap" && value is "none" or "run-through") { }
                     else { UnsupportedProperty(); }
                 }
+                else if (property == "paragraph-properties" && family is StyleFamily.Paragraph or StyleFamily.Graphic && ns == Style && name == "writing-mode")
+                {
+                    var mode = ShapeWritingMode(value, context);
+                    patch = patch with { Direction = mode };
+                }
+                else if (property == "paragraph-properties" && family is StyleFamily.Paragraph or StyleFamily.Graphic && ns == Style && name == "writing-mode-automatic")
+                { patch = patch with { AutomaticDirection = Boolean(value.AsSpan().Trim(" \t\r\n")) }; }
                 else if (property == "paragraph-properties" && ns == Fo && name == "text-align")
                 {
-                    patch = patch with { Horizontal = Enum(value, "left", "center", "right", "justify") };
+                    patch = patch with { Horizontal = family is StyleFamily.Paragraph or StyleFamily.Graphic
+                        ? Enum(value, "left", "center", "right", "justify", "start", "end") : Enum(value, "left", "center", "right", "justify") };
                 }
                 else if (property == "table-cell-properties")
                 {
@@ -406,9 +422,15 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
     {
         if (!OdfLexical.TryWritingMode(xml.Reader.Value.AsSpan().Trim(" \t\r\n"), out var mode))
         { context.Invalid("The spreadsheet writing mode is invalid."); }
-        if (mode != OdfWritingMode.Vertical) { return mode; }
+        if (!OdfLexical.IsVertical(mode)) { return mode; }
         xml.Unsupported("Vertical or sideways spreadsheet writing modes have no preservation mapping; this direction declaration is omitted.");
         return null;
+    }
+
+    private static OdfWritingMode ShapeWritingMode(string value, ConversionContext context)
+    {
+        if (!OdfLexical.TryWritingMode(value.AsSpan().Trim(" \t\r\n"), out var mode)) { context.Invalid("The shape writing mode is invalid."); }
+        return mode;
     }
 
     private BorderSide Border(string value)

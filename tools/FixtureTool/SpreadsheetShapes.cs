@@ -80,6 +80,13 @@ public static class SpreadsheetShapes
             var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
             if (e.TryGetProperty("wrap", out var wrap))
             { Require(((string?)bodyPr?.Attribute("wrap") ?? "square") == wrap.GetString(), "Shape text wrapping differs."); }
+            if (e.TryGetProperty("orientation", out var orientation))
+            { Require(((string?)bodyPr?.Attribute("vert") ?? "horz") == orientation.GetString(), "Shape text orientation differs."); }
+            if (e.TryGetProperty("rightToLeftColumns", out var columns))
+            { Require(Flag(bodyPr, "rtlCol") == columns.GetBoolean(), "Shape column direction differs."); }
+            var paragraphDefaults = body?.Element(a + "lstStyle")?.Element(a + "defPPr");
+            if (e.TryGetProperty("defaultRightToLeft", out var defaultDirection))
+            { Require(Flag(paragraphDefaults, "rtl") == defaultDirection.GetBoolean(), "Shape default paragraph direction differs."); }
             var paragraphs = body?.Elements(a + "p").ToArray() ?? [];
             var wanted = e.GetProperty("paragraphs").EnumerateArray().ToArray();
             if (wanted.Length == 0)
@@ -97,6 +104,8 @@ public static class SpreadsheetShapes
             {
                 var paragraph = paragraphs[p]; var spec = wanted[p]; var defaults = paragraph.Element(a + "pPr")?.Element(a + "defRPr") ?? body?.Element(a + "lstStyle")?.Element(a + "defPPr")?.Element(a + "defRPr");
                 Require(((string?)paragraph.Element(a + "pPr")?.Attribute("algn") ?? "l") == spec.GetProperty("alignment").GetString(), "Shape paragraph alignment differs.");
+                if (spec.TryGetProperty("rightToLeft", out var rightToLeft))
+                { Require(Flag(paragraph.Element(a + "pPr")?.Attribute("rtl") is null ? paragraphDefaults : paragraph.Element(a + "pPr"), "rtl") == rightToLeft.GetBoolean(), "Shape paragraph direction differs."); }
                 StringBuilder text = new(); List<(int Start, int Length, XElement? Properties)> runs = [];
                 foreach (var item in paragraph.Elements())
                 {

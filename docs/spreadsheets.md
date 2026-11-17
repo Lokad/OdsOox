@@ -367,6 +367,17 @@ profile; automatic text color needs diagnosed fixed-color fallback. Partial circ
 (`arc`, `cut`, `section`) require whole-object omission, including labels. Elliptical
 corners, text hyperlinks, richer text/layout and additional paint effects remain unmapped.
 
+Shape writing modes preserve horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and
+sideways flow. Paragraph base direction is separate from shape flow and physical alignment;
+`start`/`end` resolve against the paragraph direction. Styles inherit through named parents and
+retain explicit resets. `page` resolves through the shape or its anchor, independently of the
+worksheet view. Empty shapes retain insertion defaults without invented text. A uniform vertical
+paragraph mode can supply an otherwise unspecified body orientation. Mixed paragraph orientations
+and automatic direction changes after editing require loss permission; all label text remains.
+Cell text, notes and print headers/footers still diagnose unmapped paragraph direction.
+Excel and Calc source importers can ignore graphic modes. Calc does not fully render Mongolian
+shape text and can discard horizontal column direction when importing native drawings.
+
 Polygons, polylines and SVG paths retain editable contours and view-box scaling. Paths support
 absolute/relative moves, lines, horizontal/vertical segments, cubic/quadratic curves, smooth
 reflections and closure, including implicit line sequences and post-close subpath restarts.

@@ -362,7 +362,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             {
                 if (!OdfLexical.TryWritingMode(value.AsSpan().Trim(" \t\r\n"), out var mode))
                 { context.Invalid("The paragraph writing mode is invalid."); }
-                if (mode == OdfWritingMode.Vertical)
+                if (OdfLexical.IsVertical(mode))
                 { context.Unsupported("Vertical or sideways paragraph writing modes have no preservation mapping."); }
                 else
                 {
