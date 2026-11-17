@@ -145,6 +145,44 @@ internal sealed partial class OpenFormula
         return (Argument(call.Arguments[0]), Argument(call.Arguments[1]), Argument(call.Arguments[2]));
     }
 
+    private bool ScalarArguments(MappedCall call)
+    {
+        foreach (var argument in call.Arguments)
+        {
+            var (start, end) = Unwrap(argument);
+            if (end == start + 1 && tokens[start].Area is { } area && (area.First.Shape != 0 || area.Last.Shape != 0
+                || area.First.Row != area.Last.Row || area.First.Column != area.Last.Column || !string.Equals(area.First.Sheet, area.Last.Sheet, StringComparison.OrdinalIgnoreCase)))
+            { UnsupportedReference(call.Name + " arguments require scalar values; explicit area arguments have no qualified mapping."); return false; }
+        }
+        return true;
+    }
+
+    private void CheckNesting(string expression, string name)
+    {
+        List<bool> groups = []; var nested = functions; var quoted = false; var text = false;
+        for (var index = 0; index < expression.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var c = expression[index];
+            if (!quoted && c == '"')
+            { if (text && index + 1 < expression.Length && expression[index + 1] == '"') { index++; } else { text = !text; } }
+            else if (!text && c == '\'')
+            { if (quoted && index + 1 < expression.Length && expression[index + 1] == '\'') { index++; } else { quoted = !quoted; } }
+            else if (!quoted && !text && c == '(')
+            {
+                var function = index > 0 && (char.IsAsciiLetterOrDigit(expression[index - 1]) || expression[index - 1] is '_' or '.');
+                groups.Add(function);
+                if (function && ++nested > 64) { Limit("A translated " + name + " formula exceeds the XLSX 64-function nesting bound."); }
+            }
+            else if (!quoted && !text && c == ')')
+            {
+                if (groups.Count == 0) { throw new InvalidOperationException("Unbalanced generated formula expression."); }
+                if (groups[^1]) { nested--; } groups.RemoveAt(groups.Count - 1);
+            }
+        }
+        if (groups.Count != 0) { throw new InvalidOperationException("Unbalanced generated formula expression."); }
+    }
+
     private static string NumericPredicate(string range, string value, string comparison)
         => "IFERROR(((ISNUMBER(" + range + ")+ISLOGICAL(" + range + "))>0)*(" + range + "*1" + comparison + "(" + value + ")),0)";
 

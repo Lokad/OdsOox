@@ -1,0 +1,283 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Hour">
+        <table:table-column table:number-columns-repeated="3" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>zero</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell table:formula="of:=HOUR([.B1])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>half day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".5" />
+          <table:table-cell table:formula="of:=HOUR([.B2])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>multiple days</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.5" />
+          <table:table-cell table:formula="of:=HOUR([.B3])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative quarter</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-.25" />
+          <table:table-cell table:formula="of:=HOUR([.B4])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative days</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.25" />
+          <table:table-cell table:formula="of:=HOUR([.B5])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>large day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="12345.5" />
+          <table:table-cell table:formula="of:=HOUR([.B6])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>large negative day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-12345.5" />
+          <table:table-cell table:formula="of:=HOUR([.B7])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>finite maximum scale</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e308" />
+          <table:table-cell table:formula="of:=HOUR([.B8])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative maximum scale</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e308" />
+          <table:table-cell table:formula="of:=HOUR([.B9])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>tiny negative</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e-300" />
+          <table:table-cell table:formula="of:=HOUR([.B10])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>tiny positive</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1e-300" />
+          <table:table-cell table:formula="of:=HOUR([.B11])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>evening</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".75" />
+          <table:table-cell table:formula="of:=HOUR([.B12])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>last fractional second</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.9999943287037037037037037037037037037037037037037037037" />
+          <table:table-cell table:formula="of:=HOUR([.B13])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>last hour second</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0.04166099537037037037037037037037037037037037037037037037" />
+          <table:table-cell table:formula="of:=HOUR([.B14])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>duration 25 hours</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1.041666666666666666666666666666666666666666666666666667" />
+          <table:table-cell table:formula="of:=HOUR([.B15])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>last binary64 fraction</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".9999999999999999" />
+          <table:table-cell table:formula="of:=HOUR([.B16])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=".5" />
+          <table:table-cell table:formula="of:=HOUR([.B17])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-.25" />
+          <table:table-cell table:formula="of:=HOUR([.B18])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ISO clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="12:34:56" />
+          <table:table-cell table:formula="of:=HOUR([.B19])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>short clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="06:30" />
+          <table:table-cell table:formula="of:=HOUR([.B20])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>fractional ISO clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="12:34:56.5" />
+          <table:table-cell table:formula="of:=HOUR([.B21])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>combined date and clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29 23:59:59.6" />
+          <table:table-cell table:formula="of:=HOUR([.B22])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>extended positive clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="25:00:00" />
+          <table:table-cell table:formula="of:=HOUR([.B23])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>negative clock extension</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-06:00:00" />
+          <table:table-cell table:formula="of:=HOUR([.B24])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>empty text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="" />
+          <table:table-cell table:formula="of:=HOUR([.B25])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>invalid clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="not a time" />
+          <table:table-cell table:formula="of:=HOUR([.B26])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>clock whitespace</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value=" 12:34:56 " />
+          <table:table-cell table:formula="of:=HOUR([.B27])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>logical true</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell table:formula="of:=HOUR([.B28])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>logical false</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell table:formula="of:=HOUR([.B29])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>empty cell</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell table:formula="of:=HOUR([.B30])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>division error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell table:formula="of:=HOUR([.B31])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>not available error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell table:formula="of:=HOUR([.B32])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>reference error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell table:formula="of:=HOUR([.B33])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>large numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1e308" />
+          <table:table-cell table:formula="of:=HOUR([.B34])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>large negative numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="-1e308" />
+          <table:table-cell table:formula="of:=HOUR([.B35])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>midnight clock</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="00:00:00" />
+          <table:table-cell table:formula="of:=HOUR([.B36])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>fractional hour</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".0625" />
+          <table:table-cell table:formula="of:=HOUR([.B37])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>below hour boundary</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".04166666666666666" />
+          <table:table-cell table:formula="of:=HOUR([.B38])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>ordinary fraction</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value=".9" />
+          <table:table-cell table:formula="of:=HOUR([.B39])" office:value-type="float" office:value="987.125" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

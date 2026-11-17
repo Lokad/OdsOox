@@ -113,6 +113,13 @@
     ]
   },
   {
+    "name": "hour-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/hour-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/hour-formulas-expectations.json",
+    "intents": ["content", "clock"]
+  },
+  {
     "name": "date-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/date-formulas.ods.xml",

@@ -127,12 +127,17 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 return FormulaScalar.Boolean(result);
             }
-            if (call.Name == "MOD" && call.Arguments.Length == 2)
+            if (call.Name is "MOD" or "QUOTIENT" && call.Arguments.Length == 2)
             {
                 var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);
                 if (a.Error is not null) { return a; } if (b.Error is not null) { return b; }
                 if (!Number(a, out var number) || !Number(b, out var divisor)) { return FormulaScalar.Failure("#VALUE!"); }
                 if (divisor == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+                if (call.Name == "QUOTIENT")
+                {
+                    var quotient = number / divisor;
+                    return double.IsFinite(quotient) ? FormulaScalar.Numeric(Math.Truncate(quotient)) : FormulaScalar.Failure("#NUM!");
+                }
                 var remainder = number - divisor * Math.Floor(number / divisor);
                 return double.IsFinite(remainder) ? FormulaScalar.Numeric(remainder) : FormulaScalar.Failure("#NUM!");
             }
@@ -196,6 +201,29 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var expression = pattern.Text.Replace("(?s:.)", scalar, StringComparison.Ordinal).Replace("(?s:.*)", scalar + "*", StringComparison.Ordinal);
                 var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
                 return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
+            }
+            if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "FIND")
+            {
+                var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
+                foreach (var item in arguments) { if (item.Error is not null) { return item; } }
+                var text = Text(arguments[0]);
+                if (call.Name == "LEN" && arguments.Length == 1) { return FormulaScalar.Numeric(text.Length); }
+                if (call.Name == "TRIM" && arguments.Length == 1) { return FormulaScalar.String(string.Join(" ", text.Split(' ', StringSplitOptions.RemoveEmptyEntries))); }
+                if (call.Name == "LEFT" && arguments.Length == 2 && Number(arguments[1], out var take) && take >= 0)
+                { return FormulaScalar.String(text[..(int)Math.Min(Math.Truncate(take), text.Length)]); }
+                if (call.Name == "MID" && arguments.Length == 3 && Number(arguments[1], out var first) && first >= 1 && Number(arguments[2], out var count) && count >= 0)
+                {
+                    var start = (int)Math.Min(Math.Truncate(first) - 1, text.Length);
+                    return FormulaScalar.String(text.Substring(start, (int)Math.Min(Math.Truncate(count), text.Length - start)));
+                }
+                if (call.Name == "FIND" && arguments.Length is 2 or 3)
+                {
+                    var target = Text(arguments[1]); var from = 1.0;
+                    if (arguments.Length == 3 && !Number(arguments[2], out from) || from < 1 || from > target.Length + 1) { return FormulaScalar.Failure("#VALUE!"); }
+                    var found = target.IndexOf(text, (int)Math.Truncate(from) - 1, StringComparison.Ordinal);
+                    return found < 0 ? FormulaScalar.Failure("#VALUE!") : FormulaScalar.Numeric(found + 1);
+                }
+                return FormulaScalar.Failure("#VALUE!");
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             var argument = Evaluate(call.Arguments[0], row, column);
@@ -313,7 +341,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             var word = Word();
             if (word.Length == 0) { throw new FormatException("Missing native operand."); }
-            if (!Take("(")) { return new Variable(word); }
+            if (!Take("("))
+            {
+                if (word.Equals("TRUE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(true)); }
+                if (word.Equals("FALSE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(false)); }
+                return new Variable(word);
+            }
             var arguments = new List<Node>();
             if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
             return new Call(word.ToUpperInvariant(), arguments.ToArray());
@@ -371,12 +404,30 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private void Need(string value) { if (!Take(value)) { throw new FormatException("Unexpected native token."); } }
     private void Space() { while (position < source.Length && char.IsWhiteSpace(source[position])) { position++; } }
 
-    private static bool Number(FormulaScalar value, out double result)
+    private bool Number(FormulaScalar value, out double result)
     {
         if (value.Number is { } n) { result = n; return true; }
         if (value.Logical is { } b) { result = b ? 1 : 0; return true; }
         if (value.Blank) { result = 0; return true; }
-        return double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out result) && double.IsFinite(result);
+        if (double.TryParse(value.Text, NumberStyles.Float, CultureInfo.InvariantCulture, out result))
+        { return double.IsFinite(result) && Math.Abs(result) <= 9.99999999999999e307; }
+        // Finite authored ISO clock grammar; optional locale extensions are not modeled.
+        var text = value.Text?.Trim(); if (text is null) { return false; }
+        var days = 0;
+        if (text.Length > 11 && text[10] == ' '
+            && DateOnly.TryParseExact(text.AsSpan(0, 10), "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var date))
+        {
+            var epoch = date1904 ? new DateOnly(1904, 1, 1) : new DateOnly(1899, 12, 31);
+            if (date < epoch) { return false; }
+            days = date.DayNumber - epoch.DayNumber + (!date1904 && date >= new DateOnly(1900, 3, 1) ? 1 : 0);
+            text = text[11..];
+        }
+        var parts = text.Split(':');
+        if (parts.Length is 2 or 3 && int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out var hours) && hours >= 0
+            && int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out var minutes) && minutes is >= 0 and < 60
+            && double.TryParse(parts.Length == 3 ? parts[2] : "0", NumberStyles.AllowDecimalPoint, CultureInfo.InvariantCulture, out var seconds) && seconds is >= 0 and < 60)
+        { result = days + hours / 24.0 + minutes / 1440.0 + seconds / 86400.0; return true; }
+        return false;
     }
 
     private static int Compare(FormulaScalar left, FormulaScalar right)

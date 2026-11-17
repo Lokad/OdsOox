@@ -232,13 +232,20 @@ Supported functions, with their existing argument order:
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Dates/durations | DATE, TIME; mappings and consumer requirements below |
+| Dates/durations | DATE, TIME, HOUR; mappings and consumer requirements below |
 
 `TIME(hours;minutes;seconds)` preserves ODF durations as `hours/24 + minutes/1440 + seconds/86400`,
 including fractional, negative and multi-day fields. It does not wrap to a clock or truncate fields
 like Excel's `TIME`. Arguments retain their grouping and live dependencies; stored caches remain
-unchanged. Other date/time functions, apart from DATE below, and general date-system dependency
-translation remain unsupported.
+unchanged. Other date/time functions, apart from HOUR and DATE below, and general date-system
+dependency translation remain unsupported.
+
+`HOUR(value)` extracts hours 0–23 from the fractional day, including negative and multi-day
+serials. Its operand is evaluated once using native LET. Text uses the consumer's numeric/time
+coercion; explicit ISO clock fields avoid carrying fractional seconds into the next hour.
+Locale-specific and extended text parsing can differ between consumers. Blank cells give zero;
+empty text gives an error. Logical values use 1/0 and source errors retain their identity. Explicit area operands
+require diagnosed formula omission. MINUTE and SECOND remain unsupported.
 
 `DATE(year;month;day)` accepts scalar expressions, truncates fields toward zero and rolls months
 and days across Gregorian years. It preserves input errors and distinguishes empty text from blank.

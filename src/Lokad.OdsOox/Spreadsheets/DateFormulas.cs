@@ -10,13 +10,7 @@ internal sealed partial class OpenFormula
         var (year, month, day) = ThreeArguments(call);
         if (!DateCalendarSupported)
         { return UnsupportedReference("DATE requires a qualified null year and the default 1899-12-30 epoch; this formula is omitted."); }
-        foreach (var argument in call.Arguments)
-        {
-            var (start, end) = Unwrap(argument);
-            if (end == start + 1 && tokens[start].Area is { } area && (area.First.Shape != 0 || area.Last.Shape != 0
-                || area.First.Row != area.Last.Row || area.First.Column != area.Last.Column || !string.Equals(area.First.Sheet, area.Last.Sheet, StringComparison.OrdinalIgnoreCase)))
-            { return UnsupportedReference("DATE arguments require scalar values; explicit area arguments have no qualified mapping."); }
-        }
+        if (!ScalarArguments(call)) { return null; }
         // Dots are outside the admitted source-name grammar, so these lexical LET
         // parameters cannot capture authored or unresolved source identifiers.
         const string prefix = "_xlpm.OdsOox.Date.";
@@ -41,7 +35,7 @@ internal sealed partial class OpenFormula
         output.Append("IF(AND(").Append(prefix).Append("serial>=-115858,").Append(prefix).Append("serial<=2958465),")
             .Append(prefix).Append("serial,#VALUE!),#VALUE!))))))");
         var result = output.ToString();
-        CheckNesting(result);
+        CheckNesting(result, call.Name);
         return result;
 
         void Bind(string name, string value) => output.Append(prefix).Append(name).Append(',').Append(value).Append(',');
@@ -50,31 +44,6 @@ internal sealed partial class OpenFormula
             var value = prefix + raw;
             // Unlike a blank cell, an empty text value is not an integer.
             Bind(name, "IF(ISTEXT(" + value + "),IF(" + value + "=\"\",#VALUE!,TRUNC(" + value + ")),TRUNC(" + value + "))");
-        }
-        void CheckNesting(string expression)
-        {
-            List<bool> groups = []; var nested = functions; var quoted = false; var text = false;
-            for (var index = 0; index < expression.Length; index++)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var c = expression[index];
-                if (!quoted && c == '"')
-                { if (text && index + 1 < expression.Length && expression[index + 1] == '"') { index++; } else { text = !text; } }
-                else if (!text && c == '\'')
-                { if (quoted && index + 1 < expression.Length && expression[index + 1] == '\'') { index++; } else { quoted = !quoted; } }
-                else if (!quoted && !text && c == '(')
-                {
-                    var function = index > 0 && (char.IsAsciiLetterOrDigit(expression[index - 1]) || expression[index - 1] is '_' or '.');
-                    groups.Add(function);
-                    if (function && ++nested > 64) { Limit("A translated DATE formula exceeds the XLSX 64-function nesting bound."); }
-                }
-                else if (!quoted && !text && c == ')')
-                {
-                    if (groups.Count == 0) { throw new InvalidOperationException("Unbalanced generated DATE expression."); }
-                    if (groups[^1]) { nested--; } groups.RemoveAt(groups.Count - 1);
-                }
-            }
-            if (groups.Count != 0) { throw new InvalidOperationException("Unbalanced generated DATE expression."); }
         }
     }
 }
