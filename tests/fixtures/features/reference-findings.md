@@ -49,9 +49,10 @@ also require diagnosed loss; fixed-format scalar checks cannot be bypassed.
 ## Text-document observations
 
 Word and pinned Writer render native emphasis on Asian text, preserve unmarked Latin runs and
-retain stored characters through mark edits. Filled circles above/below, hollow circles above
+retain stored characters through clearing edits. Filled circles above/below, hollow circles above
 and accents above survive native saves. Writer reports native dots as DOT, rather than its source
-DISK enum; mark sizes and page spacing differ. Original ODT imports misapply marks to Latin,
+DISK enum; adding its DISK property renders correctly but loses marks on DOCX save.
+Mark sizes and page spacing differ. Original ODT imports misapply marks to Latin,
 lose disc marks or miss inheritance. Clearing emphasis reproduces the corresponding unmarked
 page within each editor; this does not establish source/target or cross-editor pixel equality.
 

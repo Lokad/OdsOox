@@ -71,7 +71,8 @@ Text `style:text-emphasize` retains Asian-only filled circles above/below, hollo
 accents above and explicit `none` resets. Script selection follows the ODF ranges; Latin and
 complex text remain unmarked. Calligraphic dots, hollow circles/accents below and mixed-script
 numbering labels with active emphasis require diagnosed loss. Word and pinned Writer render
-the native marks and retain edits; mark size, placement and original ODT imports differ.
+the native marks; clearing edits survive. Fonts/languages affect mark size and placement.
+Their ODT imports differ, and Writer drops added DISK marks on DOCX save.
 
 Text and paragraph `fo:background-color` retain solid RGB colors and explicit `transparent`
 resets through defaults, named parents, automatic styles and nested spans. Their layers remain
