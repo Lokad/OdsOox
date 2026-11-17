@@ -40,7 +40,7 @@ internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, 
                     characters = checked(characters + picture.Name.Length + (picture.Title?.Length ?? 0) + (picture.Description?.Length ?? 0));
                     if (picture.Content is SpreadsheetShapeContent shape)
                     {
-                        if (shape.Path is { } path) { characters = checked(characters + 64L + path.Points.Count * 4L); }
+                        if (shape.Path is { } path) { characters = checked(characters + 64L + path.Commands.Count + path.Points.Count * 2L); }
                         foreach (var paragraph in shape.Paragraphs)
                         { characters = checked(characters + paragraph.Text.Length + 512L + paragraph.Runs.Count * 256L); }
                     }

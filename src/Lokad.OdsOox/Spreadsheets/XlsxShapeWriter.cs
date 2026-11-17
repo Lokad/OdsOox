@@ -111,15 +111,21 @@ internal static class XlsxShapeWriter
             await Attr("r", "w").ConfigureAwait(false); await Attr("b", "h").ConfigureAwait(false); await End().ConfigureAwait(false);
             await Start(A, "pathLst").ConfigureAwait(false); await Start(A, "path").ConfigureAwait(false);
             await Number("w", path.Width).ConfigureAwait(false); await Number("h", path.Height).ConfigureAwait(false);
-            // An open polyline has no enclosed fill region. Keep the shape's fill
+            // An open path has no enclosed fill region. Keep the shape's fill
             // declaration separately, without painting an invented closing edge.
-            if (!path.Closed) { await Attr("fill", "none").ConfigureAwait(false); }
-            for (var index = 0; index < path.Points.Count; index++)
+            if (!path.Fill) { await Attr("fill", "none").ConfigureAwait(false); }
+            foreach (var command in path.Commands)
             {
-                context.CancellationToken.ThrowIfCancellationRequested(); var point = path.Points[index];
-                await Point(index == 0 ? "moveTo" : "lnTo", point.X.ToString(CultureInfo.InvariantCulture), point.Y.ToString(CultureInfo.InvariantCulture)).ConfigureAwait(false);
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var name = command.Command switch { DrawingPathCommand.Move => "moveTo", DrawingPathCommand.Line => "lnTo", DrawingPathCommand.Quadratic => "quadBezTo", DrawingPathCommand.Cubic => "cubicBezTo", DrawingPathCommand.Close => "close", _ => throw new InvalidOperationException("Unexpected drawing path command.") };
+                await Start(A, name).ConfigureAwait(false);
+                for (var index = 0; index < command.PointCount; index++)
+                {
+                    var point = path.Points[command.PointStart + index]; await Start(A, "pt").ConfigureAwait(false);
+                    await Number("x", point.X).ConfigureAwait(false); await Number("y", point.Y).ConfigureAwait(false); await End().ConfigureAwait(false);
+                }
+                await End().ConfigureAwait(false);
             }
-            if (path.Closed) { await Start(A, "close").ConfigureAwait(false); await End().ConfigureAwait(false); }
             await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
         async Task Rounded(long radius)

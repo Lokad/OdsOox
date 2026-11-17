@@ -57,9 +57,14 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         var width = end is null ? lineWidth ?? Length("width", false) : null;
         var height = end is null ? lineHeight ?? Length("height", false) : null;
         var radius = shape && r.GetAttribute("corner-radius", Draw) is { } corner ? Measure(corner, false) : null;
-        var isPath = source is "polygon" or "polyline";
+        var isPath = source is "polygon" or "polyline" or "path";
         var path = isPath ? ReadPath() : null;
         if (isPath && path is null) { await xml.SkipElementAsync().ConfigureAwait(false); return; }
+        if (path?.MixedClosure == true && style.Shape.Fill == "solid")
+        {
+            context.Unsupported("A filled path mixing open and closed contours has no qualified native mapping; the whole shape is omitted.");
+            await xml.SkipElementAsync().ConfigureAwait(false); return;
+        }
         var zText = r.GetAttribute("z-index", Draw); uint order = 0;
         if (zText is not null && !uint.TryParse(zText.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out order))
         { Limit("The image stacking order exceeds the native unsigned integer range."); }
@@ -75,7 +80,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         else { attributes.AddRange([(Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height")]); }
         if (shape) { attributes.Add((Draw, "text-style-name")); }
         if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
-        if (path is not null) { attributes.AddRange([(Draw, "points"), (Svg, "viewBox")]); }
+        if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
         xml.CheckAttributes(attributes.ToArray());
         string? title = null, description = null;
         if (shape) { await ReadShapeAsync().ConfigureAwait(false); return; }
@@ -210,7 +215,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
-            var preset = source switch { "rect" => "rect", "ellipse" => "ellipse", "line" => "line", "polygon" or "polyline" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
+            var preset = source switch { "rect" => "rect", "ellipse" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)
             {
@@ -221,63 +226,12 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         }
         SpreadsheetShapePath? ReadPath()
         {
-            const string whitespace = " \t\r\n";
-            const long maximum = 27273042316900;
             var box = r.GetAttribute("viewBox", Svg);
-            var vertices = r.GetAttribute("points", Draw);
-            if (box is null || vertices is null) { context.Invalid("A polygon or polyline requires a view box and point sequence."); }
-            Span<long> bounds = stackalloc long[4];
-            var remaining = box.AsSpan().Trim(whitespace);
-            for (var index = 0; index < bounds.Length; index++) { bounds[index] = Integer(Take(ref remaining)); }
-            if (!remaining.IsEmpty || bounds[2] < 0 || bounds[3] < 0)
-            { context.Invalid("A drawing path view box requires four integers and nonnegative dimensions."); }
-            if (bounds[2] > maximum || bounds[3] > maximum) { PathLimit(); }
-            var points = new List<DrawingPathPoint>();
-            remaining = vertices.AsSpan().Trim(whitespace);
-            while (!remaining.IsEmpty)
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                var pair = Take(ref remaining); var comma = pair.IndexOf(',');
-                if (comma < 0) { context.Invalid("A drawing path point requires two comma-separated integer coordinates."); }
-                var px = Integer(pair[..comma]); var py = Integer(pair[(comma + 1)..]);
-                // Decimal subtraction avoids overflow before the native range check.
-                var localX = (decimal)px - bounds[0]; var localY = (decimal)py - bounds[1];
-                if (localX < -27273042329600 || localX > maximum || localY < -27273042329600 || localY > maximum) { PathLimit(); }
-                if (points.Count == points.Capacity)
-                {
-                    var capacity = points.Capacity == 0 ? 4 : checked(points.Capacity * 2);
-                    context.Grow(memory, checked(65536 + owned + (points.Capacity + (long)capacity) * 16L));
-                    points.Capacity = capacity;
-                }
-                points.Add(new((long)localX, (long)localY));
-            }
-            if (points.Count == 0) { context.Invalid("A drawing path point sequence must not be empty."); }
-            owned = checked(owned + 128L + points.Capacity * 16L);
-            context.Grow(memory, checked(65536 + owned));
-            if (bounds[2] == 0 || bounds[3] == 0)
-            { context.Unsupported("A drawing path with a zero-size view box has no qualified native mapping and is omitted."); return null; }
-            return new(bounds[2], bounds[3], source == "polygon", points);
-
-            static ReadOnlySpan<char> Take(ref ReadOnlySpan<char> text)
-            {
-                var end = text.IndexOfAny(whitespace);
-                if (end < 0) { var result = text; text = []; return result; }
-                var token = text[..end]; text = text[end..].TrimStart(whitespace); return token;
-            }
-            long Integer(ReadOnlySpan<char> text)
-            {
-                var digits = text.Length > 0 && text[0] is '+' or '-' ? text[1..] : text;
-                if (digits.IsEmpty) { context.Invalid("A drawing path integer is malformed."); }
-                for (var index = 0; index < digits.Length;)
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested(); var count = Math.Min(4096, digits.Length - index);
-                    if (digits.Slice(index, count).IndexOfAnyExceptInRange('0', '9') >= 0) { context.Invalid("A drawing path integer is malformed."); }
-                    index += count;
-                }
-                if (!long.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var value)) { PathLimit(); }
-                return value;
-            }
-            void PathLimit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A drawing path coordinate exceeds the native range.");
+            var data = source == "path" ? r.GetAttribute("d", Svg) : r.GetAttribute("points", Draw);
+            if (box is null || data is null) { context.Invalid("A drawing path requires a view box and coordinate sequence."); }
+            var result = new OdsDrawingPath(source, data, memory, owned, context).Read(box);
+            if (result is not null) { owned = checked(owned + 128L + result.Commands.Count * 8L + result.Points.Count * 16L); context.Grow(memory, checked(65536 + owned)); }
+            return result;
         }
         async Task<string> MetadataAsync()
         {

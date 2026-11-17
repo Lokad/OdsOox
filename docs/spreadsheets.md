@@ -338,14 +338,18 @@ that survive resizing in Excel; Calc misinterprets these guides. Labels use the 
 profile; automatic text color needs diagnosed fixed-color fallback. Partial ellipses, elliptical
 corners, text hyperlinks, richer text/layout and additional paint effects remain unmapped.
 
-Polygons and polylines retain their integer vertices and view-box scaling as editable native
-paths. Polygons close; polylines keep open, stroke-only contours and retain dormant fill paint.
+Polygons, polylines and SVG paths retain editable contours and view-box scaling. Paths support
+absolute/relative moves, lines, horizontal/vertical segments, cubic/quadratic curves, smooth
+reflections and closure, including implicit line sequences and post-close subpath restarts.
+Decimal/exponent coordinates use an exact integer lattice; unrepresentable precision fails.
+Polygons close; open contours retain dormant fill paint without an invented fill region.
 Explicit round/bevel/miter joins and butt/round/square caps inherit through graphic styles;
 miter joins use the SVG limit of four. Deprecated/unspecified join policies need loss permission.
 Zero-size view boxes require diagnosed omission; malformed coordinates fail and native coordinate
-bounds never clamp. Calc can rebase vertices and ignore declared box dimensions, so source/native
-rendering may differ even when the declared coordinates survive. Groups, curves and charts remain
-outside this path profile.
+bounds never clamp. Native viewport dimensions are at most 2,147,483,647; equivalent scaling can
+reduce larger source dimensions. Calc can rebase contours and ignore declared dimensions, so
+source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
+mixing open/closed contours, empty paths, groups and charts remain outside this path profile.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility and supported paragraph alignment survive. Empty notes do not invent

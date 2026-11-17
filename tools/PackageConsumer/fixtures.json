@@ -996,6 +996,13 @@
     ]
   },
   {
+    "name": "bezier-paths",
+    "family": "ods",
+    "source": "tests/fixtures/features/bezier-paths.ods.xml",
+    "expectations": "tests/fixtures/features/bezier-paths-expectations.json",
+    "intents": ["geometry", "content"]
+  },
+  {
     "name": "theme-palettes-sheet",
     "family": "ods",
     "source": "tests/fixtures/features/theme-palettes.ods.xml",

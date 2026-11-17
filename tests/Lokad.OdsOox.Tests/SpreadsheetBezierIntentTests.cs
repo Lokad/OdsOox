@@ -8,38 +8,9 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class BezierIntentFixture : IAsyncLifetime
 {
+    public byte[] Input { get; private set; } = [];
     public byte[] Output { get; private set; } = [];
-    public async Task InitializeAsync()
-    {
-        // Native counterfactual: conversion of the authored draw:path source is still unsupported.
-        // Use straight polygons only to supply unrelated package, anchor, paint and text plumbing.
-        XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0", svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
-        var carrier = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "fixtures/features/bezier-paths.ods.xml"));
-        foreach (var path in carrier.Descendants(draw + "path"))
-        { path.Name = draw + "polygon"; path.Attribute(svg + "d")?.Remove(); path.SetAttributeValue(draw + "points", "0,0 100,0 0,100"); }
-        var directory = Path.Combine(Path.GetTempPath(), "OdsOox-bezier-control-" + Guid.NewGuid().ToString("N"));
-        Directory.CreateDirectory(directory);
-        try
-        {
-            var source = Path.Combine(directory, "carrier.ods.xml"); carrier.Save(source);
-            var package = Path.Combine(directory, "carrier.ods"); FixturePackaging.Create(source, package);
-            using var input = new MemoryStream(await File.ReadAllBytesAsync(package), false); using var output = await SpreadsheetFormulaTests.Convert(input);
-            using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-            {
-                var doc = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
-                var contours = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "fixtures/features/bezier-paths.native.xml")).Root?.Elements().ToArray() ?? [];
-                var paths = doc.Descendants(SpreadsheetImageTests.A + "path").ToArray();
-                if (contours.Length != paths.Length) { throw new InvalidDataException("The independent native contours do not match the carrier."); }
-                for (var index = 0; index < paths.Length; index++) { paths[index].ReplaceWith(new XElement(contours[index])); }
-                zip.GetEntry("xl/drawings/drawing1.xml")?.Delete(); using var stream = zip.CreateEntry("xl/drawings/drawing1.xml").Open(); doc.Save(stream);
-            }
-            Output = output.ToArray();
-        }
-        finally
-        {
-            File.Delete(Path.Combine(directory, "carrier.ods.xml")); File.Delete(Path.Combine(directory, "carrier.ods")); Directory.Delete(directory);
-        }
-    }
+    public async Task InitializeAsync() => (Input, Output) = await FeatureFixtureSource.CreateAsync("bezier-paths.ods.xml");
     public Task DisposeAsync() => Task.CompletedTask;
 }
 
@@ -91,19 +62,24 @@ public sealed class SpreadsheetBezierIntentTests(BezierIntentFixture fixture) : 
     [Theory]
     [InlineData("scaled")] [InlineData("quadratic-as-cubic")] [InlineData("line-as-cubic")] [InlineData("integer-spelling")]
     [InlineData("empty-native-label")]
+    [InlineData("independent-native-contours")]
     public async Task EquivalentCoordinateSystemsAndPolynomialDegreesRetainTheSameContour(string representation)
     {
         using var bytes = Copy();
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
         {
             const string part = "xl/drawings/drawing1.xml"; var doc = SpreadsheetConversionTests.ReadXml(zip, part); var paths = doc.Descendants(A + "path").ToArray();
+            var authored = XDocument.Load(Path.Combine(AppContext.BaseDirectory, "fixtures/features/bezier-paths.native.xml")).Root?.Elements().ToArray() ?? [];
+            Assert.Equal(paths.Length, authored.Length);
+            for (var index = 0; index < paths.Length; index++) { paths[index].ReplaceWith(new XElement(authored[index])); }
+            paths = doc.Descendants(A + "path").ToArray();
             if (representation == "empty-native-label")
             { doc.Descendants(SpreadsheetImageTests.D + "sp").First().Add(Label(null)); }
             else if (representation == "quadratic-as-cubic")
             { paths[1].Element(A + "quadBezTo")?.ReplaceWith(Cubic((100, 50), (200, 50), (300, 150))); }
             else if (representation == "line-as-cubic")
             { paths[0].Element(A + "lnTo")?.ReplaceWith(Cubic((0, 160), (0, 80), (0, 0))); }
-            else
+            else if (representation is "scaled" or "integer-spelling")
             {
                 foreach (var path in paths)
                 {
