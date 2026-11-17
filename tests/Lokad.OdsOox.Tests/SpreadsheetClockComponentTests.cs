@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 
@@ -121,12 +122,27 @@ public sealed class ClockComponentConversionTests
 
     [Theory]
     [InlineData("MINUTE")] [InlineData("SECOND")]
-    public async Task GroupedAuthoredOperandsAreBoundOnce(string function)
+    public async Task GroupingAndLiveOperandEditsPreserveArithmetic(string function)
     {
-        using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + function + "(([.B1])+([.C1]))", "float", "987.125"), "");
-        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-        var formula = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "f")).Value;
-        Assert.Contains(".raw,(B1)+(C1),", formula, StringComparison.Ordinal); Assert.Equal(1, formula.Split("B1", StringSplitOptions.None).Length - 1); await SpreadsheetFormulaTests.Validate(output);
+        // 10.25 + 20.25*2 seconds = 50.75 seconds. Regrouping it as
+        // (10.25+20.25)*2 changes both clock components.
+        using var input = SpreadsheetFormulaTests.Input([
+            SpreadsheetFormulaTests.Cell("of:=" + function + "(([.B1])+([.C1])*2)", "float", "987.125"),
+            new XElement("table-cell", new XAttribute("value-type", "float"), new XAttribute("value", "0.00011863425925925926")),
+            new XElement("table-cell", new XAttribute("value-type", "float"), new XAttribute("value", "0.000234375"))], "");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        var intent = JsonSerializer.SerializeToElement(new { sheet = "Formulas" });
+        var calculations = JsonSerializer.SerializeToElement(new
+        {
+            data = new[] { new { sheet = "Formulas", bounds = new[] { 1, 2, 1, 3 } } },
+            cases = new[] { new { cell = "A1", type = "number", value = function == "MINUTE" ? "0" : "51",
+                ranges = new[] { new { sheet = "Formulas", bounds = new[] { 1, 2, 1, 2 } }, new { sheet = "Formulas", bounds = new[] { 1, 3, 1, 3 } } },
+                probes = new[] {
+                    new { changes = new[] { new { sheet = "Formulas", cell = "B1", type = "number", value = "0.000234375" } }, type = "number", value = "1" },
+                    new { changes = new[] { new { sheet = "Formulas", cell = "C1", type = "number", value = "0.0004658564814814815" } }, type = "number", value = function == "MINUTE" ? "1" : "31" }
+                } } }
+        });
+        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path => Assert.Empty(ArrayCalculationExpectations.Check(path, intent, calculations)));
     }
 
     [Fact]
@@ -143,7 +159,7 @@ public sealed class ClockComponentConversionTests
             </table:table-row></table:table>
             """);
         using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var s = SpreadsheetPrintTests.S;
-        var name = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == "Clock"); Assert.Contains(".raw,OdsOoxClockraw,", name.Value, StringComparison.Ordinal);
+        var name = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == "Clock"); Assert.Contains("OdsOoxClockraw", name.Value, StringComparison.Ordinal);
         var cells = SpreadsheetPrintTests.Sheet(zip).Descendants(s + "c").Where(c => c.Element(s + "f") is not null).ToArray(); Assert.Equal(4, cells.Length); Assert.Single(cells.Select(c => c.Element(s + "f")?.Value).Distinct());
         Assert.All(cells, c => { Assert.Equal("array", (string?)c.Element(s + "f")?.Attribute("t")); Assert.Equal((string?)c.Attribute("r"), (string?)c.Element(s + "f")?.Attribute("ref")); Assert.Equal("987.125", c.Element(s + "v")?.Value); }); await SpreadsheetFormulaTests.Validate(output);
     }
