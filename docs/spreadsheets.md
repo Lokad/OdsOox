@@ -228,12 +228,19 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, MEDIAN |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
 | Dates/durations | DATE, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, TIME, HOUR, MINUTE, SECOND |
+
+`MEDIAN` requires at least one nonempty argument. It selects the middle number or averages the
+middle pair, ignoring text/logicals/blanks in references. Direct logicals and numeric text coerce
+to numbers; errors propagate and an empty numeric sequence gives `#NUM!`.
+Consumer limits remain: Excel can round large midpoints, error on opposite extreme pairs and
+flush subnormals. Calc can include referenced logicals and reject direct numeric text; its
+error-cell imports and saved-cache precision can also differ. Original values/caches stay stored.
 
 ### Calendar and duration formulas
 

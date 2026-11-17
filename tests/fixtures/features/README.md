@@ -75,6 +75,7 @@ Names below use the suffix `.ods.xml`.
 | temporal-validation | Date/time literal bounds, all comparisons, unchanged fractional dates/multi-day durations and native epoch; separate `temporal-validation-expectations.json` |
 | validation-operands | Live cell/name comparison bounds, both operands, relative callers and base-sheet lookup; separate `validation-operands-expectations.json` |
 | validation-expressions | Composed bounds, scoped/global names, caller axes, repeated bindings, quoted delimiters and duration arithmetic; separate `validation-expressions-expectations.json` |
+| median | Odd/even aggregates, reference/scalar coercion, errors, composition, extreme values, stale caches and independent edits; separate `median-expectations.json` |
 | list-validation | Exact literal choices, independent helpers, unresolved identities and original cells/names |
 | relative-names | Authored offsets, caller sheets, scopes, aliases, whole axes and grid-edge errors |
 | validation-sources | Live areas/name dependencies, relative callers, base-sheet lookup and original caches |

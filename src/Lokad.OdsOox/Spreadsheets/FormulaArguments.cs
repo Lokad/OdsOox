@@ -116,9 +116,11 @@ internal sealed partial class OpenFormula
         Add(expression);
     }
 
-    private string Argument((int Start, int End) argument)
+    private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
+
+    private string TokenText((int Start, int End) argument)
     {
-        var (start, end) = Unwrap(argument);
+        var (start, end) = argument;
         var output = new StringBuilder();
         for (var index = start; index < end; index++) { AppendToken(output, tokens[index]); }
         return output.ToString();
@@ -129,6 +131,12 @@ internal sealed partial class OpenFormula
         if (token.Before) { output.Append('('); }
         output.Append(token.Text);
         if (token.After) { output.Append(')'); }
+    }
+
+    private string CompileMedian(MappedCall call)
+    {
+        if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        return "MEDIAN(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
     }
 
     private string CompileTime(MappedCall call)

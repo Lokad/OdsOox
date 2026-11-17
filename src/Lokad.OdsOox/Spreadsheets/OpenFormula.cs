@@ -45,7 +45,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
             position++;
             if (position < source.Length && source[position] == '=') { recalculate = true; position++; }
         }
-        frames.Add(new(false, 0, 0, false, null));
+        frames.Add(new(-1, 0, 0, false, null));
         var operand = true;
         while (position < source.Length)
         {
@@ -68,6 +68,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                     {
                         "COUNTIF" or "SUMIF" => CompileCriteria(call),
                         "TIME" => CompileTime(call),
+                        "MEDIAN" => CompileMedian(call),
                         "DATE" => CompileDate(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -94,7 +95,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
             if (c == '(')
             {
                 if (!operand) { Invalid(); }
-                Add("("); position++; frames.Add(new(false, tokens.Count, 0, false, null)); continue;
+                Add("("); position++; frames.Add(new(-1, tokens.Count, 0, false, null)); continue;
             }
             if (c == '%')
             {
@@ -206,12 +207,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (!FunctionNames.Contains(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
+                var call = matching || function is "MEDIAN" or "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
                 position++;
-                frames.Add(new(true, tokens.Count, 0, false, call));
+                frames.Add(new(tokens.Count - 1, tokens.Count, 0, false, call));
                 operand = true;
                 continue;
             }
@@ -358,7 +359,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     {
         if (frame.Mapped is { } call)
         {
-            if (call.Arguments.Count == 4) { Invalid(); }
+            if (call.Name != "MEDIAN" && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
@@ -375,11 +376,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
     private readonly record struct Token(string Text, bool Before, bool After, int GroupEnd, FormulaArea? Area);
-    private readonly record struct Frame(bool Function, int Start, int Separators, bool Union, MappedCall? Mapped);
+    private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
+    { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
-        "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",
+        "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ", "MEDIAN",
         "ABS", "SQRT", "POWER", "MOD", "INT", "TRUNC", "ROUND", "ROUNDUP", "ROUNDDOWN", "SIGN",
         "EXP", "LN", "LOG", "LOG10", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2", "PI",
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",

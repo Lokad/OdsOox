@@ -1,0 +1,2696 @@
+{
+  "license": "MIT; original operands and stale caches. Independent medians sort original binary64 values and average exact Python Fractions.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Median",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "odd"
+        },
+        "B1": {
+          "type": "number",
+          "value": "9"
+        },
+        "C1": {
+          "type": "number",
+          "value": "1"
+        },
+        "D1": {
+          "type": "number",
+          "value": "5"
+        },
+        "E1": {
+          "type": "number",
+          "value": "3"
+        },
+        "F1": {
+          "type": "number",
+          "value": "7"
+        },
+        "G1": {
+          "type": "blank",
+          "value": ""
+        },
+        "H1": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A2": {
+          "type": "string",
+          "value": "even"
+        },
+        "B2": {
+          "type": "number",
+          "value": "8"
+        },
+        "C2": {
+          "type": "number",
+          "value": "2"
+        },
+        "D2": {
+          "type": "number",
+          "value": "6"
+        },
+        "E2": {
+          "type": "number",
+          "value": "4"
+        },
+        "F2": {
+          "type": "blank",
+          "value": ""
+        },
+        "G2": {
+          "type": "blank",
+          "value": ""
+        },
+        "H2": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A3": {
+          "type": "string",
+          "value": "singleton"
+        },
+        "B3": {
+          "type": "number",
+          "value": "-7"
+        },
+        "C3": {
+          "type": "blank",
+          "value": ""
+        },
+        "D3": {
+          "type": "blank",
+          "value": ""
+        },
+        "E3": {
+          "type": "blank",
+          "value": ""
+        },
+        "F3": {
+          "type": "blank",
+          "value": ""
+        },
+        "G3": {
+          "type": "blank",
+          "value": ""
+        },
+        "H3": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A4": {
+          "type": "string",
+          "value": "zeros"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0"
+        },
+        "C4": {
+          "type": "number",
+          "value": "0"
+        },
+        "D4": {
+          "type": "number",
+          "value": "0"
+        },
+        "E4": {
+          "type": "number",
+          "value": "0"
+        },
+        "F4": {
+          "type": "number",
+          "value": "0"
+        },
+        "G4": {
+          "type": "blank",
+          "value": ""
+        },
+        "H4": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A5": {
+          "type": "string",
+          "value": "negative"
+        },
+        "B5": {
+          "type": "number",
+          "value": "-9"
+        },
+        "C5": {
+          "type": "number",
+          "value": "-1"
+        },
+        "D5": {
+          "type": "number",
+          "value": "-5"
+        },
+        "E5": {
+          "type": "number",
+          "value": "-3"
+        },
+        "F5": {
+          "type": "number",
+          "value": "-7"
+        },
+        "G5": {
+          "type": "blank",
+          "value": ""
+        },
+        "H5": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A6": {
+          "type": "string",
+          "value": "mixed signs"
+        },
+        "B6": {
+          "type": "number",
+          "value": "-100"
+        },
+        "C6": {
+          "type": "number",
+          "value": "-2"
+        },
+        "D6": {
+          "type": "number",
+          "value": "0"
+        },
+        "E6": {
+          "type": "number",
+          "value": "3"
+        },
+        "F6": {
+          "type": "number",
+          "value": "90"
+        },
+        "G6": {
+          "type": "blank",
+          "value": ""
+        },
+        "H6": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A7": {
+          "type": "string",
+          "value": "duplicates"
+        },
+        "B7": {
+          "type": "number",
+          "value": "2"
+        },
+        "C7": {
+          "type": "number",
+          "value": "2"
+        },
+        "D7": {
+          "type": "number",
+          "value": "100"
+        },
+        "E7": {
+          "type": "number",
+          "value": "2"
+        },
+        "F7": {
+          "type": "number",
+          "value": "9"
+        },
+        "G7": {
+          "type": "blank",
+          "value": ""
+        },
+        "H7": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A8": {
+          "type": "string",
+          "value": "fractions"
+        },
+        "B8": {
+          "type": "number",
+          "value": "-0.125"
+        },
+        "C8": {
+          "type": "number",
+          "value": "0.25"
+        },
+        "D8": {
+          "type": "number",
+          "value": "0.5"
+        },
+        "E8": {
+          "type": "number",
+          "value": "0.875"
+        },
+        "F8": {
+          "type": "blank",
+          "value": ""
+        },
+        "G8": {
+          "type": "blank",
+          "value": ""
+        },
+        "H8": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A9": {
+          "type": "string",
+          "value": "large same sign"
+        },
+        "B9": {
+          "type": "number",
+          "value": "1e307"
+        },
+        "C9": {
+          "type": "number",
+          "value": "3e307"
+        },
+        "D9": {
+          "type": "blank",
+          "value": ""
+        },
+        "E9": {
+          "type": "blank",
+          "value": ""
+        },
+        "F9": {
+          "type": "blank",
+          "value": ""
+        },
+        "G9": {
+          "type": "blank",
+          "value": ""
+        },
+        "H9": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A10": {
+          "type": "string",
+          "value": "large opposite signs"
+        },
+        "B10": {
+          "type": "number",
+          "value": "-8e307"
+        },
+        "C10": {
+          "type": "number",
+          "value": "8e307"
+        },
+        "D10": {
+          "type": "blank",
+          "value": ""
+        },
+        "E10": {
+          "type": "blank",
+          "value": ""
+        },
+        "F10": {
+          "type": "blank",
+          "value": ""
+        },
+        "G10": {
+          "type": "blank",
+          "value": ""
+        },
+        "H10": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A11": {
+          "type": "string",
+          "value": "same extreme"
+        },
+        "B11": {
+          "type": "number",
+          "value": "1e308"
+        },
+        "C11": {
+          "type": "number",
+          "value": "1e308"
+        },
+        "D11": {
+          "type": "blank",
+          "value": ""
+        },
+        "E11": {
+          "type": "blank",
+          "value": ""
+        },
+        "F11": {
+          "type": "blank",
+          "value": ""
+        },
+        "G11": {
+          "type": "blank",
+          "value": ""
+        },
+        "H11": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A12": {
+          "type": "string",
+          "value": "opposite extreme"
+        },
+        "B12": {
+          "type": "number",
+          "value": "-1e308"
+        },
+        "C12": {
+          "type": "number",
+          "value": "1e308"
+        },
+        "D12": {
+          "type": "blank",
+          "value": ""
+        },
+        "E12": {
+          "type": "blank",
+          "value": ""
+        },
+        "F12": {
+          "type": "blank",
+          "value": ""
+        },
+        "G12": {
+          "type": "blank",
+          "value": ""
+        },
+        "H12": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A13": {
+          "type": "string",
+          "value": "small normal"
+        },
+        "B13": {
+          "type": "number",
+          "value": "2.2250738585072014e-308"
+        },
+        "C13": {
+          "type": "number",
+          "value": "2.2250738585072014e-308"
+        },
+        "D13": {
+          "type": "blank",
+          "value": ""
+        },
+        "E13": {
+          "type": "blank",
+          "value": ""
+        },
+        "F13": {
+          "type": "blank",
+          "value": ""
+        },
+        "G13": {
+          "type": "blank",
+          "value": ""
+        },
+        "H13": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A14": {
+          "type": "string",
+          "value": "same subnormal"
+        },
+        "B14": {
+          "type": "number",
+          "value": "5e-324"
+        },
+        "C14": {
+          "type": "number",
+          "value": "5e-324"
+        },
+        "D14": {
+          "type": "blank",
+          "value": ""
+        },
+        "E14": {
+          "type": "blank",
+          "value": ""
+        },
+        "F14": {
+          "type": "blank",
+          "value": ""
+        },
+        "G14": {
+          "type": "blank",
+          "value": ""
+        },
+        "H14": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A15": {
+          "type": "string",
+          "value": "reference text and logicals ignored"
+        },
+        "B15": {
+          "type": "number",
+          "value": "2"
+        },
+        "C15": {
+          "type": "string",
+          "value": "100"
+        },
+        "D15": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "E15": {
+          "type": "blank",
+          "value": ""
+        },
+        "F15": {
+          "type": "number",
+          "value": "8"
+        },
+        "G15": {
+          "type": "blank",
+          "value": ""
+        },
+        "H15": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A16": {
+          "type": "string",
+          "value": "empty text and false ignored"
+        },
+        "B16": {
+          "type": "number",
+          "value": "0"
+        },
+        "C16": {
+          "type": "string",
+          "value": ""
+        },
+        "D16": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "E16": {
+          "type": "number",
+          "value": "4"
+        },
+        "F16": {
+          "type": "blank",
+          "value": ""
+        },
+        "G16": {
+          "type": "blank",
+          "value": ""
+        },
+        "H16": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A17": {
+          "type": "string",
+          "value": "no reference numbers"
+        },
+        "B17": {
+          "type": "string",
+          "value": "100"
+        },
+        "C17": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "D17": {
+          "type": "string",
+          "value": ""
+        },
+        "E17": {
+          "type": "blank",
+          "value": ""
+        },
+        "F17": {
+          "type": "blank",
+          "value": ""
+        },
+        "G17": {
+          "type": "blank",
+          "value": ""
+        },
+        "H17": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A18": {
+          "type": "string",
+          "value": "reference error #N/A"
+        },
+        "B18": {
+          "type": "error",
+          "value": "#N/A"
+        },
+        "C18": {
+          "type": "number",
+          "value": "2"
+        },
+        "D18": {
+          "type": "number",
+          "value": "5"
+        },
+        "E18": {
+          "type": "blank",
+          "value": ""
+        },
+        "F18": {
+          "type": "blank",
+          "value": ""
+        },
+        "G18": {
+          "type": "blank",
+          "value": ""
+        },
+        "H18": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A19": {
+          "type": "string",
+          "value": "reference error #DIV/0!"
+        },
+        "B19": {
+          "type": "error",
+          "value": "#DIV/0!"
+        },
+        "C19": {
+          "type": "number",
+          "value": "2"
+        },
+        "D19": {
+          "type": "number",
+          "value": "5"
+        },
+        "E19": {
+          "type": "blank",
+          "value": ""
+        },
+        "F19": {
+          "type": "blank",
+          "value": ""
+        },
+        "G19": {
+          "type": "blank",
+          "value": ""
+        },
+        "H19": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A20": {
+          "type": "string",
+          "value": "reference error #VALUE!"
+        },
+        "B20": {
+          "type": "error",
+          "value": "#VALUE!"
+        },
+        "C20": {
+          "type": "number",
+          "value": "2"
+        },
+        "D20": {
+          "type": "number",
+          "value": "5"
+        },
+        "E20": {
+          "type": "blank",
+          "value": ""
+        },
+        "F20": {
+          "type": "blank",
+          "value": ""
+        },
+        "G20": {
+          "type": "blank",
+          "value": ""
+        },
+        "H20": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A21": {
+          "type": "string",
+          "value": "reference error #REF!"
+        },
+        "B21": {
+          "type": "error",
+          "value": "#REF!"
+        },
+        "C21": {
+          "type": "number",
+          "value": "2"
+        },
+        "D21": {
+          "type": "number",
+          "value": "5"
+        },
+        "E21": {
+          "type": "blank",
+          "value": ""
+        },
+        "F21": {
+          "type": "blank",
+          "value": ""
+        },
+        "G21": {
+          "type": "blank",
+          "value": ""
+        },
+        "H21": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A22": {
+          "type": "string",
+          "value": "reference error #NUM!"
+        },
+        "B22": {
+          "type": "error",
+          "value": "#NUM!"
+        },
+        "C22": {
+          "type": "number",
+          "value": "2"
+        },
+        "D22": {
+          "type": "number",
+          "value": "5"
+        },
+        "E22": {
+          "type": "blank",
+          "value": ""
+        },
+        "F22": {
+          "type": "blank",
+          "value": ""
+        },
+        "G22": {
+          "type": "blank",
+          "value": ""
+        },
+        "H22": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A23": {
+          "type": "string",
+          "value": "direct logicals and numeric text"
+        },
+        "B23": {
+          "type": "number",
+          "value": "4"
+        },
+        "C23": {
+          "type": "number",
+          "value": "8"
+        },
+        "D23": {
+          "type": "blank",
+          "value": ""
+        },
+        "E23": {
+          "type": "blank",
+          "value": ""
+        },
+        "F23": {
+          "type": "blank",
+          "value": ""
+        },
+        "G23": {
+          "type": "blank",
+          "value": ""
+        },
+        "H23": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A24": {
+          "type": "string",
+          "value": "direct false and signed numeric text"
+        },
+        "B24": {
+          "type": "number",
+          "value": "-4"
+        },
+        "C24": {
+          "type": "number",
+          "value": "8"
+        },
+        "D24": {
+          "type": "blank",
+          "value": ""
+        },
+        "E24": {
+          "type": "blank",
+          "value": ""
+        },
+        "F24": {
+          "type": "blank",
+          "value": ""
+        },
+        "G24": {
+          "type": "blank",
+          "value": ""
+        },
+        "H24": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A25": {
+          "type": "string",
+          "value": "direct bad text"
+        },
+        "B25": {
+          "type": "number",
+          "value": "4"
+        },
+        "C25": {
+          "type": "number",
+          "value": "8"
+        },
+        "D25": {
+          "type": "blank",
+          "value": ""
+        },
+        "E25": {
+          "type": "blank",
+          "value": ""
+        },
+        "F25": {
+          "type": "blank",
+          "value": ""
+        },
+        "G25": {
+          "type": "blank",
+          "value": ""
+        },
+        "H25": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A26": {
+          "type": "string",
+          "value": "direct empty text"
+        },
+        "B26": {
+          "type": "number",
+          "value": "4"
+        },
+        "C26": {
+          "type": "number",
+          "value": "8"
+        },
+        "D26": {
+          "type": "blank",
+          "value": ""
+        },
+        "E26": {
+          "type": "blank",
+          "value": ""
+        },
+        "F26": {
+          "type": "blank",
+          "value": ""
+        },
+        "G26": {
+          "type": "blank",
+          "value": ""
+        },
+        "H26": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A27": {
+          "type": "string",
+          "value": "direct error"
+        },
+        "B27": {
+          "type": "number",
+          "value": "4"
+        },
+        "C27": {
+          "type": "number",
+          "value": "8"
+        },
+        "D27": {
+          "type": "blank",
+          "value": ""
+        },
+        "E27": {
+          "type": "blank",
+          "value": ""
+        },
+        "F27": {
+          "type": "blank",
+          "value": ""
+        },
+        "G27": {
+          "type": "blank",
+          "value": ""
+        },
+        "H27": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A28": {
+          "type": "string",
+          "value": "split"
+        },
+        "B28": {
+          "type": "number",
+          "value": "-8"
+        },
+        "C28": {
+          "type": "number",
+          "value": "2"
+        },
+        "D28": {
+          "type": "number",
+          "value": "4"
+        },
+        "E28": {
+          "type": "number",
+          "value": "10"
+        },
+        "F28": {
+          "type": "number",
+          "value": "16"
+        },
+        "G28": {
+          "type": "blank",
+          "value": ""
+        },
+        "H28": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A29": {
+          "type": "string",
+          "value": "repeat"
+        },
+        "B29": {
+          "type": "number",
+          "value": "-8"
+        },
+        "C29": {
+          "type": "number",
+          "value": "2"
+        },
+        "D29": {
+          "type": "number",
+          "value": "4"
+        },
+        "E29": {
+          "type": "number",
+          "value": "10"
+        },
+        "F29": {
+          "type": "number",
+          "value": "16"
+        },
+        "G29": {
+          "type": "blank",
+          "value": ""
+        },
+        "H29": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A30": {
+          "type": "string",
+          "value": "nested"
+        },
+        "B30": {
+          "type": "number",
+          "value": "-8"
+        },
+        "C30": {
+          "type": "number",
+          "value": "2"
+        },
+        "D30": {
+          "type": "number",
+          "value": "4"
+        },
+        "E30": {
+          "type": "number",
+          "value": "10"
+        },
+        "F30": {
+          "type": "number",
+          "value": "16"
+        },
+        "G30": {
+          "type": "blank",
+          "value": ""
+        },
+        "H30": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A31": {
+          "type": "string",
+          "value": "absolute"
+        },
+        "B31": {
+          "type": "number",
+          "value": "-8"
+        },
+        "C31": {
+          "type": "number",
+          "value": "2"
+        },
+        "D31": {
+          "type": "number",
+          "value": "4"
+        },
+        "E31": {
+          "type": "number",
+          "value": "10"
+        },
+        "F31": {
+          "type": "number",
+          "value": "16"
+        },
+        "G31": {
+          "type": "blank",
+          "value": ""
+        },
+        "H31": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A32": {
+          "type": "string",
+          "value": "scaled"
+        },
+        "B32": {
+          "type": "number",
+          "value": "-8"
+        },
+        "C32": {
+          "type": "number",
+          "value": "2"
+        },
+        "D32": {
+          "type": "number",
+          "value": "4"
+        },
+        "E32": {
+          "type": "number",
+          "value": "10"
+        },
+        "F32": {
+          "type": "number",
+          "value": "16"
+        },
+        "G32": {
+          "type": "blank",
+          "value": ""
+        },
+        "H32": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A33": {
+          "type": "string",
+          "value": "maximum-arguments"
+        },
+        "B33": {
+          "type": "number",
+          "value": "-8"
+        },
+        "C33": {
+          "type": "number",
+          "value": "2"
+        },
+        "D33": {
+          "type": "number",
+          "value": "4"
+        },
+        "E33": {
+          "type": "number",
+          "value": "10"
+        },
+        "F33": {
+          "type": "number",
+          "value": "16"
+        },
+        "G33": {
+          "type": "blank",
+          "value": ""
+        },
+        "H33": {
+          "type": "number",
+          "value": "987.125"
+        }
+      }
+    },
+    "medians": {
+      "sheet": "Median",
+      "calculations": {
+        "data": [
+          {
+            "sheet": "Median",
+            "bounds": [
+              1,
+              2,
+              33,
+              6
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "H1",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  1,
+                  2,
+                  1,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B1",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C1",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "6.0"
+              }
+            ]
+          },
+          {
+            "cell": "H2",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  2,
+                  2,
+                  2,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B2",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B2",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C2",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "6.0"
+              }
+            ]
+          },
+          {
+            "cell": "H3",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  3,
+                  2,
+                  3,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "-7.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B3",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B3",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C3",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H4",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  4,
+                  2,
+                  4,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B4",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "0.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B4",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C4",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "0.0"
+              }
+            ]
+          },
+          {
+            "cell": "H5",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  5,
+                  2,
+                  5,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "-5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B5",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "-3.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B5",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C5",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "-4.0"
+              }
+            ]
+          },
+          {
+            "cell": "H6",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  6,
+                  2,
+                  6,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B6",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "3.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B6",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C6",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "46.5"
+              }
+            ]
+          },
+          {
+            "cell": "H7",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  7,
+                  2,
+                  7,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B7",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "9.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B7",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C7",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "54.5"
+              }
+            ]
+          },
+          {
+            "cell": "H8",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  8,
+                  2,
+                  8,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.375",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B8",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "0.6875"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B8",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C8",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "0.875"
+              }
+            ]
+          },
+          {
+            "cell": "H9",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  9,
+                  2,
+                  9,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2e+307",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B9",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "1.5e+307"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B9",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C9",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H10",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  10,
+                  2,
+                  10,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B10",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "4e+307"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B10",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C10",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H11",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  11,
+                  2,
+                  11,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1e+308",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B11",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5e+307"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B11",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C11",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H12",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  12,
+                  2,
+                  12,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B12",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5e+307"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B12",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C12",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H13",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  13,
+                  2,
+                  13,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2.2250738585072014e-308",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B13",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B13",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C13",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H14",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  14,
+                  2,
+                  14,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "5e-324",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B14",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B14",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C14",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H15",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  15,
+                  2,
+                  15,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B15",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "54.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B15",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C15",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "54.0"
+              }
+            ]
+          },
+          {
+            "cell": "H16",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  16,
+                  2,
+                  16,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B16",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "52.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B16",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C16",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "52.0"
+              }
+            ]
+          },
+          {
+            "cell": "H17",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  17,
+                  2,
+                  17,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#NUM!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B17",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B17",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C17",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "H18",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  18,
+                  2,
+                  18,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B18",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B18",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C18",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "52.5"
+              }
+            ]
+          },
+          {
+            "cell": "H19",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  19,
+                  2,
+                  19,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B19",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B19",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C19",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "52.5"
+              }
+            ]
+          },
+          {
+            "cell": "H20",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  20,
+                  2,
+                  20,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B20",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B20",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C20",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "52.5"
+              }
+            ]
+          },
+          {
+            "cell": "H21",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  21,
+                  2,
+                  21,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#REF!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B21",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B21",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C21",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "52.5"
+              }
+            ]
+          },
+          {
+            "cell": "H22",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  22,
+                  2,
+                  22,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#NUM!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B22",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B22",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C22",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "52.5"
+              }
+            ]
+          },
+          {
+            "cell": "H23",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  23,
+                  2,
+                  23,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B23",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B23",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C23",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              }
+            ]
+          },
+          {
+            "cell": "H24",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  24,
+                  2,
+                  24,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "-1.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B24",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "4.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B24",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C24",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "0.0"
+              }
+            ]
+          },
+          {
+            "cell": "H25",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  25,
+                  2,
+                  25,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B25",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B25",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C25",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              }
+            ]
+          },
+          {
+            "cell": "H26",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  26,
+                  2,
+                  26,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B26",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B26",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C26",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              }
+            ]
+          },
+          {
+            "cell": "H27",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  27,
+                  2,
+                  27,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B27",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B27",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C27",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "H28",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  28,
+                  2,
+                  28,
+                  4
+                ]
+              },
+              {
+                "sheet": "Median",
+                "bounds": [
+                  28,
+                  5,
+                  28,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "4.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B28",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B28",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C28",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "13.0"
+              }
+            ]
+          },
+          {
+            "cell": "H29",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  29,
+                  2,
+                  29,
+                  3
+                ]
+              },
+              {
+                "sheet": "Median",
+                "bounds": [
+                  29,
+                  4,
+                  29,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B29",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B29",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C29",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "16.0"
+              }
+            ]
+          },
+          {
+            "cell": "H30",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  30,
+                  2,
+                  30,
+                  4
+                ]
+              },
+              {
+                "sheet": "Median",
+                "bounds": [
+                  30,
+                  5,
+                  30,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B30",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B30",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C30",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "16.0"
+              }
+            ]
+          },
+          {
+            "cell": "H31",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  31,
+                  2,
+                  31,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "4.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B31",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B31",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C31",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "13.0"
+              }
+            ]
+          },
+          {
+            "cell": "H32",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  32,
+                  2,
+                  32,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "8.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B32",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "20.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B32",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C32",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "26.0"
+              }
+            ]
+          },
+          {
+            "cell": "H33",
+            "ranges": [
+              {
+                "sheet": "Median",
+                "bounds": [
+                  33,
+                  2,
+                  33,
+                  6
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "124",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B33",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "124"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Median",
+                    "cell": "B33",
+                    "type": "number",
+                    "value": "100"
+                  },
+                  {
+                    "sheet": "Median",
+                    "cell": "C33",
+                    "type": "string",
+                    "value": "200"
+                  }
+                ],
+                "type": "number",
+                "value": "124.5"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

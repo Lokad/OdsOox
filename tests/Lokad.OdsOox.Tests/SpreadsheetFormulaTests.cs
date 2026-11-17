@@ -10,6 +10,12 @@ public sealed class SpreadsheetFormulaTests
 
     [Theory]
     [InlineData("of:=SUM([.A1:.B1])", "SUM(A1:B1)")]
+    [InlineData("of:=MEDIAN([.A1:.B1];-2;TRUE();\"3\")", "MEDIAN(A1:B1,-2,TRUE(),\"3\")")]
+    [InlineData("of:=MEDIAN([.A1]~[.B1];[.C1])", "MEDIAN((A1,B1),C1)")]
+    [InlineData("of:=MEDIAN(([.A1]~[.B1]);[.C1])", "MEDIAN((A1,B1),C1)")]
+    [InlineData("of:=MEDIAN([.$A:.$C])", "MEDIAN($A:$C)")]
+    [InlineData("of:=MEDIAN([.$1:.$3])", "MEDIAN($1:$3)")]
+    [InlineData("of:=MEDIAN([$First.$A$1:$Last.$B$2])", "MEDIAN('First:Last'!$A$1:$B$2)")]
     [InlineData("of:=IF([.$A1]>2;ROUND(3.14159;2);-4^2%)", "IF($A1>2,ROUND(3.14159,2),-4^2%)")]
     [InlineData("of:=2^3^2", "2^3^2")]
     [InlineData("of:= ( 1 + .5e+2 ) * --4", "(1+0.5e+2)*--4")]

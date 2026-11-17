@@ -1157,6 +1157,16 @@
     ]
   },
   {
+    "name": "median",
+    "family": "ods",
+    "source": "tests/fixtures/features/median.ods.xml",
+    "expectations": "tests/fixtures/features/median-expectations.json",
+    "intents": [
+      "content",
+      "medians"
+    ]
+  },
+  {
     "name": "document-image-shadow",
     "family": "odt",
     "source": "tests/fixtures/features/document-image-shadow.odt.xml",

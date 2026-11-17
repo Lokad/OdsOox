@@ -8,6 +8,9 @@ public sealed class ValidationExpressionTests
 {
     [Theory]
     [InlineData("SUM([.A1])", "decimal", "SUM(")]
+    [InlineData("MEDIAN([.A1:.A3])", "decimal", "MEDIAN(")]
+    [InlineData("MEDIAN(1;[.A1:.A3])", "decimal", "MEDIAN(")]
+    [InlineData("SUM(1;[.A1:.A3])", "decimal", "SUM(")]
     [InlineData("[.A1]+1", "decimal", "+1")]
     [InlineData("TIME(12;0;0)", "time", "/24+")]
     [InlineData("1e2", "decimal", "1e2")]

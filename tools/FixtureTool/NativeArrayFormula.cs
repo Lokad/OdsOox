@@ -83,6 +83,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name is "TRUE" or "FALSE" && call.Arguments.Length == 0)
+            { return FormulaScalar.Boolean(call.Name == "TRUE"); }
             if (call.Name == "_XLFN.LET")
             {
                 if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
@@ -127,6 +129,37 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var operandValue = Evaluate(call.Arguments[0], row, column);
                 if (operandValue.Error is not null) { return operandValue; }
                 return Number(operandValue, out var serial) ? NativeCalendarValues.Part(serial, call.Name, date1904) : FormulaScalar.Failure("#VALUE!");
+            }
+            if (call.Name == "MEDIAN")
+            {
+                List<double> numbers = [];
+                foreach (var item in call.Arguments)
+                {
+                    if (item is Reference area)
+                    {
+                        for (var y = 0; y <= area.Bounds.Bottom - area.Bounds.Top; y++)
+                        {
+                            for (var x = 0; x <= area.Bounds.Right - area.Bounds.Left; x++)
+                            {
+                                var scalar = cell(area.Bounds, y, x);
+                                if (scalar.Error is not null) { return scalar; }
+                                if (scalar.Number is { } number) { numbers.Add(number); }
+                            }
+                        }
+                    }
+                    else
+                    {
+                        var scalar = Evaluate(item, row, column);
+                        if (scalar.Error is not null) { return scalar; }
+                        if (!Number(scalar, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                        numbers.Add(number);
+                    }
+                }
+                if (numbers.Count == 0) { return FormulaScalar.Failure("#NUM!"); }
+                numbers.Sort(); var middle = numbers.Count / 2;
+                if ((numbers.Count & 1) != 0) { return FormulaScalar.Numeric(numbers[middle]); }
+                var lower = numbers[middle - 1]; var upper = numbers[middle];
+                return FormulaScalar.Numeric(lower == upper ? lower : lower / 2 + upper / 2);
             }
             if (call.Name == "MIN")
             {
@@ -258,10 +291,10 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             var argument = Evaluate(call.Arguments[0], row, column);
-            if (call.Name == "SIGN")
+            if (call.Name is "SIGN" or "ABS")
             {
                 if (argument.Error is not null) { return argument; }
-                return Number(argument, out var number) ? FormulaScalar.Numeric(Math.Sign(number)) : FormulaScalar.Failure("#VALUE!");
+                return Number(argument, out var number) ? FormulaScalar.Numeric(call.Name == "SIGN" ? Math.Sign(number) : Math.Abs(number)) : FormulaScalar.Failure("#VALUE!");
             }
             if (call.Name is "TRUNC" or "INT")
             {

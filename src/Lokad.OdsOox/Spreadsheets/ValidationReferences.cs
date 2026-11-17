@@ -181,9 +181,9 @@ internal sealed partial class OpenFormula
 
     private bool SupportedValidationRange(ReferenceEnd first, ReferenceEnd last)
     {
-        var consumer = frames.LastOrDefault(frame => frame.Function);
-        var reducesArea = consumer.Function && tokens[consumer.Start - 1].Text is
-            "SUM(" or "AVERAGE(" or "MIN(" or "MAX(" or "COUNT(" or "COUNTA(" or "COUNTBLANK(" or "PRODUCT(" or "SUMSQ("
+        var consumer = frames.FindLastIndex(static frame => frame.Function);
+        var reducesArea = consumer >= 0 && tokens[frames[consumer].Opening].Text is
+            "SUM(" or "AVERAGE(" or "MIN(" or "MAX(" or "COUNT(" or "COUNTA(" or "COUNTBLANK(" or "PRODUCT(" or "SUMSQ(" or "MEDIAN("
             or "ROWS(" or "COLUMNS(" or "COUNTIF(" or "SUMIF(" or "MATCH(" or "VLOOKUP(" or "HLOOKUP(";
         if (validationScalar && !reducesArea && (first.Shape != 0 || last.Shape != 0 || first.Column != last.Column || first.Row != last.Row))
         { context.Unsupported("A bracketed comparison operand must identify one cell; area operands require a qualified scalar expression."); return false; }
