@@ -111,14 +111,10 @@ public sealed class TextDocumentVariableTests
                 else if (mutation == "position") { xml.Descendants(W + "bookmarkStart").Single().AddBeforeSelf(new XElement(W + "r", new XElement(W + "t", "x"))); }
                 else if (mutation == "static-value") { xml.Descendants(W + "docVar").Single().SetAttributeValue(W + "val", "Changed"); }
                 else if (mutation == "static-name") { xml.Descendants(W + "docVar").Single().SetAttributeValue(W + "name", "Other"); }
-                else
-                {
-                    xml.Descendants(W + "docVar").Single().SetAttributeValue(W + "val", "Wrong settings graph"); part = "word/alternate-settings.xml";
-                    var rels = Read(zip, "word/_rels/document.xml.rels"); rels.Root?.Elements().Single(r => ((string?)r.Attribute("Type"))?.EndsWith("/settings", StringComparison.Ordinal) == true).SetAttributeValue("Target", "alternate-settings.xml"); Write("word/_rels/document.xml.rels", rels);
-                    var types = Read(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml"))); Write("[Content_Types].xml", types);
-                }
-                zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream);
+                else if (mutation == "static-relationship") { xml.Descendants(W + "docVar").Single().SetAttributeValue(W + "val", "Wrong settings graph"); }
+                if (mutation == "static-relationship")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "word/document.xml", part, "word/alternate-settings.xml", "settings", xml); }
+                else { Write(part, xml); }
                 void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var target = zip.CreateEntry(name).Open(); document.Save(target); }
             }
             await Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Path.Combine(fixtures, "expectations.json"), "variables")));
@@ -297,7 +293,6 @@ public sealed class TextDocumentVariableTests
         if (cancel) { await Assert.ThrowsAnyAsync<OperationCanceledException>(() => conversion); } else { await conversion; }
         Assert.Equal(0, budget.Current); Assert.False(output.Disposed);
     }
-
 
     [Fact]
     public async Task LargeGetterCachesStreamWithoutRetainingTheirText()

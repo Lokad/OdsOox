@@ -28,7 +28,7 @@ public sealed class SpreadsheetLinkUpdateIntentTests(SpreadsheetLinkUpdateIntent
                 sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B1").Element(S + "v")?.SetValue("14"); Write(zip, part, sheet);
             }
             else { workbook.Root?.Element(S + "workbookPr")?.SetAttributeValue("updateLinks", "always"); }
-            if (mutation == "live-workbook") { Redirect(zip, workbook); }
+            if (mutation == "live-workbook") { NativeDocumentMutation.RedirectRelatedPart(zip, "", "xl/workbook.xml", "xl/link-policy.xml", "officeDocument", workbook); }
             else { Write(zip, "xl/workbook.xml", workbook); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "links")); Assert.Empty(ContentExpectations.Check(path, expected, "other"));
@@ -37,7 +37,7 @@ public sealed class SpreadsheetLinkUpdateIntentTests(SpreadsheetLinkUpdateIntent
     [Fact]
     public Task EquivalentLiveWorkbookPassesWithTheCanonicalWorkbookStillPresent() => fixture.WithCopyAsync((path, expected) =>
     {
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update)) { Redirect(zip, SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml")); }
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update)) { NativeDocumentMutation.RedirectRelatedPart(zip, "", "xl/workbook.xml", "xl/link-policy.xml", "officeDocument", SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml")); }
         Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "links")); Assert.Empty(ContentExpectations.Check(path, expected, "other"));
     });
 
@@ -55,14 +55,5 @@ public sealed class SpreadsheetLinkUpdateIntentTests(SpreadsheetLinkUpdateIntent
         finally { File.Delete(modified); }
     });
 
-    private static void Redirect(ZipArchive zip, XDocument workbook)
-    {
-        var links = SpreadsheetConversionTests.ReadXml(zip, "_rels/.rels");
-        links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "xl/link-policy.xml");
-        Write(zip, "_rels/.rels", links); Write(zip, "xl/link-policy.xml", workbook); Write(zip, "xl/_rels/link-policy.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"));
-        var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-        var type = new XElement(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/xl/workbook.xml") ?? throw new InvalidDataException());
-        type.SetAttributeValue("PartName", "/xl/link-policy.xml"); types.Root?.Add(type); Write(zip, "[Content_Types].xml", types);
-    }
     private static void Write(ZipArchive zip, string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
 }

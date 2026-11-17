@@ -91,15 +91,10 @@ public sealed class SpreadsheetPrintIntentTests(SpreadsheetPrintIntentFixture fi
                     if (mutation == "area") { area.Value = area.Value.Replace("$C$6", "$C$5", StringComparison.Ordinal); } else { area.Attribute("localSheetId")?.Remove(); }
                 }
                 else if (mutation == "titles") { xml.Descendants(S + "definedName").Single(n => (string?)n.Attribute("name") == "_xlnm.Print_Titles").Value = "'Print O''Brien 🧮'!$2:$2"; }
-                else
-                {
-                    setup?.SetAttributeValue("scale", "86"); part = "xl/worksheets/alternate.xml";
-                    var rels = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                    rels.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/alternate.xml"); Write("xl/_rels/workbook.xml.rels", rels);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"))); Write("[Content_Types].xml", types);
-                }
-                Write(part, xml);
+                else if (mutation == "worksheet-target") { setup?.SetAttributeValue("scale", "86"); }
+                if (mutation == "worksheet-target")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/alternate.xml", "worksheet", xml); }
+                else { Write(part, xml); }
                 void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expectations, "print-layout"));

@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Xml;
 using System.Xml.Linq;
 
 namespace Lokad.OdsOox.Tests;
@@ -44,6 +45,12 @@ internal static class NativeDocumentMutation
     }
     private static string Relationships(string part)
     { var slash = part.LastIndexOf('/'); return part.Length == 0 ? "_rels/.rels" : part[..(slash + 1)] + "_rels/" + part[(slash + 1)..] + ".rels"; }
-    private static XDocument Read(ZipArchive zip, string part) => TextDocumentConversionTests.Read(zip, part);
-    private static void Write(ZipArchive zip, string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+    private static XDocument Read(ZipArchive zip, string part) => SpreadsheetConversionTests.ReadXml(zip, part);
+    private static void Write(ZipArchive zip, string part, XDocument xml)
+    {
+        zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open();
+        // Preserve carriage returns in authored text when rebinding a part.
+        using var writer = XmlWriter.Create(stream, new() { NewLineHandling = NewLineHandling.Entitize });
+        xml.Save(writer);
+    }
 }

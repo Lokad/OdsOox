@@ -33,11 +33,7 @@ public sealed class SpreadsheetAlignmentIntentTests(SpreadsheetAlignmentIntentFi
                 else { format.Element(S + "alignment")?.SetAttributeValue("horizontal", "center"); }
                 if (mutation == "styles-binding")
                 {
-                    const string replacement = "xl/alternate-styles.xml"; Write(zip, replacement, styles);
-                    var relationships = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                    relationships.Root?.Elements().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "alternate-styles.xml"); Write(zip, "xl/_rels/workbook.xml.rels", relationships);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); var original = types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/xl/styles.xml") ?? throw new InvalidDataException();
-                    var copy = new XElement(original); copy.SetAttributeValue("PartName", "/" + replacement); types.Root?.Add(copy); Write(zip, "[Content_Types].xml", types);
+                    NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/alternate-styles.xml", "styles", styles);
                 }
                 else { Write(zip, "xl/styles.xml", styles); }
             }

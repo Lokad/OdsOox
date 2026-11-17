@@ -167,13 +167,7 @@ public sealed class SpreadsheetFilterIntentTests(SpreadsheetFilterIntentFixture 
                     else
                     {
                         table.Root?.SetAttributeValue("name", "Changed"); table.Root?.SetAttributeValue("displayName", "Changed");
-                        Replace(zip, "xl/tables/live.xml", table);
-                        var rels = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/_rels/live.xml.rels"); rels.Root?.Elements().Single().SetAttributeValue("Target", "../tables/live.xml");
-                        Replace(zip, "xl/worksheets/_rels/live.xml.rels", rels);
-                        var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-                        types.Root?.Add(new XElement(XName.Get("Override", "http://schemas.openxmlformats.org/package/2006/content-types"), new XAttribute("PartName", "/xl/tables/live.xml"),
-                            new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.table+xml")));
-                        Replace(zip, "[Content_Types].xml", types);
+                        NativeDocumentMutation.RedirectRelatedPart(zip, "xl/worksheets/live.xml", "xl/tables/table1.xml", "xl/tables/live.xml", "table", table);
                     }
                     if (mutation != "table-target") { Replace(zip, "xl/tables/table1.xml", table); }
                 }

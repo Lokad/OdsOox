@@ -177,18 +177,15 @@ public sealed class PackageRdfTests
             }
             if (change is "redirect" or "equivalent" or "link")
             {
-                var main = document ? "word/_rels/document.xml.rels" : "xl/_rels/workbook.xml.rels";
-                var relationships = SpreadsheetConversionTests.ReadXml(zip, main);
-                var link = relationships.Descendants(Relations + "Relationship").Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/customXml", StringComparison.Ordinal) == true);
-                if (change == "link") { link.SetAttributeValue("Type", "urn:unrelated"); }
-                else
+                var owner = document ? "word/document.xml" : "xl/workbook.xml";
+                if (change == "link")
                 {
-                    link.SetAttributeValue("Target", "../customXml/alternate.xml");
-                    Write(zip, "customXml/alternate.xml", data);
-                    Write(zip, "customXml/_rels/alternate.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "customXml/_rels/sourcePackage.xml.rels"));
-                    AddType("sourcePackage.xml", "alternate.xml");
+                    var main = document ? "word/_rels/document.xml.rels" : "xl/_rels/workbook.xml.rels";
+                    var relationships = SpreadsheetConversionTests.ReadXml(zip, main);
+                    relationships.Descendants(Relations + "Relationship").Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/customXml", StringComparison.Ordinal) == true).SetAttributeValue("Type", "urn:unrelated");
+                    Write(zip, main, relationships);
                 }
-                Write(zip, main, relationships);
+                else { NativeDocumentMutation.RedirectRelatedPart(zip, owner, part, "customXml/alternate.xml", "customXml", data); }
             }
             else { Write(zip, part, data); }
             if (change is "schema" or "properties-binding")
@@ -199,11 +196,7 @@ public sealed class PackageRdfTests
                 if (change == "schema") { Write(zip, "customXml/sourcePackageProps.xml", properties); }
                 else
                 {
-                    var relationships = SpreadsheetConversionTests.ReadXml(zip, "customXml/_rels/sourcePackage.xml.rels");
-                    relationships.Descendants(Relations + "Relationship").Single().SetAttributeValue("Target", "alternateProps.xml");
-                    Write(zip, "customXml/_rels/sourcePackage.xml.rels", relationships);
-                    Write(zip, "customXml/alternateProps.xml", properties);
-                    AddType("sourcePackageProps.xml", "alternateProps.xml");
+                    NativeDocumentMutation.RedirectRelatedPart(zip, "customXml/sourcePackage.xml", "customXml/sourcePackageProps.xml", "customXml/alternateProps.xml", "customXmlProps", properties);
                 }
             }
             if (change == "font")
@@ -214,10 +207,6 @@ public sealed class PackageRdfTests
             }
             if (change is "live-styles" or "equivalent-styles")
             {
-                var relationships = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                relationships.Descendants(Relations + "Relationship").Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true)
-                    .SetAttributeValue("Target", "alternateStyles.xml");
-                Write(zip, "xl/_rels/workbook.xml.rels", relationships);
                 var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
                 if (change == "live-styles") { RemoveBold(styles); }
                 else
@@ -226,12 +215,7 @@ public sealed class PackageRdfTests
                     RemoveBold(unused);
                     Write(zip, "xl/styles.xml", unused);
                 }
-                Write(zip, "xl/alternateStyles.xml", styles);
-                var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-                var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/xl/styles.xml") ?? throw new InvalidDataException());
-                declaration.SetAttributeValue("PartName", "/xl/alternateStyles.xml");
-                types.Root?.Add(declaration);
-                Write(zip, "[Content_Types].xml", types);
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/alternateStyles.xml", "styles", styles);
             }
             if (change is "equivalent-run-style" or "run-style-content")
             {
@@ -249,14 +233,7 @@ public sealed class PackageRdfTests
                 Write(zip, "word/document.xml", documentXml);
                 Write(zip, "word/styles.xml", styles);
             }
-            void AddType(string original, string added)
-            {
-                var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-                var declaration = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/customXml/" + original) ?? throw new InvalidDataException());
-                declaration.SetAttributeValue("PartName", "/customXml/" + added);
-                types.Root?.Add(declaration);
-                Write(zip, "[Content_Types].xml", types);
-            }
+
             static void RemoveBold(XDocument styles)
             {
                 var styleNamespace = styles.Root?.Name.Namespace ?? throw new InvalidDataException();

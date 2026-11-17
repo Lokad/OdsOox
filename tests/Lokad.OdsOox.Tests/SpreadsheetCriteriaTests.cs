@@ -175,17 +175,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
         {
             var worksheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
             Assert.IsType<XElement>(worksheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "D2").Element(S + "f")).Value = "SUMPRODUCT(2+0*$A$1:$A$18)";
-            Write(zip, "xl/worksheets/live.xml", worksheet);
-            var relationships = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-            relationships.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml")
-                .SetAttributeValue("Target", "worksheets/live.xml");
-            Write(zip, "xl/_rels/workbook.xml.rels", relationships);
-            var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-            var declaration = Assert.IsType<XElement>(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/xl/worksheets/sheet1.xml"));
-            var copy = new XElement(declaration);
-            copy.SetAttributeValue("PartName", "/xl/worksheets/live.xml");
-            types.Root?.Add(copy);
-            Write(zip, "[Content_Types].xml", types);
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/live.xml", "worksheet", worksheet);
         }
         Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "criteria")));
     }

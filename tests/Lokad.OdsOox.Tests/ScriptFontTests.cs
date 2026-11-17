@@ -133,7 +133,7 @@ public sealed class ScriptFontTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync("script-fonts.odt.xml");
         using var output = Copy(fixture.Output);
-        Relocate(output, "styles.xml", "active-styles.xml", "styles");
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles");
         foreach (var part in new[] { "word/document.xml", "word/active-styles.xml" })
         { Change(output, part, xml => { foreach (var font in xml.Descendants(W + "rFonts")) { font.Attribute(W + "eastAsia")?.Remove(); } }); }
         await Inspect(output.ToArray(), path => Assert.Contains("A run's live font name differs.", ContentExpectations.CheckNative(path, Expectations, "script-fonts")));
@@ -152,7 +152,7 @@ public sealed class ScriptFontTests
         });
         Change(output, "word/styles.xml", xml => xml.Root?.Add(new XElement(W + "style", new XAttribute(W + "type", "character"), new XAttribute(W + "styleId", "ScriptControl"),
             new XElement(W + "name", new XAttribute(W + "val", "Script control")), new XElement(W + "rPr", new XElement(W + "rFonts", new XAttribute(W + "eastAsia", "Arial"))))));
-        Relocate(output, "styles.xml", "active-styles.xml", "styles");
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles");
         await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "script-fonts")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Attribute(W + "styleId") == "ScriptControl").Descendants(W + "rFonts").Single().SetAttributeValue(W + "eastAsia", "Papyrus"));
         await Inspect(output.ToArray(), path => Assert.NotEmpty(ContentExpectations.CheckNative(path, Expectations, "script-fonts")));
@@ -311,16 +311,7 @@ public sealed class ScriptFontTests
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
     private static void Change(MemoryStream input, string part, Action<XDocument> change)
     { using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } input.Position = 0; }
-    private static void Relocate(MemoryStream output, string original, string active, string kind)
-    {
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-        {
-            Write(zip, "word/" + active, Read(zip, "word/" + original));
-            var types = Read(zip, "[Content_Types].xml"); var type = new XElement(types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/" + original) ?? throw new InvalidDataException());
-            type.SetAttributeValue("PartName", "/word/" + active); types.Root?.Add(type); Write(zip, "[Content_Types].xml", types);
-        }
-        Change(output, "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true).SetAttributeValue("Target", active));
-    }
+
     private static async Task Inspect(byte[] bytes, Action<string> inspect)
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");

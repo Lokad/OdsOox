@@ -43,14 +43,11 @@ public sealed class SpreadsheetFileSharingIntentTests(SpreadsheetFileSharingInte
                 case "invented-strong-verifier": sharing.SetAttributeValue("algorithmName", "SHA-512"); sharing.SetAttributeValue("hashValue", "AQID"); break;
                 case "live-workbook":
                     sharing.SetAttributeValue("readOnlyRecommended", "0");
-                    Write("xl/alternate-workbook.xml", workbook); Write("xl/_rels/alternate-workbook.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"));
-                    var links = SpreadsheetConversionTests.ReadXml(zip, "_rels/.rels");
-                    links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "xl/alternate-workbook.xml"); Write("_rels/.rels", links);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/xl/alternate-workbook.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"))); Write("[Content_Types].xml", types);
-                    workbook = SpreadsheetConversionTests.ReadXml(zip, part); break;
+                    break;
             }
-            Write(part, workbook);
+            if (mutation == "live-workbook")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "", part, "xl/alternate-workbook.xml", "officeDocument", workbook); }
+            else { Write(part, workbook); }
             void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "file-sharing"));

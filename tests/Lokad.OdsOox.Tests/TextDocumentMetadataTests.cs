@@ -61,15 +61,10 @@ public sealed class TextDocumentMetadataTests
                 else if (mutation == "cache") { xml.Descendants(W + "t").First(t => t.Value.Contains("Governed", StringComparison.Ordinal)).Value = "changed title"; }
                 else if (mutation == "lock") { xml.Descendants(W + "fldChar").First(f => (string?)f.Attribute(W + "fldLock") == "1").SetAttributeValue(W + "fldLock", "0"); }
                 else if (mutation == "link") { xml.Root?.Elements().Single(r => ((string?)r.Attribute("Type"))?.EndsWith("/hyperlink", StringComparison.Ordinal) == true).SetAttributeValue("Target", "https://example.invalid/changed"); }
-                else
-                {
-                    xml.Root?.Element(dc + "title")?.SetValue("wrong graph destination"); part = "docProps/alternate.xml";
-                    var relationships = Read(zip, "_rels/.rels"); var target = relationships.Root?.Elements().Single(r => ((string?)r.Attribute("Type"))?.EndsWith("/core-properties", StringComparison.Ordinal) == true);
-                    target?.SetAttributeValue("Target", part); Write("_rels/.rels", relationships);
-                    var types = Read(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-package.core-properties+xml"))); Write("[Content_Types].xml", types);
-                }
-                Write(part, xml);
+                else if (mutation == "relationship") { xml.Root?.Element(dc + "title")?.SetValue("wrong graph destination"); }
+                if (mutation == "relationship")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "", part, "docProps/alternate.xml", "core-properties", xml); }
+                else { Write(part, xml); }
                 void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
             }
             await Inspect(bytes.ToArray(), path => Assert.NotEmpty(ContentExpectations.Check(path, Path.Combine(fixtures, "expectations.json"), "metadata")));

@@ -73,22 +73,15 @@ public sealed class SpreadsheetViewIntentTests(SpreadsheetViewIntentFixture fixt
                     case "active-pane": pane?.SetAttributeValue("activePane", "topRight"); break;
                     case "cursor": selection.SetAttributeValue("activeCell", "I11"); selection.SetAttributeValue("sqref", "I11"); break;
                     case "selection": selection.SetAttributeValue("sqref", "I10:I11"); break;
-                    case "workbook-target":
-                        var alternate = XDocument.Parse(workbook.ToString()); alternate.Descendants(S + "workbookView").First().SetAttributeValue("activeTab", "0");
-                        Write("xl/view-workbook.xml", alternate); Write("xl/_rels/view-workbook.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"));
-                        var root = SpreadsheetConversionTests.ReadXml(zip, "_rels/.rels"); root.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "xl/view-workbook.xml"); Write("_rels/.rels", root);
-                        var content = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace contentNs = "http://schemas.openxmlformats.org/package/2006/content-types";
-                        content.Root?.Add(new XElement(contentNs + "Override", new XAttribute("PartName", "/xl/view-workbook.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"))); Write("[Content_Types].xml", content); break;
-                    default:
-                        view.SetAttributeValue("zoomScale", "151"); part = "xl/worksheets/view-alternate.xml";
-                        var relationships = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                        relationships.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/view-alternate.xml");
-                        Write("xl/_rels/workbook.xml.rels", relationships);
-                        XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types"; var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-                        types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml")));
-                        Write("[Content_Types].xml", types); break;
+                    case "workbook-target": workbook.Descendants(S + "workbookView").First().SetAttributeValue("activeTab", "0"); break;
+                    case "worksheet-target": view.SetAttributeValue("zoomScale", "151"); break;
                 }
-                Write(part, document); Write("xl/workbook.xml", workbook);
+                if (mutation == "worksheet-target")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/view-alternate.xml", "worksheet", document); }
+                else { Write(part, document); }
+                if (mutation == "workbook-target")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, "", "xl/workbook.xml", "xl/view-workbook.xml", "officeDocument", workbook); }
+                else { Write("xl/workbook.xml", workbook); }
                 void Write(string name, XDocument xml) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); xml.Save(stream); }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expectations, "views"));

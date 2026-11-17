@@ -57,12 +57,12 @@ public sealed class TextDocumentIndexIntentTests(TextDocumentIndexIntentFixture 
                     case "name": doc.Descendants(W + "bookmarkStart").First(b => (string?)b.Attribute(W + "name") == "Contents").SetAttributeValue(W + "name", "Changed"); break;
                     case "live-target":
                         var live = new XDocument(doc); live.Descendants(W + "instrText").First().Value = " TOC \\o \"1-3\" \\u \\h ";
-                        MakeLive(zip, live); break;
+                        NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/live.xml", "officeDocument", live); break;
                     case "bold": doc.Descendants(W + "t").Single(t => t.Value == "Cached details").Parent?.Element(W + "rPr")?.Element(W + "b")?.SetAttributeValue(W + "val", "0"); break;
                     case "color": doc.Descendants(W + "t").Single(t => t.Value == "Cached details").Parent?.Element(W + "rPr")?.Element(W + "color")?.SetAttributeValue(W + "val", "FF0000"); break;
                     case "live-color":
                         var colored = new XDocument(doc); colored.Descendants(W + "t").Single(t => t.Value == "Cached details").Parent?.Element(W + "rPr")?.Element(W + "color")?.SetAttributeValue(W + "val", "FF0000");
-                        MakeLive(zip, colored); break;
+                        NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/live.xml", "officeDocument", colored); break;
                 }
                 Replace(zip, "word/document.xml", doc);
             }
@@ -98,7 +98,7 @@ public sealed class TextDocumentIndexIntentTests(TextDocumentIndexIntentFixture 
                         new XElement(W + "name", new XAttribute(W + "val", "Native heading")), new XElement(W + "pPr", levelProperty)));
                     heading?.AddFirst(new XElement(W + "pStyle", new XAttribute(W + "val", "NativeHeading"))); Replace(zip, "word/styles.xml", styles);
                 }
-                MakeLive(zip, doc);
+                NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/live.xml", "officeDocument", doc);
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expectations, "indexes"));
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -110,16 +110,6 @@ public sealed class TextDocumentIndexIntentTests(TextDocumentIndexIntentFixture 
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Contains("Bold document run differs.", ContentExpectations.Check(path, expectations, "indexes"));
         });
-    }
-
-    private static void MakeLive(ZipArchive zip, XDocument document)
-    {
-        XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships"; XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
-        Replace(zip, "word/live.xml", document); Replace(zip, "word/_rels/live.xml.rels", Read(zip, "word/_rels/document.xml.rels"));
-        var rels = Read(zip, "_rels/.rels"); rels.Descendants(p + "Relationship").Single(r => ((string?)r.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "word/live.xml");
-        Replace(zip, "_rels/.rels", rels); var types = Read(zip, "[Content_Types].xml");
-        types.Root?.Add(new XElement(c + "Override", new XAttribute("PartName", "/word/live.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")));
-        Replace(zip, "[Content_Types].xml", types);
     }
 
     [Fact]

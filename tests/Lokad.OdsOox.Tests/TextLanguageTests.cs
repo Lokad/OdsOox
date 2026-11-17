@@ -146,7 +146,7 @@ public sealed class TextLanguageTests
         });
         Change(output, "word/styles.xml", xml => xml.Root?.Add(new XElement(W + "style", new XAttribute(W + "type", "character"), new XAttribute(W + "styleId", "LocaleControl"),
             new XElement(W + "name", new XAttribute(W + "val", "Locale control")), new XElement(W + "rPr", new XElement(W + "lang", new XAttribute(W + "val", "fr-CA"))))));
-        RelocateStyles(output);
+        NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles");
         await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "languages")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Attribute(W + "styleId") == "LocaleControl").Descendants(W + "lang").Single().SetAttributeValue(W + "val", "es-ES"));
         await Inspect(output.ToArray(), path => Assert.NotEmpty(ContentExpectations.CheckNative(path, Expectations, "languages")));
@@ -163,11 +163,8 @@ public sealed class TextLanguageTests
         {
             var document = Read(zip, "word/document.xml");
             if (mutateTail) { document.Descendants(W + "t").Single(text => text.Value == "Unchanged tail.").Value = "Changed tail."; }
-            Write(zip, "word/active.xml", document);
-            Write(zip, "word/_rels/active.xml.rels", Read(zip, "word/_rels/document.xml.rels"));
-            AddContentType(zip, "/word/document.xml", "/word/active.xml");
+            NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/active.xml", "officeDocument", document);
         }
-        Change(output, "_rels/.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "word/active.xml"));
         await Inspect(output.ToArray(), path =>
         {
             var errors = ContentExpectations.CheckNative(path, Expectations, "languages");
@@ -277,18 +274,7 @@ public sealed class TextLanguageTests
     { using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true)) { var xml = Read(zip, part); change(xml); Write(zip, part, xml); } input.Position = 0; }
     private static void Write(ZipArchive zip, string part, XDocument xml)
     { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
-    private static void AddContentType(ZipArchive zip, string original, string added)
-    {
-        var types = Read(zip, "[Content_Types].xml");
-        var source = types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == original) ?? throw new InvalidDataException();
-        var copy = new XElement(source); copy.SetAttributeValue("PartName", added); types.Root?.Add(copy); Write(zip, "[Content_Types].xml", types);
-    }
-    private static void RelocateStyles(MemoryStream output)
-    {
-        using (var zip = new ZipArchive(output, ZipArchiveMode.Update, true))
-        { Write(zip, "word/active-styles.xml", Read(zip, "word/styles.xml")); AddContentType(zip, "/word/styles.xml", "/word/active-styles.xml"); }
-        Change(output, "word/_rels/document.xml.rels", xml => xml.Descendants().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "active-styles.xml"));
-    }
+
     private static async Task Inspect(byte[] bytes, Action<string> inspect)
     {
         var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");

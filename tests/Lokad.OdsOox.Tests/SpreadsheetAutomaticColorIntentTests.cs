@@ -100,9 +100,8 @@ public sealed class SpreadsheetAutomaticColorIntentTests(SpreadsheetAutomaticCol
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
-            var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml"); Write(zip, "xl/live-styles.xml", styles);
-            var links = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"); links.Root?.Elements().Single(link => ((string?)link.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "live-styles.xml"); Write(zip, "xl/_rels/workbook.xml.rels", links);
-            var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); var entry = types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/xl/styles.xml") ?? throw new InvalidDataException(); var other = new XElement(entry); other.SetAttributeValue("PartName", "/xl/live-styles.xml"); entry.AddAfterSelf(other); Write(zip, "[Content_Types].xml", types);
+            var styles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/live-styles.xml", "styles", styles);
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "colors"));
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))

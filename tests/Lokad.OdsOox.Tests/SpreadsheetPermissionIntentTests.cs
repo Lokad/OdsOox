@@ -39,12 +39,7 @@ public sealed class SpreadsheetPermissionIntentTests(SpreadsheetPermissionIntent
             if (mutation == "defaults") { foreach (var name in PermissionNames) { protection.Attribute(name)?.Remove(); } }
             else if (mutation == "live-binding")
             {
-                var links = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                links.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/permission-shadow.xml"); Write("xl/_rels/workbook.xml.rels", links);
-                var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/xl/worksheets/permission-shadow.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"))); Write("[Content_Types].xml", types);
-                protection.SetAttributeValue("autoFilter", "1"); Write("xl/worksheets/permission-shadow.xml", sheet);
-                sheet = SpreadsheetConversionTests.ReadXml(zip, part);
+                protection.SetAttributeValue("autoFilter", "1");
             }
             else
             {
@@ -52,7 +47,9 @@ public sealed class SpreadsheetPermissionIntentTests(SpreadsheetPermissionIntent
                 var value = (string?)protection.Attribute(mutation) ?? fallback;
                 protection.SetAttributeValue(mutation, value == "1" ? "0" : "1");
             }
-            Write(part, sheet);
+            if (mutation == "live-binding")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/permission-shadow.xml", "worksheet", sheet); }
+            else { Write(part, sheet); }
             void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "mixed"));

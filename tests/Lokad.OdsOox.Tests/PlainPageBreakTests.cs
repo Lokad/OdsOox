@@ -80,11 +80,9 @@ public sealed class PlainPageBreakTests
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                const string alternate = "word/alternate.xml"; var document = TextDocumentConversionTests.Read(zip, "word/document.xml"); foreach (var size in document.Descendants(W + "pgSz")) { size.SetAttributeValue(W + "w", "12960"); } Write(alternate, document);
-                var links = TextDocumentConversionTests.Read(zip, "_rels/.rels"); links.Root?.Elements().Single(node => ((string?)node.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", alternate); Write("_rels/.rels", links);
-                Write("word/_rels/alternate.xml.rels", TextDocumentConversionTests.Read(zip, "word/_rels/document.xml.rels"));
-                var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml"); var original = types.Root?.Elements().Single(node => (string?)node.Attribute("PartName") == "/word/document.xml") ?? throw new InvalidDataException(); var copy = new XElement(original); copy.SetAttributeValue("PartName", "/" + alternate); types.Root?.Add(copy); Write("[Content_Types].xml", types);
-                void Write(string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
+                var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+                foreach (var size in document.Descendants(W + "pgSz")) { size.SetAttributeValue(W + "w", "12960"); }
+                NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/alternate.xml", "officeDocument", document);
             }
             Assert.Empty(TargetValidation.Validate(path)); var sections = DocumentSections.Read(path); Assert.NotEmpty(sections); Assert.All(sections, section => Assert.Equal(12960, section.Width));
         });

@@ -70,16 +70,13 @@ public sealed class SpreadsheetProtectionIntentTests(SpreadsheetProtectionIntent
                     Write("xl/_rels/workbook.xml.rels", links); break;
                 case "styles-target":
                     Format("C1").Element(S + "protection")?.SetAttributeValue("hidden", "0");
-                    Write("xl/protection-styles.xml", styles);
-                    var relationships = Read(zip, "xl/_rels/workbook.xml.rels");
-                    relationships.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/styles", StringComparison.Ordinal) == true).SetAttributeValue("Target", "protection-styles.xml");
-                    Write("xl/_rels/workbook.xml.rels", relationships);
-                    var types = Read(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/xl/protection-styles.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"))); Write("[Content_Types].xml", types);
-                    styles = Read(zip, "xl/styles.xml"); break;
+                    break;
                 default: protection.SetAttributeValue(mutation, "0"); break;
             }
-            Write(part, sheet); Write("xl/styles.xml", styles);
+            Write(part, sheet);
+            if (mutation == "styles-target")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/styles.xml", "xl/protection-styles.xml", "styles", styles); }
+            else { Write("xl/styles.xml", styles); }
             void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "protected"));

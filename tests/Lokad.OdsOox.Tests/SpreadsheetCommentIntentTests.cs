@@ -50,24 +50,14 @@ public sealed class SpreadsheetCommentIntentTests(SpreadsheetCommentIntentFixtur
                     case "vml-cell": shape.Descendants(x + "Column").Single().Value = "3"; break;
                     case "empty-note": notes.Descendants(s + "comment").Last().Remove(); vml.Descendants(v + "shape").Last().Remove(); break;
                     case "note-target":
-                        first.Descendants(s + "t").First().Value = "Changed"; Alternate("xl/comments1.xml", "xl/alternate-comments.xml", notes, "comments"); break;
+                        first.Descendants(s + "t").First().Value = "Changed"; NativeDocumentMutation.RedirectRelatedPart(zip, "xl/worksheets/sheet1.xml", "xl/comments1.xml", "xl/alternate-comments.xml", "comments", notes); break;
                     default:
                         shape.SetAttributeValue("style", ((string?)shape.Attribute("style"))?.Replace("width:144pt", "width:145pt", StringComparison.Ordinal));
-                        Alternate("xl/drawings/notes1.vml", "xl/drawings/alternate.vml", vml, "vmlDrawing"); break;
+                        NativeDocumentMutation.RedirectRelatedPart(zip, "xl/worksheets/sheet1.xml", "xl/drawings/notes1.vml", "xl/drawings/alternate.vml", "vmlDrawing", vml); break;
                 }
                 if (mutation != "note-target") { Write("xl/comments1.xml", notes); }
                 if (mutation != "vml-target") { Write("xl/drawings/notes1.vml", vml); }
 
-                void Alternate(string original, string alternate, XDocument doc, string kind)
-                {
-                    XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships"; XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    var links = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/_rels/sheet1.xml.rels");
-                    links.Root?.Elements(p + "Relationship").Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/" + kind, StringComparison.Ordinal) == true).SetAttributeValue("Target", "../" + alternate["xl/".Length..]);
-                    Write("xl/worksheets/_rels/sheet1.xml.rels", links);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-                    var mime = types.Root?.Elements(c + "Override").Single(e => (string?)e.Attribute("PartName") == "/" + original).Attribute("ContentType")?.Value ?? "";
-                    types.Root?.Add(new XElement(c + "Override", new XAttribute("PartName", "/" + alternate), new XAttribute("ContentType", mime))); Write("[Content_Types].xml", types); Write(alternate, doc);
-                }
                 void Write(string name, XDocument doc) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); doc.Save(stream); }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expectations, "comments"));

@@ -36,9 +36,9 @@ public sealed class SpreadsheetCodeNameIntentTests(SpreadsheetCodeNameIntentFixt
             else if (mutation == "workbook-missing") { workbook.Root?.Element(S + "workbookPr")?.Attribute("codeName")?.Remove(); }
             else if (mutation is "workbook-wrong" or "live-workbook") { workbook.Root?.Element(S + "workbookPr")?.SetAttributeValue("codeName", "WrongBook"); }
             else if (mutation == "cache") { sheet.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == "B1").Element(S + "v")?.SetValue("14"); }
-            if (mutation == "live-sheet") { RedirectSheet(zip, sheet); }
+            if (mutation == "live-sheet") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/code-name.xml", "worksheet", sheet); }
             else { Write(zip, "xl/worksheets/sheet1.xml", sheet); }
-            if (mutation == "live-workbook") { RedirectWorkbook(zip, workbook); }
+            if (mutation == "live-workbook") { NativeDocumentMutation.RedirectRelatedPart(zip, "", "xl/workbook.xml", "xl/code-name.xml", "officeDocument", workbook); }
             else { Write(zip, "xl/workbook.xml", workbook); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "orders"));
@@ -66,31 +66,12 @@ public sealed class SpreadsheetCodeNameIntentTests(SpreadsheetCodeNameIntentFixt
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
-            RedirectSheet(zip, SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml"));
-            RedirectWorkbook(zip, SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml"));
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/code-name.xml", "worksheet", SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml"));
+            NativeDocumentMutation.RedirectRelatedPart(zip, "", "xl/workbook.xml", "xl/code-name.xml", "officeDocument", SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml"));
         }
         Assert.Empty(TargetValidation.Validate(path));
         foreach (var intent in new[] { "orders", "archive", "empty", "unbound" }) { Assert.Empty(ContentExpectations.Check(path, expected, intent)); }
     });
 
-    private static void RedirectSheet(ZipArchive zip, XDocument sheet)
-    {
-        const string part = "xl/_rels/workbook.xml.rels"; var links = SpreadsheetConversionTests.ReadXml(zip, part);
-        links.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/code-name.xml");
-        Write(zip, part, links); Write(zip, "xl/worksheets/code-name.xml", sheet); AddType(zip, "/xl/worksheets/sheet1.xml", "/xl/worksheets/code-name.xml");
-    }
-    private static void RedirectWorkbook(ZipArchive zip, XDocument workbook)
-    {
-        const string part = "_rels/.rels"; var links = SpreadsheetConversionTests.ReadXml(zip, part);
-        links.Root?.Elements().Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "xl/code-name.xml");
-        Write(zip, part, links); Write(zip, "xl/code-name.xml", workbook); Write(zip, "xl/_rels/code-name.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"));
-        AddType(zip, "/xl/workbook.xml", "/xl/code-name.xml");
-    }
-    private static void AddType(ZipArchive zip, string original, string replacement)
-    {
-        const string part = "[Content_Types].xml"; var types = SpreadsheetConversionTests.ReadXml(zip, part);
-        var type = new XElement(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == original) ?? throw new InvalidDataException());
-        type.SetAttributeValue("PartName", replacement); types.Root?.Add(type); Write(zip, part, types);
-    }
     private static void Write(ZipArchive zip, string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
 }

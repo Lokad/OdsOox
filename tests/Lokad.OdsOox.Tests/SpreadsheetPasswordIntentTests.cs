@@ -37,16 +37,11 @@ public sealed class SpreadsheetPasswordIntentTests(SpreadsheetPasswordIntentFixt
                 case "reversed": protection.SetAttributeValue("password", "A7DA"); break;
                 case "strong": protection.SetAttributeValue("algorithmName", "SHA-512"); protection.SetAttributeValue("hashValue", "AQID"); break;
                 case "disabled": protection.SetAttributeValue("sheet", "0"); break;
-                case "worksheet-binding":
-                    Write("xl/worksheets/password-shadow.xml", sheet);
-                    var links = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-                    links.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/password-shadow.xml"); Write("xl/_rels/workbook.xml.rels", links);
-                    var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); XNamespace ct = "http://schemas.openxmlformats.org/package/2006/content-types";
-                    types.Root?.Add(new XElement(ct + "Override", new XAttribute("PartName", "/xl/worksheets/password-shadow.xml"), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"))); Write("[Content_Types].xml", types);
-                    protection.SetAttributeValue("password", "DAA6"); Write("xl/worksheets/password-shadow.xml", sheet);
-                    sheet = SpreadsheetConversionTests.ReadXml(zip, part); break;
+                case "worksheet-binding": protection.SetAttributeValue("password", "DAA6"); break;
             }
-            Write(part, sheet);
+            if (mutation == "worksheet-binding")
+            { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/password-shadow.xml", "worksheet", sheet); }
+            else { Write(part, sheet); }
             void Write(string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "secret"));

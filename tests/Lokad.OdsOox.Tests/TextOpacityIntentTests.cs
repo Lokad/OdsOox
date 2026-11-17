@@ -104,9 +104,8 @@ public sealed class TextOpacityIntentTests(TextOpacityIntentFixture fixture) : I
         using var stream = new MemoryStream(); stream.Write(fixture.CopyOutput()); NativeDocumentMutation.Redirect(stream, "document.xml", "live-document.xml", "officeDocument");
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true))
         {
-            const string header = "word/live-header.xml"; var xml = TextDocumentConversionTests.Read(zip, "word/header1.xml"); xml.Descendants(W14 + "alpha").Single().SetAttributeValue(W14 + "val", "25000"); Write(zip, header, xml);
-            const string relationships = "word/_rels/live-document.xml.rels"; var links = TextDocumentConversionTests.Read(zip, relationships); links.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "header1.xml").SetAttributeValue("Target", "live-header.xml"); Write(zip, relationships, links);
-            var types = TextDocumentConversionTests.Read(zip, "[Content_Types].xml"); var definition = new XElement(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/word/header1.xml") ?? throw new InvalidDataException()); definition.SetAttributeValue("PartName", "/" + header); types.Root?.Add(definition); Write(zip, "[Content_Types].xml", types);
+            var xml = TextDocumentConversionTests.Read(zip, "word/header1.xml"); xml.Descendants(W14 + "alpha").Single().SetAttributeValue(W14 + "val", "25000");
+            NativeDocumentMutation.RedirectRelatedPart(zip, "word/live-document.xml", "word/header1.xml", "word/live-header.xml", "header", xml);
         }
         var expected = Path.Combine(AppContext.BaseDirectory, "fixtures/features/text-opacity-expectations.json");
         await DocumentOutputAssertions.Inspect(stream.ToArray(), path => { Assert.NotEmpty(ContentExpectations.Check(path, expected, "header")); Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "opacity")); });

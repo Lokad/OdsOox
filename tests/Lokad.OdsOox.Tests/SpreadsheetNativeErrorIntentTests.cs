@@ -33,7 +33,7 @@ public sealed class SpreadsheetNativeErrorIntentTests(SpreadsheetNativeErrorInte
                 case "operand": cell.Element(S + "f")?.SetValue("IFERROR(B1,41)"); break;
                 case "stale-cache": cell.Element(S + "v")?.SetValue("#DIV/0!"); break;
             }
-            if (mutation == "live-worksheet") { Redirect(zip, sheet); }
+            if (mutation == "live-worksheet") { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/errors.xml", "worksheet", sheet); }
             else { Write(zip, "xl/worksheets/sheet1.xml", sheet); }
         }
         Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "errors")); Assert.Empty(ContentExpectations.Check(path, expected, "other"));
@@ -42,7 +42,7 @@ public sealed class SpreadsheetNativeErrorIntentTests(SpreadsheetNativeErrorInte
     [Fact]
     public Task AnEquivalentLiveWorksheetPassesWithTheOldPartStillPresent() => fixture.WithCopyAsync((path, expected) =>
     {
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update)) { Redirect(zip, SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml")); }
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update)) { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/errors.xml", "worksheet", SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml")); }
         Assert.Empty(TargetValidation.Validate(path)); Assert.Empty(ContentExpectations.Check(path, expected, "errors"));
     });
 
@@ -59,14 +59,5 @@ public sealed class SpreadsheetNativeErrorIntentTests(SpreadsheetNativeErrorInte
         Assert.NotEmpty(ContentExpectations.Check(path, expected, "errors"));
     });
 
-    private static void Redirect(ZipArchive zip, XDocument sheet)
-    {
-        const string part = "xl/_rels/workbook.xml.rels"; var links = SpreadsheetConversionTests.ReadXml(zip, part);
-        links.Root?.Elements().Single(e => (string?)e.Attribute("Target") == "worksheets/sheet1.xml").SetAttributeValue("Target", "worksheets/errors.xml");
-        Write(zip, part, links); Write(zip, "xl/worksheets/errors.xml", sheet);
-        var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-        var type = new XElement(types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/xl/worksheets/sheet1.xml") ?? throw new InvalidDataException());
-        type.SetAttributeValue("PartName", "/xl/worksheets/errors.xml"); types.Root?.Add(type); Write(zip, "[Content_Types].xml", types);
-    }
     private static void Write(ZipArchive zip, string name, XDocument document) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); document.Save(stream); }
 }

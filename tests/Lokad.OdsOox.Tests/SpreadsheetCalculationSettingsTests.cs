@@ -79,18 +79,10 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
         using var stream = new MemoryStream(); stream.Write(fixture.Output);
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true))
         {
-            XNamespace p = "http://schemas.openxmlformats.org/package/2006/relationships";
-            XNamespace c = "http://schemas.openxmlformats.org/package/2006/content-types";
             var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
             var formula = sheet.Descendants(S + "c").Single(e => (string?)e.Attribute("r") == "C4").Element(S + "f") ?? throw new InvalidDataException();
             formula.Value = formula.Value.Replace("red", "blue", StringComparison.Ordinal);
-            Write(zip, "xl/worksheets/live.xml", sheet);
-            var rels = SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels");
-            rels.Descendants(p + "Relationship").Single(e => ((string?)e.Attribute("Type"))?.EndsWith("/worksheet", StringComparison.Ordinal) == true).SetAttributeValue("Target", "worksheets/live.xml");
-            Write(zip, "xl/_rels/workbook.xml.rels", rels);
-            var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-            var original = types.Descendants(c + "Override").Single(e => (string?)e.Attribute("PartName") == "/xl/worksheets/sheet1.xml");
-            var live = new XElement(original); live.SetAttributeValue("PartName", "/xl/worksheets/live.xml"); types.Root?.Add(live); Write(zip, "[Content_Types].xml", types);
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", "xl/worksheets/sheet1.xml", "xl/worksheets/live.xml", "worksheet", sheet);
         }
         await SpreadsheetOutputAssertions.Inspect(stream.ToArray(), path =>
         { Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, Expectations, "calculations")); Assert.Empty(ContentExpectations.Check(path, Expectations, "content")); });

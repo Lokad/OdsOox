@@ -48,18 +48,7 @@ public sealed class SpreadsheetConfigurationTests
             }
             if (mutation is "live-workbook" or "equivalent-workbook")
             {
-                XNamespace relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
-                var root = SpreadsheetConversionTests.ReadXml(zip, "_rels/.rels");
-                root.Descendants(relationships + "Relationship").Single(link => ((string?)link.Attribute("Type"))?.EndsWith("/officeDocument", StringComparison.Ordinal) == true).SetAttributeValue("Target", "xl/alternate.xml");
-                Write("_rels/.rels", root);
-                Write("xl/alternate.xml", workbook);
-                Write("xl/_rels/alternate.xml.rels", SpreadsheetConversionTests.ReadXml(zip, "xl/_rels/workbook.xml.rels"));
-                var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-                XNamespace contentTypes = "http://schemas.openxmlformats.org/package/2006/content-types";
-                var type = new XElement(types.Descendants(contentTypes + "Override").Single(value => (string?)value.Attribute("PartName") == "/xl/workbook.xml"));
-                type.SetAttributeValue("PartName", "/xl/alternate.xml");
-                types.Root?.Add(type);
-                Write("[Content_Types].xml", types);
+                NativeDocumentMutation.RedirectRelatedPart(zip, "", "xl/workbook.xml", "xl/alternate.xml", "officeDocument", workbook);
             }
             else { Write("xl/workbook.xml", workbook); }
             void Write(string part, XDocument xml)

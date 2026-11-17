@@ -175,12 +175,11 @@ public sealed class ThemePaletteTests(ThemePaletteFixture fixture) : IClassFixtu
                         Links().Root?.Elements().Single(e => (string?)e.Attribute("Id") == "rIdTheme").SetAttributeValue("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml"); SaveLinks(); break;
                     case "content-type":
                         var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); types.Root?.Elements().Single(e => (string?)e.Attribute("PartName") == "/" + part).SetAttributeValue("ContentType", "application/xml"); Write(zip, "[Content_Types].xml", types); break;
-                    default:
-                        part = folder + "/theme/active.xml"; palette.Descendants(A + "srgbClr").First().SetAttributeValue("val", "EE00AA");
-                        Links().Root?.Elements().Single(e => (string?)e.Attribute("Id") == "rIdTheme").SetAttributeValue("Target", "theme/active.xml"); SaveLinks();
-                        var ct = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml"); ct.Root?.Add(new XElement(ct.Root.Name.Namespace + "Override", new XAttribute("PartName", "/" + part), new XAttribute("ContentType", "application/vnd.openxmlformats-officedocument.theme+xml"))); Write(zip, "[Content_Types].xml", ct); break;
+                    case "live-part": palette.Descendants(A + "srgbClr").First().SetAttributeValue("val", "EE00AA"); break;
                 }
-                Write(zip, part, xml);
+                if (mutation == "live-part")
+                { NativeDocumentMutation.RedirectRelatedPart(zip, folder + (document ? "/document.xml" : "/workbook.xml"), part, folder + "/theme/active.xml", "theme", xml); }
+                else { Write(zip, part, xml); }
                 XDocument Links() => links ??= SpreadsheetConversionTests.ReadXml(zip, folder + "/_rels/" + (document ? "document" : "workbook") + ".xml.rels");
                 void SaveLinks() => Write(zip, folder + "/_rels/" + (document ? "document" : "workbook") + ".xml.rels", Links());
             }

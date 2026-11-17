@@ -56,9 +56,9 @@ public sealed class SpreadsheetMetadataTests(SpreadsheetMetadataFixture fixture)
             {
                 xml.Root?.Element(Dc + "title")?.SetValue("Wrong live property part");
                 part = "docProps/live.xml";
-                MoveCore(zip, part);
+                MoveCore(zip, part, xml);
             }
-            Write(zip, part, xml);
+            if (mutation != "live-property") { Write(zip, part, xml); }
         }
         Inspect(bytes.ToArray(), path => AssertIntent(path, false));
     }
@@ -71,8 +71,7 @@ public sealed class SpreadsheetMetadataTests(SpreadsheetMetadataFixture fixture)
         using (var zip = new ZipArchive(bytes, ZipArchiveMode.Update, true))
         {
             var core = SpreadsheetConversionTests.ReadXml(zip, "docProps/core.xml");
-            MoveCore(zip, "docProps/live.xml");
-            Write(zip, "docProps/live.xml", core);
+            MoveCore(zip, "docProps/live.xml", core);
         }
         Inspect(bytes.ToArray(), path => AssertIntent(path, true));
     }
@@ -261,17 +260,13 @@ public sealed class SpreadsheetMetadataTests(SpreadsheetMetadataFixture fixture)
         finally { File.Delete(path); }
     }
 
-    private static void MoveCore(ZipArchive zip, string part)
+    private static void MoveCore(ZipArchive zip, string part, XDocument replacement)
     {
+        NativeDocumentMutation.RedirectRelatedPart(zip, "", "docProps/core.xml", part, "core-properties", replacement);
         var relationships = SpreadsheetConversionTests.ReadXml(zip, "_rels/.rels");
         var core = relationships.Root?.Elements().Single(r => (string?)r.Attribute("Type") == "http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties");
-        core?.SetAttributeValue("Target", part);
         core?.SetAttributeValue("Id", "MovedCore");
         Write(zip, "_rels/.rels", relationships);
-        var types = SpreadsheetConversionTests.ReadXml(zip, "[Content_Types].xml");
-        types.Root?.Add(new XElement(types.Root.Name.Namespace + "Override", new XAttribute("PartName", "/" + part),
-            new XAttribute("ContentType", "application/vnd.openxmlformats-package.core-properties+xml")));
-        Write(zip, "[Content_Types].xml", types);
     }
 
     private static void Write(ZipArchive zip, string part, XDocument xml)
