@@ -16,6 +16,7 @@ Names below use the suffix `.ods.xml`.
 | --- | --- |
 | empty-scripts | Original cells under empty script/event registries; shared `empty-scripts-expectations.json` |
 | basic-shapes | Native rectangle/ellipse/line geometry, physical rounded corners, paint, metadata and styled labels; independent cell and drawing intents in `basic-shapes-expectations.json` |
+| circle-geometry | Circle/ellipse centers, radii, bounding boxes, zero sizes, negative positions and separate cells/labels/paint; independent `circle-geometry-expectations.json` |
 | polygon-paths | Original open/closed vertices, view boxes, paint, labels and stored cells with independent geometry/content intent in `polygon-paths-expectations.json`; source/native editor rendering remains separate |
 | bezier-paths | Original cubic/quadratic/compound contours with separate geometry and stored-cell checks; `bezier-paths.native.xml` supplies independent equivalent native contours |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |

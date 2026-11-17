@@ -127,6 +127,13 @@
     "intents": ["content", "clock"]
   },
   {
+    "name": "circle-geometry",
+    "family": "ods",
+    "source": "tests/fixtures/features/circle-geometry.ods.xml",
+    "expectations": "tests/fixtures/features/circle-geometry-expectations.json",
+    "intents": ["content", "geometry"]
+  },
+  {
     "name": "date-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/date-formulas.ods.xml",

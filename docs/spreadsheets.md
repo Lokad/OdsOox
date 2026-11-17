@@ -342,14 +342,17 @@ The native multiplier preserves encoded pixel alpha, media bytes and geometry.
 External images, drawing groups/charts/objects, cropping, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
 
-Rectangles, circular rounded corners, full ellipses and straight lines map to native vector shapes.
+Rectangles, circular rounded corners, full circles/ellipses and straight lines map to native vector shapes.
+Circles/ellipses accept center/radius or bounding-box geometry. Bounds are derived before rounding
+to EMUs; zero sizes and negative positions remain explicit. Cell endpoints retain sizing priority.
 Sheet, cell and cell-paragraph placements share picture anchoring, stacking and repeat rules.
 Explicit solid/no-fill and solid/no-stroke policies retain RGB, fill opacity and line width;
 unqualified application paint defaults require loss permission. Paragraphs, styled spans, explicit
 spaces, tabs and line breaks retain text, supported script fonts and alignment/insets. Shape
 paragraphs can exceed the cell text bound under admission. Physical corner radii use native guides
 that survive resizing in Excel; Calc misinterprets these guides. Labels use the existing font
-profile; automatic text color needs diagnosed fixed-color fallback. Partial ellipses, elliptical
+profile; automatic text color needs diagnosed fixed-color fallback. Partial circles/ellipses
+(`arc`, `cut`, `section`) require whole-object omission, including labels. Elliptical
 corners, text hyperlinks, richer text/layout and additional paint effects remain unmapped.
 
 Polygons, polylines and SVG paths retain editable contours and view-box scaling. Paths support

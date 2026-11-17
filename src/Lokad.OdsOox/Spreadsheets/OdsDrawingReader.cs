@@ -10,6 +10,9 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
 
+    public static bool IsDrawingElement(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
+        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "polygon" or "polyline" or "path";
+
     public async Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
         using var memory = context.Reserve(budget, 65536);
@@ -17,6 +20,13 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         var source = r.LocalName;
         var shape = source != "frame";
         var line = source == "line";
+        var partial = false;
+        if (source is "circle" or "ellipse" && r.GetAttribute("kind", Draw) is { } kindText)
+        {
+            var kind = kindText.AsSpan().Trim(" \t\r\n");
+            if (kind is not ("full" or "section" or "cut" or "arc")) { context.Invalid("The circle or ellipse kind is invalid."); }
+            partial = kind is not "full";
+        }
         var name = r.GetAttribute("name", Draw) ?? (shape ? "Shape" : "Picture");
         var style = styles.Layout(StyleFamily.Graphic, r.GetAttribute("style-name", Draw));
         var paragraphStyle = shape ? r.GetAttribute("text-style-name", Draw) : null;
@@ -24,13 +34,35 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L);
         context.Grow(memory, checked(65536 + owned));
         var x = Length("x", true) ?? 0; var y = Length("y", true) ?? 0;
-        long? lineWidth = null, lineHeight = null;
+        decimal? derivedWidth = null, derivedHeight = null;
+        var radial = source is "circle" or "ellipse" && (r.GetAttribute("cx", Svg) is not null || r.GetAttribute("cy", Svg) is not null
+            || r.GetAttribute(source == "circle" ? "r" : "rx", Svg) is not null || r.GetAttribute("ry", Svg) is not null);
+        if (radial)
+        {
+            var supported = true;
+            var cx = CenterLength("cx", true); var cy = CenterLength("cy", true);
+            var rx = CenterLength(source == "circle" ? "r" : "rx", false); var ry = source == "circle" ? rx : CenterLength("ry", false);
+            if (!supported)
+            {
+                context.Unsupported("A circle or ellipse center/radius length has no native mapping; the whole shape is omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false); return;
+            }
+            x = OdsDrawingLength.Round(cx - rx, true, context); y = OdsDrawingLength.Round(cy - ry, true, context);
+            derivedWidth = 2 * rx; derivedHeight = 2 * ry;
+
+            decimal CenterLength(string attribute, bool negative)
+            {
+                var value = r.GetAttribute(attribute, Svg); if (value is null) { context.Invalid("Center/radius geometry requires both centers and all radii."); }
+                if (!OdsDrawingLength.TryReadValue(value, context, out var result)) { supported = false; }
+                if (!negative && result < 0) { context.Invalid("A circle or ellipse radius must not be negative."); }
+                return result;
+            }
+        }
         var flipHorizontal = !shape && style.PictureFlipHorizontal == true; var flipVertical = !shape && style.PictureFlipVertical == true;
         if (line)
         {
             var x1 = Endpoint("x1"); var y1 = Endpoint("y1"); var x2 = Endpoint("x2"); var y2 = Endpoint("y2");
-            x = Math.Min(x1, x2); y = Math.Min(y1, y2); lineWidth = checked(Math.Max(x1, x2) - x); lineHeight = checked(Math.Max(y1, y2) - y);
-            lineWidth = OdsDrawingLength.Round(lineWidth.Value, false, context); lineHeight = OdsDrawingLength.Round(lineHeight.Value, false, context);
+            x = Math.Min(x1, x2); y = Math.Min(y1, y2); derivedWidth = checked(Math.Max(x1, x2) - x); derivedHeight = checked(Math.Max(y1, y2) - y);
             flipHorizontal ^= x2 < x1; flipVertical ^= y2 < y1;
         }
         DrawingMarker? start = column == 0 ? null : new(column - 1, row - 1, x, y);
@@ -54,8 +86,13 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         else if (r.GetAttribute("end-x", OdfPackage.Table) is not null || r.GetAttribute("end-y", OdfPackage.Table) is not null)
         { context.Invalid("Image endpoint offsets require an endpoint cell."); }
         // ODF 19.636/19.637: explicit cell endpoints supersede the shape size attributes.
-        var width = end is null ? lineWidth ?? Length("width", false) : null;
-        var height = end is null ? lineHeight ?? Length("height", false) : null;
+        var width = end is null ? (derivedWidth is { } knownWidth ? OdsDrawingLength.Round(knownWidth, false, context) : Length("width", false)) : null;
+        var height = end is null ? (derivedHeight is { } knownHeight ? OdsDrawingLength.Round(knownHeight, false, context) : Length("height", false)) : null;
+        if (partial)
+        {
+            context.Unsupported("Partial circle or ellipse geometry has no qualified mapping; the whole shape is omitted.");
+            await xml.SkipElementAsync().ConfigureAwait(false); return;
+        }
         var radius = shape && r.GetAttribute("corner-radius", Draw) is { } corner ? Measure(corner, false) : null;
         var isPath = source is "polygon" or "polyline" or "path";
         var path = isPath ? ReadPath() : null;
@@ -77,7 +114,13 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             (OdfPackage.Table, "end-cell-address"), (OdfPackage.Table, "end-x"), (OdfPackage.Table, "end-y"),
             (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number")];
         if (line) { attributes.AddRange([(Svg, "x1"), (Svg, "y1"), (Svg, "x2"), (Svg, "y2")]); }
+        else if (radial)
+        {
+            attributes.AddRange([(Svg, "cx"), (Svg, "cy")]);
+            if (source == "circle") { attributes.Add((Svg, "r")); } else { attributes.AddRange([(Svg, "rx"), (Svg, "ry")]); }
+        }
         else { attributes.AddRange([(Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height")]); }
+        if (source is "circle" or "ellipse") { attributes.Add((Draw, "kind")); }
         if (shape) { attributes.Add((Draw, "text-style-name")); }
         if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
         if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
@@ -215,7 +258,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
-            var preset = source switch { "rect" => "rect", "ellipse" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
+            var preset = source switch { "rect" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)
             {

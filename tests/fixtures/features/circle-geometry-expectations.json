@@ -1,0 +1,163 @@
+{
+  "license": "MIT; original center/radius, bounding-box, zero and signed-coordinate geometry. Independent native positions, extents, paint, text and cell intent.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Circles",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Independent circles"
+        }
+      }
+    },
+    "geometry": {
+      "sheet": "Circles",
+      "shapes": [
+        {
+          "name": "Circle radius",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            540000,
+            540000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "title": "Authored circle",
+          "description": "Center and radius",
+          "paragraphs": [
+            {
+              "text": "Circle",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 6,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Circle box",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            1800000,
+            540000
+          ],
+          "extent": [
+            1080000,
+            1080000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": []
+        },
+        {
+          "name": "Ellipse radius",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            360000,
+            1800000
+          ],
+          "extent": [
+            1440000,
+            720000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": []
+        },
+        {
+          "name": "Circle non-square",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            2160000,
+            1800000
+          ],
+          "extent": [
+            1080000,
+            720000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": []
+        },
+        {
+          "name": "Zero radius",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            3600000,
+            2880000
+          ],
+          "extent": [
+            0,
+            0
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": []
+        },
+        {
+          "name": "Negative center",
+          "anchor": "absolute",
+          "geometry": "ellipse",
+          "position": [
+            -540000,
+            -180000
+          ],
+          "extent": [
+            720000,
+            720000
+          ],
+          "fill": {
+            "color": "00FF00",
+            "opacity": 100000
+          },
+          "stroke": null,
+          "strokeWidth": 0,
+          "paragraphs": []
+        }
+      ]
+    }
+  }
+}

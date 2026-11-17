@@ -229,7 +229,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     while (await xml.ReadAsync().ConfigureAwait(false))
                     {
                         if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == shapesDepth) { break; }
-                        if (reader.NamespaceURI == OdsDrawingReader.Draw && reader.LocalName is "frame" or "rect" or "ellipse" or "line" or "polygon" or "polyline" or "path")
+                        if (OdsDrawingReader.IsDrawingElement(reader))
                         { await new OdsDrawingReader(images, styles, budget, context).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
                         else if (reader.NodeType == XmlNodeType.Element)
                         { context.Unsupported("This worksheet shape has no native preservation mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -405,7 +405,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 }
                 else if (xml.Is(Office, "annotation") && xml.Reader.Depth == depth + 1)
                 { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, repeat, rows).ConfigureAwait(false); }
-                else if (xml.Reader.NamespaceURI == OdsDrawingReader.Draw && xml.Reader.LocalName is "frame" or "rect" or "ellipse" or "line" or "polygon" or "polyline" or "path" && xml.Reader.Depth == depth + 1)
+                else if (OdsDrawingReader.IsDrawingElement(xml.Reader) && xml.Reader.Depth == depth + 1)
                 { await new OdsDrawingReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
@@ -514,7 +514,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, columns, rows).ConfigureAwait(false); }
             else if (xml.Is(Office, "annotation-end"))
             { context.Unsupported("Annotation text ranges have no cell-note mapping; the note remains attached to its starting cell."); await xml.SkipElementAsync().ConfigureAwait(false); }
-            else if (reader.NamespaceURI == OdsDrawingReader.Draw && reader.LocalName is "frame" or "rect" or "ellipse" or "line" or "polygon" or "polyline" or "path")
+            else if (OdsDrawingReader.IsDrawingElement(reader))
             { await new OdsDrawingReader(images, styles, budget, context).ReadAsync(xml, pictures, sheet, column, rowNumber, columns, rows).ConfigureAwait(false); }
             else if (await OdsTextTokens.ReadAsync(xml, text, styles, context).ConfigureAwait(false)) { }
             else if (xml.Is(Text, "a"))
