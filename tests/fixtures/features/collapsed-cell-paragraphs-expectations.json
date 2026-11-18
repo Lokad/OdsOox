@@ -1,0 +1,45 @@
+{
+  "license": "MIT; authored empty cell, nested-table, whitespace, anchored picture and setting controls.",
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "BEFORE",
+        "NESTED",
+        "",
+        "AFTER_NESTED",
+        "",
+        "AFTER_EMPTY",
+        "END",
+        "BEFORE",
+        "NESTED",
+        "",
+        "",
+        "AFTER_NESTED",
+        "",
+        "AFTER_EMPTY",
+        "END",
+        "BEFORE",
+        "NESTED",
+        " ",
+        "AFTER_NESTED",
+        "",
+        "AFTER_EMPTY",
+        "END",
+        "BEFORE",
+        "NESTED",
+        "\n",
+        "AFTER_NESTED",
+        "",
+        "AFTER_EMPTY",
+        "END",
+        "BEFORE",
+        "NESTED",
+        "",
+        "AFTER_NESTED",
+        "",
+        "AFTER_EMPTY",
+        "END"
+      ]
+    }
+  }
+}

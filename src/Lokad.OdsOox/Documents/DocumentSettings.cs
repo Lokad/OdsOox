@@ -18,7 +18,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
-    public bool Any => (seen & ~Property.RelativeTabs) != Property.None;
+    public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -78,6 +78,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
                     (Group.Configuration, "EmbedSystemFonts") => Property.EmbedSystemFonts,
+                    (Group.Configuration, "CollapseEmptyCellPara") => Property.CollapseEmptyCells,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -131,6 +132,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
                     case Property.EmbedSystemFonts: embedSystemFonts = value; break;
+                    case Property.CollapseEmptyCells:
+                        // Native tables already collapse an empty final paragraph after nested
+                        // content; hideMark would also shrink ordinary empty cells.
+                        if (!value) { context.Unsupported("CollapseEmptyCellPara=false is not implemented; native cell-paragraph collapsing is retained."); }
+                        break;
                 }
             }
         }
@@ -227,5 +233,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
         BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
-        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536 }
+        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072 }
 }

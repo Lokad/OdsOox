@@ -9,8 +9,8 @@ registry content require diagnosed omission. No scripts are executed.
 
 ## Document settings
 
-Optional `settings.xml` maps these settings in OpenOffice's expanded view/configuration
-sets to one linked native DOCX settings part:
+Optional `settings.xml` preserves these policies from OpenOffice's expanded view/configuration
+sets. Policies that need document-level switches share one linked native DOCX settings part:
 
 | Source setting | Native behavior |
 | --- | --- |
@@ -31,6 +31,7 @@ sets to one linked native DOCX settings part:
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0: none; 1: punctuation; 2: punctuation and Japanese Kana |
+| `CollapseEmptyCellPara` | `true` uses native collapsing of empty trailing cell paragraphs immediately after nested content; `false` requires loss permission |
 
 Flags are Boolean, except string `PrinterIndependentLayout` and short-integer
 `CharacterCompressionType`; XML whitespace is accepted. Missing settings add no policy;

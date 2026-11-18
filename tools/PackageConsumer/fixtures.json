@@ -1,5 +1,14 @@
 [
   {
+    "name": "collapsed-cell-paragraphs",
+    "family": "odt",
+    "source": "tests/fixtures/features/collapsed-cell-paragraphs.odt.xml",
+    "expectations": "tests/fixtures/features/collapsed-cell-paragraphs-expectations.json",
+    "intents": [
+      "content"
+    ]
+  },
+  {
     "name": "number-locales",
     "family": "ods",
     "source": "tests/fixtures/features/number-locales.ods.xml",

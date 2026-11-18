@@ -28,6 +28,7 @@ Names below use the suffix `.ods.xml`.
 | bezier-paths | Original cubic/quadratic/compound contours with separate geometry and stored-cell checks; `bezier-paths.native.xml` supplies independent equivalent native contours |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records; date-picture tokens have a separate intent |
 | number-locales | Explicit US/UK English, French and German pictures; locale bindings and stored values have independent intents |
+| collapsed-cell-paragraphs | Native empty trailing cell paragraphs, ordinary empty rows, multiple paragraphs, whitespace and anchored pictures |
 | fractions | Fixed/improper/mixed fractions, independent variable limits and alignment; scoped styles, formula caches and percentage/currency units have separate intents |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
 | time-formulas | Fractional, negative, multi-day and extreme finite durations; typed operands/errors, unchanged stale caches and independent rational calculation/operand-edit intent; separate `time-formulas-expectations.json` |
