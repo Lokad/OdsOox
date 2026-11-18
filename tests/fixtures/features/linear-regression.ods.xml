@@ -1,0 +1,127 @@
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Regression">
+      <table:table-column table:number-columns-repeated="15"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Straight line"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="7"/>
+        <table:table-cell office:value-type="float" office:value="9"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell table:formula="of:=SLOPE([.B1:.E1];[.F1:.I1])" office:value-type="float" office:value="831"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B1:.E1];[.F1:.I1])" office:value-type="float" office:value="831"/>
+        <table:table-cell table:formula="of:=RSQ([.B1:.E1];[.F1:.I1])" office:value-type="float" office:value="831"/>
+        <table:table-cell table:formula="of:=FORECAST([.J1];[.B1:.E1];[.F1:.I1])" office:value-type="float" office:value="831"/>
+        <table:table-cell table:formula="of:=STEYX([.B1:.E1];[.F1:.I1])" office:value-type="float" office:value="831"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Nonzero residuals"/>
+        <table:table-cell office:value-type="float" office:value="8"/>
+        <table:table-cell office:value-type="float" office:value="6"/>
+        <table:table-cell office:value-type="float" office:value="6"/>
+        <table:table-cell office:value-type="float" office:value="8"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="-2"/>
+        <table:table-cell table:formula="of:=SLOPE([.B2:.E2];[.F2:.I2])" office:value-type="float" office:value="832"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B2:.E2];[.F2:.I2])" office:value-type="float" office:value="832"/>
+        <table:table-cell table:formula="of:=RSQ([.B2:.E2];[.F2:.I2])" office:value-type="float" office:value="832"/>
+        <table:table-cell table:formula="of:=FORECAST([.J2];[.B2:.E2];[.F2:.I2])" office:value-type="float" office:value="832"/>
+        <table:table-cell table:formula="of:=STEYX([.B2:.E2];[.F2:.I2])" office:value-type="float" office:value="832"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Constant X"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="6"/>
+        <table:table-cell office:value-type="float" office:value="7"/>
+        <table:table-cell office:value-type="float" office:value="12"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=SLOPE([.B3:.E3];[.F3:.I3])" office:value-type="float" office:value="833"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B3:.E3];[.F3:.I3])" office:value-type="float" office:value="833"/>
+        <table:table-cell table:formula="of:=RSQ([.B3:.E3];[.F3:.I3])" office:value-type="float" office:value="833"/>
+        <table:table-cell table:formula="of:=FORECAST([.J3];[.B3:.E3];[.F3:.I3])" office:value-type="float" office:value="833"/>
+        <table:table-cell table:formula="of:=STEYX([.B3:.E3];[.F3:.I3])" office:value-type="float" office:value="833"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Constant Y"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="8"/>
+        <table:table-cell table:formula="of:=SLOPE([.B4:.E4];[.F4:.I4])" office:value-type="float" office:value="834"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B4:.E4];[.F4:.I4])" office:value-type="float" office:value="834"/>
+        <table:table-cell table:formula="of:=RSQ([.B4:.E4];[.F4:.I4])" office:value-type="float" office:value="834"/>
+        <table:table-cell table:formula="of:=FORECAST([.J4];[.B4:.E4];[.F4:.I4])" office:value-type="float" office:value="834"/>
+        <table:table-cell table:formula="of:=STEYX([.B4:.E4];[.F4:.I4])" office:value-type="float" office:value="834"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Text pair"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="string" office:string-value="5"/>
+        <table:table-cell office:value-type="float" office:value="7"/>
+        <table:table-cell office:value-type="float" office:value="9"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="200"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=SLOPE([.B5:.E5];[.F5:.I5])" office:value-type="float" office:value="835"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B5:.E5];[.F5:.I5])" office:value-type="float" office:value="835"/>
+        <table:table-cell table:formula="of:=RSQ([.B5:.E5];[.F5:.I5])" office:value-type="float" office:value="835"/>
+        <table:table-cell table:formula="of:=FORECAST([.J5];[.B5:.E5];[.F5:.I5])" office:value-type="float" office:value="835"/>
+        <table:table-cell table:formula="of:=STEYX([.B5:.E5];[.F5:.I5])" office:value-type="float" office:value="835"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Different shapes"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="9"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=SLOPE([.B6:.E6];[.F1:.G2])" office:value-type="float" office:value="836"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B6:.E6];[.F1:.G2])" office:value-type="float" office:value="836"/>
+        <table:table-cell table:formula="of:=RSQ([.B6:.E6];[.F1:.G2])" office:value-type="float" office:value="836"/>
+        <table:table-cell table:formula="of:=FORECAST([.J6];[.B6:.E6];[.F1:.G2])" office:value-type="float" office:value="836"/>
+        <table:table-cell table:formula="of:=STEYX([.B6:.E6];[.F1:.G2])" office:value-type="float" office:value="836"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Two pairs"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="1.5"/>
+        <table:table-cell table:formula="of:=SLOPE([.B7:.C7];[.F7:.G7])" office:value-type="float" office:value="837"/>
+        <table:table-cell table:formula="of:=INTERCEPT([.B7:.C7];[.F7:.G7])" office:value-type="float" office:value="837"/>
+        <table:table-cell table:formula="of:=RSQ([.B7:.C7];[.F7:.G7])" office:value-type="float" office:value="837"/>
+        <table:table-cell table:formula="of:=FORECAST([.J7];[.B7:.C7];[.F7:.G7])" office:value-type="float" office:value="837"/>
+        <table:table-cell table:formula="of:=STEYX([.B7:.C7];[.F7:.G7])" office:value-type="float" office:value="837"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

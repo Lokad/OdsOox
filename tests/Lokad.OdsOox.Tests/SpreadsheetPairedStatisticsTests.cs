@@ -7,6 +7,20 @@ namespace Lokad.OdsOox.Tests;
 public sealed class PairedStatisticsFixture() : SemanticFeatureFixture("paired-statistics.ods.xml",
     "features/paired-statistics-expectations.json", ["content", "calculations"]);
 
+public sealed class LinearRegressionFixture() : SemanticFeatureFixture("linear-regression.ods.xml",
+    "features/linear-regression-expectations.json", ["content", "calculations"]);
+
+public sealed class SpreadsheetLinearRegressionTests(LinearRegressionFixture fixture) : IClassFixture<LinearRegressionFixture>
+{
+    [Theory]
+    [InlineData("K1", "SLOPE(", "INTERCEPT(", "calculations")]
+    [InlineData("O2", "STEYX(", "RSQ(", "calculations")]
+    [InlineData("N1", ",J1,", ",J2,", "calculations")]
+    [InlineData("N1", "831", "99", "content")]
+    public Task RegressionCalculationAndSavedValueIntentsAreIndependent(string address, string token, string replacement, string changed)
+        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, token, replacement, changed);
+}
+
 public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fixture) : IClassFixture<PairedStatisticsFixture>
 {
     [Theory]
@@ -15,6 +29,9 @@ public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fix
     [InlineData("N2", "H2:L2", "H2:K2", "calculations")]
     [InlineData("N1", "987.125", "99", "content")]
     public Task ChecksLivePairedCalculationsAndSavedValuesIndependently(string address, string token, string replacement, string changed)
+        => CheckMutation(fixture, address, token, replacement, changed);
+
+    internal static Task CheckMutation(SemanticFeatureFixture fixture, string address, string token, string replacement, string changed)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -23,18 +40,14 @@ public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fix
                 var s = SpreadsheetPrintTests.S;
                 var document = SpreadsheetConversionTests.ReadXml(zip, part);
                 var cell = document.Descendants(s + "c").Single(node => (string?)node.Attribute("r") == address);
-                var element = cell.Element(s + (changed == "content" ? "v" : "f")) ?? throw new InvalidDataException();
+                var element = Assert.IsType<XElement>(cell.Element(s + (changed == "content" ? "v" : "f")));
                 Assert.Contains(token, element.Value, StringComparison.Ordinal);
                 element.Value = element.Value.Replace(token, replacement, StringComparison.Ordinal);
                 NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/selected.xml", "worksheet", document);
             }
             Assert.Empty(TargetValidation.Validate(path));
-            foreach (var intent in new[] { "content", "calculations" })
-            {
-                var differences = ContentExpectations.Check(path, expected, intent);
-                if (intent == changed) { Assert.NotEmpty(differences); }
-                else { Assert.Empty(differences); }
-            }
+            Assert.NotEmpty(ContentExpectations.Check(path, expected, changed));
+            Assert.Empty(ContentExpectations.Check(path, expected, changed == "content" ? "calculations" : "content"));
         });
 
     [Theory]
@@ -43,6 +56,11 @@ public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fix
     [InlineData("PEARSON([.B1:.C1];[.D1:.E1];[.F1:.G1])", ConversionFailure.InvalidInput)]
     [InlineData("CORREL(([.B1]~[.C1]);[.D1:.E1])", ConversionFailure.UnsupportedContent)]
     [InlineData("PEARSON([$North.$B$2:$South.$D$4];[.H1:.J3])", ConversionFailure.UnsupportedContent)]
+    [InlineData("SLOPE([.B1:.C1])", ConversionFailure.InvalidInput)]
+    [InlineData("FORECAST(;;[.B1:.C1])", ConversionFailure.InvalidInput)]
+    [InlineData("FORECAST([.J1:.K1];[.B1:.C1];[.F1:.G1])", ConversionFailure.UnsupportedContent)]
+    [InlineData("FORECAST(([.J1]~[.K1]);[.B1:.C1];[.F1:.G1])", ConversionFailure.UnsupportedContent)]
+    [InlineData("STEYX(([.B1]~[.C1]);[.F1:.G1])", ConversionFailure.UnsupportedContent)]
     public async Task RejectsMalformedCallsAndDiagnosesNonrectangularOperands(string expression, ConversionFailure failure)
     {
         using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "5"), "");

@@ -1,0 +1,434 @@
+{
+  "license": "MIT. Authored paired observations, stored formula caches and exact regression expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Regression",
+      "cells": {
+        "A1": {"type": "string", "value": "Straight line"},
+        "B1": {"type": "number", "value": "3"},
+        "C1": {"type": "number", "value": "5"},
+        "D1": {"type": "number", "value": "7"},
+        "E1": {"type": "number", "value": "9"},
+        "F1": {"type": "number", "value": "1"},
+        "G1": {"type": "number", "value": "2"},
+        "H1": {"type": "number", "value": "3"},
+        "I1": {"type": "number", "value": "4"},
+        "J1": {"type": "number", "value": "5"},
+        "K1": {"type": "number", "value": "831"},
+        "L1": {"type": "number", "value": "831"},
+        "M1": {"type": "number", "value": "831"},
+        "N1": {"type": "number", "value": "831"},
+        "O1": {"type": "number", "value": "831"},
+        "A2": {"type": "string", "value": "Nonzero residuals"},
+        "B2": {"type": "number", "value": "8"},
+        "C2": {"type": "number", "value": "6"},
+        "D2": {"type": "number", "value": "6"},
+        "E2": {"type": "number", "value": "8"},
+        "F2": {"type": "number", "value": "1"},
+        "G2": {"type": "number", "value": "2"},
+        "H2": {"type": "number", "value": "3"},
+        "I2": {"type": "number", "value": "4"},
+        "J2": {"type": "number", "value": "-2"},
+        "K2": {"type": "number", "value": "832"},
+        "L2": {"type": "number", "value": "832"},
+        "M2": {"type": "number", "value": "832"},
+        "N2": {"type": "number", "value": "832"},
+        "O2": {"type": "number", "value": "832"},
+        "A3": {"type": "string", "value": "Constant X"},
+        "B3": {"type": "number", "value": "3"},
+        "C3": {"type": "number", "value": "6"},
+        "D3": {"type": "number", "value": "7"},
+        "E3": {"type": "number", "value": "12"},
+        "F3": {"type": "number", "value": "2"},
+        "G3": {"type": "number", "value": "2"},
+        "H3": {"type": "number", "value": "2"},
+        "I3": {"type": "number", "value": "2"},
+        "J3": {"type": "number", "value": "0"},
+        "K3": {"type": "number", "value": "833"},
+        "L3": {"type": "number", "value": "833"},
+        "M3": {"type": "number", "value": "833"},
+        "N3": {"type": "number", "value": "833"},
+        "O3": {"type": "number", "value": "833"},
+        "A4": {"type": "string", "value": "Constant Y"},
+        "B4": {"type": "number", "value": "5"},
+        "C4": {"type": "number", "value": "5"},
+        "D4": {"type": "number", "value": "5"},
+        "E4": {"type": "number", "value": "5"},
+        "F4": {"type": "number", "value": "1"},
+        "G4": {"type": "number", "value": "2"},
+        "H4": {"type": "number", "value": "3"},
+        "I4": {"type": "number", "value": "4"},
+        "J4": {"type": "number", "value": "8"},
+        "K4": {"type": "number", "value": "834"},
+        "L4": {"type": "number", "value": "834"},
+        "M4": {"type": "number", "value": "834"},
+        "N4": {"type": "number", "value": "834"},
+        "O4": {"type": "number", "value": "834"},
+        "A5": {"type": "string", "value": "Text pair"},
+        "B5": {"type": "number", "value": "3"},
+        "C5": {"type": "string", "value": "5"},
+        "D5": {"type": "number", "value": "7"},
+        "E5": {"type": "number", "value": "9"},
+        "F5": {"type": "number", "value": "1"},
+        "G5": {"type": "number", "value": "200"},
+        "H5": {"type": "number", "value": "3"},
+        "I5": {"type": "number", "value": "4"},
+        "J5": {"type": "number", "value": "3"},
+        "K5": {"type": "number", "value": "835"},
+        "L5": {"type": "number", "value": "835"},
+        "M5": {"type": "number", "value": "835"},
+        "N5": {"type": "number", "value": "835"},
+        "O5": {"type": "number", "value": "835"},
+        "A6": {"type": "string", "value": "Different shapes"},
+        "B6": {"type": "number", "value": "2"},
+        "C6": {"type": "number", "value": "3"},
+        "D6": {"type": "number", "value": "5"},
+        "E6": {"type": "number", "value": "9"},
+        "F6": {"type": "number", "value": "1"},
+        "G6": {"type": "number", "value": "2"},
+        "H6": {"type": "number", "value": "3"},
+        "I6": {"type": "number", "value": "4"},
+        "J6": {"type": "number", "value": "4"},
+        "K6": {"type": "number", "value": "836"},
+        "L6": {"type": "number", "value": "836"},
+        "M6": {"type": "number", "value": "836"},
+        "N6": {"type": "number", "value": "836"},
+        "O6": {"type": "number", "value": "836"},
+        "A7": {"type": "string", "value": "Two pairs"},
+        "B7": {"type": "number", "value": "3"},
+        "C7": {"type": "number", "value": "5"},
+        "F7": {"type": "number", "value": "1"},
+        "G7": {"type": "number", "value": "2"},
+        "J7": {"type": "number", "value": "1.5"},
+        "K7": {"type": "number", "value": "837"},
+        "L7": {"type": "number", "value": "837"},
+        "M7": {"type": "number", "value": "837"},
+        "N7": {"type": "number", "value": "837"},
+        "O7": {"type": "number", "value": "837"}
+      }
+    },
+    "calculations": {
+      "sheet": "Regression",
+      "calculations": {
+        "array": true,
+        "maxUlps": 4,
+        "data": [{"sheet": "Regression", "bounds": [1, 2, 7, 10]}],
+        "cases": [
+          {
+            "cell": "K1",
+            "ranges": [{"sheet": "Regression", "bounds": [1, 2, 1, 5]}, {"sheet": "Regression", "bounds": [1, 6, 1, 9]}],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "E1", "type": "number", "value": "11"}], "type": "number", "value": "2.6"}
+            ]
+          },
+          {
+            "cell": "L1",
+            "ranges": [{"sheet": "Regression", "bounds": [1, 2, 1, 5]}, {"sheet": "Regression", "bounds": [1, 6, 1, 9]}],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "E1", "type": "number", "value": "11"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "M1",
+            "ranges": [{"sheet": "Regression", "bounds": [1, 2, 1, 5]}, {"sheet": "Regression", "bounds": [1, 6, 1, 9]}],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "E1", "type": "number", "value": "11"}], "type": "number", "value": "0.9657142857142857"}
+            ]
+          },
+          {
+            "cell": "N1",
+            "ranges": [{"sheet": "Regression", "bounds": [1, 2, 1, 5]}, {"sheet": "Regression", "bounds": [1, 6, 1, 9]}, {"sheet": "Regression", "bounds": [1, 10, 1, 10]}],
+            "type": "number",
+            "value": "11.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "J1", "type": "number", "value": "6"}], "type": "number", "value": "13.0"},
+              {"changes": [{"sheet": "Regression", "cell": "E1", "type": "number", "value": "11"}, {"sheet": "Regression", "cell": "J1", "type": "number", "value": "6"}], "type": "number", "value": "15.6"}
+            ]
+          },
+          {
+            "cell": "O1",
+            "ranges": [{"sheet": "Regression", "bounds": [1, 2, 1, 5]}, {"sheet": "Regression", "bounds": [1, 6, 1, 9]}],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "E1", "type": "number", "value": "11"}], "type": "number", "value": "0.7745966692414834"}
+            ]
+          },
+          {
+            "cell": "K2",
+            "ranges": [{"sheet": "Regression", "bounds": [2, 2, 2, 5]}, {"sheet": "Regression", "bounds": [2, 6, 2, 9]}],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "0.2"}
+            ]
+          },
+          {
+            "cell": "L2",
+            "ranges": [{"sheet": "Regression", "bounds": [2, 2, 2, 5]}, {"sheet": "Regression", "bounds": [2, 6, 2, 9]}],
+            "type": "number",
+            "value": "7.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "6.0"}
+            ]
+          },
+          {
+            "cell": "M2",
+            "ranges": [{"sheet": "Regression", "bounds": [2, 2, 2, 5]}, {"sheet": "Regression", "bounds": [2, 6, 2, 9]}],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "0.01818181818181818"}
+            ]
+          },
+          {
+            "cell": "N2",
+            "ranges": [{"sheet": "Regression", "bounds": [2, 2, 2, 5]}, {"sheet": "Regression", "bounds": [2, 6, 2, 9]}, {"sheet": "Regression", "bounds": [2, 10, 2, 10]}],
+            "type": "number",
+            "value": "7.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "5.6"}
+            ]
+          },
+          {
+            "cell": "O2",
+            "ranges": [{"sheet": "Regression", "bounds": [2, 2, 2, 5]}, {"sheet": "Regression", "bounds": [2, 6, 2, 9]}],
+            "type": "number",
+            "value": "1.4142135623730951",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "2.32379000772445"}
+            ]
+          },
+          {
+            "cell": "K3",
+            "ranges": [{"sheet": "Regression", "bounds": [3, 2, 3, 5]}, {"sheet": "Regression", "bounds": [3, 6, 3, 9]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "I3", "type": "number", "value": "3"}], "type": "number", "value": "6.666666666666667"}
+            ]
+          },
+          {
+            "cell": "L3",
+            "ranges": [{"sheet": "Regression", "bounds": [3, 2, 3, 5]}, {"sheet": "Regression", "bounds": [3, 6, 3, 9]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "I3", "type": "number", "value": "3"}], "type": "number", "value": "-8.0"}
+            ]
+          },
+          {
+            "cell": "M3",
+            "ranges": [{"sheet": "Regression", "bounds": [3, 2, 3, 5]}, {"sheet": "Regression", "bounds": [3, 6, 3, 9]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "I3", "type": "number", "value": "3"}], "type": "number", "value": "0.7936507936507936"}
+            ]
+          },
+          {
+            "cell": "N3",
+            "ranges": [{"sheet": "Regression", "bounds": [3, 2, 3, 5]}, {"sheet": "Regression", "bounds": [3, 6, 3, 9]}, {"sheet": "Regression", "bounds": [3, 10, 3, 10]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "I3", "type": "number", "value": "3"}], "type": "number", "value": "-8.0"}
+            ]
+          },
+          {
+            "cell": "O3",
+            "ranges": [{"sheet": "Regression", "bounds": [3, 2, 3, 5]}, {"sheet": "Regression", "bounds": [3, 6, 3, 9]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "I3", "type": "number", "value": "3"}], "type": "number", "value": "2.0816659994661326"}
+            ]
+          },
+          {
+            "cell": "K4",
+            "ranges": [{"sheet": "Regression", "bounds": [4, 2, 4, 5]}, {"sheet": "Regression", "bounds": [4, 6, 4, 9]}],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "L4",
+            "ranges": [{"sheet": "Regression", "bounds": [4, 2, 4, 5]}, {"sheet": "Regression", "bounds": [4, 6, 4, 9]}],
+            "type": "number",
+            "value": "5.0",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "M4",
+            "ranges": [{"sheet": "Regression", "bounds": [4, 2, 4, 5]}, {"sheet": "Regression", "bounds": [4, 6, 4, 9]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "N4",
+            "ranges": [{"sheet": "Regression", "bounds": [4, 2, 4, 5]}, {"sheet": "Regression", "bounds": [4, 6, 4, 9]}, {"sheet": "Regression", "bounds": [4, 10, 4, 10]}],
+            "type": "number",
+            "value": "5.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "J4", "type": "string", "value": "bad point"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "O4",
+            "ranges": [{"sheet": "Regression", "bounds": [4, 2, 4, 5]}, {"sheet": "Regression", "bounds": [4, 6, 4, 9]}],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "K5",
+            "ranges": [{"sheet": "Regression", "bounds": [5, 2, 5, 5]}, {"sheet": "Regression", "bounds": [5, 6, 5, 9]}],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "number", "value": "5"}], "type": "number", "value": "-0.006436152002738788"},
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "boolean", "value": "true"}], "type": "number", "value": "2.0"},
+              {"changes": [{"sheet": "Regression", "cell": "B5", "type": "blank", "value": ""}, {"sheet": "Regression", "cell": "D5", "type": "blank", "value": ""}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "L5",
+            "ranges": [{"sheet": "Regression", "bounds": [5, 2, 5, 5]}, {"sheet": "Regression", "bounds": [5, 6, 5, 9]}],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "number", "value": "5"}], "type": "number", "value": "6.334679904142417"},
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "boolean", "value": "true"}], "type": "number", "value": "1.0"},
+              {"changes": [{"sheet": "Regression", "cell": "B5", "type": "blank", "value": ""}, {"sheet": "Regression", "cell": "D5", "type": "blank", "value": ""}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "M5",
+            "ranges": [{"sheet": "Regression", "bounds": [5, 2, 5, 5]}, {"sheet": "Regression", "bounds": [5, 6, 5, 9]}],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "number", "value": "5"}], "type": "number", "value": "0.06049982882574461"},
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "boolean", "value": "true"}], "type": "number", "value": "1.0"},
+              {"changes": [{"sheet": "Regression", "cell": "B5", "type": "blank", "value": ""}, {"sheet": "Regression", "cell": "D5", "type": "blank", "value": ""}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "N5",
+            "ranges": [{"sheet": "Regression", "bounds": [5, 2, 5, 5]}, {"sheet": "Regression", "bounds": [5, 6, 5, 9]}, {"sheet": "Regression", "bounds": [5, 10, 5, 10]}],
+            "type": "number",
+            "value": "7.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "number", "value": "5"}], "type": "number", "value": "6.315371448134201"},
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "boolean", "value": "true"}], "type": "number", "value": "7.0"},
+              {"changes": [{"sheet": "Regression", "cell": "B5", "type": "blank", "value": ""}, {"sheet": "Regression", "cell": "D5", "type": "blank", "value": ""}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "O5",
+            "ranges": [{"sheet": "Regression", "bounds": [5, 2, 5, 5]}, {"sheet": "Regression", "bounds": [5, 6, 5, 9]}],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "number", "value": "5"}], "type": "number", "value": "3.065126704027511"},
+              {"changes": [{"sheet": "Regression", "cell": "C5", "type": "boolean", "value": "true"}], "type": "number", "value": "0.0"},
+              {"changes": [{"sheet": "Regression", "cell": "B5", "type": "blank", "value": ""}, {"sheet": "Regression", "cell": "D5", "type": "blank", "value": ""}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "K6",
+            "ranges": [{"sheet": "Regression", "bounds": [6, 2, 6, 5]}, {"sheet": "Regression", "bounds": [1, 6, 2, 7]}],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "L6",
+            "ranges": [{"sheet": "Regression", "bounds": [6, 2, 6, 5]}, {"sheet": "Regression", "bounds": [1, 6, 2, 7]}],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "M6",
+            "ranges": [{"sheet": "Regression", "bounds": [6, 2, 6, 5]}, {"sheet": "Regression", "bounds": [1, 6, 2, 7]}],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "N6",
+            "ranges": [{"sheet": "Regression", "bounds": [6, 2, 6, 5]}, {"sheet": "Regression", "bounds": [1, 6, 2, 7]}, {"sheet": "Regression", "bounds": [6, 10, 6, 10]}],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "O6",
+            "ranges": [{"sheet": "Regression", "bounds": [6, 2, 6, 5]}, {"sheet": "Regression", "bounds": [1, 6, 2, 7]}],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "K7",
+            "ranges": [{"sheet": "Regression", "bounds": [7, 2, 7, 3]}, {"sheet": "Regression", "bounds": [7, 6, 7, 7]}],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "L7",
+            "ranges": [{"sheet": "Regression", "bounds": [7, 2, 7, 3]}, {"sheet": "Regression", "bounds": [7, 6, 7, 7]}],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "M7",
+            "ranges": [{"sheet": "Regression", "bounds": [7, 2, 7, 3]}, {"sheet": "Regression", "bounds": [7, 6, 7, 7]}],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+            ]
+          },
+          {
+            "cell": "N7",
+            "ranges": [{"sheet": "Regression", "bounds": [7, 2, 7, 3]}, {"sheet": "Regression", "bounds": [7, 6, 7, 7]}, {"sheet": "Regression", "bounds": [7, 10, 7, 10]}],
+            "type": "number",
+            "value": "4.0",
+            "probes": [
+              {"changes": [{"sheet": "Regression", "cell": "J7", "type": "string", "value": "2.5"}], "type": "number", "value": "6.0"}
+            ]
+          },
+          {
+            "cell": "O7",
+            "ranges": [{"sheet": "Regression", "bounds": [7, 2, 7, 3]}, {"sheet": "Regression", "bounds": [7, 6, 7, 7]}],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

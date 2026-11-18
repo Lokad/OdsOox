@@ -57,6 +57,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "linear-regression",
+    "family": "ods",
+    "source": "tests/fixtures/features/linear-regression.ods.xml",
+    "expectations": "tests/fixtures/features/linear-regression-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "partial-ellipses",
     "family": "ods",
     "source": "tests/fixtures/features/partial-ellipses.ods.xml",

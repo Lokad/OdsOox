@@ -180,19 +180,29 @@ internal sealed partial class OpenFormula
 
     private string CompilePairedStatistic(MappedCall call)
     {
-        RequireArguments(call, 2);
+        var forecast = call.Name == "FORECAST";
+        var pair = forecast ? 1 : 0;
+        RequireArguments(call, pair + 2);
         // OpenFormula pairs positions in equally shaped arrays. Equal element counts
         // alone do not establish that correspondence. Keep both operands live.
         var prefix = "_xlpm.pair" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
         var left = prefix + "left";
         var right = prefix + "right";
-        var first = TokenText(call.Arguments[0]);
-        var second = TokenText(call.Arguments[1]);
+        var first = TokenText(call.Arguments[pair]);
+        var second = TokenText(call.Arguments[pair + 1]);
         // Some consumers reject scalar values in ROWS/COLUMNS. A scalar has
         // one row and column; its original value still goes to the statistic.
         var rows = SameDimension("ROWS");
         var columns = SameDimension("COLUMNS");
-        var expression = $"_xlfn.LET({left},{first},{right},{second},IF(AND({rows},{columns}),{call.Name}({left},{right}),NA()))";
+        var bindings = $"{left},{first},{right},{second}";
+        var statistic = $"{call.Name}({left},{right})";
+        if (forecast)
+        {
+            var point = prefix + "point";
+            bindings += $",{point},{TokenText(call.Arguments[0])}";
+            statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
+        }
+        var expression = $"_xlfn.LET({bindings},IF(AND({rows},{columns}),{statistic},NA()))";
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;

@@ -119,6 +119,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (c == '~')
                 {
                     var consumer = InnermostMappedCall();
+                    if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
                     if (consumer is not null && IsPairedStatistic(consumer.Name)) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
                     if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
                     if ((validationScalar || InOrderStatisticRank()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
@@ -289,6 +290,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
         { return UnsupportedReference("Lookup result indexes require a scalar value; explicit areas are omitted."); }
+        if (IsForecastPoint(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row))
+        { return UnsupportedReference("A forecast point requires a scalar value; explicit areas are omitted."); }
         if (validationRange && !SupportedValidationRange(first.Value, inheritedEnd)) { return null; }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
@@ -417,7 +420,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
-    private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR";
+    private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
+        or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
     private MappedCall? InnermostMappedCall()
     {
         if (mappedFunctions == 0) { return null; }
@@ -426,6 +430,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     }
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
     private static bool IsLookupIndex(MappedCall? call) => call is { Name: "VLOOKUP" or "HLOOKUP", Arguments.Count: 2 };
+    private static bool IsForecastPoint(MappedCall? call) => call is { Name: "FORECAST", Arguments.Count: 0 };
     private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"

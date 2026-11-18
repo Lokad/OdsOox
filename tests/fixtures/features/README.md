@@ -101,6 +101,7 @@ Names below use the suffix `.ods.xml`.
 | dispersion | Standard deviation, variance, mean absolute deviation and squared deviations share operand rows, exact-math expectations, edits and stale caches |
 | distribution-shape | Sample and population skewness and excess kurtosis with editable data, short and constant sequences, mixed types, references and stale caches |
 | paired-statistics | Correlation and population covariance with rectangular pairs, mixed types, edits and independent saved-cache checks |
+| linear-regression | Live slope, intercept, R², forecast and standard error with independent saved caches |
 | order-statistics | SMALL/LARGE rank rounding, coercion, errors and live data/rank edits; caches and calculations checked separately in `order-statistics-expectations.json` |
 | trailing-blanks | Explicit Word-compatible trailing spaces; original whitespace and native underlining/wrapping policies checked separately |
 | custom-validation | Scalar predicates, blank/error policy, scoped names and repeated bindings; original cells and live criteria checked separately |

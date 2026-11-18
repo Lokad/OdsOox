@@ -270,9 +270,12 @@ argument for zero-spread skewness and can lose precision on closely spaced large
 Calc's error-cell imports and cache precision also differ. The converter retains the stored values and caches.
 
 `CORREL` and `PEARSON` calculate correlation, and `COVAR` calculates population covariance.
-Both operands remain live. A LET-capable consumer checks both dimensions and returns `#N/A`
-for mismatched shapes. Native Excel skips pairs containing text, logicals or blanks.
-Calc can include referenced logicals and uses different errors for empty numeric pairs.
+`SLOPE`, `INTERCEPT`, `RSQ`, `FORECAST` and `STEYX` preserve scalar linear-regression results.
+Paired ranges remain live. A `LET`-capable consumer checks both dimensions and returns `#N/A`
+for mismatched shapes. `FORECAST` also retains a scalar prediction input. Native Excel skips
+pairs containing text, logicals or blanks.
+Calc can include referenced logicals and uses different errors for empty numeric pairs or fewer
+than three `STEYX` pairs.
 Explicit unions and three-dimensional operands require diagnosed omission.
 
 ### Calendar and duration formulas
