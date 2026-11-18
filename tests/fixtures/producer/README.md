@@ -12,19 +12,13 @@ Writer paragraphs, automatic text color, fonts/languages, mapped settings and au
 
 ## Current acceptance
 
-| Input | Strict | Lossy | Lossy warnings |
-| --- | --- | --- | ---: |
-| calc-default.ods | Unmapped settings | Declared schema/content checks pass | 85 |
-| writer-default.odt | Unmapped settings | Declared schema/content checks pass | 141 |
-| calc-odf13.ods | Unmapped settings | Declared schema/content checks pass | 85 |
-| writer-odf13.odt | Unmapped settings | Declared schema/content checks pass | 141 |
+Strict conversion stops at an unmapped setting for all four inputs. Lossy conversion passes
+the declared target schema and content checks. The generated `report.json` lists omitted
+settings, style and layout properties, and Writer’s unsupported outline definition. Each
+skipped settings key or outer registry receives its own diagnostic.
 
-Four of eight attempts qualify. Lossy warnings retain omitted settings, style/layout properties
-and the unsupported outline definition; successful bounded content checks do not establish full
-fidelity. Current mappings and exclusions live in the [spreadsheet](../../../docs/spreadsheets.md)
-and [document](../../../docs/documents.md) profiles. Editor/visual equality remains unqualified.
-Each skipped settings key or outer registry receives its own diagnostic; warning counts are not
-a measure of content loss.
+The [spreadsheet](../../../docs/spreadsheets.md) and [document](../../../docs/documents.md)
+profiles describe supported features and fidelity limits.
 
 For each ODF version, published RNG validation accepts five of eight document XML parts and both
 manifests. The other three parts retain producer extensions outside the schema; see the
