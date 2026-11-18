@@ -1,0 +1,96 @@
+using System.IO.Compression;
+using System.Text.Json;
+using System.Xml.Linq;
+
+namespace Lokad.OdsOox.FixtureTool;
+
+internal static class SpreadsheetCharts
+{
+    public static IReadOnlyList<string> Check(ZipArchive zip, JsonElement intent, bool bindings)
+    {
+        XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        XNamespace x = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing";
+        XNamespace a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        XNamespace c = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+        XNamespace r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        var errors = new List<string>();
+        var sheet = NativeWorksheet.Bind(zip, intent.GetProperty("sheet").GetString() ?? "", errors);
+        if (sheet is null) { return errors; }
+        var expected = intent.GetProperty(bindings ? "chartBindings" : "chartLayout").EnumerateArray().ToArray();
+        var link = sheet.Value.Sheet.Root?.Elements(s + "drawing").SingleOrDefault();
+        var id = (string?)link?.Attribute(r + "id");
+        if (id is null) { errors.Add("The worksheet drawing binding is missing."); return errors; }
+        var drawingPart = DocumentPackage.RelatedPart(zip, sheet.Value.Part, "drawing", id, errors, true);
+        if (drawingPart is null) { return errors; }
+        var drawing = Part(drawingPart);
+        var frames = drawing.Descendants(x + "graphicFrame").ToArray();
+        if (frames.Length != expected.Length) { errors.Add("The chart count differs."); return errors; }
+        for (var i = 0; i < frames.Length; i++)
+        {
+            var frame = frames[i];
+            var spec = expected[i];
+            var identity = frame.Element(x + "nvGraphicFramePr")?.Element(x + "cNvPr");
+            var graphic = frame.Element(a + "graphic")?.Element(a + "graphicData");
+            if ((string?)graphic?.Attribute("uri") != c.NamespaceName || (string?)graphic?.Element(c + "chart")?.Attribute(r + "id") is not { } chartId)
+            { errors.Add("The live graphic frame has no chart binding."); continue; }
+            var chartPart = DocumentPackage.RelatedPart(zip, drawingPart, "chart", chartId, errors, true);
+            if (chartPart is null) { continue; }
+            var chart = Part(chartPart).Root?.Element(c + "chart");
+            var plot = chart?.Element(c + "plotArea");
+            var columns = plot?.Element(c + "barChart");
+            if (columns is null) { errors.Add("The linked chart has no column plot."); continue; }
+            if (bindings)
+            {
+                var series = columns.Elements(c + "ser").ToArray();
+                var want = spec.GetProperty("series").EnumerateArray().ToArray();
+                Require(series.Length == want.Length, "The chart series count differs.");
+                for (var index = 0; index < Math.Min(series.Length, want.Length); index++)
+                {
+                    var item = series[index];
+                    var expectedSeries = want[index];
+                    Require((int?)item.Element(c + "idx")?.Attribute("val") == index && (int?)item.Element(c + "order")?.Attribute("val") == index,
+                        "The chart series order or identity differs.");
+                    Binding("tx", "strRef", "label");
+                    Binding("cat", "strRef", "categories");
+                    Binding("val", "numRef", "values");
+                    void Binding(string element, string reference, string property)
+                    {
+                        var actual = item.Element(c + element)?.Element(c + reference)?.Element(c + "f")?.Value;
+                        Require(actual == expectedSeries.GetProperty(property).GetString(), "The live chart " + property + " reference differs.");
+                    }
+                }
+            }
+            else
+            {
+                Require((string?)identity?.Attribute("name") == spec.GetProperty("name").GetString(), "The chart drawing name differs.");
+                Require((string?)identity?.Attribute("title") == spec.GetProperty("altTitle").GetString(), "The chart drawing title differs.");
+                Require((string?)identity?.Attribute("descr") == spec.GetProperty("description").GetString(), "The chart drawing description differs.");
+                Require(frame.Parent?.Name == x + (spec.GetProperty("anchor").GetString() ?? ""), "The chart anchor kind differs.");
+                Pair(frame.Parent?.Element(x + "pos"), "x", "y", "position");
+                Pair(frame.Parent?.Element(x + "ext"), "cx", "cy", "size");
+                Require(string.Concat(chart?.Element(c + "title")?.Descendants(a + "t").Select(node => node.Value) ?? [])
+                    == spec.GetProperty("title").GetString(), "The chart title differs.");
+                Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
+                Require((plot?.Element(c + "valAx")?.Element(c + "majorGridlines") is not null) == spec.GetProperty("grid").GetBoolean(), "The chart major grid differs.");
+                Require((string?)columns.Element(c + "barDir")?.Attribute("val") == "col"
+                    && (string?)columns.Element(c + "grouping")?.Attribute("val") == "clustered", "The chart plot kind differs.");
+                void Pair(XElement? node, string first, string second, string property)
+                {
+                    var pair = spec.GetProperty(property).EnumerateArray().Select(value => value.GetInt64()).ToArray();
+                    Require((long?)node?.Attribute(first) == pair[0] && (long?)node?.Attribute(second) == pair[1], "The chart " + property + " differs.");
+                }
+            }
+        }
+        return errors;
+
+        XDocument Part(string path)
+        {
+            using var stream = (zip.GetEntry(path) ?? throw new InvalidDataException(path)).Open();
+            return XDocument.Load(stream);
+        }
+        void Require(bool condition, string error)
+        {
+            if (!condition) { errors.Add(error); }
+        }
+    }
+}

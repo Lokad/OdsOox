@@ -1,0 +1,190 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class SpreadsheetChartFixture() : SemanticFeatureFixture("live-column-charts.ods.xml",
+    "features/live-column-charts-expectations.json", ["content", "bindings", "layout"]) { }
+
+public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : IClassFixture<SpreadsheetChartFixture>
+{
+    private const string Source = "live-column-charts.ods.xml";
+    private const string Embedded = "Quarterly results/content.xml";
+    private const string Main = "content.xml";
+    private const string Manifest = "META-INF/manifest.xml";
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    private static readonly XNamespace Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private static readonly XNamespace Xlink = "http://www.w3.org/1999/xlink";
+
+    [Theory]
+    [InlineData("bindings")]
+    [InlineData("layout")]
+    [InlineData("content")]
+    public Task SemanticChecksDistinguishLiveChartPartsFromLayoutAndCells(string changed) => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var part = changed switch
+            {
+                "content" => "xl/worksheets/sheet2.xml",
+                "layout" => "xl/drawings/drawing1.xml",
+                _ => "xl/charts/chart1.xml"
+            };
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            if (changed == "bindings")
+            {
+                document.Descendants(C + "val").First().Descendants(C + "f").Single().Value = "'Chart data'!$C$2:$C$4";
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
+            }
+            else
+            {
+                var ns = document.Root?.Name.Namespace ?? throw new InvalidDataException();
+                if (changed == "layout") { document.Descendants(ns + "pos").Single().SetAttributeValue("x", "1234"); }
+                else
+                {
+                    document.Descendants(ns + "c").Single(node => (string?)node.Attribute("r") == "B2")
+                        .SetElementValue(ns + "v", "21");
+                }
+                Write(zip, part, document);
+            }
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        foreach (var intent in new[] { "bindings", "layout", "content" })
+        {
+            var differences = ContentExpectations.Check(path, expected, intent);
+            if (intent == changed) { Assert.NotEmpty(differences); }
+            else { Assert.Empty(differences); }
+        }
+    });
+
+    [Fact]
+    public async Task NestedChartReadRestoresTheOuterDeflatePosition()
+    {
+        using var source = await AlterAsync(zip =>
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, Main);
+            var dashboard = document.Descendants(Table + "table").First();
+            // Incompressible enough to force reads after resuming content.xml.
+            var random = new Random(1234);
+            var bytes = new byte[16];
+            for (var i = 0; i < 4096; i++)
+            {
+                random.NextBytes(bytes);
+                dashboard.Add(new XElement(Table + "table-row", new XElement(Table + "table-cell",
+                    new XAttribute(Office + "value-type", "string"), new XAttribute(Office + "string-value", Convert.ToHexString(bytes)))));
+            }
+            Write(zip, Main, document);
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var actual = new ZipArchive(output, ZipArchiveMode.Read);
+        using var baseline = new ZipArchive(new MemoryStream(fixture.CopyOutput()), ZipArchiveMode.Read);
+        Assert.Equal(SpreadsheetConversionTests.ReadXml(baseline, "xl/worksheets/sheet2.xml").ToString(),
+            SpreadsheetConversionTests.ReadXml(actual, "xl/worksheets/sheet2.xml").ToString());
+        Assert.Equal(SpreadsheetConversionTests.ReadXml(baseline, "xl/charts/chart1.xml").ToString(),
+            SpreadsheetConversionTests.ReadXml(actual, "xl/charts/chart1.xml").ToString());
+    }
+
+    [Theory]
+    [InlineData("missing-sheet", ConversionFailure.InvalidInput)]
+    [InlineData("missing-part", ConversionFailure.InvalidInput)]
+    [InlineData("mismatched-count", ConversionFailure.UnsupportedContent)]
+    [InlineData("embedded-table", ConversionFailure.UnsupportedContent)]
+    [InlineData("unbound-chart", ConversionFailure.UnsupportedContent)]
+    public async Task BadChartSourcesCannotAppearAsSuccessfulStrictConversion(string problem, ConversionFailure expected)
+    {
+        using var source = await AlterAsync(zip =>
+        {
+            if (problem == "missing-part") { zip.GetEntry(Embedded)?.Delete(); return; }
+            if (problem == "unbound-chart")
+            {
+                var workbook = SpreadsheetConversionTests.ReadXml(zip, Main);
+                workbook.Descendants(Table + "shapes").Single().Remove();
+                Write(zip, Main, workbook);
+                return;
+            }
+            var chart = SpreadsheetConversionTests.ReadXml(zip, Embedded);
+            if (problem == "embedded-table")
+            {
+                var root = chart.Descendants(OdfChart + "chart").Single();
+                root.Attribute(Xlink + "href")?.Remove();
+                root.Add(new XElement(Table + "table", new XAttribute(Table + "name", "Chart data")));
+            }
+            else
+            {
+                var values = chart.Descendants(OdfChart + "series").First().Attribute(OdfChart + "values-cell-range-address")
+                    ?? throw new InvalidDataException();
+                values.Value = problem == "missing-sheet" ? "'Missing data'.B2:B4" : "'Chart data'.B2:B3";
+            }
+            Write(zip, Embedded, chart);
+        });
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(expected, failure.Failure);
+        Assert.Equal(0, budget.Current);
+        Assert.True(source.CanRead);
+        Assert.True(output.CanWrite);
+    }
+
+    [Fact]
+    public async Task RepeatedCellChartsHaveSeparateNativeRelationships()
+    {
+        using var source = await AlterAsync(zip =>
+        {
+            var content = SpreadsheetConversionTests.ReadXml(zip, Main);
+            var dashboard = content.Descendants(Table + "table").First();
+            var frame = dashboard.Descendants(Draw + "frame").Single();
+            frame.Remove();
+            dashboard.Element(Table + "shapes")?.Remove();
+            frame.SetAttributeValue(Svg + "x", "0cm");
+            frame.SetAttributeValue(Svg + "y", "0cm");
+            var cell = dashboard.Descendants(Table + "table-cell").Single();
+            cell.SetAttributeValue(Table + "number-columns-repeated", "2");
+            cell.Add(frame);
+            Write(zip, Main, content);
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var drawing = SpreadsheetConversionTests.ReadXml(zip, "xl/drawings/drawing1.xml");
+        var ns = drawing.Root?.Name.Namespace ?? throw new InvalidDataException();
+        Assert.Equal(["0", "1"], drawing.Descendants(ns + "from").Select(node => node.Element(ns + "col")?.Value));
+        XNamespace relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        Assert.Equal(2, drawing.Descendants(C + "chart").Select(node => (string?)node.Attribute(relationships + "id")).Distinct().Count());
+        Assert.NotNull(zip.GetEntry("xl/charts/chart1.xml"));
+        Assert.NotNull(zip.GetEntry("xl/charts/chart2.xml"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task EmbeddedChartAdmissionAndCancellationReleaseBothReaders(bool cancellation)
+    {
+        var prepared = await FeatureFixtureSource.CreateAsync(Source);
+        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
+    }
+
+    private static async Task<MemoryStream> AlterAsync(Action<ZipArchive> change)
+    {
+        var prepared = await FeatureFixtureSource.CreateAsync(Source);
+        var stream = new MemoryStream();
+        stream.Write(prepared.Input);
+        stream.Position = 0;
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true)) { change(zip); }
+        stream.Position = 0;
+        return stream;
+    }
+
+    private static void Write(ZipArchive zip, string part, XDocument document)
+    {
+        zip.GetEntry(part)?.Delete();
+        using var output = zip.CreateEntry(part).Open();
+        document.Save(output);
+    }
+}

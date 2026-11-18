@@ -29,7 +29,10 @@ public static class FixturePackaging
         var parts = Path.ChangeExtension(sourcePath, "parts");
         var assets = Directory.Exists(parts) ? Directory.GetFiles(parts, "*", SearchOption.AllDirectories)
             .OrderBy(path => Path.GetRelativePath(parts, path), StringComparer.Ordinal).ToArray() : [];
-        foreach (var path in assets)
+        var authoredManifest = Path.Combine(parts, "META-INF", "manifest.xml");
+        var hasAuthoredManifest = File.Exists(authoredManifest);
+        // Embedded documents can declare a directory that has no ZIP entry of its own.
+        foreach (var path in hasAuthoredManifest ? [] : assets)
         {
             var relative = Path.GetRelativePath(parts, path).Replace('\\', '/');
             var type = relative == "manifest.rdf" ? "application/rdf+xml" : relative is "styles.xml" or "meta.xml" or "settings.xml" ? "text/xml" : Path.GetExtension(path).ToLowerInvariant() switch
@@ -41,6 +44,7 @@ public static class FixturePackaging
         Write("mimetype", Encoding.ASCII.GetBytes(media), CompressionLevel.NoCompression);
         Write("content.xml", File.ReadAllBytes(sourcePath), CompressionLevel.Optimal);
         foreach (var path in assets) { Write(Path.GetRelativePath(parts, path).Replace('\\', '/'), File.ReadAllBytes(path), Path.GetExtension(path) == ".xml" ? CompressionLevel.Optimal : CompressionLevel.NoCompression); }
+        if (hasAuthoredManifest) { return; }
         // Match the frozen authored payloads on every host. XElement.ToString otherwise
         // chooses the operating system's newline, changing manifest bytes on Linux.
         var manifestText = new StringBuilder();

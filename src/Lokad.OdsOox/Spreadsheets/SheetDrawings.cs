@@ -24,6 +24,7 @@ internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, 
     private long characters;
     public IReadOnlyList<DrawingPlacement> Placements => pictures;
     public IReadOnlyList<PackageImage> Images => linked;
+    public int ChartCount { get; private set; }
     public bool Any => pictures.Count != 0;
 
     public void Add(SpreadsheetDrawing picture, int columns, int rows)
@@ -47,6 +48,10 @@ internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, 
                         foreach (var paragraph in shape.Paragraphs)
                         { characters = checked(characters + paragraph.Text.Length + 512L + paragraph.Runs.Count * 256L); }
                     }
+                    else if (picture.Content is SpreadsheetChartContent chart)
+                    {
+                        characters = checked(characters + 128L + (chart.Title?.Length ?? 0) + chart.Categories.Sheet.Length + chart.Series.Count * 128L);
+                    }
                     Admit(pictures.Capacity); retained = true;
                 }
                 if (pictures.Count == pictures.Capacity)
@@ -60,6 +65,7 @@ internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, 
                     Link(image.Image.Primary);
                     if (image.Image.Fallback is { } fallback) { Link(fallback); }
                 }
+                else if (picture.Content is SpreadsheetChartContent) { ChartCount = checked(ChartCount + 1); }
             }
         }
     }

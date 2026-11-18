@@ -53,6 +53,8 @@ public static class SpreadsheetConverter
             await images.WritePartsAsync(archive, "xl").ConfigureAwait(false);
             var writer = new XlsxWriter(archive, sheets, styles, formulas, settings, images, properties, package.Rdf, scope, context);
             await new OdsReader(package, writer, sheets, styles, settings, formulas, validations, filters, images, scope, context).ConvertAsync().ConfigureAwait(false);
+            sheets.CheckChartSources();
+            package.CheckUnreadCharts();
             validations.CompleteReferences();
             formulas.Complete();
             filters.Complete(formulas);

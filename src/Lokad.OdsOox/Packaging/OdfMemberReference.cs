@@ -5,6 +5,14 @@ internal static class OdfMemberReference
 {
     public static string? Resolve(OdfPackage package, string href, string kind, ConversionContext context)
     {
+        var part = ResolvePath(href, kind, context);
+        if (part is not null && !package.Contains(part))
+        { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, $"A referenced {kind} package part is missing."); }
+        return part;
+    }
+
+    public static string? ResolvePath(string href, string kind, ConversionContext context)
+    {
         var article = kind == "image" ? "An" : "A";
         if (href.Length == 0 || href.Any(c => c < ' ')) { context.Invalid($"{article} {kind} member IRI is empty or contains a control character."); }
         for (var index = 0; index < href.Length; index++)
@@ -29,8 +37,6 @@ internal static class OdfMemberReference
         if (!Uri.TryCreate(new Uri("https://package.invalid/odf/content.xml"), href, out var uri)) { context.Invalid($"The {kind} member IRI is invalid."); }
         if (!uri.AbsolutePath.StartsWith("/odf/", StringComparison.Ordinal) || uri.Query.Length != 0 || uri.Fragment.Length != 0)
         { context.Unsupported($"{article} {kind} target outside the package, query or fragment has no implemented mapping; the {kind} is omitted."); return null; }
-        var part = Uri.UnescapeDataString(uri.AbsolutePath[5..]);
-        if (!package.Contains(part)) { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, $"A referenced {kind} package part is missing."); }
-        return part;
+        return Uri.UnescapeDataString(uri.AbsolutePath[5..]);
     }
 }

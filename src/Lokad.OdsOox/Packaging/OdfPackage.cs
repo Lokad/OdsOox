@@ -9,6 +9,7 @@ internal sealed class OdfPackage
 {
     public const string SpreadsheetMime = "application/vnd.oasis.opendocument.spreadsheet";
     public const string TextMime = "application/vnd.oasis.opendocument.text";
+    public const string ChartMime = "application/vnd.oasis.opendocument.chart";
     public const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     public const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
@@ -18,6 +19,7 @@ internal sealed class OdfPackage
     private readonly ConversionContext context;
     private readonly IMemoryBudget budget;
     private readonly string mime;
+    private int unreadCharts;
 
     private OdfPackage(Stream input, Dictionary<string, EntryIdentity> identities,
         string mime, ConversionContext context, IMemoryBudget budget)
@@ -39,6 +41,7 @@ internal sealed class OdfPackage
     }
 
     public bool Contains(string part) => identities.ContainsKey(part);
+    public bool IsChartPart(string part) => identities.TryGetValue(part, out var entry) && entry.Media == ChartMime;
     public long PartLength(string part) => identities[part].Length;
     public PackageRdf Rdf { get; } = new();
     public IEnumerable<(string Name, string Media)> Images => identities.Values
@@ -57,6 +60,44 @@ internal sealed class OdfPackage
         Stream stream = new EntrySlice(input, identity.CompressedLength);
         if (identity.Method == 8) { stream = new DeflateStream(stream, CompressionMode.Decompress, false); }
         return ValueTask.FromResult<Stream>(new CheckedEntryStream(stream, identity, context));
+    }
+
+    // The outer XML reader is suspended until the nested reader has finished all I/O.
+    public async Task<T> ReadNestedPartAsync<T>(string part, Func<XmlPart, Task<T>> read)
+    {
+        var position = input.Position;
+        var outerPart = context.Part;
+        try
+        {
+            await using var stream = await OpenPartAsync(part).ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, context);
+            return await read(xml).ConfigureAwait(false);
+        }
+        finally
+        {
+            input.Position = position;
+            context.Part = outerPart;
+        }
+    }
+
+    public void MarkChartRead(string part)
+    {
+        var entry = identities[part];
+        if (entry.ChartRead) { return; }
+        identities[part] = entry with { ChartRead = true };
+        unreadCharts--;
+    }
+
+    public void CheckUnreadCharts()
+    {
+        if (unreadCharts == 0) { return; }
+        foreach (var entry in identities.Values)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (entry.Media != ChartMime || entry.ChartRead) { continue; }
+            context.Part = entry.Name;
+            context.Unsupported("An unreferenced embedded chart is omitted.");
+        }
     }
 
     private async Task ValidateMimetypeAsync()
@@ -112,11 +153,24 @@ internal sealed class OdfPackage
                     packageSeen = true;
                     if (media != mime) { context.Invalid("The manifest document media type disagrees with the mimetype."); }
                 }
+                else if (mime == SpreadsheetMime && media == ChartMime && name.EndsWith('/') && IsCanonicalPath(name))
+                {
+                    var content = name + "content.xml";
+                    if (!identities.TryGetValue(content, out var chart))
+                    { context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "The embedded chart content part is missing."); }
+                    identities[content] = chart with { Media = ChartMime };
+                    unreadCharts++;
+                }
                 else if (identities.TryGetValue(name, out var identity))
                 {
                     // Retain the already admitted ZIP identity, not arbitrary manifest strings.
                     name = identity.Name;
-                    if (media is "image/png" or "image/jpeg" or "image/svg+xml")
+                    if (mime == SpreadsheetMime && name.EndsWith("/content.xml", StringComparison.Ordinal)
+                        && (media == "text/xml" || identity.Media == ChartMime))
+                    {
+                        identities[name] = identity with { XmlDeclaration = media == "text/xml" };
+                    }
+                    else if (media is "image/png" or "image/jpeg" or "image/svg+xml")
                     {
                         // Retain only recognized MIME constants within the admitted ZIP index.
                         identities[name] = identity with { Media = media switch
@@ -176,6 +230,8 @@ internal sealed class OdfPackage
             {
                 context.Fail(ConversionFailure.InvalidInput, ConversionDiagnosticCode.InvalidPartReference, "A document part is absent from the manifest.");
             }
+            if (identities[name] is { Media: ChartMime, XmlDeclaration: false })
+            { context.Invalid("The embedded chart content part must be declared as XML."); }
             if (name == "manifest.rdf")
             {
                 await Rdf.ReadAsync(this, budget, context).ConfigureAwait(false);
@@ -201,6 +257,8 @@ internal sealed class OdfPackage
         ushort Flags, ushort Method, uint Offset, long DataOffset)
     {
         public string? Media { get; init; }
+        public bool XmlDeclaration { get; init; }
+        public bool ChartRead { get; init; }
     }
 
     private static async Task<Dictionary<string, EntryIdentity>> ReadDirectoryAsync(Stream input, IMemoryBudget budget, ConversionContext context)

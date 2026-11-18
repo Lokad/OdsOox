@@ -13,7 +13,7 @@ public static class ContentExpectations
 {
     private static readonly HashSet<string> SpreadsheetProperties = new(StringComparer.Ordinal)
     {
-        "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "comments",
+        "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "chartBindings", "chartLayout", "comments",
         "conditionalFormatting", "date1904", "dateFormats", "definedNames", "embeddedViewport", "fileSharing", "filtering",
         "fontFaces", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
         "native", "numberLocales", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
@@ -62,6 +62,8 @@ public static class ContentExpectations
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
             Formatting("shapes", () => SpreadsheetShapes.Check(packagePath, intent));
+            Formatting("chartBindings", () => SpreadsheetCharts.Check(zip, intent, true));
+            Formatting("chartLayout", () => SpreadsheetCharts.Check(zip, intent, false));
             Formatting("comments", () => SpreadsheetComments.Check(packagePath, intent));
             Formatting("themePalette", () => ThemePaletteExpectations.Check(packagePath, intent.GetProperty("themePalette")));
             // Formatting/calculation-only intents stay independent from saved scalar content.

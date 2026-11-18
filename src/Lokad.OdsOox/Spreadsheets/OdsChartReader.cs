@@ -1,0 +1,345 @@
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal readonly record struct ChartRange(string Sheet, OdfCellReference First, OdfCellReference Last)
+{
+    public int Count => Math.Max(Last.Row - First.Row, Last.Column - First.Column) + 1;
+}
+
+internal sealed record ChartSeries(ChartRange Values, ChartRange? Label);
+internal sealed record SpreadsheetChartContent(ChartRange Categories, IReadOnlyList<ChartSeries> Series,
+    string? Title, string? LegendPosition, bool MajorGrid) : SpreadsheetDrawingContent;
+
+// One parser for inline chart documents and chart parts. References remain live workbook ranges.
+internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memory, long retained, ConversionContext context)
+{
+    private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private const string Office = OdfPackage.Office;
+    private const string Table = OdfPackage.Table;
+    private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+    private const string Xlink = "http://www.w3.org/1999/xlink";
+    private long bytes;
+    public long RetainedBytes => bytes;
+
+    public async Task<SpreadsheetChartContent?> ReadObjectAsync(XmlPart xml, string sheet)
+    {
+        var reader = xml.Reader;
+        var href = reader.GetAttribute("href", Xlink);
+        xml.CheckAttributes((Xlink, "href"), (Xlink, "type"), (Xlink, "show"), (Xlink, "actuate"),
+            (OdsDrawingReader.Draw, "notify-on-update-of-ranges"));
+        if (reader.GetAttribute("type", Xlink) is not (null or "simple")
+            || reader.GetAttribute("show", Xlink) is not (null or "embed")
+            || reader.GetAttribute("actuate", Xlink) is not (null or "onLoad"))
+        {
+            xml.Unsupported("The object link behavior has no chart mapping.");
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return null;
+        }
+
+        if (href is null)
+        {
+            var seen = false;
+            SpreadsheetChartContent? chart = null;
+            await ChildrenAsync(xml, async () =>
+            {
+                if (!xml.Is(Office, "document")) { await OmitAsync(xml, "This inline object has no chart mapping.").ConfigureAwait(false); return; }
+                Once(ref seen);
+                chart = await ReadDocumentAsync(xml, sheet, false).ConfigureAwait(false);
+            }).ConfigureAwait(false);
+            if (!seen) { xml.Unsupported("An inline object without a chart document is omitted."); }
+            return chart;
+        }
+
+        Admit(checked(256 + href.Length * 16L));
+        var directory = OdfMemberReference.ResolvePath(href, "chart", context);
+        var part = directory is null ? null : directory.TrimEnd('/') + "/content.xml";
+        var hasInlineDocument = false;
+        await ChildrenAsync(xml, async () =>
+        {
+            if (xml.Is(Office, "document")) { hasInlineDocument = true; }
+            await OmitAsync(xml, "Inline content alongside a linked chart is unsupported.").ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        if (part is null || hasInlineDocument) { return null; }
+        if (!package.IsChartPart(part))
+        {
+            context.Unsupported("This object has no manifest-declared spreadsheet chart mapping.");
+            return null;
+        }
+
+        var result = await package.ReadNestedPartAsync(part, async nested =>
+        {
+            if (!await nested.ReadAsync().ConfigureAwait(false)) { context.Invalid("The embedded chart part is empty."); }
+            while (nested.Reader.NodeType != XmlNodeType.Element && await nested.ReadAsync().ConfigureAwait(false)) { }
+            if (!nested.Is(Office, "document-content")) { context.Invalid("The embedded chart content root is invalid."); }
+            var chart = await ReadDocumentAsync(nested, sheet, true).ConfigureAwait(false);
+            while (await nested.ReadAsync().ConfigureAwait(false)) { }
+            return chart;
+        }).ConfigureAwait(false);
+        package.MarkChartRead(part);
+        return result;
+    }
+
+    private async Task<SpreadsheetChartContent?> ReadDocumentAsync(XmlPart xml, string sheet, bool embedded)
+    {
+        var reader = xml.Reader;
+        var media = reader.GetAttribute("mimetype", Office);
+        if (!embedded && media != OdfPackage.ChartMime)
+        { await OmitAsync(xml, "This inline document is outside the chart profile.").ConfigureAwait(false); return null; }
+        if (embedded && media is not (null or OdfPackage.ChartMime))
+        { context.Invalid("The embedded chart's document and manifest media types disagree."); }
+        OdfPackage.CheckVersion(reader.GetAttribute("version", Office), context);
+        xml.CheckAttributes((Office, "version"), (Office, "mimetype"));
+        var hasBody = false;
+        SpreadsheetChartContent? result = null;
+        await ChildrenAsync(xml, async () =>
+        {
+            if (!xml.Is(Office, "body"))
+            { await OmitAsync(xml, "This chart document resource is outside the chart profile.").ConfigureAwait(false); return; }
+            Once(ref hasBody);
+            xml.CheckAttributes();
+            var hasChartBody = false;
+            await ChildrenAsync(xml, async () =>
+            {
+                if (!xml.Is(Office, "chart"))
+                { await OmitAsync(xml, "This chart body content is unsupported.").ConfigureAwait(false); return; }
+                Once(ref hasChartBody);
+                xml.CheckAttributes();
+                var hasChart = false;
+                await ChildrenAsync(xml, async () =>
+                {
+                    if (!xml.Is(Chart, "chart"))
+                    { await OmitAsync(xml, "This chart document element is unsupported.").ConfigureAwait(false); return; }
+                    Once(ref hasChart);
+                    result = await ReadChartAsync(xml, sheet).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+                if (!hasChart) { context.Invalid("A chart body requires a chart."); }
+            }).ConfigureAwait(false);
+            if (!hasChartBody) { context.Invalid("A chart document requires an office:chart body."); }
+        }).ConfigureAwait(false);
+        if (!hasBody) { context.Invalid("A chart document requires a body."); }
+        return result;
+    }
+
+    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet)
+    {
+        var reader = xml.Reader;
+        if (!IsBar(reader, reader.GetAttribute("class", Chart)) || reader.GetAttribute("href", Xlink) is not (null or "..")
+            || reader.GetAttribute("type", Xlink) is not (null or "simple"))
+        { await OmitAsync(xml, "Only worksheet-linked column charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
+        string? title = null, legend = null;
+        var plot = false;
+        var titleSeen = false;
+        var legendSeen = false;
+        var xAxis = false;
+        var yAxis = false;
+        var grid = false;
+        var valid = true;
+        var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
+        var localTable = false;
+        List<ChartSeries> series = [];
+        ChartRange? categories = null;
+        await ChildrenAsync(xml, async () =>
+        {
+            if (xml.Is(Chart, "plot-area"))
+            {
+                Once(ref plot);
+                xml.CheckAttributes();
+                await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
+            }
+            else if (xml.Is(Chart, "title"))
+            {
+                Once(ref titleSeen);
+                xml.CheckAttributes();
+                var paragraph = false;
+                await ChildrenAsync(xml, async () =>
+                {
+                    if (!xml.Is(OdfPackage.Text, "p") || paragraph)
+                    { await OmitAsync(xml, "Only a single plain chart title paragraph is supported.").ConfigureAwait(false); return; }
+                    paragraph = true;
+                    title = await TextAsync(xml).ConfigureAwait(false);
+                }).ConfigureAwait(false);
+            }
+            else if (xml.Is(Chart, "legend"))
+            {
+                Once(ref legendSeen);
+                var location = reader.GetAttribute("legend-position", Chart);
+                xml.CheckAttributes((Chart, "legend-position"));
+                legend = location switch { "start" => "l", "end" => "r", "top" => "t", "bottom" => "b", _ => null };
+                if (legend is null) { xml.Unsupported("This legend position is omitted."); }
+                await ChildrenAsync(xml, () => OmitAsync(xml, "Legend child content is unsupported.")).ConfigureAwait(false);
+            }
+            else
+            {
+                if (xml.Is(Table, "table")) { localTable = true; }
+                await OmitAsync(xml, "This chart content has no native column-chart mapping.").ConfigureAwait(false);
+            }
+        }).ConfigureAwait(false);
+
+        if (localTable && !worksheetLinked)
+        {
+            context.Unsupported("The chart's local data table has no worksheet binding. The chart is omitted.");
+            return null;
+        }
+        if (!plot || categories is not { } data || series.Count == 0 || !valid
+            || series.Any(value => value.Values.Count != data.Count))
+        {
+            context.Unsupported("A column chart requires one category range and equally sized worksheet series. The chart is omitted.");
+            return null;
+        }
+        return new(data, series, title, legend, grid);
+
+        async Task PlotChildAsync()
+        {
+            if (xml.Is(Chart, "axis"))
+            {
+                var dimension = reader.GetAttribute("dimension", Chart);
+                if (dimension is not ("x" or "y"))
+                { valid = false; await OmitAsync(xml, "A non-Cartesian chart axis is unsupported.").ConfigureAwait(false); return; }
+                if (dimension == "x") { Once(ref xAxis); } else { Once(ref yAxis); }
+                var axisType = reader.GetAttribute("axis-type", Chart);
+                if (axisType is not (null or "auto" or "text") || dimension == "y" && axisType == "text")
+                { valid = false; await OmitAsync(xml, "A non-category or nonnumeric chart axis is unsupported.").ConfigureAwait(false); return; }
+                xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"));
+                var hasCategories = false;
+                await ChildrenAsync(xml, async () =>
+                {
+                    if (dimension == "x" && xml.Is(Chart, "categories"))
+                    {
+                        Once(ref hasCategories);
+                        categories = Range(reader.GetAttribute("cell-range-address", Table), sheet);
+                        xml.CheckAttributes((Table, "cell-range-address"));
+                        await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
+                    }
+                    else if (dimension == "y" && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major")
+                    {
+                        Once(ref grid);
+                        xml.CheckAttributes((Chart, "class"));
+                        await ChildrenAsync(xml, () => OmitAsync(xml, "Chart grid child content is unsupported.")).ConfigureAwait(false);
+                    }
+                    else { await OmitAsync(xml, "This chart axis setting is omitted.").ConfigureAwait(false); }
+                }).ConfigureAwait(false);
+                return;
+            }
+            if (!xml.Is(Chart, "series"))
+            { await OmitAsync(xml, "This plot-area element is omitted.").ConfigureAwait(false); return; }
+            var kind = reader.GetAttribute("class", Chart);
+            if (kind is not null && !IsBar(reader, kind) || reader.GetAttribute("attached-axis", Chart) is not null)
+            { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
+            var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
+            var labelText = reader.GetAttribute("label-cell-address", Chart);
+            var label = labelText is null ? null : Range(labelText, sheet);
+            xml.CheckAttributes((Chart, "class"), (Chart, "values-cell-range-address"), (Chart, "label-cell-address"));
+            await ChildrenAsync(xml, async () =>
+            {
+                if (xml.Is(Chart, "domain")) { valid = false; }
+                if (xml.Is(Chart, "data-point"))
+                {
+                    xml.CheckAttributes((Chart, "repeated"));
+                    await ChildrenAsync(xml, () => OmitAsync(xml, "Chart data-point properties are omitted.")).ConfigureAwait(false);
+                }
+                else { await OmitAsync(xml, "This chart series feature is omitted.").ConfigureAwait(false); }
+            }).ConfigureAwait(false);
+            if (values is not { } range || labelText is not null && label is not { Count: 1 }) { valid = false; return; }
+            if (series.Count == 255)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A column chart exceeds the native 255-series limit."); }
+            Admit(512);
+            series.Add(new(range, label));
+        }
+    }
+
+    private ChartRange? Range(string? source, string sheet)
+    {
+        if (string.IsNullOrWhiteSpace(source)) { return null; }
+        Admit(checked(192 + source.Length * 8L));
+        var text = source.AsSpan().Trim();
+        var quote = false;
+        var separator = -1;
+        for (var i = 0; i < text.Length; i++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (text[i] == '\'') { quote = !quote; }
+            else if (!quote && text[i] == ':')
+            {
+                if (separator >= 0) { return null; }
+                separator = i;
+            }
+            else if (!quote && char.IsWhiteSpace(text[i])) { return null; }
+        }
+        var first = OdfCellAddress.ReadQualifiedReference(separator < 0 ? text : text[..separator], sheet, context, out var firstSheet);
+        var lastSheet = firstSheet;
+        var last = separator < 0 ? first : OdfCellAddress.ReadQualifiedReference(text[(separator + 1)..], firstSheet, context, out lastSheet);
+        if (first is not { } a || last is not { } b || !string.Equals(firstSheet, lastSheet, StringComparison.OrdinalIgnoreCase)
+            || a.Row > b.Row || a.Column > b.Column || a.Row != b.Row && a.Column != b.Column
+            || firstSheet.Length > 31 || firstSheet.AsSpan().IndexOfAny("[]:*?/\\") >= 0)
+        { return null; }
+        return new(firstSheet, a, b);
+    }
+
+    private async Task<string> TextAsync(XmlPart xml)
+    {
+        xml.CheckAttributes();
+        var output = new StringBuilder();
+        if (!xml.Reader.IsEmptyElement)
+        {
+            var depth = xml.Reader.Depth;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
+                if (xml.Reader.NodeType == XmlNodeType.Element)
+                { await OmitAsync(xml, "Rich chart title content is omitted.").ConfigureAwait(false); }
+                else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+                {
+                    int count;
+                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                    {
+                        Admit(count * 8L);
+                        output.Append(xml.TextChunk(count));
+                    }
+                }
+            }
+        }
+        return output.ToString();
+    }
+
+    private async Task ChildrenAsync(XmlPart xml, Func<Task> read)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element) { await read().ConfigureAwait(false); }
+            else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("Unexpected text within a chart element."); }
+        }
+    }
+
+    private static bool IsBar(XmlReader reader, string? value)
+    {
+        if (value is null) { return false; }
+        var split = value.IndexOf(':');
+        return value.AsSpan(split + 1).SequenceEqual("bar")
+            && reader.LookupNamespace(split < 0 ? "" : value[..split]) == Chart;
+    }
+
+    private static async Task OmitAsync(XmlPart xml, string message)
+    {
+        xml.Unsupported(message);
+        await xml.SkipElementAsync().ConfigureAwait(false);
+    }
+
+    private void Once(ref bool seen)
+    {
+        if (seen) { context.Invalid("A chart element occurs more than once in its parent."); }
+        seen = true;
+    }
+
+    private void Admit(long additional)
+    {
+        bytes = checked(bytes + additional);
+        context.Grow(memory, checked(65536 + retained + bytes));
+    }
+}

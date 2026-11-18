@@ -113,10 +113,12 @@ internal sealed class SheetNames : IDisposable
     private readonly List<string> names = [];
     private readonly Dictionary<string, int> unique = new(StringComparer.OrdinalIgnoreCase);
     private readonly HashSet<string> referenced = new(StringComparer.OrdinalIgnoreCase);
+    private HashSet<string>? chartReferences;
     private readonly Dictionary<int, PrintTitles> titles = [];
     private readonly Dictionary<int, string> areas = [];
     private long areaBytes;
     private long referenceBytes;
+    private long chartReferenceBytes;
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     public IReadOnlyList<string> Names => names;
@@ -131,8 +133,30 @@ internal sealed class SheetNames : IDisposable
         if (name.Length > 31 || !name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
             || unique.ContainsKey(name) || referenced.Contains(name)) { return; }
         referenceBytes = checked(referenceBytes + 512);
-        context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes + referenceBytes));
+        Admit(names.Capacity);
         referenced.Add(name);
+    }
+
+    public void RequireChartSource(string sheet)
+    {
+        if (ContainsSheet(sheet) || chartReferences?.Contains(sheet) == true) { return; }
+        chartReferenceBytes = checked(chartReferenceBytes + 384L + sheet.Length * 4L);
+        Admit(names.Capacity);
+        (chartReferences ??= new(StringComparer.OrdinalIgnoreCase)).Add(sheet);
+    }
+
+    public void CheckChartSources()
+    {
+        if (chartReferences is null) { return; }
+        foreach (var sheet in chartReferences)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (!ContainsSheet(sheet))
+            {
+                context.Part = "content.xml"; context.Sheet = sheet; context.Cell = null;
+                context.Invalid("A chart source names a worksheet that is absent from the workbook.");
+            }
+        }
     }
 
     public SheetNames(IMemoryBudget budget, ConversionContext context)
@@ -153,7 +177,7 @@ internal sealed class SheetNames : IDisposable
         {
             var capacity = names.Capacity == 0 ? 4 : checked(names.Capacity * 2);
             // Covers retained names, both identity indexes and old/new capacity overlap.
-            context.Grow(reservation, checked(8192 + capacity * 512L + areaBytes + referenceBytes));
+            Admit(capacity);
             names.Capacity = capacity;
             unique.EnsureCapacity(capacity);
             titles.EnsureCapacity(capacity);
@@ -187,10 +211,12 @@ internal sealed class SheetNames : IDisposable
     public void SetPrintArea(int sheet, string value)
     {
         areaBytes = checked(areaBytes + value.Length * 8L);
-        context.Grow(reservation, checked(8192 + names.Capacity * 512L + areaBytes + referenceBytes));
+        Admit(names.Capacity);
         areas.Add(sheet, value);
     }
     public string? PrintArea(int sheet) => areas.GetValueOrDefault(sheet);
+
+    private void Admit(int capacity) => context.Grow(reservation, checked(8192 + capacity * 512L + areaBytes + referenceBytes + chartReferenceBytes));
 
     public void Dispose() => reservation.Dispose();
 }

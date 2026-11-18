@@ -4,7 +4,8 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles styles, IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
+internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, PackageImages images, SpreadsheetStyles styles,
+    IMemoryBudget budget, ConversionContext context, OdfWritingMode anchorDirection)
 {
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
@@ -143,6 +144,8 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         }
         var representations = new ImageRepresentations();
         var imagePayload = false;
+        var objectSeen = false;
+        SpreadsheetChartContent? chart = null;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -151,6 +154,12 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                 if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
                 if (xml.Is(Draw, "image"))
                 {
+                    if (chart is not null)
+                    {
+                        xml.Unsupported("The chart's image replacement is omitted while the live chart is retained.");
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
                     if (!imagePayload)
                     {
                         if (style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none"))
@@ -186,9 +195,22 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                         }
                     }
                 }
+                else if (xml.Is(Draw, "object"))
+                {
+                    if (objectSeen || imagePayload)
+                    {
+                        xml.Unsupported("A chart object must precede its frame's image replacements.");
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
+                    objectSeen = true;
+                    var chartReader = new OdsChartReader(package, memory, owned, context);
+                    chart = await chartReader.ReadObjectAsync(xml, sheet).ConfigureAwait(false);
+                    owned = checked(owned + chartReader.RetainedBytes);
+                }
                 else if (xml.Is(Draw, "text-box"))
                 {
-                    if (imagePayload) { context.Invalid("A drawing frame cannot combine a text box with image representations."); }
+                    if (imagePayload || objectSeen) { context.Invalid("A drawing frame cannot combine a text box with images or objects."); }
                     xml.CheckAttributes();
                     using var scratch = new RowBuffer(budget, context);
                     var content = await ReadShapeAsync(scratch, true).ConfigureAwait(false);
@@ -216,6 +238,24 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                 { context.Unsupported("This frame child and its content have no native image mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in an image frame."); }
             }
+        }
+        if (chart is not null)
+        {
+            if (end is null && (width is not > 0 || height is not > 0))
+            { context.Unsupported("A chart frame needs positive extents or cell endpoints and is omitted."); return; }
+            if (paragraphStyle is not null || flipHorizontal || flipVertical || style.PictureOpacity is not (null or 100000)
+                || style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none") || style.Shape.Shadow.Resolve(context) is not null)
+            { context.Unsupported("Unmapped chart frame effects are omitted."); }
+            sheets.RequireChartSource(chart.Categories.Sheet);
+            foreach (var series in chart.Series)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                sheets.RequireChartSource(series.Values.Sheet);
+                if (series.Label is { } label) { sheets.RequireChartSource(label.Sheet); }
+            }
+            name = sourceName ?? "Chart";
+            pictures.Add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false), columns, rows);
+            return;
         }
         if (representations.Selected is not { } image) { context.Unsupported("The frame contains no supported image payload and is omitted."); return; }
         if (end is null && (width is null || height is null) && image.Raster is null)

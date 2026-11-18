@@ -233,7 +233,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     {
                         if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == shapesDepth) { break; }
                         if (OdsDrawingReader.IsDrawingElement(reader))
-                        { await new OdsDrawingReader(images, styles, budget, context, pageRightToLeft ? OdfWritingMode.RightToLeft : OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
+                        { await new OdsDrawingReader(package, sheets, images, styles, budget, context, pageRightToLeft ? OdfWritingMode.RightToLeft : OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheets.Names[sheet - 1], 0, 0, 1, 1).ConfigureAwait(false); }
                         else if (reader.NodeType == XmlNodeType.Element)
                         { context.Unsupported("This worksheet shape has no native preservation mapping and is omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                         else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in worksheet shapes."); }
@@ -409,7 +409,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 else if (xml.Is(Office, "annotation") && xml.Reader.Depth == depth + 1)
                 { await new OdsCommentReader(styles, budget, context).ReadAsync(xml, comments, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (OdsDrawingReader.IsDrawingElement(xml.Reader) && xml.Reader.Depth == depth + 1)
-                { await new OdsDrawingReader(images, styles, budget, context, OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
+                { await new OdsDrawingReader(package, sheets, images, styles, budget, context, OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheet, column, rowNumber, repeat, rows).ConfigureAwait(false); }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 {
                     context.Unsupported("A cell feature is outside the supported profile.");
@@ -524,7 +524,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
             else if (xml.Is(Office, "annotation-end"))
             { context.Unsupported("Annotation text ranges have no cell-note mapping; the note remains attached to its starting cell."); await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (OdsDrawingReader.IsDrawingElement(reader))
-            { await new OdsDrawingReader(images, styles, budget, context, defaults.Direction is { } mode && mode != OdfWritingMode.ContainingLayout ? mode : OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheet, column, rowNumber, columns, rows).ConfigureAwait(false); }
+            { await new OdsDrawingReader(package, sheets, images, styles, budget, context, defaults.Direction is { } mode && mode != OdfWritingMode.ContainingLayout ? mode : OdfWritingMode.LeftToRight).ReadAsync(xml, pictures, sheet, column, rowNumber, columns, rows).ConfigureAwait(false); }
             else if (await OdsTextTokens.ReadAsync(xml, text, styles, context).ConfigureAwait(false)) { }
             else if (xml.Is(Text, "a"))
             {

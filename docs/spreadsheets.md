@@ -376,7 +376,7 @@ size/aspect fallback is diagnosed and requires raster data. An SVG-only frame wi
 dimensions or explicit cell endpoints is diagnosed and omitted. Names/title/description and inherited mirrors survive.
 Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
 The native multiplier preserves encoded pixel alpha, media bytes and geometry.
-External images, drawing groups/charts/objects, cropping, transforms, other effects and picture
+External images, drawing groups, other embedded objects, cropping, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
 
 Rectangles, circular rounded corners, circles/ellipses and straight lines map to native vector shapes.
@@ -450,7 +450,16 @@ Zero-size view boxes require diagnosed omission; malformed coordinates fail and 
 bounds never clamp. Native viewport dimensions are at most 2,147,483,647; equivalent scaling can
 reduce larger source dimensions. Calc can rebase contours and ignore declared dimensions, so
 source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
-mixing open/closed contours, empty paths, groups and charts remain outside this path profile.
+mixing open/closed contours, empty paths and groups remain outside this path profile.
+
+Plain two-dimensional column charts map to editable clustered plots. Inline chart documents and
+manifest-declared chart parts share the same reader. Each chart needs one category vector and
+equally sized value vectors. Series names can bind to single cells. Ranges may use other workbook
+sheets, including sheets defined later. Worksheet values stay in place and the native chart holds
+live references. Plain titles, four legend positions, major value gridlines and drawing anchors
+are supported. Chart styles, chart-local data, other plot types, external workbooks and replacement
+images require loss permission. Within this profile, lossy mode retains the live plot and uses
+native defaults for omitted styling.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility, supported paragraph alignment and shadows survive. Empty notes do not

@@ -26,6 +26,8 @@ internal static class XlsxDrawingWriter
         }
         if (picture.Content is SpreadsheetShapeContent shape)
         { await XlsxShapeWriter.WriteAsync(writer, placement, shape, styles, context).ConfigureAwait(false); }
+        else if (picture.Content is SpreadsheetChartContent)
+        { await XlsxChartWriter.FrameAsync(writer, placement).ConfigureAwait(false); }
         else
         {
             var image = (SpreadsheetImageContent)picture.Content;

@@ -1,0 +1,100 @@
+{
+  "license": "MIT. Project-authored live column chart and independent worksheet and chart expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Chart data",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Quarter"
+        },
+        "B1": {
+          "type": "string",
+          "value": "Planned"
+        },
+        "C1": {
+          "type": "string",
+          "value": "Actual"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Q1"
+        },
+        "B2": {
+          "type": "number",
+          "value": "10"
+        },
+        "C2": {
+          "type": "number",
+          "value": "8"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Q2"
+        },
+        "B3": {
+          "type": "number",
+          "value": "12"
+        },
+        "C3": {
+          "type": "number",
+          "value": "13"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Q3"
+        },
+        "B4": {
+          "type": "number",
+          "value": "15"
+        },
+        "C4": {
+          "type": "number",
+          "value": "14"
+        }
+      }
+    },
+    "bindings": {
+      "sheet": "Dashboard",
+      "chartBindings": [
+        {
+          "series": [
+            {
+              "label": "'Chart data'!$B$1",
+              "categories": "'Chart data'!$A$2:$A$4",
+              "values": "'Chart data'!$B$2:$B$4"
+            },
+            {
+              "label": "'Chart data'!$C$1",
+              "categories": "'Chart data'!$A$2:$A$4",
+              "values": "'Chart data'!$C$2:$C$4"
+            }
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "sheet": "Dashboard",
+      "chartLayout": [
+        {
+          "name": "Quarter chart",
+          "title": "Quarterly results",
+          "description": "Two series showing planned and actual totals.",
+          "altTitle": "Quarterly results chart",
+          "legend": "r",
+          "grid": true,
+          "anchor": "absoluteAnchor",
+          "position": [
+            1512000,
+            468000
+          ],
+          "size": [
+            4680000,
+            2880000
+          ]
+        }
+      ]
+    }
+  }
+}

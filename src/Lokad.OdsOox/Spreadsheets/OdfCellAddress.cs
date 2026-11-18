@@ -13,7 +13,14 @@ internal static class OdfCellAddress
     }
 
     public static OdfCellReference? ReadReference(ReadOnlySpan<char> source, string sheet, ConversionContext context)
+        => ReadReference(source, sheet, false, context, out _);
+
+    public static OdfCellReference? ReadQualifiedReference(ReadOnlySpan<char> source, string defaultSheet, ConversionContext context, out string sheet)
+        => ReadReference(source, defaultSheet, true, context, out sheet);
+
+    private static OdfCellReference? ReadReference(ReadOnlySpan<char> source, string defaultSheet, bool allowOtherSheet, ConversionContext context, out string sheet)
     {
+        sheet = defaultSheet;
         var text = source.Trim(); var quoted = false; var dot = -1;
         for (var i = 0; i < text.Length; i++)
         {
@@ -33,8 +40,9 @@ internal static class OdfCellAddress
                 string decoded;
                 if (name[0] == '\'' && name.Length >= 2 && name[^1] == '\'') { decoded = name[1..^1].ToString().Replace("''", "'", StringComparison.Ordinal); }
                 else { if (name.IndexOf('\'') >= 0) { context.Invalid("An ODF cell-reference sheet name is malformed."); } decoded = name.ToString(); }
-                if (!string.Equals(decoded, sheet, StringComparison.Ordinal))
+                if (!allowOtherSheet && !string.Equals(decoded, defaultSheet, StringComparison.Ordinal))
                 { context.Unsupported("A cell reference points to another sheet and is omitted."); return null; }
+                sheet = decoded;
             }
             text = text[(dot + 1)..];
         }

@@ -10,6 +10,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
     private readonly List<int> drawings = [];
+    private int chartCount;
     private readonly List<int> commentSheets = [];
 
     public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetDrawings, SheetComments, Task> writeSheet)
@@ -89,15 +90,34 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 { context.CancellationToken.ThrowIfCancellationRequested(); await XlsxDrawingWriter.WriteAsync(writer, placement, styles, context).ConfigureAwait(false); }
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (pictures.Images.Count != 0)
+            if (pictures.Images.Count != 0 || pictures.ChartCount != 0)
             {
                 await WritePartAsync("xl/drawings/_rels/drawing" + Invariant(index) + ".xml.rels", async writer =>
                 {
                     await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
                     foreach (var image in pictures.Images)
                     { context.CancellationToken.ThrowIfCancellationRequested(); await Relationship(writer, image.Relationship, "image", "../" + image.Part).ConfigureAwait(false); }
+                    if (pictures.ChartCount != 0)
+                    {
+                        var part = chartCount;
+                        foreach (var placement in pictures.Placements)
+                        {
+                            context.CancellationToken.ThrowIfCancellationRequested();
+                            if (placement.Picture.Content is SpreadsheetChartContent)
+                            { await Relationship(writer, XlsxChartWriter.RelationshipId(placement.Id), "chart", "../" + ChartPart(++part)).ConfigureAwait(false); }
+                        }
+                    }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }).ConfigureAwait(false);
+            }
+            if (pictures.ChartCount != 0)
+            {
+                foreach (var placement in pictures.Placements)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (placement.Picture.Content is SpreadsheetChartContent chart)
+                    { await WritePartAsync("xl/" + ChartPart(checked(++chartCount)), writer => XlsxChartWriter.WriteAsync(writer, chart, context)).ConfigureAwait(false); }
+                }
             }
         }
         if (comments.Any)
@@ -551,6 +571,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
             foreach (var index in drawings)
             { context.CancellationToken.ThrowIfCancellationRequested(); await Override("/xl/drawings/drawing" + Invariant(index) + ".xml", "drawing").ConfigureAwait(false); }
+            for (var index = 1; index <= chartCount; index++)
+            { context.CancellationToken.ThrowIfCancellationRequested(); await Override("/xl/" + ChartPart(index), "chart").ConfigureAwait(false); }
             foreach (var index in commentSheets)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -573,6 +595,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "PartName", null, part).ConfigureAwait(false);
                 var mime = kind == "sheet" ? "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"
                     : kind == "drawing" ? "application/vnd.openxmlformats-officedocument.drawing+xml"
+                    : kind == "chart" ? "application/vnd.openxmlformats-officedocument.drawingml.chart+xml"
                     : kind == "vml" ? "application/vnd.openxmlformats-officedocument.vmlDrawing"
                     : "application/vnd.openxmlformats-officedocument.spreadsheetml." + kind + "+xml";
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, mime).ConfigureAwait(false);
@@ -580,6 +603,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             }
         }).ConfigureAwait(false);
     }
+
+    private static string ChartPart(int index) => "charts/chart" + Invariant(index) + ".xml";
 
     private async Task WritePartAsync(string name, Func<XmlWriter, Task> write)
     {
