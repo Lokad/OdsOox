@@ -1,0 +1,64 @@
+{
+  "license": "MIT. Project-authored scatter chart and independent worksheet and chart expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "XY data",
+      "sheetCount": 2,
+      "cells": {
+        "A1": { "type": "string", "value": "First X" },
+        "B1": { "type": "string", "value": "First response" },
+        "C1": { "type": "string", "value": "First repeat" },
+        "D1": { "type": "string", "value": "Second X" },
+        "E1": { "type": "string", "value": "Second response" },
+        "F1": { "type": "string", "value": "Second repeat" },
+        "A2": { "type": "number", "value": "-2" },
+        "B2": { "type": "number", "value": "2" },
+        "C2": { "type": "number", "value": "-2" },
+        "D2": { "type": "number", "value": "12" },
+        "E2": { "type": "number", "value": "20" },
+        "F2": { "type": "number", "value": "13" },
+        "A3": { "type": "number", "value": "7" },
+        "B3": { "type": "number", "value": "-1" },
+        "C3": { "type": "number", "value": "5" },
+        "D3": { "type": "number", "value": "18.5" },
+        "E3": { "type": "number", "value": "17" },
+        "F3": { "type": "number", "value": "9" },
+        "A4": { "type": "number", "value": "2" },
+        "B4": { "type": "number", "value": "3.5" },
+        "C4": { "type": "number", "value": "1" }
+      }
+    },
+    "bindings": {
+      "sheet": "Dashboard",
+      "chartBindings": [
+        {
+          "series": [
+            { "label": "'XY data'!$B$1", "x": "'XY data'!$A$2:$A$4", "values": "'XY data'!$B$2:$B$4" },
+            { "label": "'XY data'!$C$1", "x": "'XY data'!$A$2:$A$4", "values": "'XY data'!$C$2:$C$4" },
+            { "label": "'XY data'!$E$1", "x": "'XY data'!$D$2:$D$3", "values": "'XY data'!$E$2:$E$3" },
+            { "label": "'XY data'!$F$1", "x": "'XY data'!$A$2:$A$4", "values": "'XY data'!$F$2:$F$3" }
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "sheet": "Dashboard",
+      "chartLayout": [
+        {
+          "kind": "scatter",
+          "name": "Trial response",
+          "title": "Responses by trial",
+          "description": "Four series on two independent X ranges.",
+          "altTitle": "Trial response chart",
+          "legend": "b",
+          "grid": true,
+          "xGrid": true,
+          "stroke": "99CCFF",
+          "anchor": "absoluteAnchor",
+          "position": [360000, 720000],
+          "size": [4320000, 2880000]
+        }
+      ]
+    }
+  }
+}

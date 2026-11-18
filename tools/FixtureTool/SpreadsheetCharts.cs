@@ -53,8 +53,17 @@ internal static class SpreadsheetCharts
                     Require((int?)item.Element(c + "idx")?.Attribute("val") == index && (int?)item.Element(c + "order")?.Attribute("val") == index,
                         "The chart series order or identity differs.");
                     Binding("tx", "strRef", "label");
-                    Binding("cat", "strRef", "categories");
-                    Binding("val", "numRef", "values");
+                    if (expectedSeries.TryGetProperty("x", out _))
+                    {
+                        Binding("xVal", "numRef", "x");
+                        Binding("yVal", "numRef", "values");
+                        Require(item.Element(c + "cat") is null && item.Element(c + "val") is null, "Scatter bindings must use X and Y coordinates.");
+                    }
+                    else
+                    {
+                        Binding("cat", "strRef", "categories");
+                        Binding("val", "numRef", "values");
+                    }
                     void Binding(string element, string reference, string property)
                     {
                         var field = item.Element(c + element);
@@ -75,20 +84,40 @@ internal static class SpreadsheetCharts
                 Require(string.Concat(chart?.Element(c + "title")?.Descendants(a + "t").Select(node => node.Value) ?? [])
                     == spec.GetProperty("title").GetString(), "The chart title differs.");
                 Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
-                Require((plot?.Element(c + "valAx")?.Element(c + "majorGridlines") is not null) == spec.GetProperty("grid").GetBoolean(), "The chart major grid differs.");
                 var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
+                var verticalAxis = kind == "scatter"
+                    ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
+                    : plot?.Element(c + "valAx");
+                Require((verticalAxis?.Element(c + "majorGridlines") is not null) == spec.GetProperty("grid").GetBoolean(), "The chart major grid differs.");
                 var layoutMatches = kind switch
                 {
                     "column" => nativePlot.Name == c + "barChart" && Value(nativePlot, "barDir") == "col" && Value(nativePlot, "grouping") == "clustered",
                     "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
                         && Value(nativePlot, "marker") == "0" && Value(nativePlot, "smooth") == "0"
-                        && Value(plot?.Element(c + "valAx"), "crossBetween") == "midCat"
+                        && Value(verticalAxis, "crossBetween") == "midCat"
                         && Value(chart, "dispBlanksAs") == "gap"
-                        && nativePlot.Elements(c + "ser").All(series => Value(series.Element(c + "marker"), "symbol") == "none"
-                            && Value(series, "smooth") == "0"),
+                        && StraightWithoutMarkers(),
+                    "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
+                        && Value(chart, "dispBlanksAs") == "span" && ScatterAxesMatch() && StraightWithoutMarkers()
+                        && nativePlot.Elements(c + "ser").All(series =>
+                            (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
+                            == spec.GetProperty("stroke").GetString()),
                     _ => false
                 };
                 Require(layoutMatches, "The chart plot layout differs.");
+                bool StraightWithoutMarkers() => nativePlot.Elements(c + "ser")
+                    .All(series => Value(series.Element(c + "marker"), "symbol") == "none" && Value(series, "smooth") == "0");
+                bool ScatterAxesMatch()
+                {
+                    var axes = plot?.Elements(c + "valAx").ToArray() ?? [];
+                    var horizontalAxis = axes.FirstOrDefault(axis => Value(axis, "axPos") == "b");
+                    var ids = nativePlot.Elements(c + "axId").Select(id => (string?)id.Attribute("val")).ToArray();
+                    return axes.Length == 2 && plot?.Element(c + "catAx") is null
+                        && Value(horizontalAxis, "axId") is { } horizontal && Value(verticalAxis, "axId") is { } vertical
+                        && horizontal != vertical && ids.SequenceEqual([horizontal, vertical])
+                        && Value(horizontalAxis, "crossAx") == vertical && Value(verticalAxis, "crossAx") == horizontal
+                        && (horizontalAxis?.Element(c + "majorGridlines") is not null) == spec.GetProperty("xGrid").GetBoolean();
+                }
                 string? Value(XElement? node, string property) => (string?)node?.Element(c + property)?.Attribute("val");
                 void Pair(XElement? node, string first, string second, string property)
                 {

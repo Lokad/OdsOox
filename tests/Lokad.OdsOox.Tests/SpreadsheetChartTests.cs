@@ -182,18 +182,18 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
     }
 
-    private static async Task<MemoryStream> AlterAsync(Action<ZipArchive> change)
+    internal static async Task<MemoryStream> AlterAsync(Action<ZipArchive> change, string source = Source)
     {
-        var prepared = await FeatureFixtureSource.CreateAsync(Source);
+        var input = await FeatureFixtureSource.ReadInputAsync(source);
         var stream = new MemoryStream();
-        stream.Write(prepared.Input);
+        stream.Write(input);
         stream.Position = 0;
         using (var zip = new ZipArchive(stream, ZipArchiveMode.Update, true)) { change(zip); }
         stream.Position = 0;
         return stream;
     }
 
-    private static void Write(ZipArchive zip, string part, XDocument document)
+    internal static void Write(ZipArchive zip, string part, XDocument document)
     {
         zip.GetEntry(part)?.Delete();
         using var output = zip.CreateEntry(part).Open();
@@ -244,4 +244,87 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
             else { Assert.Empty(differences); }
         }
     });
+}
+
+public sealed class SpreadsheetScatterChartFixture() : SemanticFeatureFixture("live-scatter-charts.ods.xml",
+    "features/live-scatter-charts-expectations.json", ["content", "bindings", "layout"]) { }
+
+public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture fixture) : IClassFixture<SpreadsheetScatterChartFixture>
+{
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+
+    [Theory]
+    [InlineData("domain", "bindings")]
+    [InlineData("grid", "layout")]
+    [InlineData("stroke", "layout")]
+    public Task ScatterCoordinateBindingsAndLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/charts/chart1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            if (mutation == "domain")
+            {
+                document.Descendants(C + "xVal").Last().Descendants(C + "f").Single().Value = "'XY data'!$D$2:$D$3";
+            }
+            else if (mutation == "grid")
+            {
+                document.Descendants(C + "valAx").Single(axis => (string?)axis.Element(C + "axPos")?.Attribute("val") == "b")
+                    .Element(C + "majorGridlines")!.Remove();
+            }
+            else { document.Descendants(C + "ser").First().Element(C + "spPr")!.Remove(); }
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        foreach (var intent in new[] { "bindings", "layout", "content" })
+        {
+            var differences = ContentExpectations.Check(path, expected, intent);
+            if (intent == changed) { Assert.NotEmpty(differences); }
+            else { Assert.Empty(differences); }
+        }
+    });
+
+    [Theory]
+    [InlineData("missing-first", ConversionFailure.UnsupportedContent)]
+    [InlineData("non-vector-override", ConversionFailure.UnsupportedContent)]
+    [InlineData("duplicates", ConversionFailure.InvalidInput)]
+    [InlineData("missing-sheet", ConversionFailure.InvalidInput)]
+    [InlineData("text-axis", ConversionFailure.UnsupportedContent)]
+    public async Task ScatterCannotUseUnmappedCoordinates(string problem, ConversionFailure expected)
+    {
+        const string part = "Trial/content.xml";
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var domains = chart.Descendants(OdfChart + "domain").ToArray();
+            switch (problem)
+            {
+                case "missing-first": domains[0].Remove(); break;
+                case "non-vector-override": domains[1].SetAttributeValue(Table + "cell-range-address", "'XY data'.D2:E3"); break;
+                case "duplicates": domains[0].AddAfterSelf(new XElement(domains[0])); break;
+                case "missing-sheet": domains[0].SetAttributeValue(Table + "cell-range-address", "'Missing data'.A2:A4"); break;
+                case "text-axis": chart.Descendants(OdfChart + "axis").First().SetAttributeValue(OdfChart + "axis-type", "text"); break;
+            }
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, "live-scatter-charts.ods.xml");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(expected, failure.Failure);
+        Assert.Equal(0, budget.Current);
+        if (expected != ConversionFailure.UnsupportedContent) { return; }
+
+        source.Position = 0;
+        output.SetLength(0);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.NotEmpty(diagnostics.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        Assert.Null(zip.GetEntry("xl/charts/chart1.xml"));
+        Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
+    }
 }

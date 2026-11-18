@@ -8,10 +8,10 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
     public int Count => Math.Max(Last.Row - First.Row, Last.Column - First.Column) + 1;
 }
 
-internal sealed record ChartSeries(ChartRange Values, ChartRange? Label);
-internal enum SpreadsheetChartKind { Column, Line }
+internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates);
+internal enum SpreadsheetChartKind { Column, Line, Scatter }
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    string? Title, string? LegendPosition, bool MajorGrid) : SpreadsheetDrawingContent;
+    string? Title, string? LegendPosition, bool MajorGrid, bool HorizontalMajorGrid) : SpreadsheetDrawingContent;
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
 internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memory, long retained, ConversionContext context)
@@ -128,7 +128,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
-        { await OmitAsync(xml, "Only worksheet-linked column and line charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        { await OmitAsync(xml, "Only worksheet-linked column, line and scatter charts have a qualified mapping.").ConfigureAwait(false); return null; }
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         string? title = null, legend = null;
         var plot = false;
@@ -138,11 +138,14 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
         var yAxis = false;
         var categoriesSeen = false;
         var grid = false;
+        var horizontalGrid = false;
         var valid = true;
+        var scatter = kind == SpreadsheetChartKind.Scatter;
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
         var localTable = false;
         List<ChartSeries> series = [];
         ChartRange? categories = null;
+        ChartRange? sharedDomain = null;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
@@ -195,7 +198,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
             context.Unsupported("A column chart requires one category range and equally sized worksheet series. The chart is omitted.");
             return null;
         }
-        return new(kind, categories, series, title, legend, grid);
+        return new(kind, categories, series, title, legend, grid, horizontalGrid);
 
         async Task PlotChildAsync()
         {
@@ -206,7 +209,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
                 { valid = false; await OmitAsync(xml, "A non-Cartesian chart axis is unsupported.").ConfigureAwait(false); return; }
                 if (dimension == "x") { Once(ref xAxis); } else { Once(ref yAxis); }
                 var axisType = reader.GetAttribute("axis-type", Chart);
-                if (axisType is not (null or "auto" or "text") || dimension == "y" && axisType == "text")
+                if (axisType is not (null or "auto" or "text") || axisType == "text" && (scatter || dimension == "y"))
                 { valid = false; await OmitAsync(xml, "A non-category or nonnumeric chart axis is unsupported.").ConfigureAwait(false); return; }
                 xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"));
                 await ChildrenAsync(xml, async () =>
@@ -214,13 +217,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
                     if (dimension == "x" && xml.Is(Chart, "categories"))
                     {
                         Once(ref categoriesSeen);
+                        if (scatter)
+                        {
+                            valid = false;
+                            await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
+                            return;
+                        }
                         categories = Range(reader.GetAttribute("cell-range-address", Table), sheet);
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
                     }
-                    else if (dimension == "y" && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major")
+                    else if ((dimension == "y" || scatter) && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major")
                     {
-                        Once(ref grid);
+                        if (dimension == "x") { Once(ref horizontalGrid); } else { Once(ref grid); }
                         xml.CheckAttributes((Chart, "class"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart grid child content is unsupported.")).ConfigureAwait(false);
                     }
@@ -236,22 +245,42 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
+            var domainSeen = false;
+            ChartRange? domain = null;
             xml.CheckAttributes((Chart, "class"), (Chart, "values-cell-range-address"), (Chart, "label-cell-address"));
             await ChildrenAsync(xml, async () =>
             {
-                if (xml.Is(Chart, "domain")) { valid = false; }
-                if (xml.Is(Chart, "data-point"))
+                if (xml.Is(Chart, "domain") && scatter)
+                {
+                    Once(ref domainSeen);
+                    domain = Range(reader.GetAttribute("cell-range-address", Table), sheet);
+                    xml.CheckAttributes((Table, "cell-range-address"));
+                    await ChildrenAsync(xml, async () =>
+                    {
+                        valid = false;
+                        await OmitAsync(xml, "A scatter chart domain must be a worksheet range.").ConfigureAwait(false);
+                    }).ConfigureAwait(false);
+                }
+                else if (xml.Is(Chart, "data-point"))
                 {
                     xml.CheckAttributes((Chart, "repeated"));
                     await ChildrenAsync(xml, () => OmitAsync(xml, "Chart data-point properties are omitted.")).ConfigureAwait(false);
                 }
-                else { await OmitAsync(xml, "This chart series feature is omitted.").ConfigureAwait(false); }
+                else
+                {
+                    if (xml.Is(Chart, "domain")) { valid = false; }
+                    await OmitAsync(xml, "This chart series feature is omitted.").ConfigureAwait(false);
+                }
             }).ConfigureAwait(false);
+            // Calc uses the first domain for series that omit their own X range.
+            var xCoordinates = domainSeen ? domain : sharedDomain;
+            if (scatter && xCoordinates is null) { valid = false; return; }
+            sharedDomain ??= domain;
             if (values is not { } range || labelText is not null && label is not { Count: 1 }) { valid = false; return; }
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
             Admit(512);
-            series.Add(new(range, label));
+            series.Add(new(range, label, xCoordinates));
         }
     }
 
@@ -331,6 +360,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
         {
             "bar" => SpreadsheetChartKind.Column,
             "line" => SpreadsheetChartKind.Line,
+            "scatter" => SpreadsheetChartKind.Scatter,
             _ => null
         };
     }

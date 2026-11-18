@@ -52,6 +52,7 @@ internal sealed class SheetDrawings(PackageImages images, IMemoryBudget budget, 
                     {
                         characters = checked(characters + 128L + (chart.Title?.Length ?? 0)
                             + (chart.Categories?.Sheet.Length ?? 0) + chart.Series.Count * 128L);
+                        if (chart.Kind == SpreadsheetChartKind.Scatter) { characters = checked(characters + chart.Series.Count * 32L); }
                     }
                     Admit(pictures.Capacity); retained = true;
                 }

@@ -252,6 +252,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 context.CancellationToken.ThrowIfCancellationRequested();
                 sheets.RequireChartSource(series.Values.Sheet);
                 if (series.Label is { } label) { sheets.RequireChartSource(label.Sheet); }
+                if (series.XCoordinates is { } coordinates) { sheets.RequireChartSource(coordinates.Sheet); }
             }
             name = sourceName ?? "Chart";
             pictures.Add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false), columns, rows);

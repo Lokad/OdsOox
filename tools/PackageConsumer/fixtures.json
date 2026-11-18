@@ -1346,6 +1346,17 @@
     ]
   },
   {
+    "name": "live-scatter-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-scatter-charts.ods.xml",
+    "expectations": "tests/fixtures/features/live-scatter-charts-expectations.json",
+    "intents": [
+      "content",
+      "bindings",
+      "layout"
+    ]
+  },
+  {
     "name": "day-differences",
     "family": "ods",
     "source": "tests/fixtures/features/day-differences.ods.xml",
