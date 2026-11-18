@@ -1,5 +1,25 @@
 [
   {
+    "name": "number-locales",
+    "family": "ods",
+    "source": "tests/fixtures/features/number-locales.ods.xml",
+    "expectations": "tests/fixtures/features/number-locales-expectations.json",
+    "intents": [
+      "en-US-content",
+      "en-US-locales",
+      "en-GB-content",
+      "en-GB-locales",
+      "fr-FR-content",
+      "fr-FR-locales",
+      "de-DE-content",
+      "de-DE-locales",
+      "en-US-fractions",
+      "en-GB-fractions",
+      "fr-FR-fractions",
+      "de-DE-fractions"
+    ]
+  },
+  {
     "name": "text-boxes",
     "family": "ods",
     "source": "tests/fixtures/features/text-boxes.ods.xml",

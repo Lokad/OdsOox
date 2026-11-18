@@ -27,6 +27,7 @@ Names below use the suffix `.ods.xml`.
 | polygon-paths | Original open/closed vertices, view boxes, paint, labels and stored cells with independent geometry/content intent in `polygon-paths-expectations.json`; source/native editor rendering remains separate |
 | bezier-paths | Original cubic/quadratic/compound contours with separate geometry and stored-cell checks; `bezier-paths.native.xml` supplies independent equivalent native contours |
 | number-formats | Exact values/units, calendar conversion, scientific/decimal/currency pictures and source-scalar records |
+| number-locales | Explicit US/UK English, French and German pictures; locale bindings and stored values have independent intents |
 | fractions | Fixed/improper/mixed fractions, independent variable limits and alignment; scoped styles, formula caches and percentage/currency units have separate intents |
 | formulas | Cross-sheet references, quoted names, scopes, unions, cache types/absence and recalculation |
 | time-formulas | Fractional, negative, multi-day and extreme finite durations; typed operands/errors, unchanged stale caches and independent rational calculation/operand-edit intent; separate `time-formulas-expectations.json` |

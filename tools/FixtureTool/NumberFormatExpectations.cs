@@ -7,9 +7,22 @@ using System.Xml.Linq;
 namespace Lokad.OdsOox.FixtureTool;
 
 // Decode the live native picture independently of the ODF style compiler.
-public static class FractionFormatExpectations
+public static class NumberFormatExpectations
 {
-    public static IReadOnlyList<string> Check(string path, JsonElement intent)
+    public static IReadOnlyList<string> Fractions(string path, JsonElement intent)
+        => Check(path, intent, "fractionFormats", (code, expected) =>
+        {
+            if (!TryRead(code, out var picture)) { return false; }
+            return picture.IntegerDigits == (expected.GetProperty("integerDigits").ValueKind == JsonValueKind.Null ? null : expected.GetProperty("integerDigits").GetInt32())
+                && picture.Grouping == expected.GetProperty("grouping").GetBoolean() && picture.NumeratorDigits == expected.GetProperty("numeratorDigits").GetInt32()
+                && (expected.TryGetProperty("denominator", out var fixedValue) ? picture.Denominator == fixedValue.GetInt32()
+                    : picture.Denominator is null && picture.Maximum == expected.GetProperty("maximumDenominator").GetString() && picture.DenominatorDigits == expected.GetProperty("denominatorDigits").GetInt32());
+        });
+
+    public static IReadOnlyList<string> Locales(string path, JsonElement intent)
+        => Check(path, intent, "numberLocales", (code, expected) => TryLocale(code, out var locale) && locale == expected.GetUInt32());
+
+    private static IReadOnlyList<string> Check(string path, JsonElement intent, string property, Func<string?, JsonElement, bool> matches)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -18,37 +31,52 @@ public static class FractionFormatExpectations
         var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
         if (stylePart is null) { return errors; }
         var selected = Read(main).Descendants(s + "sheet").Where(n => (string?)n.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
-        if (selected.Length != 1 || (string?)selected[0].Attribute(r + "id") is not { } id) { errors.Add("The fraction worksheet is missing or ambiguous."); return errors; }
+        if (selected.Length != 1 || (string?)selected[0].Attribute(r + "id") is not { } id) { errors.Add("The number-format worksheet is missing or ambiguous."); return errors; }
         var sheetPart = DocumentPackage.RelatedPart(zip, main, "worksheet", id, errors, true);
         if (sheetPart is null) { return errors; }
         var sheet = Read(sheetPart); var styles = Read(stylePart);
-        var formats = styles.Root?.Element(s + "cellXfs")?.Elements(s + "xf").ToArray() ?? [];
-        var parents = styles.Root?.Element(s + "cellStyleXfs")?.Elements(s + "xf").ToArray() ?? [];
-        foreach (var item in intent.GetProperty("fractionFormats").EnumerateObject())
+        foreach (var item in intent.GetProperty(property).EnumerateObject())
         {
             var cells = sheet.Descendants(s + "c").Where(n => (string?)n.Attribute("r") == item.Name).ToArray();
-            if (cells.Length != 1 || Index(cells[0], "s") is not { } index || index >= formats.Length)
-            { errors.Add(item.Name + ": the fraction cell or format binding is invalid."); continue; }
-            var format = formats[index];
-            if ((string?)format.Attribute("applyNumberFormat") is "0" or "false")
-            {
-                if (Index(format, "xfId") is not { } parent || parent >= parents.Length) { errors.Add(item.Name + ": the parent format binding is invalid."); continue; }
-                format = parents[parent];
-            }
-            var formatId = (string?)format.Attribute("numFmtId") ?? "0";
-            var definitions = styles.Descendants(s + "numFmt").Where(n => (string?)n.Attribute("numFmtId") == formatId).ToArray();
-            var code = definitions.Length == 1 ? (string?)definitions[0].Attribute("formatCode") : formatId switch { "12" => "# ?/?", "13" => "# ??/??", _ => null };
-            if (!TryRead(code, out var picture)) { errors.Add(item.Name + ": the live format is not a qualified fraction picture."); continue; }
-            var expected = item.Value;
-            if (picture.IntegerDigits != (expected.GetProperty("integerDigits").ValueKind == JsonValueKind.Null ? null : expected.GetProperty("integerDigits").GetInt32())
-                || picture.Grouping != expected.GetProperty("grouping").GetBoolean() || picture.NumeratorDigits != expected.GetProperty("numeratorDigits").GetInt32()
-                || (expected.TryGetProperty("denominator", out var fixedValue) ? picture.Denominator != fixedValue.GetInt32()
-                    : picture.Denominator is not null || picture.Maximum != expected.GetProperty("maximumDenominator").GetString() || picture.DenominatorDigits != expected.GetProperty("denominatorDigits").GetInt32()))
-            { errors.Add(item.Name + ": fraction type, denominator, padding or grouping differs."); }
+            if (cells.Length != 1 || NativeCellFormat.Resolve(styles, sheet, cells[0], item.Name, errors) is not { } format)
+            { errors.Add(item.Name + ": the number-format cell or style binding is invalid."); continue; }
+            var code = NativeCellFormat.NumberCode(styles, format, errors);
+            if (!matches(code, item.Value)) { errors.Add(item.Name + ": live " + property + " differs."); }
         }
         return errors;
         XDocument Read(string name) { using var input = (zip.GetEntry(name) ?? throw new InvalidDataException()).Open(); return XDocument.Load(input); }
-        static int? Index(XElement node, string name) => int.TryParse((string?)node.Attribute(name) ?? "0", NumberStyles.None, CultureInfo.InvariantCulture, out var value) && value >= 0 ? value : null;
+    }
+
+    // A quoted or escaped locale-looking label does not declare a number-format locale.
+    private static bool TryLocale(string? code, out uint locale)
+    {
+        locale = 0;
+        if (code is null) { return false; }
+        var quoted = false;
+        var found = false;
+        for (var index = 0; index < code.Length; index++)
+        {
+            var c = code[index];
+            if (c == '"') { quoted = !quoted; continue; }
+            if (quoted) { continue; }
+            if (c is '\\' or '_' or '*') { if (++index == code.Length) { return false; } continue; }
+            if (c != '[') { continue; }
+            var end = code.IndexOf(']', index + 1);
+            if (end < 0) { return false; }
+            var field = code.AsSpan(index + 1, end - index - 1);
+            if (field.StartsWith("$", StringComparison.Ordinal))
+            {
+                var separator = field.LastIndexOf('-');
+                if (separator >= 1)
+                {
+                    var hex = field[(separator + 1)..];
+                    if (found || hex.Length is < 3 or > 8 || !uint.TryParse(hex, NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out locale)) { return false; }
+                    found = true;
+                }
+            }
+            index = end;
+        }
+        return found && !quoted;
     }
 
     private readonly record struct Picture(int? IntegerDigits, bool Grouping, int NumeratorDigits, int DenominatorDigits, string? Maximum, int? Denominator);
@@ -56,7 +84,7 @@ public static class FractionFormatExpectations
     {
         picture = default;
         if (source is null) { return false; }
-        if (source.StartsWith("[$-409]", StringComparison.OrdinalIgnoreCase)) { source = source[7..]; }
+        if (source.StartsWith("[$-", StringComparison.Ordinal) && TryLocale(source, out _)) { source = source[(source.IndexOf(']') + 1)..]; }
         var code = new StringBuilder(); var quote = false;
         for (var i = 0; i < source.Length; i++)
         {

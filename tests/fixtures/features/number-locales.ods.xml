@@ -1,0 +1,489 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <number:date-style style:name="en-US_Long" number:language="en" number:country="US">
+      <number:day-of-week number:style="long" />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" number:style="long" />
+      <number:text> </number:text>
+      <number:year number:style="long" />
+    </number:date-style>
+    <style:style style:name="en-US_CellLong" style:family="table-cell" style:data-style-name="en-US_Long" />
+    <number:date-style style:name="en-US_Short" number:language="en" number:country="US">
+      <number:day-of-week />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" />
+      <number:text> </number:text>
+      <number:year />
+    </number:date-style>
+    <style:style style:name="en-US_CellShort" style:family="table-cell" style:data-style-name="en-US_Short" />
+    <number:number-style style:name="en-US_Decimal" number:language="en" number:country="US">
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:number-style>
+    <style:style style:name="en-US_CellDecimal" style:family="table-cell" style:data-style-name="en-US_Decimal" />
+    <number:time-style style:name="en-US_Clock" number:language="en" number:country="US">
+      <number:hours number:style="long" />
+      <number:text>:</number:text>
+      <number:minutes number:style="long" />
+      <number:text>:</number:text>
+      <number:seconds number:style="long" number:decimal-places="3" />
+      <number:text> </number:text>
+      <number:am-pm />
+    </number:time-style>
+    <style:style style:name="en-US_CellClock" style:family="table-cell" style:data-style-name="en-US_Clock" />
+    <style:style style:name="en-US_Wide" style:family="table-column">
+      <style:table-column-properties style:column-width="10cm" />
+    </style:style>
+    <number:currency-style style:name="en-US_Currency" number:language="en" number:country="US">
+      <number:currency-symbol number:language="en" number:country="US">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <style:style style:name="en-US_CellCurrency" style:family="table-cell" style:data-style-name="en-US_Currency" />
+    <number:percentage-style style:name="en-US_Percent" number:language="en" number:country="US">
+      <number:number number:decimal-places="2" />
+      <number:text>%</number:text>
+    </number:percentage-style>
+    <style:style style:name="en-US_CellPercent" style:family="table-cell" style:data-style-name="en-US_Percent" />
+    <number:number-style style:name="en-US_Fraction" number:language="en" number:country="US">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:name="en-US_CellFraction" style:family="table-cell" style:data-style-name="en-US_Fraction" />
+    <number:number-style style:name="en-US_General" number:language="en" number:country="US">
+      <number:number />
+    </number:number-style>
+    <style:style style:name="en-US_CellGeneral" style:family="table-cell" style:data-style-name="en-US_General" />
+    <number:text-style style:name="en-US_Text" number:language="en" number:country="US">
+      <number:text>value: </number:text>
+      <number:text-content />
+    </number:text-style>
+    <style:style style:name="en-US_CellText" style:family="table-cell" style:data-style-name="en-US_Text" />
+    <number:date-style style:name="en-GB_Long" number:language="en" number:country="GB">
+      <number:day-of-week number:style="long" />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" number:style="long" />
+      <number:text> </number:text>
+      <number:year number:style="long" />
+    </number:date-style>
+    <style:style style:name="en-GB_CellLong" style:family="table-cell" style:data-style-name="en-GB_Long" />
+    <number:date-style style:name="en-GB_Short" number:language="en" number:country="GB">
+      <number:day-of-week />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" />
+      <number:text> </number:text>
+      <number:year />
+    </number:date-style>
+    <style:style style:name="en-GB_CellShort" style:family="table-cell" style:data-style-name="en-GB_Short" />
+    <number:number-style style:name="en-GB_Decimal" number:language="en" number:country="GB">
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:number-style>
+    <style:style style:name="en-GB_CellDecimal" style:family="table-cell" style:data-style-name="en-GB_Decimal" />
+    <number:time-style style:name="en-GB_Clock" number:language="en" number:country="GB">
+      <number:hours number:style="long" />
+      <number:text>:</number:text>
+      <number:minutes number:style="long" />
+      <number:text>:</number:text>
+      <number:seconds number:style="long" number:decimal-places="3" />
+      <number:text> </number:text>
+      <number:am-pm />
+    </number:time-style>
+    <style:style style:name="en-GB_CellClock" style:family="table-cell" style:data-style-name="en-GB_Clock" />
+    <style:style style:name="en-GB_Wide" style:family="table-column">
+      <style:table-column-properties style:column-width="10cm" />
+    </style:style>
+    <number:currency-style style:name="en-GB_Currency" number:language="en" number:country="GB">
+      <number:currency-symbol number:language="en" number:country="GB">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <style:style style:name="en-GB_CellCurrency" style:family="table-cell" style:data-style-name="en-GB_Currency" />
+    <number:percentage-style style:name="en-GB_Percent" number:language="en" number:country="GB">
+      <number:number number:decimal-places="2" />
+      <number:text>%</number:text>
+    </number:percentage-style>
+    <style:style style:name="en-GB_CellPercent" style:family="table-cell" style:data-style-name="en-GB_Percent" />
+    <number:number-style style:name="en-GB_Fraction" number:language="en" number:country="GB">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:name="en-GB_CellFraction" style:family="table-cell" style:data-style-name="en-GB_Fraction" />
+    <number:number-style style:name="en-GB_General" number:language="en" number:country="GB">
+      <number:number />
+    </number:number-style>
+    <style:style style:name="en-GB_CellGeneral" style:family="table-cell" style:data-style-name="en-GB_General" />
+    <number:text-style style:name="en-GB_Text" number:language="en" number:country="GB">
+      <number:text>value: </number:text>
+      <number:text-content />
+    </number:text-style>
+    <style:style style:name="en-GB_CellText" style:family="table-cell" style:data-style-name="en-GB_Text" />
+    <number:date-style style:name="fr-FR_Long" number:language="fr" number:country="FR">
+      <number:day-of-week number:style="long" />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" number:style="long" />
+      <number:text> </number:text>
+      <number:year number:style="long" />
+    </number:date-style>
+    <style:style style:name="fr-FR_CellLong" style:family="table-cell" style:data-style-name="fr-FR_Long" />
+    <number:date-style style:name="fr-FR_Short" number:language="fr" number:country="FR">
+      <number:day-of-week />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" />
+      <number:text> </number:text>
+      <number:year />
+    </number:date-style>
+    <style:style style:name="fr-FR_CellShort" style:family="table-cell" style:data-style-name="fr-FR_Short" />
+    <number:number-style style:name="fr-FR_Decimal" number:language="fr" number:country="FR">
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:number-style>
+    <style:style style:name="fr-FR_CellDecimal" style:family="table-cell" style:data-style-name="fr-FR_Decimal" />
+    <number:time-style style:name="fr-FR_Clock" number:language="fr" number:country="FR">
+      <number:hours number:style="long" />
+      <number:text>:</number:text>
+      <number:minutes number:style="long" />
+      <number:text>:</number:text>
+      <number:seconds number:style="long" number:decimal-places="3" />
+      <number:text> </number:text>
+      <number:am-pm />
+    </number:time-style>
+    <style:style style:name="fr-FR_CellClock" style:family="table-cell" style:data-style-name="fr-FR_Clock" />
+    <style:style style:name="fr-FR_Wide" style:family="table-column">
+      <style:table-column-properties style:column-width="10cm" />
+    </style:style>
+    <number:currency-style style:name="fr-FR_Currency" number:language="fr" number:country="FR">
+      <number:currency-symbol number:language="fr" number:country="FR">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <style:style style:name="fr-FR_CellCurrency" style:family="table-cell" style:data-style-name="fr-FR_Currency" />
+    <number:percentage-style style:name="fr-FR_Percent" number:language="fr" number:country="FR">
+      <number:number number:decimal-places="2" />
+      <number:text>%</number:text>
+    </number:percentage-style>
+    <style:style style:name="fr-FR_CellPercent" style:family="table-cell" style:data-style-name="fr-FR_Percent" />
+    <number:number-style style:name="fr-FR_Fraction" number:language="fr" number:country="FR">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:name="fr-FR_CellFraction" style:family="table-cell" style:data-style-name="fr-FR_Fraction" />
+    <number:number-style style:name="fr-FR_General" number:language="fr" number:country="FR">
+      <number:number />
+    </number:number-style>
+    <style:style style:name="fr-FR_CellGeneral" style:family="table-cell" style:data-style-name="fr-FR_General" />
+    <number:text-style style:name="fr-FR_Text" number:language="fr" number:country="FR">
+      <number:text>value: </number:text>
+      <number:text-content />
+    </number:text-style>
+    <style:style style:name="fr-FR_CellText" style:family="table-cell" style:data-style-name="fr-FR_Text" />
+    <number:date-style style:name="de-DE_Long" number:language="de" number:country="DE">
+      <number:day-of-week number:style="long" />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" number:style="long" />
+      <number:text> </number:text>
+      <number:year number:style="long" />
+    </number:date-style>
+    <style:style style:name="de-DE_CellLong" style:family="table-cell" style:data-style-name="de-DE_Long" />
+    <number:date-style style:name="de-DE_Short" number:language="de" number:country="DE">
+      <number:day-of-week />
+      <number:text> </number:text>
+      <number:day number:style="long" />
+      <number:text> </number:text>
+      <number:month number:textual="true" />
+      <number:text> </number:text>
+      <number:year />
+    </number:date-style>
+    <style:style style:name="de-DE_CellShort" style:family="table-cell" style:data-style-name="de-DE_Short" />
+    <number:number-style style:name="de-DE_Decimal" number:language="de" number:country="DE">
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:number-style>
+    <style:style style:name="de-DE_CellDecimal" style:family="table-cell" style:data-style-name="de-DE_Decimal" />
+    <number:time-style style:name="de-DE_Clock" number:language="de" number:country="DE">
+      <number:hours number:style="long" />
+      <number:text>:</number:text>
+      <number:minutes number:style="long" />
+      <number:text>:</number:text>
+      <number:seconds number:style="long" number:decimal-places="3" />
+      <number:text> </number:text>
+      <number:am-pm />
+    </number:time-style>
+    <style:style style:name="de-DE_CellClock" style:family="table-cell" style:data-style-name="de-DE_Clock" />
+    <style:style style:name="de-DE_Wide" style:family="table-column">
+      <style:table-column-properties style:column-width="10cm" />
+    </style:style>
+    <number:currency-style style:name="de-DE_Currency" number:language="de" number:country="DE">
+      <number:currency-symbol number:language="de" number:country="DE">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <style:style style:name="de-DE_CellCurrency" style:family="table-cell" style:data-style-name="de-DE_Currency" />
+    <number:percentage-style style:name="de-DE_Percent" number:language="de" number:country="DE">
+      <number:number number:decimal-places="2" />
+      <number:text>%</number:text>
+    </number:percentage-style>
+    <style:style style:name="de-DE_CellPercent" style:family="table-cell" style:data-style-name="de-DE_Percent" />
+    <number:number-style style:name="de-DE_Fraction" number:language="de" number:country="DE">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:name="de-DE_CellFraction" style:family="table-cell" style:data-style-name="de-DE_Fraction" />
+    <number:number-style style:name="de-DE_General" number:language="de" number:country="DE">
+      <number:number />
+    </number:number-style>
+    <style:style style:name="de-DE_CellGeneral" style:family="table-cell" style:data-style-name="de-DE_General" />
+    <number:text-style style:name="de-DE_Text" number:language="de" number:country="DE">
+      <number:text>value: </number:text>
+      <number:text-content />
+    </number:text-style>
+    <style:style style:name="de-DE_CellText" style:family="table-cell" style:data-style-name="de-DE_Text" />
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="en-US">
+        <table:table-column table:style-name="en-US_Wide" table:number-columns-repeated="2" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Long</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellLong" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Short</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellShort" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Decimal</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellDecimal" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Clock</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellClock" office:value-type="time" office:time-value="PT13H14M15.125S" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Currency</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellCurrency" office:value-type="currency" office:value="1234.5678" office:currency="EUR" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Percent</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellPercent" office:value-type="percentage" office:value="0.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Fraction</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellFraction" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>General</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellGeneral" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Text</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-US_CellText" office:value-type="string">
+            <text:p>editable</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="en-GB">
+        <table:table-column table:style-name="en-GB_Wide" table:number-columns-repeated="2" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Long</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellLong" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Short</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellShort" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Decimal</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellDecimal" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Clock</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellClock" office:value-type="time" office:time-value="PT13H14M15.125S" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Currency</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellCurrency" office:value-type="currency" office:value="1234.5678" office:currency="EUR" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Percent</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellPercent" office:value-type="percentage" office:value="0.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Fraction</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellFraction" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>General</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellGeneral" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Text</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="en-GB_CellText" office:value-type="string">
+            <text:p>editable</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="fr-FR">
+        <table:table-column table:style-name="fr-FR_Wide" table:number-columns-repeated="2" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Long</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellLong" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Short</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellShort" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Decimal</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellDecimal" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Clock</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellClock" office:value-type="time" office:time-value="PT13H14M15.125S" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Currency</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellCurrency" office:value-type="currency" office:value="1234.5678" office:currency="EUR" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Percent</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellPercent" office:value-type="percentage" office:value="0.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Fraction</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellFraction" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>General</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellGeneral" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Text</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="fr-FR_CellText" office:value-type="string">
+            <text:p>editable</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="de-DE">
+        <table:table-column table:style-name="de-DE_Wide" table:number-columns-repeated="2" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Long</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellLong" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Short</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellShort" office:value-type="date" office:date-value="2024-02-29" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Decimal</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellDecimal" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Clock</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellClock" office:value-type="time" office:time-value="PT13H14M15.125S" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Currency</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellCurrency" office:value-type="currency" office:value="1234.5678" office:currency="EUR" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Percent</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellPercent" office:value-type="percentage" office:value="0.125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Fraction</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellFraction" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>General</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellGeneral" office:value-type="float" office:value="1234.5678" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Text</text:p>
+          </table:table-cell>
+          <table:table-cell table:style-name="de-DE_CellText" office:value-type="string">
+            <text:p>editable</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

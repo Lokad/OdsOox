@@ -29,7 +29,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
         var language = xml.Reader.GetAttribute("language", Number);
         var country = xml.Reader.GetAttribute("country", Number);
-        if (language is not (null or "en") || country is not (null or "US")) { context.Unsupported("Only the declared en-US number-format locale is supported."); }
+        var locale = Locale(language, country);
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
@@ -54,7 +54,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         if (element == "currency-symbol" && kind != NumberFormatKind.Currency) { context.Unsupported("A currency symbol outside a currency style has no preservation mapping."); }
                         if (element == "currency-symbol")
                         {
-                            CheckLocale(xml.Reader.GetAttribute("language", Number), xml.Reader.GetAttribute("country", Number));
+                            Locale(xml.Reader.GetAttribute("language", Number), xml.Reader.GetAttribute("country", Number));
                             xml.CheckAttributes((Number, "language"), (Number, "country"));
                         }
                         else { xml.CheckAttributes(); }
@@ -176,7 +176,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             ? tokens.Any(t => t.Field == 'h') ? 'h' : tokens.Any(t => t.Field == 'm') ? 'm' : 's' : '\0';
         if (elapsed != '\0' && tokens.Any(t => t.Field == 'a')) { context.Unsupported("Elapsed time combined with AM/PM has no preservation mapping."); }
         var result = new StringBuilder();
-        if ((language is not null || country is not null) && tokens.Count != 0) { result.Append("[$-409]"); }
+        if (locale is not null && tokens.Count != 0) { result.Append("[$-").Append(locale).Append(']'); }
         var nextFields = new char[tokens.Count];
         var next = '\0';
         for (var index = tokens.Count - 1; index >= 0; index--)
@@ -292,9 +292,15 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return result.ToString();
     }
 
-    private void CheckLocale(string? language, string? country)
+    private string? Locale(string? language, string? country)
     {
-        if (language is not (null or "en") || country is not (null or "US")) { context.Unsupported("Only the declared en-US currency-symbol locale is supported."); }
+        if (language is null && country is null) { return null; }
+        if ((language is null or "en") && (country is null or "US")) { return "409"; }
+        if (language == "en" && country == "GB") { return "809"; }
+        if (language == "fr" && country == "FR") { return "40C"; }
+        if (language == "de" && country == "DE") { return "407"; }
+        context.Unsupported("Only en-US, en-GB, fr-FR and de-DE number-format locales are implemented.");
+        return "409";
     }
 
     private bool InvalidStyle() { context.Invalid("A number-field style must be short or long."); return false; }

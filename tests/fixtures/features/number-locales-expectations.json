@@ -1,0 +1,461 @@
+{
+  "license": "MIT; original explicit locale, native-value and unit controls. Locale intents are independent of saved scalar values.",
+  "spreadsheets": {
+    "en-US-content": {
+      "sheet": "en-US",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Long"
+        },
+        "B1": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Short"
+        },
+        "B2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Decimal"
+        },
+        "B3": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Clock"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0.5515639467592592592592592593",
+          "sourceType": "time",
+          "sourceValue": "PT13H14M15.125S"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Currency"
+        },
+        "B5": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "A6": {
+          "type": "string",
+          "value": "Percent"
+        },
+        "B6": {
+          "type": "number",
+          "value": "0.125",
+          "sourceType": "percentage",
+          "sourceValue": "0.125"
+        },
+        "A7": {
+          "type": "string",
+          "value": "Fraction"
+        },
+        "B7": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A8": {
+          "type": "string",
+          "value": "General"
+        },
+        "B8": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A9": {
+          "type": "string",
+          "value": "Text"
+        },
+        "B9": {
+          "type": "string",
+          "value": "editable"
+        }
+      }
+    },
+    "en-US-locales": {
+      "sheet": "en-US",
+      "numberLocales": {
+        "B1": 1033,
+        "B2": 1033,
+        "B3": 1033,
+        "B4": 1033,
+        "B5": 1033,
+        "B6": 1033,
+        "B7": 1033,
+        "B8": 1033,
+        "B9": 1033
+      }
+    },
+    "en-GB-content": {
+      "sheet": "en-GB",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Long"
+        },
+        "B1": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Short"
+        },
+        "B2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Decimal"
+        },
+        "B3": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Clock"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0.5515639467592592592592592593",
+          "sourceType": "time",
+          "sourceValue": "PT13H14M15.125S"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Currency"
+        },
+        "B5": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "A6": {
+          "type": "string",
+          "value": "Percent"
+        },
+        "B6": {
+          "type": "number",
+          "value": "0.125",
+          "sourceType": "percentage",
+          "sourceValue": "0.125"
+        },
+        "A7": {
+          "type": "string",
+          "value": "Fraction"
+        },
+        "B7": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A8": {
+          "type": "string",
+          "value": "General"
+        },
+        "B8": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A9": {
+          "type": "string",
+          "value": "Text"
+        },
+        "B9": {
+          "type": "string",
+          "value": "editable"
+        }
+      }
+    },
+    "en-GB-locales": {
+      "sheet": "en-GB",
+      "numberLocales": {
+        "B1": 2057,
+        "B2": 2057,
+        "B3": 2057,
+        "B4": 2057,
+        "B5": 2057,
+        "B6": 2057,
+        "B7": 2057,
+        "B8": 2057,
+        "B9": 2057
+      }
+    },
+    "fr-FR-content": {
+      "sheet": "fr-FR",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Long"
+        },
+        "B1": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Short"
+        },
+        "B2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Decimal"
+        },
+        "B3": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Clock"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0.5515639467592592592592592593",
+          "sourceType": "time",
+          "sourceValue": "PT13H14M15.125S"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Currency"
+        },
+        "B5": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "A6": {
+          "type": "string",
+          "value": "Percent"
+        },
+        "B6": {
+          "type": "number",
+          "value": "0.125",
+          "sourceType": "percentage",
+          "sourceValue": "0.125"
+        },
+        "A7": {
+          "type": "string",
+          "value": "Fraction"
+        },
+        "B7": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A8": {
+          "type": "string",
+          "value": "General"
+        },
+        "B8": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A9": {
+          "type": "string",
+          "value": "Text"
+        },
+        "B9": {
+          "type": "string",
+          "value": "editable"
+        }
+      }
+    },
+    "fr-FR-locales": {
+      "sheet": "fr-FR",
+      "numberLocales": {
+        "B1": 1036,
+        "B2": 1036,
+        "B3": 1036,
+        "B4": 1036,
+        "B5": 1036,
+        "B6": 1036,
+        "B7": 1036,
+        "B8": 1036,
+        "B9": 1036
+      }
+    },
+    "de-DE-content": {
+      "sheet": "de-DE",
+      "sheetCount": 4,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Long"
+        },
+        "B1": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Short"
+        },
+        "B2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Decimal"
+        },
+        "B3": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Clock"
+        },
+        "B4": {
+          "type": "number",
+          "value": "0.5515639467592592592592592593",
+          "sourceType": "time",
+          "sourceValue": "PT13H14M15.125S"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Currency"
+        },
+        "B5": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "A6": {
+          "type": "string",
+          "value": "Percent"
+        },
+        "B6": {
+          "type": "number",
+          "value": "0.125",
+          "sourceType": "percentage",
+          "sourceValue": "0.125"
+        },
+        "A7": {
+          "type": "string",
+          "value": "Fraction"
+        },
+        "B7": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A8": {
+          "type": "string",
+          "value": "General"
+        },
+        "B8": {
+          "type": "number",
+          "value": "1234.5678"
+        },
+        "A9": {
+          "type": "string",
+          "value": "Text"
+        },
+        "B9": {
+          "type": "string",
+          "value": "editable"
+        }
+      }
+    },
+    "de-DE-locales": {
+      "sheet": "de-DE",
+      "numberLocales": {
+        "B1": 1031,
+        "B2": 1031,
+        "B3": 1031,
+        "B4": 1031,
+        "B5": 1031,
+        "B6": 1031,
+        "B7": 1031,
+        "B8": 1031,
+        "B9": 1031
+      }
+    },
+    "en-US-fractions": {
+      "sheet": "en-US",
+      "fractionFormats": {
+        "B7": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        }
+      }
+    },
+    "en-GB-fractions": {
+      "sheet": "en-GB",
+      "fractionFormats": {
+        "B7": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        }
+      }
+    },
+    "fr-FR-fractions": {
+      "sheet": "fr-FR",
+      "fractionFormats": {
+        "B7": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        }
+      }
+    },
+    "de-DE-fractions": {
+      "sheet": "de-DE",
+      "fractionFormats": {
+        "B7": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        }
+      }
+    }
+  }
+}

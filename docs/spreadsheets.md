@@ -77,10 +77,14 @@ two-place percentages, or two-place amounts with literal currency code. Formatti
 the stored number with a rounded display value.
 
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
-quoted literals, Gregorian fields, English month/day names, clock/elapsed fields, AM/PM,
-percentage scaling and text placeholders. Explicit `en`/`US` uses locale tag `409`. Other locales,
-automatic ordering, engineering intervals, conditional/colored formats and implicit
-currency symbols require diagnosed fallback. Limits: 30 digit/decimal positions, seven fractional
+quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
+percentage scaling and text placeholders. Explicit en-US, en-GB, fr-FR and de-DE use native
+locale tags `409`, `809`, `40C` and `407`. en-GB, fr-FR and de-DE require both language and country.
+Date names follow the tag; decimal/group separators and AM/PM captions can still follow the
+editor's regional settings. Omitted decimal precision uses native General, whose display can
+differ from the source editor's default. Other locales, automatic ordering, engineering intervals,
+conditional/colored formats and implicit currency symbols require diagnosed fallback.
+Limits: 30 digit/decimal positions, seven fractional
 second digits, 255 format-code characters and 250 custom codes.
 
 Fraction number styles retain fixed denominators 1–32,768 or explicit variable maxima 9, 99, 999,

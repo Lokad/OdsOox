@@ -39,6 +39,22 @@ internal static class NativeCellFormat
         errors.Add("The native cell border is missing."); return null;
     }
 
+    public static string? NumberCode(XDocument styles, XElement format, ICollection<string> errors)
+    {
+        if ((string?)format.Attribute("applyNumberFormat") is "0" or "false")
+        {
+            var parents = styles.Root?.Element(S + "cellStyleXfs")?.Elements(S + "xf").ToArray() ?? [];
+            var parent = Index(format, "xfId");
+            if (parent < 0 || parent >= parents.Length) { errors.Add("The native number-format parent is missing."); return null; }
+            format = parents[parent];
+        }
+        var id = Index(format, "numFmtId");
+        var definitions = styles.Root?.Element(S + "numFmts")?.Elements(S + "numFmt").Where(n => Index(n, "numFmtId") == id).ToArray() ?? [];
+        if (definitions.Length == 1) { return (string?)definitions[0].Attribute("formatCode"); }
+        if (definitions.Length != 0) { errors.Add("The native number format is ambiguous."); return null; }
+        return id switch { 0 => "General", 12 => "# ?/?", 13 => "# ??/??", _ => null };
+    }
+
     public static XAttribute? AppliedRowStyle(XElement? row) => row is not null && (string?)row.Attribute("customFormat") is "1" or "true" ? row.Attribute("s") : null;
     public static int Index(XElement? element, string name) => element?.Attribute(name) is not { } value ? 0
         : int.TryParse(value.Value, NumberStyles.None, CultureInfo.InvariantCulture, out var index) ? index : -1;

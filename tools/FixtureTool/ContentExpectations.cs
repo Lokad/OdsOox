@@ -16,7 +16,7 @@ public static class ContentExpectations
         "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "comments",
         "conditionalFormatting", "date1904", "definedNames", "embeddedViewport", "fileSharing", "filtering",
         "fontFaces", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
-        "native", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
+        "native", "numberLocales", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
         "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
         "sheetProtection", "sourceInventory", "sourceNames", "themePalette", "validationData", "validations",
         "views", "workbookCodeName"
@@ -50,7 +50,8 @@ public static class ContentExpectations
             var hasFormatting = false;
             Formatting("fontFaces", () => FontExpectations.Check(packagePath, intent, false));
             Formatting("alignments", () => AlignmentExpectations.Check(packagePath, intent));
-            Formatting("fractionFormats", () => FractionFormatExpectations.Check(packagePath, intent));
+            Formatting("fractionFormats", () => NumberFormatExpectations.Fractions(packagePath, intent));
+            Formatting("numberLocales", () => NumberFormatExpectations.Locales(packagePath, intent));
             Formatting("cellBorders", () => CellBorderExpectations.Check(packagePath, intent));
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
             Formatting("pageBreakGuides", () => PageBreakExpectations.CheckGuides(packagePath, intent));
