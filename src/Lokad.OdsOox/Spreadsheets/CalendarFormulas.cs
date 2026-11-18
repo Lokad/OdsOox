@@ -95,7 +95,7 @@ internal sealed partial class OpenFormula
 
     private string? CompileDays(MappedCall call)
     {
-        if (call.Arguments.Count != 2 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        RequireArguments(call, 2);
         if (!DateCalendarSupported || NullYear != 1930)
         { return UnsupportedReference("DAYS requires the default epoch and qualified default text-year window; this formula is omitted."); }
         if (!ScalarArguments(call)) { return null; }
@@ -147,76 +147,75 @@ internal sealed partial class OpenFormula
 
     private string? CompileMonthOffset(MappedCall call)
     {
-        if (call.Arguments.Count != 2 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        RequireArguments(call, 2);
         var start = call.Arguments[0];
         var numeric = IsNumericOperand(start);
         if (!DateCalendarSupported || !numeric && NullYear != 1930)
         { return UnsupportedReference("Month offsets require the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
         if (!ScalarArguments(call)) { return null; }
 
-        const string prefix = "_xlpm.OdsOox.MonthShift.";
         const string minSerial = "-693593"; // 0001-01-01
-        var output = new StringBuilder("_xlfn.LET(");
-        if (numeric) { Bind("number", Argument(start)); }
-        else { AppendDateParamBindings(output, prefix, Argument(start)); }
-        Bind("startDay", "TRUNC(" + prefix + "number)");
-        Bind("rawMonths", Argument(call.Arguments[1]));
-        Bind("months", TruncateCalendarInteger(prefix + "rawMonths"));
+        var scope = CalendarScope(call, "MonthShift");
+        var prefix = scope.Prefix;
+        if (numeric) { BindCalendarOperand(scope, "number", start); }
+        else { BindDateParameter(prefix, Argument(start), scope.Bind); }
+        scope.Bind("startDay", "TRUNC(" + prefix + "number)");
+        BindCalendarOperand(scope, "rawMonths", call.Arguments[1]);
+        scope.Bind("months", TruncateCalendarInteger(prefix + "rawMonths"));
         var day = prefix + "startDay";
         var months = prefix + "months";
 
         // Move the start into 2000-03..2400-02 and use only the remaining
         // months of the offset there. Gregorian cycles preserve end-of-month
         // clipping, including February, and avoid Excel's fictitious leap day.
-        Bind("startCycles", "INT((" + day + "-36586)/" + GregorianCycleDays + ")");
-        Bind("offsetCycles", "INT(" + months + "/4800)");
+        scope.Bind("startCycles", "INT((" + day + "-36586)/" + GregorianCycleDays + ")");
+        scope.Bind("offsetCycles", "INT(" + months + "/4800)");
         var startCycles = prefix + "startCycles";
         var offsetCycles = prefix + "offsetCycles";
-        Bind("serial", call.Name + "(" + day + "-" + GregorianCycleDays + "*" + startCycles
+        scope.Bind("serial", call.Name + "(" + day + "-" + GregorianCycleDays + "*" + startCycles
             + "," + months + "-4800*" + offsetCycles + ")+" + GregorianCycleDays + "*(" + startCycles + "+" + offsetCycles + ")");
         var serial = prefix + "serial";
-        var formula = output.Append("IF(ISERROR(").Append(day).Append("),").Append(day)
+        var result = new StringBuilder("IF(ISERROR(").Append(day).Append("),").Append(day)
             .Append(",IF(ISERROR(").Append(months).Append("),").Append(months)
             .Append(",IFERROR(IF(AND(").Append(day).Append(">=").Append(minSerial)
             .Append(',').Append(day).Append("<=").Append(MaxDateSerial)
             .Append(',').Append(serial).Append(">=").Append(minSerial).Append(',')
             .Append(serial).Append("<=").Append(MaxDateSerial).Append("),").Append(serial)
-            .Append(",#VALUE!),#VALUE!))))").ToString();
+            .Append(",#VALUE!),#VALUE!)))").ToString();
+        var formula = scope.Finish(call, result);
         CheckNesting(formula, call.Name);
         return formula;
-
-        void Bind(string name, string value) => output.Append(prefix).Append(name).Append(',').Append(value).Append(',');
     }
 
     private bool IsNumericOperand((int Start, int End) argument)
     {
-        var (first, last) = Unwrap(argument);
-        while (first < last && tokens[first].Text is "+" or "-") { (first, last) = Unwrap((first + 1, last)); }
+        var (first, last, _) = UnwrapSignedOperand(argument);
         return last == first + 1 && tokens[first].Numeric;
     }
 
     private static void AppendDateParamBindings(StringBuilder output, string prefix, string argument)
+        => BindDateParameter(prefix, argument, (name, expression) => output.Append(prefix).Append(name).Append(',').Append(expression).Append(','));
+
+    private static void BindDateParameter(string prefix, string argument, Action<string, string> bind)
     {
-        Bind("raw", argument);
-        Bind("clean", "IF(ISTEXT(" + prefix + "raw),TRIM(" + prefix + "raw)," + prefix + "raw)");
+        bind("raw", argument);
+        bind("clean", "IF(ISTEXT(" + prefix + "raw),TRIM(" + prefix + "raw)," + prefix + "raw)");
         var iso = new StringBuilder("AND(LEN(" + prefix + "clean)>=10,OR(LEN(" + prefix + "clean)=10,MID(" + prefix + "clean,11,1)=\" \",MID(" + prefix + "clean,11,1)=\"T\"),MID(" + prefix + "clean,5,1)=\"-\",MID(" + prefix + "clean,8,1)=\"-\"");
         foreach (var position in new[] { "1", "2", "3", "4", "6", "7", "9", "10" })
         { iso.Append(",ISNUMBER(FIND(MID(").Append(prefix).Append("clean,").Append(position).Append(",1),\"0123456789\"))"); }
-        iso.Append(')'); Bind("iso", iso.ToString());
-        Bind("year", "LEFT(" + prefix + "clean,4)*1");
-        Bind("baseYear", "2000+MOD(" + prefix + "year-2000,400)");
+        iso.Append(')'); bind("iso", iso.ToString());
+        bind("year", "LEFT(" + prefix + "clean,4)*1");
+        bind("baseYear", "2000+MOD(" + prefix + "year-2000,400)");
         // Parse ISO date/time text in the same safe Gregorian cycle.
-        Bind("parsedDate", "DATEVALUE(IF(" + prefix + "iso," + prefix + "baseYear&MID(" + prefix + "clean,5,6)&IF(MID(" + prefix + "clean,11,1)=\"T\",\" \"&MID(" + prefix + "clean,12,LEN(" + prefix + "clean)),MID(" + prefix + "clean,11,LEN(" + prefix + "clean)))," + prefix + "clean))");
+        bind("parsedDate", "DATEVALUE(IF(" + prefix + "iso," + prefix + "baseYear&MID(" + prefix + "clean,5,6)&IF(MID(" + prefix + "clean,11,1)=\"T\",\" \"&MID(" + prefix + "clean,12,LEN(" + prefix + "clean)),MID(" + prefix + "clean,11,LEN(" + prefix + "clean)))," + prefix + "clean))");
         // Native text parsing can round fractional seconds into the following day.
         // Retain its validation, then remove that irrelevant fraction before parsing
         // the date again. Extended whole hours still contribute their full days.
-        Bind("point", "IFERROR(FIND(\".\"," + prefix + "clean,12),LEN(" + prefix + "clean)+1)");
-        Bind("preciseDate", "IF(AND(" + prefix + "iso,NOT(ISERROR(" + prefix + "parsedDate))," + prefix + "point<=LEN(" + prefix + "clean)),DATEVALUE(" + prefix + "baseYear&MID(" + prefix + "clean,5,6)&\" \"&MID(" + prefix + "clean,12," + prefix + "point-12))," + prefix + "parsedDate)");
-        Bind("isoSerial", prefix + "preciseDate+" + GregorianCycleDays + "*INT((" + prefix + "year-2000)/400)");
+        bind("point", "IFERROR(FIND(\".\"," + prefix + "clean,12),LEN(" + prefix + "clean)+1)");
+        bind("preciseDate", "IF(AND(" + prefix + "iso,NOT(ISERROR(" + prefix + "parsedDate))," + prefix + "point<=LEN(" + prefix + "clean)),DATEVALUE(" + prefix + "baseYear&MID(" + prefix + "clean,5,6)&\" \"&MID(" + prefix + "clean,12," + prefix + "point-12))," + prefix + "parsedDate)");
+        bind("isoSerial", prefix + "preciseDate+" + GregorianCycleDays + "*INT((" + prefix + "year-2000)/400)");
         // Excel text dates before March 1900 differ from the ODF Gregorian serials.
         // Numeric text is a separate extension and keeps its literal serial value.
-        Bind("number", "IF(ISTEXT(" + prefix + "raw),IF(" + prefix + "clean=\"\",#VALUE!,IF(" + prefix + "iso," + prefix + "isoSerial,IF(ISERROR(" + prefix + "parsedDate)," + prefix + "clean*1,IF(" + prefix + "parsedDate=60,#VALUE!," + prefix + "parsedDate+IF(" + prefix + "parsedDate<60,1,0)))))," + prefix + "raw*1)");
-
-        void Bind(string name, string expression) => output.Append(prefix).Append(name).Append(',').Append(expression).Append(',');
+        bind("number", "IF(ISTEXT(" + prefix + "raw),IF(" + prefix + "clean=\"\",#VALUE!,IF(" + prefix + "iso," + prefix + "isoSerial,IF(ISERROR(" + prefix + "parsedDate)," + prefix + "clean*1,IF(" + prefix + "parsedDate=60,#VALUE!," + prefix + "parsedDate+IF(" + prefix + "parsedDate<60,1,0)))))," + prefix + "raw*1)");
     }
 }

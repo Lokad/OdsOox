@@ -296,8 +296,9 @@ fractional precision and whole-hour rollover. Numeric text retains its serial. W
 numeric serials and truncate modes toward zero, including negative/large serials beyond native date
 ranges; ISO years 0001–9999 retain Gregorian rules. Source importers can disagree on year ends,
 mode 150 and extreme serials.
-Pinned Calc can import empty text as blank and return `#VALUE!` for nested month shifts
-such as `EDATE(DATE(...);1)`.
+Direct generated `DATE`, `EDATE` and `EOMONTH` operands share a `LET` scope when they fit its
+argument limit. Larger expressions retain their own scopes. Pinned Calc can import empty
+text as blank and may fail to recalculate a nested `LET` in a larger expression.
 
 ### Criteria and lookup formulas
 

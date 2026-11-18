@@ -88,6 +88,20 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B12];[.C12])"/>
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B12];[.C12])"/>
         </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="nested date"/>
+          <table:table-cell office:value-type="float" office:value="1900"/>
+          <table:table-cell office:value-type="float" office:value="1.9"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE(DATE([.B13];1;31);[.C13])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH(EDATE(DATE([.B13];1;31);[.C13]);1)"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="nested month count"/>
+          <table:table-cell office:value-type="float" office:value="45322"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B14];EDATE([.C14];0))"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B14];EDATE([.C14];0))"/>
+        </table:table-row>
       </table:table>
     </office:spreadsheet>
   </office:body>

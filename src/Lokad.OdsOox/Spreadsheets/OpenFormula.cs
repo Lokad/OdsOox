@@ -47,6 +47,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         }
         frames.Add(new(-1, 0, 0, false, null));
         var operand = true;
+        var callSequence = 0;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -215,7 +216,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || aggregate || dateTime ? new MappedCall(function, tokens.Count) : null;
+                var call = matching || aggregate || dateTime ? new MappedCall(function, tokens.Count, callSequence++) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -392,7 +393,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private ReferenceEnd? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
     private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
-    private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area);
+    private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
+    {
+        public LetLayout Let { get; init; }
+    }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];

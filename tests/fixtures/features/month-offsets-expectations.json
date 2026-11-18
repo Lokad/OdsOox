@@ -64,13 +64,23 @@
         "B12": {"type": "string", "value": ""},
         "C12": {"type": "number", "value": "0"},
         "D12": {"type": "number", "value": "987.125"},
-        "E12": {"type": "number", "value": "987.125"}
+        "E12": {"type": "number", "value": "987.125"},
+        "A13": {"type": "string", "value": "nested date"},
+        "B13": {"type": "number", "value": "1900"},
+        "C13": {"type": "number", "value": "1.9"},
+        "D13": {"type": "number", "value": "987.125"},
+        "E13": {"type": "number", "value": "987.125"},
+        "A14": {"type": "string", "value": "nested month count"},
+        "B14": {"type": "number", "value": "45322"},
+        "C14": {"type": "number", "value": "1"},
+        "D14": {"type": "number", "value": "987.125"},
+        "E14": {"type": "number", "value": "987.125"}
       }
     },
     "calculations": {
       "sheet": "Month offsets",
       "calculations": {
-        "data": [{"sheet": "Month offsets", "bounds": [1, 2, 12, 3]}],
+        "data": [{"sheet": "Month offsets", "bounds": [1, 2, 14, 3]}],
         "cases": [
           {"cell": "D1", "type": "number", "value": "45351", "ranges": [{"sheet": "Month offsets", "bounds": [1, 2, 1, 2]}, {"sheet": "Month offsets", "bounds": [1, 3, 1, 3]}], "probes": [{"changes": [{"sheet": "Month offsets", "cell": "B1", "type": "number", "value": "44957"}], "type": "number", "value": "44985"}, {"changes": [{"sheet": "Month offsets", "cell": "C1", "type": "number", "value": "-1.25"}], "type": "number", "value": "45291"}]},
           {"cell": "E1", "type": "number", "value": "45351", "ranges": [{"sheet": "Month offsets", "bounds": [1, 2, 1, 2]}, {"sheet": "Month offsets", "bounds": [1, 3, 1, 3]}], "probes": [{"changes": [{"sheet": "Month offsets", "cell": "B1", "type": "number", "value": "44957"}], "type": "number", "value": "44985"}, {"changes": [{"sheet": "Month offsets", "cell": "C1", "type": "number", "value": "-1.25"}], "type": "number", "value": "45291"}]},
@@ -95,7 +105,11 @@
           {"cell": "D11", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Month offsets", "bounds": [11, 2, 11, 2]}, {"sheet": "Month offsets", "bounds": [11, 3, 11, 3]}]},
           {"cell": "E11", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Month offsets", "bounds": [11, 2, 11, 2]}, {"sheet": "Month offsets", "bounds": [11, 3, 11, 3]}]},
           {"cell": "D12", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Month offsets", "bounds": [12, 2, 12, 2]}, {"sheet": "Month offsets", "bounds": [12, 3, 12, 3]}]},
-          {"cell": "E12", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Month offsets", "bounds": [12, 2, 12, 2]}, {"sheet": "Month offsets", "bounds": [12, 3, 12, 3]}]}
+          {"cell": "E12", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Month offsets", "bounds": [12, 2, 12, 2]}, {"sheet": "Month offsets", "bounds": [12, 3, 12, 3]}]},
+          {"cell": "D13", "type": "number", "value": "60", "ranges": [{"sheet": "Month offsets", "bounds": [13, 2, 13, 2]}, {"sheet": "Month offsets", "bounds": [13, 3, 13, 3]}], "probes": [{"changes": [{"sheet": "Month offsets", "cell": "B13", "type": "number", "value": "2000"}], "type": "number", "value": "36585"}, {"changes": [{"sheet": "Month offsets", "cell": "C13", "type": "number", "value": "-1.25"}], "type": "number", "value": "1"}]},
+          {"cell": "E13", "type": "number", "value": "91", "ranges": [{"sheet": "Month offsets", "bounds": [13, 2, 13, 2]}, {"sheet": "Month offsets", "bounds": [13, 3, 13, 3]}], "probes": [{"changes": [{"sheet": "Month offsets", "cell": "B13", "type": "number", "value": "2000"}], "type": "number", "value": "36616"}, {"changes": [{"sheet": "Month offsets", "cell": "C13", "type": "number", "value": "-1.25"}], "type": "number", "value": "32"}]},
+          {"cell": "D14", "type": "number", "value": "45351", "ranges": [{"sheet": "Month offsets", "bounds": [14, 2, 14, 2]}, {"sheet": "Month offsets", "bounds": [14, 3, 14, 3]}], "probes": [{"changes": [{"sheet": "Month offsets", "cell": "C14", "type": "number", "value": "-1"}], "type": "number", "value": "45291"}]},
+          {"cell": "E14", "type": "number", "value": "45351", "ranges": [{"sheet": "Month offsets", "bounds": [14, 2, 14, 2]}, {"sheet": "Month offsets", "bounds": [14, 3, 14, 3]}], "probes": [{"changes": [{"sheet": "Month offsets", "cell": "C14", "type": "number", "value": "-1"}], "type": "number", "value": "45291"}]}
         ]
       }
     }

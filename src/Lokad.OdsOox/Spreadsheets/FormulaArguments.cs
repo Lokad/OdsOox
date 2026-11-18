@@ -6,10 +6,12 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private sealed record FormulaArea(ReferenceEnd First, ReferenceEnd Last);
-    private sealed class MappedCall(string name, int opening)
+    private sealed class MappedCall(string name, int opening, int sequence)
     {
         public string Name { get; } = name;
         public int Opening { get; } = opening;
+        public int Sequence { get; } = sequence;
+        public LetLayout Let { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -115,6 +117,7 @@ internal sealed partial class OpenFormula
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
         Add(expression, null, IsDateTimeFunction(call.Name));
+        if (call.Let.Count != 0) { tokens[^1] = tokens[^1] with { Let = call.Let }; }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
@@ -182,8 +185,13 @@ internal sealed partial class OpenFormula
 
     private (string First, string Second, string Third) ThreeArguments(MappedCall call)
     {
-        if (call.Arguments.Count != 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        RequireArguments(call, 3);
         return (Argument(call.Arguments[0]), Argument(call.Arguments[1]), Argument(call.Arguments[2]));
+    }
+
+    private void RequireArguments(MappedCall call, int count)
+    {
+        if (call.Arguments.Count != count || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
     }
 
     private bool ScalarArguments(MappedCall call)

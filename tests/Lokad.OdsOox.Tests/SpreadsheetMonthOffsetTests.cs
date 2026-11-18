@@ -54,7 +54,20 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
     public async Task ScalarOffsetsComposeAndRespectTheirErrorOrder(string formula, string type, string value)
     {
         using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
-        await CheckCalculationAsync(source, type, value);
+        await CheckCalculationAsync(source, type, value, 1);
+    }
+
+    [Theory]
+    [InlineData("EDATE(DATE(2024;1;31);EDATE(1;0))", "number", "45351", 1)]
+    [InlineData("EDATE(DATE(2024;1;31);-(EDATE(1;0)))", "number", "45291", 1)]
+    [InlineData("DATE(EDATE(32;1);1;1)", "number", "21916", 1)]
+    [InlineData("DATE(DATE(1900;2;28);1;1)", "number", "21916", 1)]
+    [InlineData("EDATE(61;IF(FALSE();DATE(1/0;1;1);1))", "number", "92", 2)]
+    [InlineData("EDATE(DATE(NA();1;1);EDATE(1/0;0))", "error", "#N/A", 1)]
+    public async Task GeneratedCalendarArgumentsKeepTheirScopesAndErrorOrder(string formula, string type, string value, int letCalls)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
+        await CheckCalculationAsync(source, type, value, letCalls);
     }
 
     [Fact]
@@ -66,7 +79,17 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
               <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE(DATE(45;1;31);1)"/>
             </table:table-row></table:table>
             """);
-        await CheckCalculationAsync(source, "number", "53021"); // 2045-02-28
+        await CheckCalculationAsync(source, "number", "53021", 1); // 2045-02-28
+    }
+
+    [Fact]
+    public async Task InvocationScopesIgnoreWhitespace()
+    {
+        using var compact = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=EDATE(DATE(1900;1;31);EDATE(1;0))", "float", "987.125"), "");
+        using var spaced = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=EDATE( DATE( 1900 ; 1 ; 31 ) ; EDATE( 1 ; 0 ) )", "float", "987.125"), "");
+        using var first = await SpreadsheetFormulaTests.Convert(compact);
+        using var second = await SpreadsheetFormulaTests.Convert(spaced);
+        Assert.Equal(first.ToArray(), second.ToArray());
     }
 
     [Theory]
@@ -119,13 +142,19 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
     [Fact]
     public async Task AdmissionFailuresRefundMonthOffsetBindings()
     {
-        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=EDATE([.B1];[.C1])", "float", "987.125"), "");
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=EDATE(DATE([.B1];1;31);EDATE([.C1];0))", "float", "987.125"), "");
         await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
-    private static async Task CheckCalculationAsync(MemoryStream source, string type, string value)
+    private static async Task CheckCalculationAsync(MemoryStream source, string type, string value, int letCalls)
     {
         using var output = await SpreadsheetFormulaTests.Convert(source);
+        using (var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true))
+        {
+            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+            var formula = (string?)cell.Element(SpreadsheetPrintTests.S + "f") ?? throw new InvalidDataException("Missing calendar formula.");
+            Assert.Equal(letCalls, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1);
+        }
         var intent = JsonSerializer.SerializeToElement(new { sheet = "Formulas" });
         var expectations = JsonSerializer.SerializeToElement(new
         {
