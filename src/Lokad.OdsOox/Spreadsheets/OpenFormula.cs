@@ -76,7 +76,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                         _ => CompileLookup(call)
                     };
                     if (expression is null) { return null; }
-                    ReplaceMapped(call.Opening, expression);
+                    ReplaceMapped(call, expression);
                     position++;
                     operand = false;
                     continue;
@@ -159,7 +159,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 {
                     Limit("A formula constant exceeds finite XLSX numeric precision.");
                 }
-                Add(number[0] == '.' ? "0" + number : number); operand = false; continue;
+                Add(number[0] == '.' ? "0" + number : number, null, numeric: true); operand = false; continue;
             }
             if (c == '[')
             {
@@ -179,7 +179,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
                 var reference = Reference(source[start..position++], out var area);
                 if (reference is null) { return null; }
-                Add(reference, area); operand = false; continue;
+                Add(reference, area, numeric: false); operand = false; continue;
             }
             if (c == '#')
             {
@@ -209,10 +209,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
             if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
             {
                 var function = identifier.ToUpperInvariant();
-                if (!FunctionNames.Contains(function) && !IsAggregate(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                var aggregate = IsAggregate(function);
+                var dateTime = IsDateTimeFunction(function);
+                if (!FunctionNames.Contains(function) && !aggregate && !dateTime) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || IsAggregate(function) || function is "TIME" or "DATE" or "DAYS" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
+                var call = matching || aggregate || dateTime ? new MappedCall(function, tokens.Count) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -376,15 +378,20 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         tokens[^1] = tokens[^1] with { After = true };
         characters += 2; CheckLength();
     }
-    private void Add(string text) => Add(text, null);
-    private void Add(string text, FormulaArea? area) { characters = checked(characters + text.Length); CheckLength(); tokens.Add(new(text, false, false, 0, area)); }
+    private void Add(string text) => Add(text, null, numeric: false);
+    private void Add(string text, FormulaArea? area, bool numeric)
+    {
+        characters = checked(characters + text.Length);
+        CheckLength();
+        tokens.Add(new(text, false, false, numeric, 0, area));
+    }
     private void CheckLength() { if (characters > 8192) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
     private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
     private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
     private ReferenceEnd? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
     private void Invalid() => context.Invalid("The formula expression or reference is malformed.");
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
-    private readonly record struct Token(string Text, bool Before, bool After, int GroupEnd, FormulaArea? Area);
+    private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area);
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
@@ -392,6 +399,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
     private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || name == "SUMPRODUCT";
+    private static bool IsDateTimeFunction(string name)
+        => name is "TIME" or "DATE" or "DAYS" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM";
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",
@@ -400,6 +409,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
-        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "COUNTIFS", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "MATCH", "VLOOKUP", "HLOOKUP", "TIME", "DATE", "DAYS", "HOUR", "MINUTE", "SECOND", "YEAR", "MONTH", "DAY", "WEEKDAY", "WEEKNUM", "ISOWEEKNUM"
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "COUNTIFS", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "MATCH", "VLOOKUP", "HLOOKUP"
     };
 }

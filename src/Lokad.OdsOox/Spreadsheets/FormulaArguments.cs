@@ -108,12 +108,13 @@ internal sealed partial class OpenFormula
         return (start, end);
     }
 
-    private void ReplaceMapped(int opening, string expression)
+    private void ReplaceMapped(MappedCall call, string expression)
     {
+        var opening = call.Opening;
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
-        Add(expression);
+        Add(expression, null, IsDateTimeFunction(call.Name));
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));

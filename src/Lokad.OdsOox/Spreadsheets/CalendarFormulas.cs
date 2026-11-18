@@ -103,16 +103,47 @@ internal sealed partial class OpenFormula
         // DateParam keeps numeric serials intact and extracts the date from text.
         const string end = "_xlpm.OdsOox.End.";
         const string start = "_xlpm.OdsOox.Start.";
-        var output = new StringBuilder("_xlfn.LET(");
-        AppendOperand(end, Argument(call.Arguments[0]));
-        AppendOperand(start, Argument(call.Arguments[1]));
-        output.Append("IF(ISERROR(").Append(end).Append("serial),").Append(end).Append("serial,")
-            .Append(end).Append("serial-").Append(start).Append("serial))");
-        var formula = output.ToString();
+        var endArgument = call.Arguments[0];
+        var startArgument = call.Arguments[1];
+        var endExpression = Argument(endArgument);
+        var startExpression = Argument(startArgument);
+        var endNumeric = IsNumericOperand(endArgument);
+        var startNumeric = IsNumericOperand(startArgument);
+        string formula;
+        if (endNumeric || startNumeric)
+        {
+            // Keep numeric expressions outside the coercion LET. This also lets
+            // Calc evaluate a DATE operand with its own LET bindings.
+            if (!endNumeric) { endExpression = Coerce(end, endExpression); }
+            if (!startNumeric) { startExpression = Coerce(start, startExpression); }
+            formula = "((" + endExpression + ")-(" + startExpression + "))";
+        }
+        else
+        {
+            var output = new StringBuilder("_xlfn.LET(");
+            AppendOperand(output, end, endExpression);
+            AppendOperand(output, start, startExpression);
+            formula = output.Append("IF(ISERROR(").Append(end).Append("serial),").Append(end).Append("serial,")
+                .Append(end).Append("serial-").Append(start).Append("serial))").ToString();
+        }
         CheckNesting(formula, call.Name);
         return formula;
 
-        void AppendOperand(string prefix, string argument)
+        bool IsNumericOperand((int Start, int End) argument)
+        {
+            var (first, last) = Unwrap(argument);
+            while (first < last && tokens[first].Text is "+" or "-") { (first, last) = Unwrap((first + 1, last)); }
+            return last == first + 1 && tokens[first].Numeric;
+        }
+
+        static string Coerce(string prefix, string argument)
+        {
+            var output = new StringBuilder("_xlfn.LET(");
+            AppendOperand(output, prefix, argument);
+            return output.Append(prefix).Append("serial)").ToString();
+        }
+
+        static void AppendOperand(StringBuilder output, string prefix, string argument)
         {
             AppendDateParamBindings(output, prefix, argument);
             output.Append(prefix).Append("serial,IF(ISTEXT(").Append(prefix).Append("raw),IF(")
