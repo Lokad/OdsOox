@@ -207,7 +207,25 @@ public sealed class DocumentLayoutSettingsIntentTests(DocumentLayoutSettingsFixt
                 var xml = TextDocumentConversionTests.Read(zip, "word/settings.xml"); var node = xml.Descendants(W + name).Single();
                 if (value == "omit") { node.Remove(); } else { node.SetAttributeValue(W + "val", value); } Write(zip, "word/settings.xml", xml);
             }
-            Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "layout-settings"));
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.StartsWith("Document settings behavior differs: ", Assert.Single(ContentExpectations.Check(path, expected, "layout-settings")));
+        });
+    }
+
+    [Fact]
+    public async Task DroppedParagraphMarginFailsIntentWithNativePolicyIntact()
+    {
+        await fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var content = TextDocumentConversionTests.Read(zip, "word/document.xml");
+                var before = content.Descendants(W + "spacing").Attributes(W + "before").Single(value => value.Value == "480");
+                before.Value = "0";
+                Write(zip, "word/document.xml", content);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Equal("Paragraph spacing differs: before", Assert.Single(ContentExpectations.Check(path, expected, "layout-settings")));
         });
     }
 

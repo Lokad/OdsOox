@@ -2,6 +2,10 @@
   "documents": {
     "layout-settings": {
       "paragraphs": ["Layout settings 漢 A　B", "Unchanged body."],
+      "paragraphFormatting": [
+        { "index": 0, "after": 240 },
+        { "index": 1, "before": 480 }
+      ],
       "documentSettings": {
         "balanceHalfFullWidthSpaces": true,
         "addParagraphTableSpacing": false,

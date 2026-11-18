@@ -26,7 +26,7 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
-| `AddParaTableSpacing` | Paragraph/table spacing compatibility, through `doNotUseHTMLParagraphAutoSpacing` |
+| `AddParaTableSpacing` | Word adds adjoining paragraph margins with `true` and takes the larger margin with `false` or when omitted. |
 | `AddParaTableSpacingAtStart` | `true` uses Word’s default before-spacing behavior at supported page, column, and story starts. `false` requires loss permission. |
 | `GutterAtTop` | Place declared page gutters at the top; omitted widths stay zero |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |

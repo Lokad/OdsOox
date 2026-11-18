@@ -1,4 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
-  <office:body><office:text><text:p>Layout settings 漢 A　B</text:p><text:p>Unchanged body.</text:p></office:text></office:body>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="First" style:family="paragraph"><style:paragraph-properties fo:margin-bottom="12pt"/></style:style>
+    <style:style style:name="Second" style:family="paragraph"><style:paragraph-properties fo:margin-top="24pt"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text><text:p text:style-name="First">Layout settings 漢 A　B</text:p><text:p text:style-name="Second">Unchanged body.</text:p></office:text></office:body>
 </office:document-content>
