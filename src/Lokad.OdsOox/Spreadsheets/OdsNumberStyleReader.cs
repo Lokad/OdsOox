@@ -311,6 +311,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             ("nl", "NL") => "413",
             ("pt", "BR") => "416",
             ("pt", "PT") => "816",
+            ("da", "DK") => "406",
+            ("fi", "FI") => "40B",
+            ("fo", "FO") => "438",
+            ("is", "IS") => "40F",
+            ("nb", "NO") => "414",
+            ("nn", "NO") => "814",
+            ("sv", "FI") => "81D",
+            ("sv", "SE") => "41D",
             _ => null
         };
         if (tag is not null) { return tag; }

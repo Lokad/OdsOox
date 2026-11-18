@@ -17,6 +17,8 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
 
     [Theory]
     [InlineData("locales")]
+    [InlineData("norwegian")]
+    [InlineData("swedish")]
     [InlineData("fractions")]
     [InlineData("content")]
     public Task RegionalFormatAndValueChecksAreIndependent(string intent) => fixture.WithCopyAsync((path, expected) =>
@@ -34,9 +36,15 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
             }
             else
             {
-                var code = document.Descendants(S + "numFmt").Single(node => Code(node).StartsWith("[$-416]", StringComparison.Ordinal) && Code(node).EndsWith("/16", StringComparison.Ordinal));
+                var (source, replacement) = intent switch
+                {
+                    "norwegian" => ("[$-414]", "[$-814]"),
+                    "swedish" => ("[$-81D]", "[$-41D]"),
+                    _ => ("[$-416]", "[$-816]")
+                };
+                var code = document.Descendants(S + "numFmt").Single(node => Code(node).StartsWith(source, StringComparison.Ordinal) && Code(node).EndsWith("/16", StringComparison.Ordinal));
                 var original = Code(code);
-                var updated = intent == "locales" ? original.Replace("[$-416]", "[$-816]", StringComparison.Ordinal) : original[..^2] + "8";
+                var updated = intent == "fractions" ? original[..^2] + "8" : original.Replace(source, replacement, StringComparison.Ordinal);
                 code.SetAttributeValue("formatCode", updated);
             }
             zip.GetEntry(part)?.Delete();
@@ -44,10 +52,11 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
             document.Save(stream);
         }
         Assert.Empty(TargetValidation.Validate(path));
+        var affected = intent is "norwegian" or "swedish" ? "locales" : intent;
         foreach (var name in new[] { "content", "locales", "fractions" })
         {
             var differences = ContentExpectations.Check(path, expected, name);
-            if (name == intent) { Assert.Single(differences); }
+            if (name == affected) { Assert.Single(differences); }
             else { Assert.Empty(differences); }
         }
 
@@ -141,6 +150,7 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     [Theory]
     [InlineData("fr", null)] [InlineData(null, "FR")] [InlineData("fr", "CA")]
     [InlineData("de", "AT")] [InlineData("en", "FR")]
+    [InlineData("nb", "SE")] [InlineData("sv", null)] [InlineData("nn", null)]
     public async Task UnknownAndIncompleteNewLocalesStillRequireDiagnosedLoss(string? language, string? country)
     {
         var locale = (language is null ? "" : " number:language=\"" + language + "\"") + (country is null ? "" : " number:country=\"" + country + "\"");
