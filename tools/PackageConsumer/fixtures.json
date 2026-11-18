@@ -1,5 +1,12 @@
 [
   {
+    "name": "text-boxes",
+    "family": "ods",
+    "source": "tests/fixtures/features/text-boxes.ods.xml",
+    "expectations": "tests/fixtures/features/text-boxes-expectations.json",
+    "intents": ["content", "geometry"]
+  },
+  {
     "name": "dispersion",
     "family": "ods",
     "source": "tests/fixtures/features/dispersion.ods.xml",

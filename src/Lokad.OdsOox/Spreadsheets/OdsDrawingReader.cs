@@ -29,10 +29,11 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             partial = kind is not "full";
             circleKind = kind.ToString();
         }
-        var name = r.GetAttribute("name", Draw) ?? (shape ? "Shape" : "Picture");
+        var sourceName = r.GetAttribute("name", Draw);
+        var name = sourceName ?? (shape ? "Shape" : "Picture");
         var graphicStyle = r.GetAttribute("style-name", Draw);
         var style = styles.Layout(StyleFamily.Graphic, graphicStyle);
-        var paragraphStyle = shape ? r.GetAttribute("text-style-name", Draw) : null;
+        var paragraphStyle = r.GetAttribute("text-style-name", Draw);
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
         long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L);
         context.Grow(memory, checked(65536 + owned));
@@ -128,17 +129,19 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         }
         else { attributes.AddRange([(Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height")]); }
         if (source is "circle" or "ellipse") { attributes.AddRange([(Draw, "kind"), (Draw, "start-angle"), (Draw, "end-angle")]); }
-        if (shape) { attributes.Add((Draw, "text-style-name")); }
+        attributes.Add((Draw, "text-style-name"));
         if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
         if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
         xml.CheckAttributes(attributes.ToArray());
         string? title = null, description = null;
-        if (shape) { await ReadShapeAsync().ConfigureAwait(false); return; }
-        if (style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none"))
-        { context.Unsupported("Graphic fill or stroke on an image frame has no qualified mapping; the original image is retained."); }
-        if (style.Shape.StrokeJoin is not null || style.Shape.StrokeCap is not null)
-        { context.Unsupported("Graphic stroke caps and joins on an image frame have no qualified mapping; the original image is retained."); }
+        if (shape)
+        {
+            using var scratch = new RowBuffer(budget, context);
+            if (await ReadShapeAsync(scratch, false).ConfigureAwait(false) is { } content) { AddShape(content); }
+            return;
+        }
         var representations = new ImageRepresentations();
+        var imagePayload = false;
         var depth = r.Depth;
         if (!r.IsEmptyElement)
         {
@@ -147,6 +150,15 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                 if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
                 if (xml.Is(Draw, "image"))
                 {
+                    if (!imagePayload)
+                    {
+                        if (style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none"))
+                        { context.Unsupported("Graphic fill or stroke on an image frame has no qualified mapping; the original image is retained."); }
+                        if (style.Shape.StrokeJoin is not null || style.Shape.StrokeCap is not null)
+                        { context.Unsupported("Graphic stroke caps and joins on an image frame have no qualified mapping; the original image is retained."); }
+                        if (paragraphStyle is not null) { context.Unsupported("An image frame has no native text-style selection; the original image is retained."); }
+                    }
+                    imagePayload = true;
                     var href = r.GetAttribute("href", Xlink); var media = r.GetAttribute("mime-type", Draw);
                     PackageImage? candidate = null;
                     if (href is null) { context.Unsupported("Inline image binary data has no implemented package mapping and is omitted."); }
@@ -173,12 +185,31 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                         }
                     }
                 }
+                else if (xml.Is(Draw, "text-box"))
+                {
+                    if (imagePayload) { context.Invalid("A drawing frame cannot combine a text box with image representations."); }
+                    xml.CheckAttributes();
+                    using var scratch = new RowBuffer(budget, context);
+                    var content = await ReadShapeAsync(scratch, true).ConfigureAwait(false);
+                    // Keep borrowed paragraph storage admitted until late frame metadata has
+                    // been read and the complete drawing is transferred to its sheet owner.
+                    while (await xml.ReadAsync().ConfigureAwait(false))
+                    {
+                        if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
+                        if (xml.Is(Svg, "title") || xml.Is(Svg, "desc")) { await AlternativeAsync(false).ConfigureAwait(false); }
+                        else if (xml.Is(Draw, "text-box") || xml.Is(Draw, "image"))
+                        { context.Invalid("A drawing frame has multiple primary text/image payloads."); }
+                        else if (r.NodeType == XmlNodeType.Element)
+                        { context.Unsupported("This frame child and its content have no native text-box mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+                        else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a text-box frame."); }
+                    }
+                    name = sourceName ?? "Text box";
+                    if (content is not null) { AddShape(content); }
+                    return;
+                }
                 else if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
                 {
-                    var isTitle = xml.Is(Svg, "title");
-                    if (isTitle ? title is not null : description is not null) { context.Invalid("Image alternative metadata is duplicated."); }
-                    var text = await MetadataAsync().ConfigureAwait(false);
-                    if (isTitle) { title = text; } else { description = text; }
+                    await AlternativeAsync(false).ConfigureAwait(false);
                 }
                 else if (r.NodeType == XmlNodeType.Element)
                 { context.Unsupported("This frame child and its content have no native image mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -207,9 +238,10 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             if (raw is null) { context.Invalid("A line requires all four endpoint coordinates."); }
             return Measure(raw, true) ?? 0;
         }
-        async Task ReadShapeAsync()
+        void AddShape(SpreadsheetShapeContent content) => pictures.Add(new(content, name, title, description, start, end, x, y,
+            width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical), columns, rows);
+        async Task<SpreadsheetShapeContent?> ReadShapeAsync(RowBuffer scratch, bool textBox)
         {
-            using var scratch = new RowBuffer(budget, context);
             List<DrawingParagraph> paragraphs = [];
             var baseParagraph = styles.Layout(StyleFamily.Paragraph, paragraphStyle);
             var defaults = styles.Layout(StyleFamily.Paragraph, null);
@@ -226,10 +258,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                     if (r.NodeType == XmlNodeType.EndElement && r.Depth == depth) { break; }
                     if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
                     {
-                        var isTitle = xml.Is(Svg, "title");
-                        if (isTitle ? title is not null : description is not null) { context.Invalid("Drawing alternative metadata is duplicated."); }
-                        var text = await MetadataAsync().ConfigureAwait(false);
-                        if (isTitle) { title = text; } else { description = text; }
+                        await AlternativeAsync(true).ConfigureAwait(false);
                     }
                     else if (xml.Is(OdfPackage.Text, "p"))
                     {
@@ -271,14 +300,16 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                 }
             }
             if (end is null && (width is null || height is null))
-            { context.Unsupported("A drawing shape requires explicit dimensions or cell endpoints; the shape is omitted."); return; }
+            { context.Unsupported("A drawing shape requires explicit dimensions or cell endpoints; the shape is omitted."); return null; }
             var format = style.Shape;
+            if (textBox && (format.GrowHeight == true || format.GrowWidth == true))
+            { context.Unsupported("Automatic text-box growth axes have no qualified native mapping; fixed frame geometry and all text are retained."); }
             if (!line && format.Fill is null || format.Stroke is null)
             { context.Unsupported("An unspecified shape paint policy has no qualified default; transparent fill and no stroke are used where absent."); }
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
             var shadow = format.Shadow.Resolve(context);
-            var preset = source switch { "rect" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
+            var preset = source switch { "rect" or "frame" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             if (partial) { preset = circleKind switch { "arc" => "arc", "cut" => "chord", _ => "pie" }; }
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)
@@ -308,13 +339,21 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
                 || defaultDirection == OdfWritingMode.ContainingLayout && direction == OdfWritingMode.RightToLeft;
             for (var index = 0; index < paragraphs.Count; index++)
             { if (paragraphs[index].Direction == OdfWritingMode.ContainingLayout) { paragraphs[index] = paragraphs[index] with { Direction = direction ?? OdfWritingMode.LeftToRight }; } }
-            pictures.Add(new(new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
+            return new SpreadsheetShapeContent(preset, cornerRadius, format, styles.HeaderFonts(FontSet.Initial, style.Font), paragraphs)
                 {
-                    Shadow = shadow, Path = path, Arc = arc, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
-                    DefaultAlignment = paragraphs.Count == 0 && defaultDirection is not null
+                    Shadow = shadow, Path = path, Arc = arc, TextBox = textBox, Direction = direction, DefaultRightToLeft = defaultRightToLeft,
+                    DefaultAlignment = paragraphs.Count == 0 && (defaultDirection is not null || textBox
+                        && (declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal) is not null)
                         ? declared.Horizontal ?? graphic.Horizontal ?? defaults.Horizontal ?? style.Horizontal ?? "start" : null
-                }, name, title, description, start, end, x, y,
-                width ?? 0, height ?? 0, order, flipHorizontal, flipVertical), columns, rows);
+                };
+        }
+        async Task AlternativeAsync(bool drawing)
+        {
+            var isTitle = xml.Is(Svg, "title");
+            if (isTitle ? title is not null : description is not null)
+            { context.Invalid(drawing ? "Drawing alternative metadata is duplicated." : "Image alternative metadata is duplicated."); }
+            var text = await MetadataAsync().ConfigureAwait(false);
+            if (isTitle) { title = text; } else { description = text; }
         }
         SpreadsheetShapePath? ReadPath()
         {

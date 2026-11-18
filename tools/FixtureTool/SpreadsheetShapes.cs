@@ -32,6 +32,8 @@ public static class SpreadsheetShapes
             Require(shapes.Length == 1 && !anchor.Elements().Any(n => n.Name == x + "pic" || n.Name == x + "graphicFrame"), "A drawing anchor is not exactly one primitive shape.");
             if (shapes.Length != 1) { continue; }
             var shape = shapes[0]; var identity = shape.Element(x + "nvSpPr")?.Element(x + "cNvPr");
+            if (e.TryGetProperty("textBox", out var textBox))
+            { Require(Flag(shape.Element(x + "nvSpPr")?.Element(x + "cNvSpPr"), "txBox") == textBox.GetBoolean(), "The editable text-box identity differs."); }
             Require(identity is not null && ids.Add(Number(identity, "id")) && Number(identity, "id") > 0, "Shape identities are missing or duplicated.");
             Require((string?)identity?.Attribute("name") == e.GetProperty("name").GetString(), "Shape name or stacking order differs.");
             foreach (var (property, attribute) in new[] { ("title", "title"), ("description", "descr") })
@@ -87,6 +89,11 @@ public static class SpreadsheetShapes
             }
             if (e.TryGetProperty("shadow", out var shadow)) { errors.AddRange(NativeDrawingShadow.Check(shape, shadow)); }
             var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
+            if (e.TryGetProperty("autoFit", out var autoFit))
+            {
+                var modes = bodyPr?.Elements().Where(n => n.Name == a + "noAutofit" || n.Name == a + "normAutofit" || n.Name == a + "spAutoFit").ToArray() ?? [];
+                Require(modes.Length == 1 && modes[0].Name.LocalName == autoFit.GetString(), "The text-box fitting policy differs.");
+            }
             if (e.TryGetProperty("wrap", out var wrap))
             { Require(((string?)bodyPr?.Attribute("wrap") ?? "square") == wrap.GetString(), "Shape text wrapping differs."); }
             if (e.TryGetProperty("orientation", out var orientation))
@@ -98,17 +105,26 @@ public static class SpreadsheetShapes
             { Require(Flag(paragraphDefaults, "rtl") == defaultDirection.GetBoolean(), "Shape default paragraph direction differs."); }
             var paragraphs = body?.Elements(a + "p").ToArray() ?? [];
             var wanted = e.GetProperty("paragraphs").EnumerateArray().ToArray();
+            if (wanted.Length != 0 || e.TryGetProperty("emptyFont", out _))
+            {
+                Require(((string?)bodyPr?.Attribute("anchor") ?? "t") == e.GetProperty("vertical").GetString(), "Shape text vertical alignment differs.");
+                var insets = e.GetProperty("insets").EnumerateArray().Select(v => v.GetInt64());
+                Require(new[] { bodyPr?.Attribute("lIns") is null ? 91440 : Number(bodyPr, "lIns"), bodyPr?.Attribute("tIns") is null ? 45720 : Number(bodyPr, "tIns"),
+                    bodyPr?.Attribute("rIns") is null ? 91440 : Number(bodyPr, "rIns"), bodyPr?.Attribute("bIns") is null ? 45720 : Number(bodyPr, "bIns") }.SequenceEqual(insets), "Shape text insets differ.");
+            }
             if (wanted.Length == 0)
             {
                 Require(paragraphs.All(p => p.Value.Length == 0 && p.Elements().All(n => n.Name == a + "endParaRPr"
                     || n.Name == a + "pPr" && n.Elements().All(c => c.Name == a + "defRPr" || c.Name == a + "buNone"))), "A shape without authored text contains additional label content.");
+                if (e.TryGetProperty("emptyFont", out var emptyFont))
+                {
+                    Require(paragraphs.Length != 0, "The empty shape has no insertion paragraph.");
+                    foreach (var paragraph in paragraphs)
+                    { CheckFont(paragraph.Element(a + "endParaRPr"), paragraph.Element(a + "pPr")?.Element(a + "defRPr") ?? paragraphDefaults?.Element(a + "defRPr"), emptyFont); }
+                }
                 continue;
             }
             Require(paragraphs.Length == wanted.Length, "The shape paragraph count differs.");
-            Require(((string?)bodyPr?.Attribute("anchor") ?? "t") == e.GetProperty("vertical").GetString(), "Shape text vertical alignment differs.");
-            var insets = e.GetProperty("insets").EnumerateArray().Select(v => v.GetInt64());
-            Require(new[] { bodyPr?.Attribute("lIns") is null ? 91440 : Number(bodyPr, "lIns"), bodyPr?.Attribute("tIns") is null ? 45720 : Number(bodyPr, "tIns"),
-                bodyPr?.Attribute("rIns") is null ? 91440 : Number(bodyPr, "rIns"), bodyPr?.Attribute("bIns") is null ? 45720 : Number(bodyPr, "bIns") }.SequenceEqual(insets), "Shape text insets differ.");
             for (var p = 0; p < Math.Min(paragraphs.Length, wanted.Length); p++)
             {
                 var paragraph = paragraphs[p]; var spec = wanted[p]; var defaults = paragraph.Element(a + "pPr")?.Element(a + "defRPr") ?? body?.Element(a + "lstStyle")?.Element(a + "defPPr")?.Element(a + "defRPr");
@@ -130,13 +146,7 @@ public static class SpreadsheetShapes
                     foreach (var actual in runs.Where(v => v.Start < end && v.Start + v.Length > start))
                     {
                         covered += Math.Min(end, actual.Start + actual.Length) - Math.Max(start, actual.Start);
-                        var propsRun = actual.Properties;
-                        var latin = propsRun?.Element(a + "latin") ?? defaults?.Element(a + "latin");
-                        Require((string?)latin?.Attribute("typeface") == run.GetProperty("font").GetString(), "The shape's selected font differs.");
-                        Require((decimal)Number(propsRun?.Attribute("sz") is null ? defaults : propsRun, "sz") / 100 == run.GetProperty("size").GetDecimal(), "The shape's selected font size differs.");
-                        Require(Flag(propsRun?.Attribute("b") is null ? defaults : propsRun, "b") == run.GetProperty("bold").GetBoolean(), "The shape's selected font weight differs.");
-                        var color = propsRun?.Element(a + "solidFill") ?? defaults?.Element(a + "solidFill");
-                        Require(Color(color) == (run.GetProperty("color").GetString(), 100000m), "The shape's selected font color differs.");
+                        CheckFont(actual.Properties, defaults, run);
                     }
                     Require(covered == end - start, "An intended shape text range is missing.");
                 }
@@ -145,6 +155,15 @@ public static class SpreadsheetShapes
         return errors;
 
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
+        void CheckFont(XElement? properties, XElement? defaults, JsonElement expected)
+        {
+            var latin = properties?.Element(a + "latin") ?? defaults?.Element(a + "latin");
+            Require((string?)latin?.Attribute("typeface") == expected.GetProperty("font").GetString(), "The shape's selected font differs.");
+            Require((decimal)Number(properties?.Attribute("sz") is null ? defaults : properties, "sz") / 100 == expected.GetProperty("size").GetDecimal(), "The shape's selected font size differs.");
+            Require(Flag(properties?.Attribute("b") is null ? defaults : properties, "b") == expected.GetProperty("bold").GetBoolean(), "The shape's selected font weight differs.");
+            var color = properties?.Element(a + "solidFill") ?? defaults?.Element(a + "solidFill");
+            Require(Color(color) == (expected.GetProperty("color").GetString(), 100000m), "The shape's selected font color differs.");
+        }
         void CheckPath(XElement? properties, JsonElement expectedPath)
         {
             Require(NativeDrawingPath.Check(properties, expectedPath), "The path contour, viewport, fill region or stroke applicability differs.");

@@ -14,6 +14,8 @@ internal sealed record SpreadsheetShapeFormat
     public OdfDrawingShadow Shadow { get; init; }
     public string? Vertical { get; init; }
     public bool? Wrap { get; init; }
+    public bool? GrowHeight { get; init; }
+    public bool? GrowWidth { get; init; }
     public long? Left { get; init; }
     public long? Right { get; init; }
     public long? Top { get; init; }
@@ -31,6 +33,7 @@ internal sealed record SpreadsheetShapeFormat
             StrokeJoin = child.StrokeJoin ?? StrokeJoin, StrokeCap = child.StrokeCap ?? StrokeCap,
             Shadow = Shadow.Overlay(child.Shadow),
             Vertical = child.Vertical ?? Vertical, Wrap = child.Wrap ?? Wrap,
+            GrowHeight = child.GrowHeight ?? GrowHeight, GrowWidth = child.GrowWidth ?? GrowWidth,
             Left = child.Left ?? Left, Right = child.Right ?? Right,
             Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom
         };
@@ -42,6 +45,7 @@ internal sealed record SpreadsheetShapeContent(string Preset, long? CornerRadius
 {
     public SpreadsheetShapePath? Path { get; init; }
     public DrawingArc? Arc { get; init; }
+    public bool TextBox { get; init; }
     public OdfWritingMode? Direction { get; init; }
     public bool? DefaultRightToLeft { get; init; }
     public string? DefaultAlignment { get; init; }

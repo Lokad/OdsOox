@@ -14,7 +14,9 @@ internal static class XlsxShapeWriter
         var automaticWarning = false;
         await Start(Xdr, "sp").ConfigureAwait(false); await Start(Xdr, "nvSpPr").ConfigureAwait(false);
         await XlsxDrawingWriter.WriteIdentityAsync(writer, placement).ConfigureAwait(false);
-        await Start(Xdr, "cNvSpPr").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        await Start(Xdr, "cNvSpPr").ConfigureAwait(false);
+        if (shape.TextBox) { await Attr("txBox", "1").ConfigureAwait(false); }
+        await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         await Start(Xdr, "spPr").ConfigureAwait(false);
         await Start(A, "xfrm").ConfigureAwait(false);
         if (drawing.FlipHorizontal) { await Attr("flipH", "1").ConfigureAwait(false); }
@@ -50,7 +52,7 @@ internal static class XlsxShapeWriter
         await End().ConfigureAwait(false);
         await DrawingShadowWriter.WriteAsync(writer, shape.Shadow, context).ConfigureAwait(false);
         await End().ConfigureAwait(false);
-        if (shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null || shape.DefaultRightToLeft is not null)
+        if (shape.TextBox || shape.Paragraphs.Count != 0 || paint.Wrap is not null || shape.Direction is not null || shape.DefaultRightToLeft is not null)
         {
             await Start(Xdr, "txBody").ConfigureAwait(false); await Start(A, "bodyPr").ConfigureAwait(false);
             await Number("lIns", paint.Left ?? 0).ConfigureAwait(false); await Number("rIns", paint.Right ?? 0).ConfigureAwait(false);
@@ -65,6 +67,7 @@ internal static class XlsxShapeWriter
                 }).ConfigureAwait(false);
                 await Attr("rtlCol", mode == OdfWritingMode.RightToLeft ? "1" : "0").ConfigureAwait(false);
             }
+            if (shape.TextBox) { await Start(A, "noAutofit").ConfigureAwait(false); await End().ConfigureAwait(false); }
             await End().ConfigureAwait(false); await Start(A, "lstStyle").ConfigureAwait(false); await Start(A, "defPPr").ConfigureAwait(false);
             if (shape.DefaultRightToLeft is { } defaults) { await Attr("rtl", defaults ? "1" : "0").ConfigureAwait(false); }
             if (shape.DefaultAlignment is { } alignment) { await Attr("algn", Alignment(alignment, shape.DefaultRightToLeft == true)).ConfigureAwait(false); }

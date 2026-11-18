@@ -1,0 +1,796 @@
+{
+  "license": "MIT; original frame geometry, paragraphs, policies, metadata, style bindings and independent cells.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Frames",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Independent cell"
+        },
+        "A31": {
+          "type": "string",
+          "value": "before after"
+        },
+        "B31": {
+          "type": "string",
+          "value": "before after"
+        },
+        "A32": {
+          "type": "string",
+          "value": "before after"
+        },
+        "B32": {
+          "type": "string",
+          "value": "before after"
+        },
+        "A34": {
+          "type": "string",
+          "value": "before after"
+        },
+        "B34": {
+          "type": "string",
+          "value": "before after"
+        },
+        "A35": {
+          "type": "string",
+          "value": "before after"
+        },
+        "B35": {
+          "type": "string",
+          "value": "before after"
+        }
+      }
+    },
+    "geometry": {
+      "sheet": "Frames",
+      "shapes": [
+        {
+          "name": "Painted",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            360000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": {
+            "color": "DDEEFF",
+            "opacity": 75000
+          },
+          "stroke": {
+            "color": "112233",
+            "opacity": 100000
+          },
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Fixed box label",
+              "alignment": "ctr",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 10,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                },
+                {
+                  "start": 10,
+                  "length": 5,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": true,
+                  "color": "2050A0"
+                }
+              ]
+            },
+            {
+              "text": "Second line",
+              "alignment": "ctr",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 11,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "strokeWidth": 12700,
+          "shadow": {
+            "x": 72000,
+            "y": 36000,
+            "color": "804020",
+            "opacity": 25000
+          }
+        },
+        {
+          "name": "After",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            2520000,
+            360000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Late metadata",
+              "alignment": "r",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 13,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "title": "Late title",
+          "description": "Metadata follows all paragraphs"
+        },
+        {
+          "name": "Empty",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            360000,
+            1080000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [],
+          "emptyFont": {
+            "font": "DejaVu Sans",
+            "size": 12,
+            "bold": false,
+            "color": "000000"
+          }
+        },
+        {
+          "name": "Text box",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            2520000,
+            1080000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Unnamed frame",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 13,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "NoWrap",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            360000,
+            1800000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "none",
+          "paragraphs": [
+            {
+              "text": "Long words remain in a fixed frame",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 34,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            },
+            {
+              "text": "Hard break",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 10,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Vertical",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            2520000,
+            1800000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Vertical",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "orientation": "eaVert",
+          "rightToLeftColumns": false,
+          "defaultRightToLeft": false
+        },
+        {
+          "name": "RTL",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            360000,
+            2520000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "ABC 123",
+              "alignment": "r",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 7,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ],
+              "rightToLeft": true
+            }
+          ],
+          "orientation": "horz",
+          "rightToLeftColumns": true,
+          "defaultRightToLeft": true
+        },
+        {
+          "name": "Whitespace",
+          "anchor": "absolute",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "position": [
+            2520000,
+            2520000
+          ],
+          "extent": [
+            1800000,
+            504000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "A  B\tC",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 1,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                },
+                {
+                  "start": 3,
+                  "length": 1,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                },
+                {
+                  "start": 5,
+                  "length": 1,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ]
+        },
+        {
+          "name": "Repeated box",
+          "anchor": "oneCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            0,
+            30,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "extent": [
+            720000,
+            216000
+          ]
+        },
+        {
+          "name": "Repeated box",
+          "anchor": "oneCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            1,
+            30,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "extent": [
+            720000,
+            216000
+          ]
+        },
+        {
+          "name": "Repeated box",
+          "anchor": "oneCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            0,
+            31,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "extent": [
+            720000,
+            216000
+          ]
+        },
+        {
+          "name": "Repeated box",
+          "anchor": "oneCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            1,
+            31,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "extent": [
+            720000,
+            216000
+          ]
+        },
+        {
+          "name": "Cell endpoints",
+          "anchor": "twoCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            0,
+            33,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "end": [
+            2,
+            36,
+            72000,
+            108000
+          ]
+        },
+        {
+          "name": "Cell endpoints",
+          "anchor": "twoCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            1,
+            33,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "end": [
+            3,
+            36,
+            72000,
+            108000
+          ]
+        },
+        {
+          "name": "Cell endpoints",
+          "anchor": "twoCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            0,
+            34,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "end": [
+            2,
+            37,
+            72000,
+            108000
+          ]
+        },
+        {
+          "name": "Cell endpoints",
+          "anchor": "twoCell",
+          "geometry": "rect",
+          "textBox": true,
+          "autoFit": "noAutofit",
+          "start": [
+            1,
+            34,
+            36000,
+            36000
+          ],
+          "fill": null,
+          "stroke": null,
+          "vertical": "t",
+          "insets": [
+            0,
+            0,
+            0,
+            0
+          ],
+          "wrap": "square",
+          "paragraphs": [
+            {
+              "text": "Cell box",
+              "alignment": "l",
+              "runs": [
+                {
+                  "start": 0,
+                  "length": 8,
+                  "font": "DejaVu Sans",
+                  "size": 12,
+                  "bold": false,
+                  "color": "000000"
+                }
+              ]
+            }
+          ],
+          "end": [
+            3,
+            37,
+            72000,
+            108000
+          ]
+        }
+      ]
+    }
+  }
+}

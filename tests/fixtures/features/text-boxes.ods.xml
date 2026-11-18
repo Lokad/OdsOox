@@ -1,0 +1,87 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:font-face-decls>
+    <style:font-face style:name="Face" svg:font-family="DejaVu Sans" />
+  </office:font-face-decls>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Frames">
+        <table:shapes>
+          <draw:frame draw:style-name="Solid" svg:x="1cm" svg:y="1cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="1" draw:text-style-name="Center" draw:name="Painted">
+            <draw:text-box>
+              <text:p>Fixed box <text:span text:style-name="Bold">label</text:span>
+              </text:p>
+              <text:p>Second line</text:p>
+            </draw:text-box>
+          </draw:frame>
+          <draw:frame draw:style-name="Box" svg:x="7cm" svg:y="1cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="2" draw:text-style-name="Right" draw:name="After">
+            <draw:text-box>
+              <text:p>Late metadata</text:p>
+            </draw:text-box>
+            <svg:title>Late title</svg:title>
+            <svg:desc>Metadata follows all paragraphs</svg:desc>
+          </draw:frame>
+          <draw:frame draw:style-name="Box" svg:x="1cm" svg:y="3cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="3" draw:name="Empty">
+            <draw:text-box />
+          </draw:frame>
+          <draw:frame draw:style-name="Box" svg:x="7cm" svg:y="3cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="4">
+            <draw:text-box>
+              <text:p>Unnamed frame</text:p>
+            </draw:text-box>
+          </draw:frame>
+          <draw:frame draw:style-name="NoWrap" svg:x="1cm" svg:y="5cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="5" draw:name="NoWrap">
+            <draw:text-box>
+              <text:p>Long words remain in a fixed frame</text:p>
+              <text:p>Hard break</text:p>
+            </draw:text-box>
+          </draw:frame>
+          <draw:frame draw:style-name="Vertical" svg:x="7cm" svg:y="5cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="6" draw:name="Vertical">
+            <draw:text-box>
+              <text:p>Vertical</text:p>
+            </draw:text-box>
+          </draw:frame>
+          <draw:frame draw:style-name="RTLBox" svg:x="1cm" svg:y="7cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="7" draw:text-style-name="Right" draw:name="RTL">
+            <draw:text-box>
+              <text:p>ABC 123</text:p>
+            </draw:text-box>
+          </draw:frame>
+          <draw:frame draw:style-name="Box" svg:x="7cm" svg:y="7cm" svg:width="5cm" svg:height="1.4cm" draw:z-index="8" draw:name="Whitespace">
+            <draw:text-box>
+              <text:p>A<text:s text:c="2" />B<text:tab />C</text:p>
+            </draw:text-box>
+          </draw:frame>
+        </table:shapes>
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Independent cell</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row table:number-rows-repeated="29">
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row table:number-rows-repeated="2">
+          <table:table-cell table:number-columns-repeated="2">
+            <text:p>before <draw:frame draw:style-name="Box" svg:x="0.1cm" svg:y="0.1cm" svg:width="2cm" svg:height="0.6cm" draw:z-index="130" draw:name="Repeated box">
+                <draw:text-box>
+                  <text:p>Cell box</text:p>
+                </draw:text-box>
+              </draw:frame>after</text:p>
+          </table:table-cell>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row table:number-rows-repeated="2">
+          <table:table-cell table:number-columns-repeated="2">
+            <text:p>before <draw:frame draw:style-name="Box" svg:x="0.1cm" svg:y="0.1cm" svg:width="99cm" svg:height="99cm" draw:z-index="133" table:end-cell-address="Frames.C37" table:end-x="0.2cm" table:end-y="0.3cm" draw:name="Cell endpoints">
+                <draw:text-box>
+                  <text:p>Cell box</text:p>
+                </draw:text-box>
+              </draw:frame>after</text:p>
+          </table:table-cell>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

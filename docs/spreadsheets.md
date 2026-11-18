@@ -380,6 +380,15 @@ ellipse parameters under unequal-axis resizing, including cell-endpoint placemen
 importer can ignore suffixed angles and center/radius bounds; both reference importers can drop
 repeated source shapes. Label wrapping, fonts and page layout remain consumer-dependent.
 
+Worksheet `draw:frame`/`draw:text-box` content maps to editable text boxes through the same shape
+text, paint, shadow and anchoring profile. Multiple paragraphs, styled spans, explicit whitespace,
+late frame metadata and empty insertion defaults survive. Frames require fixed dimensions or
+cell endpoints. Linked boxes, nested lists/tables and size constraints need loss permission.
+`draw:auto-grow-height`/`draw:auto-grow-width` are validated and inherited; they apply only to
+text boxes. Active growth requires loss permission and retains fixed geometry plus all text;
+false resets remain fixed. Calc can drop the native text-box marker and empty text defaults on
+resave; font, wrapping, alignment and source-import behavior depend on the consumer.
+
 Shape writing modes preserve horizontal LTR/RTL, Asian vertical (`tb-rl`/`tb`, `tb-lr`) and
 sideways flow. Paragraph base direction is separate from shape flow and physical alignment;
 `start`/`end` resolve against the paragraph direction. Styles inherit through named parents and

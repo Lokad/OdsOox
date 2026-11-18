@@ -8,7 +8,7 @@ limited support profile; it does not promise universal Office compatibility or v
 
 | Conversion | Supported content | Detailed limits |
 | --- | --- | --- |
-| ODS → XLSX | Typed cells, styles, formulas and names, merges, print/view settings, protection, pictures and primitive shapes, notes, validation, filters and properties | [Spreadsheet profile](docs/spreadsheets.md) |
+| ODS → XLSX | Typed cells, styles, formulas and names, merges, print/view settings, protection, pictures, primitive shapes and text boxes, notes, validation, filters and properties | [Spreadsheet profile](docs/spreadsheets.md) |
 | ODT → DOCX | Styled text, embedded fonts and document structure; pictures, notes, comments, tracked insertions/deletions, fields, properties and tables of contents | [Document profile](docs/documents.md) |
 
 Both families preserve [document properties and complete theme color palettes](docs/properties.md).

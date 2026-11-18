@@ -191,6 +191,11 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         if (wrapping is not ("wrap" or "no-wrap")) { context.Invalid("A shape text-wrap selector is invalid."); }
                         patch = patch with { Shape = patch.Shape with { Wrap = wrapping is "wrap" } };
                     }
+                    else if (ns == Draw && name is "auto-grow-height" or "auto-grow-width")
+                    {
+                        var grow = Boolean(value.AsSpan().Trim(" \t\r\n"));
+                        patch = patch with { Shape = name == "auto-grow-height" ? patch.Shape with { GrowHeight = grow } : patch.Shape with { GrowWidth = grow } };
+                    }
                     else if (ns == Style && name == "writing-mode")
                     {
                         var mode = ShapeWritingMode(value, context);
