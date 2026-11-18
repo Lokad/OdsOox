@@ -1270,5 +1270,15 @@
       "other-content",
       "policies"
     ]
+  },
+  {
+    "name": "multiple-criteria",
+    "family": "ods",
+    "source": "tests/fixtures/features/multiple-criteria.ods.xml",
+    "expectations": "tests/fixtures/features/multiple-criteria-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
   }
 ]

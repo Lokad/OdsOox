@@ -97,6 +97,13 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("IF(TRUE();SUMIF([.A1:.A3];\">0\");0)")]
     [InlineData("COUNTIF([.A1];TRUE())")]
     [InlineData("COUNTIF([.A1];FALSE())")]
+    [InlineData("COUNTIFS(([.A1:.A3]);(+1))")]
+    [InlineData("SUM(COUNTIFS([.A1:.A3];1;[.B1:.B3];TRUE()))")]
+    [InlineData("IF(TRUE();SUMIFS([.C1:.C3];[.A1:.A3];\">0\";[.B1:.B3];\"red\");0)")]
+    [InlineData("COUNTIFS([.A3:.A1];1;[.B1:.B3];1)")]
+    [InlineData("COUNTIFS([.A:.A];1;[.B:.B];1)")]
+    [InlineData("SUMIFS([.1:.1];[.2:.2];1)")]
+    [InlineData("SMALL([.C1:.C3];COUNTIFS([.A1:.A3];1;[.B1:.B3];1))")]
     public async Task CriteriaFunctionsComposeWithExistingFormulaTokens(string source)
     {
         using var input = Input(source);
@@ -111,6 +118,16 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIF(;1)")]
     [InlineData("COUNTIF([.A1];)")]
     [InlineData("SUMIF([.A1];1;)")]
+    [InlineData("COUNTIFS()")]
+    [InlineData("COUNTIFS([.A1])")]
+    [InlineData("COUNTIFS([.A1];1;[.B1])")]
+    [InlineData("COUNTIFS([.A1];1;;1)")]
+    [InlineData("COUNTIFS([.A1];1;[.B1];)")]
+    [InlineData("SUMIFS()")]
+    [InlineData("SUMIFS([.A1];[.B1])")]
+    [InlineData("SUMIFS([.A1];[.B1];1;[.C1])")]
+    [InlineData("SUMIFS(;[.B1];1)")]
+    [InlineData("SUMIFS([.A1];[.B1];)")]
     public async Task MissingOrExtraArgumentsAreInvalidInBothPolicies(string source)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -129,6 +146,17 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIF([.A1]~[.A3];1)")]
     [InlineData("COUNTIF(Amounts;1)")]
     [InlineData("COUNTIF([$First.$A$1:$Last.$A$3];1)")]
+    [InlineData("COUNTIFS([.A1:.A3];1;[.B1:.B3];[.C1])")]
+    [InlineData("SUMIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];\"a.*\")")]
+    [InlineData("COUNTIFS([.A1:.A3];1;[.B1:.B2];1)")]
+    [InlineData("COUNTIFS([.A1:.A3];1;[.B1:.D1];1)")]
+    [InlineData("SUMIFS([.C1];[.A1:.A3];1)")]
+    [InlineData("SUMIFS([.C1:.C3];[.A1:.A2];1)")]
+    [InlineData("COUNTIFS([.A1:.A3];1;[.B1]~[.B3];1)")]
+    [InlineData("COUNTIFS(Amounts;1)")]
+    [InlineData("COUNTIFS([.A1:.A3];1;Amounts;1)")]
+    [InlineData("SUMIFS(Amounts;[.A1:.A3];1)")]
+    [InlineData("COUNTIFS([$First.$A$1:$Last.$A$3];1)")]
     public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
@@ -150,6 +178,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIF([.A1];1)", 61)]
     [InlineData("COUNTIF([.A1];\"\")", 62)]
     [InlineData("SUMIF([.A1];1)", 60)]
+    [InlineData("COUNTIFS([.A1];1;[.B1];1)", 61)]
+    [InlineData("COUNTIFS([.A1];\"\";[.B1];\"\")", 62)]
+    [InlineData("SUMIFS([.C1];[.A1];1;[.B1];1)", 60)]
     public async Task ExpandedNativeNestingHonorsTheExcelBound(string source, int wrappers)
     {
         var prefix = string.Concat(Enumerable.Repeat("SUM(", wrappers));
@@ -164,6 +195,50 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     {
         var source = "COUNTIF([.A1];\"" + new string('a', 8170) + "\")";
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
+    }
+
+    [Theory]
+    [InlineData("COUNTIFS", 127, true)]
+    [InlineData("SUMIFS", 127, true)]
+    [InlineData("COUNTIFS", 128, false)]
+    [InlineData("SUMIFS", 128, false)]
+    public async Task MultipleCriteriaShareTheNativeArgumentBound(string function, int pairs, bool supported)
+    {
+        var source = function + "(" + (function == "SUMIFS" ? "[.C1];" : "")
+            + string.Join(";", Enumerable.Repeat("[.A1];\"\"", pairs)) + ")";
+        if (!supported) { await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput); return; }
+        using var input = Input(source); using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+    }
+
+    [Theory]
+    [InlineData("COUNTIFS")]
+    [InlineData("SUMIFS")]
+    public async Task MultipleCriteriaHonorGeneratedLengthEvenWithinTheArgumentBound(string function)
+    {
+        var source = function + "(" + (function == "SUMIFS" ? "[.C1];" : "")
+            + string.Join(";", Enumerable.Repeat("[.$XFD$1048575];1", 127)) + ")";
+        await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
+    }
+
+    [Fact]
+    public async Task MultipleCriteriaPreserveSheetBindingsAndAuthoredReferencesAcrossRepeats()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="First"><table:table-row table:number-rows-repeated="2">
+            <table:table-cell table:number-columns-repeated="2" table:formula="of:=SUMIFS([.$C$1:.$C$3];[.D1:.D3];1;[$Second.$A$1:.$A$3];2)" office:value-type="float" office:value="999"/>
+            </table:table-row></table:table><table:table table:name="Second"/>
+            """);
+        using var output = await SpreadsheetFormulaTests.Convert(input); using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").ToArray(); Assert.Equal(4, cells.Length);
+        foreach (var cell in cells)
+        {
+            var formula = cell.Element(S + "f"); Assert.NotNull(formula);
+            Assert.Contains("D1:D3", formula.Value, StringComparison.Ordinal); Assert.Contains("$C$1:$C$3", formula.Value, StringComparison.Ordinal);
+            Assert.Contains("'Second'!$A$1:$A$3", formula.Value, StringComparison.Ordinal);
+            Assert.Equal("array", (string?)formula.Attribute("t")); Assert.Equal((string?)cell.Attribute("r"), (string?)formula.Attribute("ref"));
+            Assert.Equal("999", cell.Element(S + "v")?.Value);
+        }
     }
 
     [Fact]

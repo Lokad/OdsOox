@@ -15,6 +15,8 @@ public sealed class CustomValidationTests
     [InlineData("[.A1]>0")]
     [InlineData("AND([.A1]>0;[.A1]<10)")]
     [InlineData("IF([.A1]=\"a;b)\";TRUE();FALSE())")]
+    [InlineData("COUNTIFS([$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
+    [InlineData("SUMIFS([$Entry.$C$1:$Entry.$C$3];[$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
     public async Task ScalarPredicatesUseTheSharedCompilerWithoutChangingExistingValues(string expression)
     {
         using var input = Source("is-true-formula(" + expression + ")");
@@ -53,6 +55,8 @@ public sealed class CustomValidationTests
     [InlineData("IF(TRUE();[.A1:.A2];0)")]
     [InlineData("SUM(ABS([.A1:.A2]))")]
     [InlineData("UNSUPPORTED([.A1])")]
+    [InlineData("COUNTIFS([.A1:.A3];1;[.B1:.B3];\"red\")>0")]
+    [InlineData("SUMIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];\"red\")>0")]
     public async Task UnsupportedScalarContextsKeepStrictFailureAndLossyBindingOmission(string expression)
     {
         foreach (var policy in Policies)

@@ -1,0 +1,1385 @@
+{
+  "license": "MIT; original project-authored grid. Selected rows and operand edits are independent of translated formulas; saved caches are deliberately stale.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Multiple",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "1"
+        },
+        "B1": {
+          "type": "string",
+          "value": "red"
+        },
+        "C1": {
+          "type": "number",
+          "value": "10"
+        },
+        "D1": {
+          "type": "number",
+          "value": "999"
+        },
+        "E1": {
+          "type": "number",
+          "value": "999"
+        },
+        "A2": {
+          "type": "number",
+          "value": "2"
+        },
+        "B2": {
+          "type": "string",
+          "value": "RED"
+        },
+        "C2": {
+          "type": "number",
+          "value": "20"
+        },
+        "D2": {
+          "type": "number",
+          "value": "999"
+        },
+        "E2": {
+          "type": "number",
+          "value": "999"
+        },
+        "A3": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "B3": {
+          "type": "string",
+          "value": "blue"
+        },
+        "C3": {
+          "type": "number",
+          "value": "30"
+        },
+        "D3": {
+          "type": "number",
+          "value": "999"
+        },
+        "E3": {
+          "type": "number",
+          "value": "999"
+        },
+        "A4": {
+          "type": "string",
+          "value": "1"
+        },
+        "B4": {
+          "type": "string",
+          "value": "red"
+        },
+        "C4": {
+          "type": "string",
+          "value": "100"
+        },
+        "D4": {
+          "type": "number",
+          "value": "999"
+        },
+        "E4": {
+          "type": "number",
+          "value": "999"
+        },
+        "C5": {
+          "type": "number",
+          "value": "50"
+        },
+        "D5": {
+          "type": "number",
+          "value": "999"
+        },
+        "E5": {
+          "type": "number",
+          "value": "999"
+        },
+        "A6": {
+          "type": "number",
+          "value": "0"
+        },
+        "B6": {
+          "type": "string",
+          "value": "blue"
+        },
+        "C6": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "D6": {
+          "type": "number",
+          "value": "999"
+        },
+        "E6": {
+          "type": "number",
+          "value": "999"
+        },
+        "A7": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "B7": {
+          "type": "string",
+          "value": "red"
+        },
+        "C7": {
+          "type": "missing-cache",
+          "value": "",
+          "formula": "NA()"
+        },
+        "D7": {
+          "type": "number",
+          "value": "999"
+        },
+        "E7": {
+          "type": "number",
+          "value": "999"
+        },
+        "A8": {
+          "type": "string",
+          "value": "Apple"
+        },
+        "B8": {
+          "type": "string",
+          "value": "RED"
+        },
+        "C8": {
+          "type": "number",
+          "value": "-5"
+        },
+        "D8": {
+          "type": "number",
+          "value": "999"
+        },
+        "E8": {
+          "type": "number",
+          "value": "999"
+        },
+        "D9": {
+          "type": "number",
+          "value": "999"
+        },
+        "E9": {
+          "type": "number",
+          "value": "999"
+        },
+        "D10": {
+          "type": "number",
+          "value": "999"
+        },
+        "E10": {
+          "type": "number",
+          "value": "999"
+        },
+        "D11": {
+          "type": "number",
+          "value": "999"
+        },
+        "E11": {
+          "type": "number",
+          "value": "999"
+        },
+        "D12": {
+          "type": "number",
+          "value": "999"
+        },
+        "E12": {
+          "type": "number",
+          "value": "999"
+        }
+      }
+    },
+    "calculations": {
+      "sheet": "Multiple",
+      "calculations": {
+        "array": true,
+        "data": [
+          {
+            "sheet": "Multiple",
+            "bounds": [
+              1,
+              1,
+              8,
+              3
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "D1",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "E1",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "D2",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "cell": "E2",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "30.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "40"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "30.0"
+              }
+            ]
+          },
+          {
+            "cell": "D3",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E3",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "D4",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E4",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "D5",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E5",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "50.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              }
+            ]
+          },
+          {
+            "cell": "D6",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "2",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "cell": "E6",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "40.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "40.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "130.0"
+              }
+            ]
+          },
+          {
+            "cell": "D7",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "4",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              }
+            ]
+          },
+          {
+            "cell": "E7",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "25.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "15.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "115.0"
+              }
+            ]
+          },
+          {
+            "cell": "D8",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "3"
+              }
+            ]
+          },
+          {
+            "cell": "E8",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "D9",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "2"
+              }
+            ]
+          },
+          {
+            "cell": "E9",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "30.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "40.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "30.0"
+              }
+            ]
+          },
+          {
+            "cell": "D10",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "E10",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "0"
+              }
+            ]
+          },
+          {
+            "cell": "D11",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E11",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "-5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "-5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "-5.0"
+              }
+            ]
+          },
+          {
+            "cell": "D12",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "1"
+              }
+            ]
+          },
+          {
+            "cell": "E12",
+            "ranges": [
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              },
+              {
+                "sheet": "Multiple",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Multiple",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

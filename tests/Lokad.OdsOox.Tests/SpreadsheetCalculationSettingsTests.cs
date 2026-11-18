@@ -222,6 +222,31 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
         + "<table:table table:name=\"Data\"><table:table-row><table:table-cell table:formula=\"of:="
         + System.Security.SecurityElement.Escape(formula) + "\" office:value-type=\"float\" office:value=\"999\"/></table:table-row></table:table>");
 
+    [Theory]
+    [InlineData("COUNTIFS([.A1:.A3];1;[.B1:.B3];\"red\")")]
+    [InlineData("SUMIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];\"red\")")]
+    public async Task MultipleCriteriaDependOnTheSameMatchingPolicies(string formula)
+    {
+        foreach (var attribute in new[] { "case-sensitive", "precision-as-shown", "search-criteria-must-apply-to-whole-cell" })
+        {
+            var value = attribute == "search-criteria-must-apply-to-whole-cell" ? "false" : "true";
+            using var input = Input("<table:calculation-settings table:" + attribute + "=\"" + value + "\"/>", formula);
+            using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+            using (var zip = new ZipArchive(output, ZipArchiveMode.Read, true))
+            {
+                var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+                Assert.Null(cell.Element(S + "f")); Assert.Equal("999", cell.Element(S + "v")?.Value);
+            }
+            Assert.Equal(2, sink.Diagnostics.Count); Assert.Equal(0, budget.Current);
+            input.Position = 0; using var strictOutput = new MemoryStream();
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, strictOutput,
+                new(UnsupportedContentHandling.Strict), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure); Assert.Equal(0, budget.Current);
+        }
+    }
+
     private async Task Mutate(Action<ZipArchive, XDocument> mutation, string fails, string passes)
     {
         using var stream = new MemoryStream(); stream.Write(fixture.Output);

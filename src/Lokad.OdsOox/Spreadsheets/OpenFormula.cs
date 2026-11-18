@@ -66,7 +66,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                     mappedFunctions--;
                     var expression = call.Name switch
                     {
-                        "COUNTIF" or "SUMIF" => CompileCriteria(call),
+                        "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" => CompileCriteria(call),
                         "TIME" => CompileTime(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "DATE" => CompileDate(call),
@@ -210,7 +210,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 var function = identifier.ToUpperInvariant();
                 if (!FunctionNames.Contains(function) && !IsAggregate(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var matching = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP";
+                var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
                 var call = matching || IsAggregate(function) || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
@@ -367,7 +367,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Arguments.Count == 4) { Invalid(); }
+            if (!IsSequenceAggregate(call.Name) && call.Name is not ("COUNTIFS" or "SUMIFS") && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
@@ -399,6 +399,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
-        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "MATCH", "VLOOKUP", "HLOOKUP", "TIME", "DATE", "HOUR", "MINUTE", "SECOND", "YEAR", "MONTH", "DAY", "WEEKDAY", "WEEKNUM", "ISOWEEKNUM"
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "COUNTIFS", "SUMIFS", "MATCH", "VLOOKUP", "HLOOKUP", "TIME", "DATE", "HOUR", "MINUTE", "SECOND", "YEAR", "MONTH", "DAY", "WEEKDAY", "WEEKNUM", "ISOWEEKNUM"
     };
 }
