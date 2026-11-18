@@ -78,8 +78,9 @@ the stored number with a rounded display value.
 
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
 quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
-percentage scaling and text placeholders. Explicit en-US, en-GB, fr-FR and de-DE use native
-locale tags `409`, `809`, `40C` and `407`. en-GB, fr-FR and de-DE require both language and country.
+percentage scaling and text placeholders. Native locale tags support de-DE, en-AU, en-CA,
+en-GB, en-US, es-ES, es-MX, fr-FR, it-IT, ja-JP, nl-NL, pt-BR and pt-PT.
+Regional mappings require both language and country. A lone `en` or `US` selects en-US.
 Date names follow the tag; decimal/group separators and AM/PM captions can still follow the
 editor's regional settings. Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,

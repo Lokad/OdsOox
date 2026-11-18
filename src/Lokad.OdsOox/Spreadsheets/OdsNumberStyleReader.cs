@@ -295,11 +295,26 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private string? Locale(string? language, string? country)
     {
         if (language is null && country is null) { return null; }
-        if ((language is null or "en") && (country is null or "US")) { return "409"; }
-        if (language == "en" && country == "GB") { return "809"; }
-        if (language == "fr" && country == "FR") { return "40C"; }
-        if (language == "de" && country == "DE") { return "407"; }
-        context.Unsupported("Only en-US, en-GB, fr-FR and de-DE number-format locales are implemented.");
+        // MS-LCID language and region identities, independent of host culture or ICU.
+        var tag = (language, country) switch
+        {
+            (null or "en", null or "US") => "409",
+            ("en", "GB") => "809",
+            ("en", "AU") => "C09",
+            ("en", "CA") => "1009",
+            ("fr", "FR") => "40C",
+            ("de", "DE") => "407",
+            ("es", "ES") => "C0A",
+            ("es", "MX") => "80A",
+            ("it", "IT") => "410",
+            ("ja", "JP") => "411",
+            ("nl", "NL") => "413",
+            ("pt", "BR") => "416",
+            ("pt", "PT") => "816",
+            _ => null
+        };
+        if (tag is not null) { return tag; }
+        context.Unsupported("This number-format language and country combination has no preservation mapping; en-US formatting is retained in lossy mode.");
         return "409";
     }
 

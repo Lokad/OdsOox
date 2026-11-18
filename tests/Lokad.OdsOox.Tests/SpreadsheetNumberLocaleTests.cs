@@ -8,6 +8,53 @@ public sealed class SpreadsheetNumberLocaleFixture() : SemanticFeatureFixture("n
     ["en-US-content", "en-US-locales", "en-US-fractions", "en-GB-content", "en-GB-locales", "en-GB-fractions",
      "fr-FR-content", "fr-FR-locales", "fr-FR-fractions", "de-DE-content", "de-DE-locales", "de-DE-fractions"]) { }
 
+public sealed class RegionalFormatsFixture() : SemanticFeatureFixture("regional-formats.ods.xml",
+    "features/regional-formats-expectations.json", ["content", "locales", "fractions"]) { }
+
+public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixture) : IClassFixture<RegionalFormatsFixture>
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Theory]
+    [InlineData("locales")]
+    [InlineData("fractions")]
+    [InlineData("content")]
+    public Task RegionalFormatAndValueChecksAreIndependent(string intent) => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            const string sheet = "xl/worksheets/sheet1.xml";
+            const string styles = "xl/styles.xml";
+            var part = intent == "content" ? sheet : styles;
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            if (intent == "content")
+            {
+                var cell = document.Descendants(S + "c").Single(node => (string?)node.Attribute("r") == "D8");
+                cell.SetElementValue(S + "v", "2.625");
+            }
+            else
+            {
+                var code = document.Descendants(S + "numFmt").Single(node => Code(node).StartsWith("[$-416]", StringComparison.Ordinal) && Code(node).EndsWith("/16", StringComparison.Ordinal));
+                var original = Code(code);
+                var updated = intent == "locales" ? original.Replace("[$-416]", "[$-816]", StringComparison.Ordinal) : original[..^2] + "8";
+                code.SetAttributeValue("formatCode", updated);
+            }
+            zip.GetEntry(part)?.Delete();
+            using var stream = zip.CreateEntry(part).Open();
+            document.Save(stream);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        foreach (var name in new[] { "content", "locales", "fractions" })
+        {
+            var differences = ContentExpectations.Check(path, expected, name);
+            if (name == intent) { Assert.Single(differences); }
+            else { Assert.Empty(differences); }
+        }
+
+        static string Code(XElement node) => (string?)node.Attribute("formatCode") ?? "";
+    });
+}
+
 public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture fixture) : IClassFixture<SpreadsheetNumberLocaleFixture>
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

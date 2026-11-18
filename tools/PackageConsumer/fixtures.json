@@ -1311,5 +1311,16 @@
       "content",
       "calculations"
     ]
+  },
+  {
+    "name": "regional-formats",
+    "family": "ods",
+    "source": "tests/fixtures/features/regional-formats.ods.xml",
+    "expectations": "tests/fixtures/features/regional-formats-expectations.json",
+    "intents": [
+      "content",
+      "locales",
+      "fractions"
+    ]
   }
 ]

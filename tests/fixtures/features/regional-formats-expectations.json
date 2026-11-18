@@ -1,0 +1,290 @@
+{
+  "license": "MIT. Project-authored regional format and independent value, unit and locale expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Regional",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "en-AU"
+        },
+        "B1": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C1": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "AUD"
+        },
+        "D1": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A2": {
+          "type": "string",
+          "value": "en-CA"
+        },
+        "B2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C2": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CAD"
+        },
+        "D2": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A3": {
+          "type": "string",
+          "value": "es-ES"
+        },
+        "B3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C3": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D3": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A4": {
+          "type": "string",
+          "value": "es-MX"
+        },
+        "B4": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C4": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "MXN"
+        },
+        "D4": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A5": {
+          "type": "string",
+          "value": "it-IT"
+        },
+        "B5": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C5": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D5": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A6": {
+          "type": "string",
+          "value": "ja-JP"
+        },
+        "B6": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C6": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "JPY"
+        },
+        "D6": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A7": {
+          "type": "string",
+          "value": "nl-NL"
+        },
+        "B7": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C7": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D7": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A8": {
+          "type": "string",
+          "value": "pt-BR"
+        },
+        "B8": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C8": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "BRL"
+        },
+        "D8": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A9": {
+          "type": "string",
+          "value": "pt-PT"
+        },
+        "B9": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C9": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D9": {
+          "type": "number",
+          "value": "1.3125"
+        }
+      }
+    },
+    "locales": {
+      "sheet": "Regional",
+      "numberLocales": {
+        "B1": 3081,
+        "C1": 3081,
+        "D1": 3081,
+        "B2": 4105,
+        "C2": 4105,
+        "D2": 4105,
+        "B3": 3082,
+        "C3": 3082,
+        "D3": 3082,
+        "B4": 2058,
+        "C4": 2058,
+        "D4": 2058,
+        "B5": 1040,
+        "C5": 1040,
+        "D5": 1040,
+        "B6": 1041,
+        "C6": 1041,
+        "D6": 1041,
+        "B7": 1043,
+        "C7": 1043,
+        "D7": 1043,
+        "B8": 1046,
+        "C8": 1046,
+        "D8": 1046,
+        "B9": 2070,
+        "C9": 2070,
+        "D9": 2070
+      }
+    },
+    "fractions": {
+      "sheet": "Regional",
+      "fractionFormats": {
+        "D1": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D2": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D3": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D4": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D5": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D6": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D7": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D8": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D9": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        }
+      }
+    }
+  }
+}
