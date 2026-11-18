@@ -1,0 +1,196 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:content-validations>
+        <table:content-validation table:name="R1" table:condition="of:is-true-formula([.A1]&gt;0)" />
+        <table:content-validation table:name="R2" table:condition="of:is-true-formula(AND([.A1]&gt;0;[.A1]&lt;10))" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R3" table:condition="of:is-true-formula(MOD([.A1];2)=0)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R4" table:condition="of:is-true-formula(LEN([.A1])&gt;=3)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R5" table:condition="of:is-true-formula([.A1]=&quot;yes&quot;)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R6" table:condition="of:is-true-formula([.A1]/[.B1]&gt;1)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R7" table:condition="of:is-true-formula([.A1])" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R8" table:condition="of:is-true-formula(TRUE())" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R9" table:condition="of:is-true-formula(FALSE())" table:allow-empty-cell="true" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R10" table:condition="of:is-true-formula([.A1]&gt;GlobalLimit)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R11" table:condition="of:is-true-formula([.A1]&gt;Limit)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R12" table:condition="of:is-true-formula([.A1]&gt;Limit)" table:allow-empty-cell="false" table:base-cell-address="$Other.$A$1" />
+        <table:content-validation table:name="R13" table:condition="of:is-true-formula([.A1]&gt;[.$B$1])" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R15" table:condition="of:is-true-formula(COUNT([.A1:.B1])=2)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R16" table:condition="of:is-true-formula(NOT(ISNUMBER([.A1])))" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R17" table:condition="of:is-true-formula(-2)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R18" table:condition="of:is-true-formula(&quot;TRUE&quot;)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R19" table:condition="of:is-true-formula(&quot;bad&quot;)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R20" table:condition="of:is-true-formula(NA())" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R21" table:condition="of:is-true-formula(1/0)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R22" table:condition="of:is-true-formula(IF([.A1]=&quot;a;b)&quot;;TRUE();FALSE()))" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R23" table:condition="of:is-true-formula([.A1])" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="R24" table:condition="of:is-true-formula(SUM([.A1:.B1])&gt;GlobalLimit)" table:allow-empty-cell="false" table:base-cell-address="$Entry.$A$1" />
+        <table:content-validation table:name="Unused" table:condition="of:is-true-formula([.A1]&gt;GlobalLimit)" table:base-cell-address="$Entry.$A$1" />
+      </table:content-validations>
+      <table:table table:name="Entry">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="5" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R2" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R3" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R4" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R5" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R6" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R7" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R8" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R9" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R10" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R11" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R12" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row table:number-rows-repeated="2">
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R13" table:number-columns-repeated="3" />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R15" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R16" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R17" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R18" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R19" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R20" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R21" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R22" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R23" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R24" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:named-expressions>
+          <table:named-range table:name="Limit" table:cell-range-address="$Entry.$B$1" />
+        </table:named-expressions>
+      </table:table>
+      <table:table table:name="Other">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R11" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="999" table:content-validation-name="R12" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell />
+          <table:table-cell />
+        </table:table-row>
+        <table:named-expressions>
+          <table:named-range table:name="Limit" table:cell-range-address="$Other.$B$1" />
+        </table:named-expressions>
+      </table:table>
+      <table:named-expressions>
+        <table:named-range table:name="GlobalLimit" table:cell-range-address="$Entry.$D$1" />
+      </table:named-expressions>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

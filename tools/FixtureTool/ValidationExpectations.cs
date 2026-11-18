@@ -76,7 +76,7 @@ public static class ValidationExpectations
             var type = (string?)node.Attribute("type") ?? "none";
             var expectedType = wanted.GetProperty("type").GetString();
             Require(type == expectedType, "Validation type differs.");
-            if (expectedType is not ("none" or "list"))
+            if (expectedType is not ("none" or "list" or "custom"))
             {
                 Require(((string?)node.Attribute("operator") ?? "between") == wanted.GetProperty("operator").GetString(), "Validation operator differs.");
             }

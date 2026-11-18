@@ -4,13 +4,14 @@ namespace Lokad.OdsOox;
 
 internal enum ValidationFormulaKind { ListReference, CellReference, ScalarExpression }
 
-internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind) : ValidationSource(name)
+internal sealed class ReferencedValidationSource(string name, string? expression, string? basis, bool scoped, ValidationFormulaKind kind, bool? predicateAllowEmpty) : ValidationSource(name)
 {
     public string? Expression { get; set; } = expression;
     public string? PendingExpression { get; set; }
     public string? Basis { get; } = basis;
     public bool Scoped { get; } = scoped;
     public ValidationFormulaKind Kind { get; } = kind;
+    public bool? PredicateAllowEmpty { get; } = predicateAllowEmpty;
     public ReferencedValidationSource? Parent { get; set; }
 }
 
@@ -34,10 +35,13 @@ internal sealed partial class SpreadsheetValidations
     }
 
     private ReferencedValidationSource? CompileReference(ReadOnlySpan<char> body, string? basis, ValidationFormulaKind kind)
+        => CompileReference(body, basis, kind, null);
+
+    private ReferencedValidationSource? CompileReference(ReadOnlySpan<char> body, string? basis, ValidationFormulaKind kind, bool? predicateAllowEmpty)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         var identifier = body.Length is > 0 and <= 255 && body[0] != '[' ? body.ToString() : null;
-        var named = identifier is not null && OpenFormula.IsName(identifier);
+        var named = predicateAllowEmpty is null && identifier is not null && OpenFormula.IsName(identifier);
         string? expression; string? baseSheet = null; string? pending = null;
         if (named)
         {
@@ -48,7 +52,7 @@ internal sealed partial class SpreadsheetValidations
         {
             var area = body.Length >= 2 && body[0] == '[' && body[^1] == ']' && body[1..^1].IndexOfAny('[', ']') < 0;
             if (!area && kind != ValidationFormulaKind.ScalarExpression) { return Unsupported(); }
-            if (area && kind == ValidationFormulaKind.ScalarExpression) { kind = ValidationFormulaKind.CellReference; }
+            if (area && kind == ValidationFormulaKind.ScalarExpression && predicateAllowEmpty is null) { kind = ValidationFormulaKind.CellReference; }
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
             if (basis is not null && kind != ValidationFormulaKind.ScalarExpression)
             { expression = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null); }
@@ -58,7 +62,7 @@ internal sealed partial class SpreadsheetValidations
         // Dotted native helper identities are outside the supported source name grammar.
         var name = "_OdsOox.ValidationRange" + (references.Count + 1).ToString(CultureInfo.InvariantCulture);
         Retain(name.Length + (long)(expression?.Length ?? 0) + (pending?.Length ?? 0) + (baseSheet?.Length ?? 0));
-        var reference = new ReferencedValidationSource(name, expression, baseSheet, named, kind) { PendingExpression = pending }; references.Add(reference);
+        var reference = new ReferencedValidationSource(name, expression, baseSheet, named, kind, predicateAllowEmpty) { PendingExpression = pending }; references.Add(reference);
         if (basis is not null && pending is not null) { CompileExpression(reference, pending, basis); }
         return reference;
 
@@ -70,6 +74,21 @@ internal sealed partial class SpreadsheetValidations
 
     private void CompileExpression(ReferencedValidationSource reference, string source, string basis)
     {
+        var sourceLength = source.Length;
+        if (reference.PredicateAllowEmpty is { } allowEmpty)
+        {
+            // Excel's IgnoreBlank can skip named scalar criteria even for nonblank
+            // input. Encode blank acceptance explicitly, with lazy IF evaluation.
+            var predicate = "IFERROR(IF(" + source + ";TRUE();FALSE());FALSE())";
+            if (allowEmpty)
+            {
+                var self = formulas.ValidationSelfReference(basis);
+                if (self is null)
+                { reference.PendingExpression = null; characters = checked(characters - sourceLength); return; }
+                predicate = "IF(ISBLANK(" + self + ");TRUE();" + predicate + ")";
+            }
+            source = predicate;
+        }
         Dictionary<string, ReferencedValidationSource>? aliases = null;
         var expression = formulas.CompileValidationFormula(source, basis, reference.Kind, identifier =>
         {
@@ -87,7 +106,7 @@ internal sealed partial class SpreadsheetValidations
         });
         if (expression is not null) { Retain(expression.Length); }
         reference.Expression = expression; reference.PendingExpression = null;
-        characters = checked(characters - source.Length);
+        characters = checked(characters - sourceLength);
     }
 
     public void CompleteReferences()
@@ -154,6 +173,8 @@ internal sealed partial class SpreadsheetValidations
                 var index = workbook.IndexOfSheet(basis);
                 if (index < 0) { context.Invalid("A validation's base worksheet does not exist."); }
                 scope = index;
+                if (formulas.HasName(index, expression))
+                { expression = "'" + basis.Replace("'", "''", StringComparison.Ordinal) + "'!" + expression; }
             }
             yield return new(reference.Name, scope, expression);
         }
@@ -199,13 +220,21 @@ internal sealed partial class OpenFormula
 
     public bool TryValidationBase(string? source, out string? sheet)
     {
-        sheet = null;
+        var valid = ReadValidationBase(source, out var parsed); sheet = parsed?.Sheet; return valid;
+    }
+
+    public string? ValidationSelfReference(string basis)
+        => ReadValidationBase(basis, out var parsed) ? "[." + (parsed?.Address.Replace("$", "", StringComparison.Ordinal) ?? "A1") + "]" : null;
+
+    private bool ReadValidationBase(string? source, out ReferenceEnd? parsed)
+    {
+        parsed = null;
         if (source is null) { return true; }
         if (source.Length > 8192) { Limit("A validation base exceeds the native formula bound."); }
-        var parsed = Endpoint(source);
+        parsed = Endpoint(source);
         if (parsed is null) { return false; }
         if (parsed.Value.Shape != 0 || parsed.Value.Sheet is null)
         { context.Invalid("A validation base must identify one cell and its worksheet."); }
-        sheet = parsed.Value.Sheet; sheets.Reference(sheet); return true;
+        sheets.Reference(parsed.Value.Sheet); return true;
     }
 }

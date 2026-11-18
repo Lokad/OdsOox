@@ -23,6 +23,8 @@ public sealed class SpreadsheetValidationCalendarTests
     [InlineData("literal", false)]
     [InlineData("textLength", true)]
     [InlineData("textLength", false)]
+    [InlineData("custom", true)]
+    [InlineData("custom", false)]
     public async Task UsedNativeValueCriteriaRejectEarlyCalendarDomainsInEitherInputOrder(string kind, bool dateFirst)
     {
         foreach (var date in new[] { "1900-01-01", "1900-01-31", "1900-02-28" })
@@ -50,6 +52,7 @@ public sealed class SpreadsheetValidationCalendarTests
     [InlineData("time")]
     [InlineData("literal")]
     [InlineData("textLength")]
+    [InlineData("custom")]
     public async Task MarchCalendarValuesRetainTheCommonNumericDomain(string kind)
     {
         using var input = Source(kind, "1900-03-01", true, true); using var output = await SpreadsheetFormulaTests.Convert(input);
@@ -69,6 +72,7 @@ public sealed class SpreadsheetValidationCalendarTests
     [InlineData("literal")]
     [InlineData("prompt")]
     [InlineData("textLength")]
+    [InlineData("custom")]
     public async Task UnusedCriteriaAndPromptsDoNotInventCalendarDependencies(string kind)
     {
         var bound = kind == "prompt";
@@ -92,6 +96,7 @@ public sealed class SpreadsheetValidationCalendarTests
             "time" => "cell-content-is-time() and cell-content() < 1",
             "literal" => "cell-content-is-in-list(\"One\";\"Two\")",
             "textLength" => "cell-content-text-length() = 2",
+            "custom" => "is-true-formula(TRUE())",
             "prompt" => "",
             _ => throw new ArgumentException(kind)
         };

@@ -34,8 +34,8 @@ public sealed class ValidationOperandTests
             Assert.Equal(["decimal", "list"], rules.Select(n => (string?)n.Attribute("type")));
             var sources = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").ToDictionary(n => (string?)n.Attribute("name") ?? "");
             Assert.Equal(2, sources.Count);
-            Assert.Equal("$B$2", sources[rules[0].Element(s + "formula1")?.Value ?? ""].Value);
-            Assert.Equal("$C$2:$C$3", sources[rules[1].Element(s + "formula1")?.Value ?? ""].Value);
+            Assert.Equal("!$B$2", sources[rules[0].Element(s + "formula1")?.Value ?? ""].Value);
+            Assert.Equal("!$C$2:$C$3", sources[rules[1].Element(s + "formula1")?.Value ?? ""].Value);
         });
     }
 

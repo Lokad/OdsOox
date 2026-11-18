@@ -31,7 +31,8 @@ public static class RelativeNameExpectations
             Require((string?)selected[0].Attribute("state") is null or "visible", "Original name-fixture sheet visibility differs.");
             var relations = links.Where(l => (string?)l.Attribute("Id") == (string?)selected[0].Attribute(r + "id") && (string?)l.Attribute("Type") == r.NamespaceName + "/worksheet" && l.Attribute("TargetMode") is null).ToArray();
             if (relations.Length != 1) { Require(false, "Relative-name live worksheet relationship differs."); continue; }
-            CheckCells(Read(Target(bookPart, relations[0])), spec.GetProperty("cells"));
+            // Name/binding intents can keep stored cell content in a separate intent.
+            if (spec.TryGetProperty("cells", out var cells)) { CheckCells(Read(Target(bookPart, relations[0])), cells); }
         }
         foreach (var spec in nameSpecs)
         {
@@ -83,7 +84,7 @@ public static class RelativeNameExpectations
             if (!active.Add(definition)) { return NameValue.Failure("#NAME?"); }
             try
             {
-                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(definition.Value), caller, row, column, (identifier, qualifier) =>
+                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(definition.Value), caller, row, column, true, (identifier, qualifier) =>
                 {
                     var id = Array.FindIndex(sheets, n => string.Equals(Name(n), qualifier ?? caller, StringComparison.OrdinalIgnoreCase));
                     var local = Select(identifier, id >= 0 ? id : null); var found = local.Length == 0 ? Select(identifier, null) : local;

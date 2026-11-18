@@ -444,8 +444,8 @@ lossy mode keeps supported text and only the first note. No threaded identities/
 
 Validation definitions bind to filled, blank, repeated or covered cells. Whole/decimal/date/time/
 text-length rules support six comparisons and inclusive between/not-between; rules can also be
-prompt-only. Plain messages, allow-blank, visibility, stop/warning/information actions and dropdown
-flags survive. Allow-blank/input-visible/error-visible default to true/false/false. Existing values
+prompt-only. Blank handling, plain messages, visibility, stop/warning/information actions and
+dropdown flags survive. Blank acceptance/input-visible/error-visible default to true/false/false. Existing values
 and caches, including invalid entries, never change.
 
 Literal bounds retain their XML decimal spelling. Dates start at serial 61 (1900-03-01), where
@@ -461,8 +461,7 @@ Live lists retain one bracketed area or supported defined name, including cross-
 relative axes and whole rows/columns. An omitted base is first-source-sheet A1; explicit bases
 identify an existing sheet/cell. Unqualified areas follow the caller sheet; names resolve from the
 base sheet with live caller coordinates. Undefined names/sheets remain unresolved; invalid bases
-fail in either mode. Relative sheet displacement, areas spanning sheets and general predicates
-are unsupported.
+fail in either mode. Relative sheet displacement and areas spanning sheets are unsupported.
 
 Either comparison bound can use a bracketed single cell or supported name under the same base/
 caller rules. Whole/decimal/time/text-length bounds also accept supported scalar OpenFormula
@@ -471,6 +470,14 @@ survive. Direct multi-cell operands, standalone text, array results and general 
 require loss permission. Explicit areas inside expressions must feed aggregation, dimension or
 supported matching functions. Pinned Calc has coercion/error and name-definition-edit discrepancies;
 stored dependencies do not guarantee consumer enforcement.
+
+`is-true-formula(expression)` supports scalar custom predicates through the same compiler and
+reference/name binding. Zero is false, nonzero numbers are true, and errors reject the value;
+text truth conversion follows the consumer. Blank acceptance is encoded explicitly in the
+predicate, with native `allowBlank` disabled because Excel can skip named criteria when it is on.
+No existing value or cache is replaced. Array and early-calendar restrictions still apply.
+Caller-sheet references in defined names use native `!` markers; local validation aliases retain
+explicit name scope. Pinned Calc cannot evaluate some caller-sheet names that Excel accepts.
 
 Sorted dropdown presentation needs diagnosed unsorted fallback. Other unsupported conditions omit
 the rule with warnings at bound records; rich messages/macros require diagnosed loss. Limits are

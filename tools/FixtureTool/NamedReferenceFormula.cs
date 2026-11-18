@@ -17,7 +17,7 @@ internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea?
 // Development-only symbolic reader for the fixture's native reference expressions.
 // It never reads cell values or calculates the workbook. Reference bounds, caller
 // coordinates and native guard predicates are checked independently of the writer.
-internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column,
+internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column, bool inDefinition,
     Func<string, string?, NameValue> name, List<string> errors)
 {
     private int position;
@@ -140,9 +140,9 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             // The generated caller references are relative to a name's native A1
             // anchor. Read only their unambiguous zero-offset axis here; arbitrary
             // relative A1 references remain outside this independent grammar.
-            if (identifier.Equals("ROW", StringComparison.OrdinalIgnoreCase) && Take("$A1"))
+            if (identifier.Equals("ROW", StringComparison.OrdinalIgnoreCase) && (Take("!$A1") || !inDefinition && Take("$A1")))
             { Need(")"); return NameValue.Numeric(row); }
-            if (identifier.Equals("COLUMN", StringComparison.OrdinalIgnoreCase) && Take("A$1"))
+            if (identifier.Equals("COLUMN", StringComparison.OrdinalIgnoreCase) && (Take("!A$1") || !inDefinition && Take("A$1")))
             { Need(")"); return NameValue.Numeric(column); }
             var arguments = new List<NameValue>();
             if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
@@ -173,7 +173,8 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
     private bool TryReference(out NameValue value)
     {
         var saved = position; var targetSheet = sheet; var qualified = false; value = default;
-        if (position < text.Length && text[position] == '\'')
+        if (Take("!")) { qualified = true; }
+        else if (position < text.Length && text[position] == '\'')
         {
             position++; var buffer = new System.Text.StringBuilder(); var closed = false;
             while (position < text.Length)
@@ -211,6 +212,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
 
         NameValue Area((int Row, int Column, int Shape, bool Fixed) a, (int Row, int Column, int Shape, bool Fixed) b)
         {
+            if (inDefinition && !qualified) { throw new FormatException(); }
             // Relative A1 names have wrapping/anchor ambiguities. This profile accepts
             // proven absolute areas and reference-form INDEX representations instead.
             if (!a.Fixed || !b.Fixed) { throw new FormatException(); }

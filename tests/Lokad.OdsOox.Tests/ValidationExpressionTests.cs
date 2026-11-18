@@ -224,8 +224,8 @@ public sealed class ValidationExpressionIntentTests(ValidationExpressionIntentFi
                     case "operator": Helper("H1", "formula1").Value = Helper("H1", "formula1").Value.Replace("+1", "*1", StringComparison.Ordinal); break;
                     case "second-operator": Helper("H10:I10", "formula2").Value = Helper("H10:I10", "formula2").Value.Replace("+100", "-100", StringComparison.Ordinal); break;
                     case "relative-row": Helper("H7:H8", "formula1").Value = Helper("H7:H8", "formula1").Value.Replace("-3", "-2", StringComparison.Ordinal); break;
-                    case "local-scope": book.Descendants(s + "definedName").Single(n => n.Value == "Shadow" && (string?)n.Attribute("hidden") == "1").SetAttributeValue("localSheetId", "0"); break;
-                    case "name-snapshot": book.Descendants(s + "definedName").Single(n => n.Value == "Shadow" && (string?)n.Attribute("hidden") == "1").SetValue("40"); break;
+                    case "local-scope": book.Descendants(s + "definedName").Single(n => n.Value == "'Other'!Shadow" && (string?)n.Attribute("hidden") == "1").SetAttributeValue("localSheetId", "0"); break;
+                    case "name-snapshot": book.Descendants(s + "definedName").Single(n => n.Value == "'Other'!Shadow" && (string?)n.Attribute("hidden") == "1").SetValue("40"); break;
                     case "range-sheet": Helper("H11", "formula1").Value = "SUM('Other'!$A$1:$A$2)"; break;
                     case "time-clock": Helper("H13", "formula1").SetValue("TIME(-12,0,0)"); break;
                     case "error-mask": Helper("H1", "formula1").Value = "IFERROR(" + Helper("H1", "formula1").Value + ",0)"; break;

@@ -85,6 +85,7 @@ Names below use the suffix `.ods.xml`.
 | dispersion | Sample/population standard deviation and variance share operand rows; independent exact-math expectations, edits and stale caches in `dispersion-expectations.json` |
 | order-statistics | SMALL/LARGE rank rounding, coercion, errors and live data/rank edits; caches and calculations checked separately in `order-statistics-expectations.json` |
 | trailing-blanks | Explicit Word-compatible trailing spaces; original whitespace and native underlining/wrapping policies checked separately |
+| custom-validation | Scalar predicates, blank/error policy, scoped names and repeated bindings; original cells and live criteria checked separately |
 | list-validation | Exact literal choices, independent helpers, unresolved identities and original cells/names |
 | relative-names | Authored offsets, caller sheets, scopes, aliases, whole axes and grid-edge errors |
 | validation-sources | Live areas/name dependencies, relative callers, base-sheet lookup and original caches |

@@ -9,10 +9,10 @@ public sealed class SpreadsheetRelativeNameTests
     private static readonly XNamespace S = SpreadsheetPrintTests.S;
 
     [Theory]
-    [InlineData("[.$F$6]", "$F$6")]
-    [InlineData("[.$A$1:.$B$2]", "$A$1:$B$2")]
-    [InlineData("[.$A:.$B]", "$A:$B")]
-    [InlineData("[.$1:.$2]", "$1:$2")]
+    [InlineData("[.$F$6]", "!$F$6")]
+    [InlineData("[.$A$1:.$B$2]", "!$A$1:$B$2")]
+    [InlineData("[.$A:.$B]", "!$A:$B")]
+    [InlineData("[.$1:.$2]", "!$1:$2")]
     public async Task AbsoluteAxesOnTheCallerSheetNeedNoRebasingAnchor(string expression, string native)
     {
         using var input = Source(expression, null); using var output = await SpreadsheetFormulaTests.Convert(input);

@@ -19,7 +19,7 @@ internal sealed partial class OpenFormula
         // reference result; guarded indices also keep zero from meaning an entire row/column.
         // https://support.microsoft.com/en-us/excel/functions/index-function
         if (first.Sheet is null && last.Sheet is null && first.FixedAxes && last.FixedAxes)
-        { return range ? first.Address + ":" + last.Address : first.Address; }
+        { return "!" + (range ? first.Address + ":" + last.Address : first.Address); }
         if (baseAddress is null)
         { context.Invalid("A relative named expression/range requires a base-cell address."); }
         if (nameBase is null)
@@ -47,7 +47,7 @@ internal sealed partial class OpenFormula
     private string? NameSheet(ReferenceEnd endpoint, ReferenceEnd origin)
     {
         if (endpoint.FixedSheet && endpoint.Sheet is { } sheet) { return QuoteSheet(sheet) + "!"; }
-        if (endpoint.Sheet is null || string.Equals(endpoint.Sheet, origin.Sheet, StringComparison.OrdinalIgnoreCase)) { return ""; }
+        if (endpoint.Sheet is null || string.Equals(endpoint.Sheet, origin.Sheet, StringComparison.OrdinalIgnoreCase)) { return "!"; }
         return UnsupportedReference("A relative named reference shifting worksheet identity has no implemented native mapping.");
     }
 
@@ -71,7 +71,9 @@ internal sealed partial class OpenFormula
             var offset = coordinate - origin;
             // Explicit zero-offset references also retain the caller in array contexts
             // such as list validation; argumentless ROW/COLUMN can lose that context.
-            var call = function == "ROW" ? "ROW($A1)" : "COLUMN(A$1)";
+            // MS-XLSX 2.2.2.5 excludes local-cell-reference in name formulas;
+            // the bang-reference production retains the caller worksheet.
+            var call = function == "ROW" ? "ROW(!$A1)" : "COLUMN(!A$1)";
             if (offset == 0) { return call; }
             var expression = call + (offset > 0 ? "+" : "") + offset.ToString(CultureInfo.InvariantCulture);
             var outside = offset > 0 ? ">" + upper.ToString(CultureInfo.InvariantCulture) : "<1";

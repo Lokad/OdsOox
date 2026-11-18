@@ -66,8 +66,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         var source = reader.GetAttribute("condition", Table);
         var basis = reader.GetAttribute("base-cell-address", Table);
         using var scratch = context.Reserve(budget, checked(65536 + (name.Length + (long)(source?.Length ?? 0) + (basis?.Length ?? 0)) * 8));
-        var condition = Compile(source, basis, reader);
         var allowEmpty = Boolean(reader.GetAttribute("allow-empty-cell", Table), true);
+        var condition = Compile(source, basis, reader, allowEmpty);
         var displayList = reader.GetAttribute("display-list", Table)?.Trim();
         if (displayList is not (null or "none" or "unsorted" or "sort-ascending")) { context.Invalid("The validation list-display mode is invalid."); }
         if (condition?.Type == "list" && displayList == "sort-ascending")
@@ -99,7 +99,7 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none"));
     }
 
-    private ValidationCondition? Compile(string? source, string? basis, XmlReader reader)
+    private ValidationCondition? Compile(string? source, string? basis, XmlReader reader, bool allowEmpty)
     {
         if (string.IsNullOrWhiteSpace(source)) { return new("none", "between", null, null); }
         var expression = source.AsSpan().Trim();
@@ -111,6 +111,14 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             expression = expression[(colon + 1)..].Trim();
         }
         if (Take(ref expression, "cell-content-is-in-list(")) { return CompileList(expression, basis); }
+        if (Take(ref expression, "is-true-formula("))
+        {
+            if (!expression.EndsWith(")", StringComparison.Ordinal) || expression[..^1].Trim().IsEmpty)
+            { context.Invalid("A custom validation requires one complete expression."); }
+            if (BoundsSeparator(expression[..^1], true, out _) >= 0) { context.Invalid("A custom validation requires exactly one expression."); }
+            var reference = CompileReference(expression[..^1], basis, ValidationFormulaKind.ScalarExpression, allowEmpty);
+            return reference is null ? null : new("custom", "between", new ReferencedValidationOperand(reference), null);
+        }
         var type = "textLength";
         if (Take(ref expression, "cell-content-is-whole-number()")) { type = "whole"; }
         else if (Take(ref expression, "cell-content-is-decimal-number()")) { type = "decimal"; }
@@ -138,12 +146,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             else if (Take(ref expression, "=")) { op = "equal"; }
             else { return Unsupported(); }
             first = expression.Trim();
-            _ = BoundsSeparator(first, out var junction);
+            _ = BoundsSeparator(first, false, out var junction);
             if (junction) { return Unsupported(); }
             var value = Operand(first);
             return value is null ? null : new(type, op, value, null);
         }
-        var comma = BoundsSeparator(expression, out _);
+        var comma = BoundsSeparator(expression, false, out _);
         if (comma < 0 || !expression.EndsWith(")", StringComparison.Ordinal)) { return Unsupported(); }
         first = expression[..comma].Trim(); second = expression[(comma + 1)..^1].Trim();
         var lower = Operand(first); if (lower is null) { return null; }
@@ -163,12 +171,12 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
 
         ValidationCondition? Unsupported()
         {
-            context.Unsupported("This validation condition has no mapping. Supported kinds are lists, whole numbers, decimals, dates, times and text lengths. Literal date bounds start at 61 (1900-03-01); the rule is omitted.");
+            context.Unsupported("This validation condition has no mapping. Supported kinds are lists, whole numbers, decimals, dates, times, text lengths and scalar custom formulas. Literal date bounds start at 61 (1900-03-01); the rule is omitted.");
             return null;
         }
     }
 
-    private int BoundsSeparator(ReadOnlySpan<char> expression, out bool junction)
+    private int BoundsSeparator(ReadOnlySpan<char> expression, bool singleExpression, out bool junction)
     {
         junction = false;
         var separator = -1; var reference = false; var quoted = false; var text = false; var depth = 0;
@@ -199,7 +207,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 else if (!reference && value == '(') { depth++; }
                 else if (!reference && value == ')')
                 { if (depth == 0) { if (i != expression.Length - 1) { return -1; } } else { depth--; } }
-                else if (value == ',' && !reference && depth == 0) { if (separator >= 0) { return -1; } separator = i; }
+                else if ((value == ',' || singleExpression && value == ';') && !reference && depth == 0)
+                { if (singleExpression) { return i; } if (separator >= 0) { return -1; } separator = i; }
             }
         }
         return reference || quoted || text || depth != 0 ? -1 : separator;

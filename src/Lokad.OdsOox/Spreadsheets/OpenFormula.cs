@@ -112,7 +112,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 }
                 if (c == '~')
                 {
-                    if (InOrderStatisticRank() && !ReducesArea()) { return Unsupported("Order-statistic ranks require scalar values; explicit unions have no qualified mapping."); }
+                    if ((validationScalar || InOrderStatisticRank()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
                 }
                 if (c == '!') { op = " "; }

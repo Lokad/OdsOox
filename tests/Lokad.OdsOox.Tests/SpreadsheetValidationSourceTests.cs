@@ -9,17 +9,17 @@ public sealed class SpreadsheetValidationSourceTests
 
     [Theory]
     [InlineData("[$Entry.$A$1:.$A$3]", "'Entry'!$A$1:$A$3")]
-    [InlineData("[.$A$1:.$A$3]", "$A$1:$A$3")]
+    [InlineData("[.$A$1:.$A$3]", "!$A$1:$A$3")]
     [InlineData("[$Other.$A$1:.$A$3]", "'Other'!$A$1:$A$3")]
     [InlineData("[$Entry.$A$1:$entry.$A$3]", "'Entry'!$A$1:$A$3")]
     [InlineData("[$Entry.$A$1:.$C$1]", "'Entry'!$A$1:$C$1")]
-    [InlineData("[.$A:.$A]", "$A:$A")]
-    [InlineData("[.$1:.$1]", "$1:$1")]
-    [InlineData("[.$A$1]", "$A$1")]
+    [InlineData("[.$A:.$A]", "!$A:$A")]
+    [InlineData("[.$1:.$1]", "!$1:$1")]
+    [InlineData("[.$A$1]", "!$A$1")]
     [InlineData("[$Entry.$A$1:.$B$3]", "'Entry'!$A$1:$B$3")]
     [InlineData("[$Entry.$A:.$B]", "'Entry'!$A:$B")]
     [InlineData("[$Entry.$1:.$2]", "'Entry'!$1:$2")]
-    [InlineData("[.$XFD$1048576]", "$XFD$1048576")]
+    [InlineData("[.$XFD$1048576]", "!$XFD$1048576")]
     public async Task AbsoluteSourceAreasStayLiveThroughNativeNames(string source, string expected)
     {
         using var input = Source(source); using var output = await SpreadsheetFormulaTests.Convert(input);
@@ -85,8 +85,8 @@ public sealed class SpreadsheetValidationSourceTests
     }
 
     [Theory]
-    [InlineData("[.$A1:.$B3]", "INDEX($A$1:$XFD$1048576,IF(ROW($A1)-3<1,1048577,ROW($A1)-3),1):INDEX($A$1:$XFD$1048576,IF(ROW($A1)-1<1,1048577,ROW($A1)-1),2)")]
-    [InlineData("[Entry.$A$1:.$A$3]", "$A$1:$A$3")]
+    [InlineData("[.$A1:.$B3]", "INDEX(!$A$1:$XFD$1048576,IF(ROW(!$A1)-3<1,1048577,ROW(!$A1)-3),1):INDEX(!$A$1:$XFD$1048576,IF(ROW(!$A1)-1<1,1048577,ROW(!$A1)-1),2)")]
+    [InlineData("[Entry.$A$1:.$A$3]", "!$A$1:!$A$3")]
     public async Task RelativeAreasKeepCallerCoordinatesAndGuards(string expression, string expected)
     {
         using var input = Source(expression); using var output = await SpreadsheetFormulaTests.Convert(input);

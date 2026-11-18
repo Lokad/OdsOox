@@ -16,6 +16,8 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, IMemoryBudget budge
     private bool earlyCalendar;
     private bool validationValues;
     public IReadOnlyList<DefinedFormula> Definitions => definitions;
+    public bool HasName(int sheet, string name) => names.Contains((sheet, name.ToUpperInvariant()));
+    public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);
     public bool HasCells { get; private set; }
 
     public async Task ReadCalculationSettingsAsync(XmlPart xml)

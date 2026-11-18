@@ -52,11 +52,11 @@ public sealed class SpreadsheetRelativeNameIntentTests(SpreadsheetRelativeNameIn
                 switch (change)
                 {
                     case "offset": previous.Value = previous.Value.Replace("-1", "-2", StringComparison.Ordinal); break;
-                    case "row-guard": previous.Value = previous.Value.Replace("IF(ROW($A1)-1<1,1048577,ROW($A1)-1)", "ROW($A1)-1", StringComparison.Ordinal); break;
-                    case "column-guard": previous.Value = previous.Value.Replace("IF(COLUMN(A$1)-1<1,16385,COLUMN(A$1)-1)", "COLUMN(A$1)-1", StringComparison.Ordinal); break;
-                    case "upper-row": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(ROW($A1)+1>1048576,1048577,ROW($A1)+1)", "1", StringComparison.Ordinal); break;
-                    case "upper-column": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(COLUMN(A$1)+1>16384,16385,COLUMN(A$1)+1)", "1", StringComparison.Ordinal); break;
-                    case "swapped-axes": previous.Value = previous.Value.Replace("ROW($A1)", "SWAP()", StringComparison.Ordinal).Replace("COLUMN(A$1)", "ROW($A1)", StringComparison.Ordinal).Replace("SWAP()", "COLUMN(A$1)", StringComparison.Ordinal); break;
+                    case "row-guard": previous.Value = previous.Value.Replace("IF(ROW(!$A1)-1<1,1048577,ROW(!$A1)-1)", "ROW(!$A1)-1", StringComparison.Ordinal); break;
+                    case "column-guard": previous.Value = previous.Value.Replace("IF(COLUMN(!A$1)-1<1,16385,COLUMN(!A$1)-1)", "COLUMN(!A$1)-1", StringComparison.Ordinal); break;
+                    case "upper-row": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(ROW(!$A1)+1>1048576,1048577,ROW(!$A1)+1)", "1", StringComparison.Ordinal); break;
+                    case "upper-column": edit.Name("Next").Value = edit.Name("Next").Value.Replace("IF(COLUMN(!A$1)+1>16384,16385,COLUMN(!A$1)+1)", "1", StringComparison.Ordinal); break;
+                    case "swapped-axes": previous.Value = previous.Value.Replace("ROW(!$A1)", "SWAP()", StringComparison.Ordinal).Replace("COLUMN(!A$1)", "ROW(!$A1)", StringComparison.Ordinal).Replace("SWAP()", "COLUMN(!A$1)", StringComparison.Ordinal); break;
                     case "absolute-axis": edit.Name("MixedColumn").Value = edit.Name("MixedColumn").Value[..^2] + "3)"; break;
                     case "whole-axis": edit.Name("ColumnsWindow").Value = edit.Name("ColumnsWindow").Value.Replace(",0,1)", ",0,2)", StringComparison.Ordinal); break;
                     case "caller-sheet": edit.Name("Dynamic").Value = edit.Name("Dynamic").Value.Replace("INDEX(", "INDEX('Entry O''Brien'!", StringComparison.Ordinal); break;
@@ -108,12 +108,12 @@ public sealed class SpreadsheetRelativeNameIntentTests(SpreadsheetRelativeNameIn
                 switch (representation)
                 {
                     case "zero-predicate": previous.Value = previous.Value.Replace("<1", "<=0", StringComparison.Ordinal); break;
-                    case "inverted-predicate": previous.Value = previous.Value.Replace("IF(ROW($A1)-1<1,1048577,ROW($A1)-1)", "IF(ROW($A1)-1>=1,ROW($A1)-1,1048577)", StringComparison.Ordinal); break;
+                    case "inverted-predicate": previous.Value = previous.Value.Replace("IF(ROW(!$A1)-1<1,1048577,ROW(!$A1)-1)", "IF(ROW(!$A1)-1>=1,ROW(!$A1)-1,1048577)", StringComparison.Ordinal); break;
                     case "parentheses": previous.Value = " ( " + previous.Value + " ) "; break;
                     case "function-case": foreach (var name in edit.Book.Descendants(S + "definedName")) { name.Value = name.Value.ToLowerInvariant(); } break;
                     case "index-area": edit.Name("BaseCell").Value = edit.Name("BaseCell").Value[..^1] + ",1)"; break;
                     case "whole-grid": foreach (var name in edit.Book.Descendants(S + "definedName")) { name.Value = name.Value.Replace("$A$1:$XFD$1048576", "$A:$XFD", StringComparison.Ordinal); } break;
-                    case "absolute-index": edit.Name("Here").Value = "INDEX($A$1:$XFD$1048576,6,6)"; edit.Name("HereColumns").Value = "INDEX($A$1:$XFD$1048576,0,1):INDEX($A$1:$XFD$1048576,0,2)"; break;
+                    case "absolute-index": edit.Name("Here").Value = "INDEX(!$A$1:$XFD$1048576,6,6)"; edit.Name("HereColumns").Value = "INDEX(!$A$1:$XFD$1048576,0,1):INDEX(!$A$1:$XFD$1048576,0,2)"; break;
                     case "scope-spelling": edit.Name("Step", true).SetAttributeValue("localSheetId", "00"); break;
                     case "shared-strings": edit.SharedStrings(); break;
                     case "live-move": edit.MoveSheet(); edit.MoveWorkbook(); break;

@@ -1248,5 +1248,16 @@
       "content",
       "spaces"
     ]
+  },
+  {
+    "name": "custom-validation",
+    "family": "ods",
+    "source": "tests/fixtures/features/custom-validation.ods.xml",
+    "expectations": "tests/fixtures/features/custom-validation-expectations.json",
+    "intents": [
+      "entry-content",
+      "other-content",
+      "predicates"
+    ]
   }
 ]

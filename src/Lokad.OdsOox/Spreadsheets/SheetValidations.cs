@@ -43,9 +43,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             if (rule.Condition is not { } condition) { continue; }
             await writer.WriteStartElementAsync(null, "dataValidation", Main).ConfigureAwait(false);
             await Attribute("type", condition.Type).ConfigureAwait(false);
-            if (condition.Type is not ("none" or "list")) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
+            if (condition.Type is not ("none" or "list" or "custom")) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
             if (condition.Type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
-            await Attribute("allowBlank", rule.AllowEmpty ? "1" : "0").ConfigureAwait(false);
+            await Attribute("allowBlank", rule.AllowEmpty && condition.Type != "custom" ? "1" : "0").ConfigureAwait(false);
             await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
             await Attribute("showErrorMessage", rule.Error?.Display == true ? "1" : "0").ConfigureAwait(false);
             if (rule.Help is { } help)
