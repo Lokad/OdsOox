@@ -3,7 +3,7 @@
   <office:body>
     <office:spreadsheet>
       <table:table table:name="Dispersion">
-        <table:table-column table:number-columns-repeated="11" />
+        <table:table-column table:number-columns-repeated="13" />
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="mixed">
             <text:p>mixed</text:p>
@@ -18,6 +18,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B1:.F1])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B1:.F1])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B1:.F1])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B1:.F1])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B1:.F1])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="singleton">
@@ -33,6 +35,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B2:.F2])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B2:.F2])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B2:.F2])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B2:.F2])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B2:.F2])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="identical">
@@ -108,6 +112,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B7:.F7])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B7:.F7])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B7:.F7])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B7:.F7])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B7:.F7])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="equal extremes">
@@ -138,6 +144,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B9:.F9])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B9:.F9])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B9:.F9])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B9:.F9])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B9:.F9])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="close large">
@@ -200,6 +208,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B13:.F13])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B13:.F13])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B13:.F13])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B13:.F13])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B13:.F13])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="no reference numbers">
@@ -219,6 +229,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B14:.F14])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B14:.F14])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B14:.F14])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B14:.F14])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B14:.F14])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="reference error #N/A">
@@ -234,6 +246,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B15:.F15])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B15:.F15])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B15:.F15])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B15:.F15])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B15:.F15])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="reference error #DIV/0!">
@@ -279,6 +293,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B18:.F18])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B18:.F18])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B18:.F18])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B18:.F18])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B18:.F18])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="reference error #NUM!">
@@ -339,6 +355,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B22:.F22];TRUE();&quot;2&quot;)" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B22:.F22];TRUE();&quot;2&quot;)" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B22:.F22];TRUE();&quot;2&quot;)" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B22:.F22];TRUE();&quot;2&quot;)" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B22:.F22];TRUE();&quot;2&quot;)" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="direct false and signed text">
@@ -369,6 +387,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B24:.F24];&quot;bad&quot;)" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B24:.F24];&quot;bad&quot;)" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B24:.F24];&quot;bad&quot;)" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B24:.F24];&quot;bad&quot;)" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B24:.F24];&quot;bad&quot;)" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="direct empty text">
@@ -414,6 +434,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B27:.D27];[.E27:.F27])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B27:.D27];[.E27:.F27])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B27:.D27];[.E27:.F27])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV(([.B27:.D27]~[.E27:.F27]))" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B27:.D27];[.E27:.F27])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="repeat">
@@ -429,6 +451,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP([.B28:.C28];[.B28:.C28];[.D28:.F28])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR([.B28:.C28];[.B28:.C28];[.D28:.F28])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP([.B28:.C28];[.B28:.C28];[.D28:.F28])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV([.B28:.C28];[.B28:.C28];[.D28:.F28])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ([.B28:.C28];[.B28:.C28];[.D28:.F28])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="nested">
@@ -444,6 +468,8 @@
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=STDEVP(STDEVP([.B29:.D29]);[.E29:.F29])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VAR(VAR([.B29:.D29]);[.E29:.F29])" />
           <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=VARP(VARP([.B29:.D29]);[.E29:.F29])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=AVEDEV(AVEDEV([.B29:.D29]);[.E29:.F29])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DEVSQ(DEVSQ([.B29:.D29]);[.E29:.F29])" />
         </table:table-row>
         <table:table-row>
           <table:table-cell office:value-type="string" office:string-value="scaled">

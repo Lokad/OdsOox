@@ -6,13 +6,15 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetDispersionTests
 {
-    private static readonly string[] Functions = ["STDEV", "STDEVP", "VAR", "VARP"];
+    private static readonly string[] Functions = ["STDEV", "STDEVP", "VAR", "VARP", "AVEDEV", "DEVSQ"];
 
     [Theory]
     [InlineData("STDEV")]
     [InlineData("STDEVP")]
     [InlineData("VAR")]
     [InlineData("VARP")]
+    [InlineData("AVEDEV")]
+    [InlineData("DEVSQ")]
     public async Task RequiredSequenceArgumentsCannotBeEmpty(string function)
     {
         foreach (var arguments in new[] { "", ";1", "1;", "1;;2" })
@@ -57,7 +59,7 @@ public sealed class SpreadsheetDispersionTests
     [InlineData(true)]
     public async Task NestedStatisticsRefundRefusedAndCanceledAdmissions(bool cancel)
     {
-        using var input = Source("STDEV([.B1:.D1];STDEVP(1;2);VAR(1;2);VARP(1;2))");
+        using var input = Source("STDEV([.B1:.D1];STDEVP(1;2);VAR(1;2);VARP(1;2);AVEDEV(1;2);DEVSQ(1;2))");
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, cancel, 8 * 1024 * 1024);
     }
 
@@ -73,14 +75,14 @@ public sealed class SpreadsheetDispersionTests
             </table:table-row></table:table>
             <table:named-expressions>
             <table:named-range table:name="Values" table:cell-range-address="$Statistics.$B$1:.$D$1"/>
-            <table:named-expression table:name="Spread" table:expression="of:=STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)"/>
+            <table:named-expression table:name="Spread" table:expression="of:=STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)"/>
             </table:named-expressions>
             """);
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var s = SpreadsheetPrintTests.S;
             var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").ToDictionary(n => (string?)n.Attribute("name") ?? "");
-            Assert.Equal("STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)", names["Spread"].Value);
+            Assert.Equal("STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)", names["Spread"].Value);
             Assert.Equal("'Statistics'!$B$1:$D$1", names["Values"].Value);
             var cell = SpreadsheetPrintTests.Sheet(zip).Descendants(s + "c").Single(n => (string?)n.Attribute("r") == "A1");
             Assert.Equal("Spread", cell.Element(s + "f")?.Value); Assert.Equal("987.125", cell.Element(s + "v")?.Value);
@@ -99,6 +101,8 @@ public sealed class DispersionIntentTests(DispersionFixture fixture) : IClassFix
     [InlineData("sample")]
     [InlineData("variance")]
     [InlineData("population")]
+    [InlineData("absolute-deviation")]
+    [InlineData("squared-deviation")]
     [InlineData("reference-type")]
     [InlineData("direct-type")]
     [InlineData("error-mask")]
@@ -112,7 +116,11 @@ public sealed class DispersionIntentTests(DispersionFixture fixture) : IClassFix
         {
             const string part = "xl/worksheets/sheet1.xml"; var s = SpreadsheetPrintTests.S;
             var document = SpreadsheetConversionTests.ReadXml(zip, part);
-            var address = mutation switch { "variance" => "J1", "population" => "K1", "reference-type" => "H13", "direct-type" => "H22", "error-mask" => "H15", _ => "H1" };
+            var address = mutation switch
+            {
+                "variance" => "J1", "population" => "K1", "absolute-deviation" => "L1", "squared-deviation" => "M1",
+                "reference-type" => "H13", "direct-type" => "H22", "error-mask" => "H15", _ => "H1"
+            };
             var formula = document.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == address).Element(s + "f") ?? throw new InvalidDataException();
             var before = formula.Value;
             formula.Value = mutation switch
@@ -120,6 +128,8 @@ public sealed class DispersionIntentTests(DispersionFixture fixture) : IClassFix
                 "sample" or "live-sheet" => before.Replace("STDEV(", "STDEVP(", StringComparison.Ordinal),
                 "variance" => before.Replace("VAR(", "STDEV(", StringComparison.Ordinal),
                 "population" => before.Replace("VARP(", "VAR(", StringComparison.Ordinal),
+                "absolute-deviation" => before.Replace("AVEDEV(", "DEVSQ(", StringComparison.Ordinal),
+                "squared-deviation" => before.Replace("DEVSQ(", "VARP(", StringComparison.Ordinal),
                 "reference-type" => "STDEV(B13:F13,TRUE())",
                 "direct-type" => before.Replace("TRUE()", "FALSE()", StringComparison.Ordinal),
                 "error-mask" => "IFERROR(" + before + ",0)",
@@ -157,7 +167,7 @@ public sealed class DispersionIntentTests(DispersionFixture fixture) : IClassFix
         {
             const string part = "xl/worksheets/sheet1.xml"; var s = SpreadsheetPrintTests.S;
             var document = SpreadsheetConversionTests.ReadXml(zip, part);
-            foreach (var cell in document.Descendants(s + "c").Where(c => (string?)c.Attribute("r") is "H1" or "I1" or "J1" or "K1"))
+            foreach (var cell in document.Descendants(s + "c").Where(c => (string?)c.Attribute("r") is "H1" or "I1" or "J1" or "K1" or "L1" or "M1"))
             { var formula = cell.Element(s + "f") ?? throw new InvalidDataException(); formula.Value = "0+(" + formula.Value + ")"; }
             zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); document.Save(stream);
         }

@@ -233,7 +233,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -256,12 +256,13 @@ diagnosed omission; scalar reductions such as `SUM(area)` are supported. Referen
 text/logicals/blanks, direct values coerce, and invalid ranks or empty numeric data give `#NUM!`.
 `STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
-for a singleton. References ignore text/logicals/blanks; direct values coerce and errors propagate.
-Native aggregate limits remain: Excel can round large midpoints, overflow even when the mathematical
-result is finite, and flush tiny results. Calc can include referenced logicals and reject direct
-numeric text, and report `#VALUE!` for invalid SMALL/LARGE ranks; its error-cell imports and
-saved-cache precision also differ. Original values/caches
-stay stored; recalculated results depend on the consumer.
+for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared
+deviations. Both use the same sequence and coercion rules and return zero for a singleton.
+References ignore text/logicals/blanks; direct values coerce and errors propagate.
+Excel can round large midpoints, overflow on finite mathematical results, and flush tiny results.
+Calc can include referenced logicals, reject direct numeric text, return zero for deviation ranges
+without numbers, and report `#VALUE!` for invalid SMALL/LARGE ranks. Its error-cell imports and
+cache precision also differ. The converter retains the stored values and caches.
 
 ### Calendar and duration formulas
 

@@ -1,5 +1,5 @@
 {
-  "license": "MIT; original data/caches; independent variance uses exact binary64 Fractions and standard deviation uses a 100-digit Decimal square root.",
+  "license": "MIT; original data/caches; independent variance uses exact binary64 Fractions and standard deviation uses a 100-digit Decimal square root; deviations use exact binary64 Fractions.",
   "spreadsheets": {
     "content": {
       "sheet": "Dispersion",
@@ -1368,7 +1368,33 @@
         "K31": {
           "type": "number",
           "value": "987.125"
-        }
+        },
+        "L1": {"type": "number", "value": "987.125"},
+        "M1": {"type": "number", "value": "987.125"},
+        "L2": {"type": "number", "value": "987.125"},
+        "M2": {"type": "number", "value": "987.125"},
+        "L7": {"type": "number", "value": "987.125"},
+        "M7": {"type": "number", "value": "987.125"},
+        "L9": {"type": "number", "value": "987.125"},
+        "M9": {"type": "number", "value": "987.125"},
+        "L13": {"type": "number", "value": "987.125"},
+        "M13": {"type": "number", "value": "987.125"},
+        "L14": {"type": "number", "value": "987.125"},
+        "M14": {"type": "number", "value": "987.125"},
+        "L15": {"type": "number", "value": "987.125"},
+        "M15": {"type": "number", "value": "987.125"},
+        "L18": {"type": "number", "value": "987.125"},
+        "M18": {"type": "number", "value": "987.125"},
+        "L22": {"type": "number", "value": "987.125"},
+        "M22": {"type": "number", "value": "987.125"},
+        "L24": {"type": "number", "value": "987.125"},
+        "M24": {"type": "number", "value": "987.125"},
+        "L27": {"type": "number", "value": "987.125"},
+        "M27": {"type": "number", "value": "987.125"},
+        "L28": {"type": "number", "value": "987.125"},
+        "M28": {"type": "number", "value": "987.125"},
+        "L29": {"type": "number", "value": "987.125"},
+        "M29": {"type": "number", "value": "987.125"}
       }
     },
     "statistics": {
@@ -7445,6 +7471,214 @@
                 "type": "number",
                 "value": "5451.591205456403"
               }
+            ]
+          },
+          {
+            "cell": "L1", "ranges": [{"sheet": "Dispersion", "bounds": [1, 2, 1, 6]}],
+            "type": "number", "value": "4.64",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B1", "type": "number", "value": "0"}], "type": "number", "value": "4.8"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B1", "type": "number", "value": "0"}, {"sheet": "Dispersion", "cell": "C1", "type": "string", "value": "200"}], "type": "number", "value": "5.0"}
+            ]
+          },
+          {
+            "cell": "M1", "ranges": [{"sheet": "Dispersion", "bounds": [1, 2, 1, 6]}],
+            "type": "number", "value": "148.8",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B1", "type": "number", "value": "0"}], "type": "number", "value": "160.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B1", "type": "number", "value": "0"}, {"sheet": "Dispersion", "cell": "C1", "type": "string", "value": "200"}], "type": "number", "value": "140.0"}
+            ]
+          },
+          {
+            "cell": "L2", "ranges": [{"sheet": "Dispersion", "bounds": [2, 2, 2, 6]}],
+            "type": "number", "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B2", "type": "number", "value": "100"}], "type": "number", "value": "0.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B2", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C2", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "M2", "ranges": [{"sheet": "Dispersion", "bounds": [2, 2, 2, 6]}],
+            "type": "number", "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B2", "type": "number", "value": "100"}], "type": "number", "value": "0.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B2", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C2", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "L7", "ranges": [{"sheet": "Dispersion", "bounds": [7, 2, 7, 6]}],
+            "type": "number", "value": "1e+200",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B7", "type": "number", "value": "100"}], "type": "number", "value": "5e+199"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B7", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C7", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "M7", "ranges": [{"sheet": "Dispersion", "bounds": [7, 2, 7, 6]}],
+            "type": "error", "value": "#NUM!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B7", "type": "number", "value": "100"}], "type": "error", "value": "#NUM!"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B7", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C7", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "L9", "ranges": [{"sheet": "Dispersion", "bounds": [9, 2, 9, 6]}],
+            "type": "number", "value": "1e+308",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B9", "type": "number", "value": "100"}], "type": "number", "value": "5e+307"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B9", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C9", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "M9", "ranges": [{"sheet": "Dispersion", "bounds": [9, 2, 9, 6]}],
+            "type": "error", "value": "#NUM!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B9", "type": "number", "value": "100"}], "type": "error", "value": "#NUM!"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B9", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C9", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "L13", "ranges": [{"sheet": "Dispersion", "bounds": [13, 2, 13, 6]}],
+            "type": "number", "value": "3.0",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B13", "type": "number", "value": "100"}], "type": "number", "value": "46.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B13", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C13", "type": "string", "value": "200"}], "type": "number", "value": "46.0"}
+            ]
+          },
+          {
+            "cell": "M13", "ranges": [{"sheet": "Dispersion", "bounds": [13, 2, 13, 6]}],
+            "type": "number", "value": "18.0",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B13", "type": "number", "value": "100"}], "type": "number", "value": "4232.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B13", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C13", "type": "string", "value": "200"}], "type": "number", "value": "4232.0"}
+            ]
+          },
+          {
+            "cell": "L14", "ranges": [{"sheet": "Dispersion", "bounds": [14, 2, 14, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B14", "type": "number", "value": "100"}], "type": "number", "value": "0.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B14", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C14", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "M14", "ranges": [{"sheet": "Dispersion", "bounds": [14, 2, 14, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B14", "type": "number", "value": "100"}], "type": "number", "value": "0.0"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B14", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C14", "type": "string", "value": "200"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "L15", "ranges": [{"sheet": "Dispersion", "bounds": [15, 2, 15, 6]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B15", "type": "number", "value": "100"}], "type": "number", "value": "42.888888888888886"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B15", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C15", "type": "string", "value": "200"}], "type": "number", "value": "47.5"}
+            ]
+          },
+          {
+            "cell": "M15", "ranges": [{"sheet": "Dispersion", "bounds": [15, 2, 15, 6]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B15", "type": "number", "value": "100"}], "type": "number", "value": "6212.666666666667"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B15", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C15", "type": "string", "value": "200"}], "type": "number", "value": "4512.5"}
+            ]
+          },
+          {
+            "cell": "L18", "ranges": [{"sheet": "Dispersion", "bounds": [18, 2, 18, 6]}],
+            "type": "error", "value": "#REF!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B18", "type": "number", "value": "100"}], "type": "number", "value": "42.888888888888886"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B18", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C18", "type": "string", "value": "200"}], "type": "number", "value": "47.5"}
+            ]
+          },
+          {
+            "cell": "M18", "ranges": [{"sheet": "Dispersion", "bounds": [18, 2, 18, 6]}],
+            "type": "error", "value": "#REF!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B18", "type": "number", "value": "100"}], "type": "number", "value": "6212.666666666667"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B18", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C18", "type": "string", "value": "200"}], "type": "number", "value": "4512.5"}
+            ]
+          },
+          {
+            "cell": "L22", "ranges": [{"sheet": "Dispersion", "bounds": [22, 2, 22, 6]}],
+            "type": "number", "value": "2.25",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B22", "type": "number", "value": "100"}], "type": "number", "value": "36.125"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B22", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C22", "type": "string", "value": "200"}], "type": "number", "value": "43.77777777777778"}
+            ]
+          },
+          {
+            "cell": "M22", "ranges": [{"sheet": "Dispersion", "bounds": [22, 2, 22, 6]}],
+            "type": "number", "value": "28.75",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B22", "type": "number", "value": "100"}], "type": "number", "value": "6988.75"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B22", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C22", "type": "string", "value": "200"}], "type": "number", "value": "6468.666666666667"}
+            ]
+          },
+          {
+            "cell": "L24", "ranges": [{"sheet": "Dispersion", "bounds": [24, 2, 24, 6]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B24", "type": "number", "value": "100"}], "type": "error", "value": "#VALUE!"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B24", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C24", "type": "string", "value": "200"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "M24", "ranges": [{"sheet": "Dispersion", "bounds": [24, 2, 24, 6]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B24", "type": "number", "value": "100"}], "type": "error", "value": "#VALUE!"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B24", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C24", "type": "string", "value": "200"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "L27", "ranges": [{"sheet": "Dispersion", "bounds": [27, 2, 27, 4]}, {"sheet": "Dispersion", "bounds": [27, 5, 27, 6]}],
+            "type": "number", "value": "6.56",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B27", "type": "number", "value": "100"}], "type": "number", "value": "29.44"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B27", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C27", "type": "string", "value": "200"}], "type": "number", "value": "33.75"}
+            ]
+          },
+          {
+            "cell": "M27", "ranges": [{"sheet": "Dispersion", "bounds": [27, 2, 27, 4]}, {"sheet": "Dispersion", "bounds": [27, 5, 27, 6]}],
+            "type": "number", "value": "324.8",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B27", "type": "number", "value": "100"}], "type": "number", "value": "6891.2"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B27", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C27", "type": "string", "value": "200"}], "type": "number", "value": "6147.0"}
+            ]
+          },
+          {
+            "cell": "L28", "ranges": [{"sheet": "Dispersion", "bounds": [28, 2, 28, 3]}, {"sheet": "Dispersion", "bounds": [28, 4, 28, 6]}],
+            "type": "number", "value": "6.36734693877551",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B28", "type": "number", "value": "100"}], "type": "number", "value": "38.04081632653061"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B28", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C28", "type": "string", "value": "200"}], "type": "number", "value": "43.2"}
+            ]
+          },
+          {
+            "cell": "M28", "ranges": [{"sheet": "Dispersion", "bounds": [28, 2, 28, 3]}, {"sheet": "Dispersion", "bounds": [28, 4, 28, 6]}],
+            "type": "number", "value": "461.7142857142857",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B28", "type": "number", "value": "100"}], "type": "number", "value": "12557.714285714286"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B28", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C28", "type": "string", "value": "200"}], "type": "number", "value": "9792.0"}
+            ]
+          },
+          {
+            "cell": "L29", "ranges": [{"sheet": "Dispersion", "bounds": [29, 2, 29, 4]}, {"sheet": "Dispersion", "bounds": [29, 5, 29, 6]}],
+            "type": "number", "value": "3.802469135802469",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B29", "type": "number", "value": "100"}], "type": "number", "value": "13.382716049382717"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B29", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C29", "type": "string", "value": "200"}], "type": "number", "value": "15.555555555555555"}
+            ]
+          },
+          {
+            "cell": "M29", "ranges": [{"sheet": "Dispersion", "bounds": [29, 2, 29, 4]}, {"sheet": "Dispersion", "bounds": [29, 5, 29, 6]}],
+            "type": "number", "value": "3253.62962962963",
+            "probes": [
+              {"changes": [{"sheet": "Dispersion", "cell": "B29", "type": "number", "value": "100"}], "type": "number", "value": "26138997.62962963"},
+              {"changes": [{"sheet": "Dispersion", "cell": "B29", "type": "number", "value": "100"}, {"sheet": "Dispersion", "cell": "C29", "type": "string", "value": "200"}], "type": "number", "value": "14076034.666666666"}
             ]
           }
         ]

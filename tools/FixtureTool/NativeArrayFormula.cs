@@ -21,6 +21,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     internal abstract record Node;
     private sealed record Constant(FormulaScalar Value) : Node;
     private sealed record Reference(Area Bounds) : Node;
+    private sealed record ReferenceUnion(Reference[] Members) : Node;
     private sealed record Binary(string Operator, Node Left, Node Right) : Node;
     private sealed record Call(string Name, Node[] Arguments) : Node;
     private sealed record Variable(string Name) : Node;
@@ -73,10 +74,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             if (expression is Constant) { return (1, 1); }
             if (expression is Reference reference) { return Extent(reference.Bounds); }
+            if (expression is ReferenceUnion) { return null; }
             if (expression is Variable variable) { return Resolve(variable.Name).Size; }
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
-            if (call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX" or "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP" or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "N") { return (1, 1); }
+            if (call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX" or "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
+                or "AVEDEV" or "DEVSQ" or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "N") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -132,6 +135,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             if (expression is Variable variable) { foreach (var area in Resolve(variable.Name).References) { yield return area; } }
             else if (expression is Reference reference) { yield return reference.Bounds; }
+            else if (expression is ReferenceUnion group) { foreach (var member in group.Members) { yield return member.Bounds; } }
             else if (expression is Binary binary)
             {
                 foreach (var area in BoundAreas(binary.Left)) { yield return area; }
@@ -149,7 +153,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             foreach (var item in arguments)
             {
-                if (item is Reference area)
+                if (item is ReferenceUnion group)
+                {
+                    if (CollectNumbers(group.Members, row, column, numbers) is { } error) { return error; }
+                }
+                else if (item is Reference area)
                 {
                     for (var y = 0; y <= area.Bounds.Bottom - area.Bounds.Top; y++)
                     {
@@ -179,6 +187,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { return Resolve(variable.Name).Evaluate(row, column); }
             if (value is Reference reference)
             { return cell(reference.Bounds, reference.Bounds.Top == reference.Bounds.Bottom ? 0 : row, reference.Bounds.Left == reference.Bounds.Right ? 0 : column); }
+            if (value is ReferenceUnion) { throw new FormatException("A reference union requires a numeric sequence argument."); }
             if (value is Binary binary)
             {
                 var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
@@ -262,7 +271,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var index = call.Name == "SMALL" ? (int)Math.Floor(k) - 1 : numbers.Count - (int)Math.Ceiling(k);
                 return FormulaScalar.Numeric(numbers[index]);
             }
-            if (call.Name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP")
+            if (call.Name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP" or "AVEDEV" or "DEVSQ")
             {
                 List<double> numbers = [];
                 if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
@@ -277,8 +286,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     var scale = offsets.Max(Math.Abs);
                     if (scale == 0) { return FormulaScalar.Numeric(0); }
                     var mean = offsets.Sum(offset => offset / scale / offsets.Length);
-                    var squares = offsets.Sum(offset => Math.Pow(offset / scale - mean, 2));
-                    var statistic = call.Name is "VAR" or "VARP" ? scale * (scale * (squares / divisor)) : scale * Math.Sqrt(squares / divisor);
+                    double statistic;
+                    if (call.Name == "AVEDEV")
+                    {
+                        statistic = scale * offsets.Average(offset => Math.Abs(offset / scale - mean));
+                    }
+                    else
+                    {
+                        var squares = offsets.Sum(offset => Math.Pow(offset / scale - mean, 2));
+                        statistic = call.Name switch
+                        {
+                            "DEVSQ" => scale * (scale * squares),
+                            "VAR" or "VARP" => scale * (scale * (squares / divisor)),
+                            _ => scale * Math.Sqrt(squares / divisor)
+                        };
+                    }
                     return double.IsFinite(statistic) ? FormulaScalar.Numeric(statistic) : FormulaScalar.Failure("#NUM!");
                 }
                 if (numbers.Count == 0) { return FormulaScalar.Failure("#NUM!"); }
@@ -529,7 +551,23 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             Space();
             if (Take("+")) { return Primary(); }
             if (Take("-")) { return new Binary("-", new Constant(FormulaScalar.Numeric(0)), Primary()); }
-            if (Take("(")) { var result = Expression(); Need(")"); return result; }
+            if (Take("("))
+            {
+                var result = Expression();
+                if (!Take(",")) { Need(")"); return result; }
+                List<Reference> members = [];
+                Add(result);
+                do { Add(Expression()); } while (Take(","));
+                Need(")");
+                return new ReferenceUnion(members.ToArray());
+
+                void Add(Node item)
+                {
+                    if (item is Reference reference) { members.Add(reference); }
+                    else if (item is ReferenceUnion group) { members.AddRange(group.Members); }
+                    else { throw new FormatException("A union member is not a reference."); }
+                }
+            }
             if (Take("\""))
             {
                 var text = new StringBuilder();

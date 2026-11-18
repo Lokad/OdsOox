@@ -404,7 +404,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
-    private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP";
+    private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP" or "AVEDEV" or "DEVSQ";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
     private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || name == "SUMPRODUCT";

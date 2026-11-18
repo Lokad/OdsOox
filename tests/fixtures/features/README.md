@@ -94,7 +94,7 @@ Names below use the suffix `.ods.xml`.
 | validation-operands | Live cell/name comparison bounds, both operands, relative callers and base-sheet lookup; separate `validation-operands-expectations.json` |
 | validation-expressions | Composed bounds, scoped/global names, caller axes, repeated bindings, quoted delimiters and duration arithmetic; separate `validation-expressions-expectations.json` |
 | median | Odd/even aggregates, reference/scalar coercion, errors, composition, extreme values, stale caches and independent edits; separate `median-expectations.json` |
-| dispersion | Sample/population standard deviation and variance share operand rows; independent exact-math expectations, edits and stale caches in `dispersion-expectations.json` |
+| dispersion | Standard deviation, variance, mean absolute deviation and squared deviations share operand rows, exact-math expectations, edits and stale caches |
 | order-statistics | SMALL/LARGE rank rounding, coercion, errors and live data/rank edits; caches and calculations checked separately in `order-statistics-expectations.json` |
 | trailing-blanks | Explicit Word-compatible trailing spaces; original whitespace and native underlining/wrapping policies checked separately |
 | custom-validation | Scalar predicates, blank/error policy, scoped names and repeated bindings; original cells and live criteria checked separately |

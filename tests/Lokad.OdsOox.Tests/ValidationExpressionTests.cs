@@ -13,6 +13,8 @@ public sealed class ValidationExpressionTests
     [InlineData("SUM(1;[.A1:.A3])", "decimal", "SUM(")]
     [InlineData("STDEV(1;[.A1:.A3])", "decimal", "STDEV(")]
     [InlineData("STDEVP(1;[.A1:.A3])", "decimal", "STDEVP(")]
+    [InlineData("AVEDEV(1;[.A1:.A3])", "decimal", "AVEDEV(")]
+    [InlineData("DEVSQ(1;[.A1:.A3])", "decimal", "DEVSQ(")]
     [InlineData("VAR(1;[.A1:.A3])", "decimal", "VAR(")]
     [InlineData("VARP(1;[.A1:.A3])", "decimal", "VARP(")]
     [InlineData("SMALL([.A1:.A3];1.9)", "decimal", "SMALL(")]
