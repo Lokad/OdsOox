@@ -91,7 +91,10 @@ public sealed class DocumentSettingsTests
                 set.SetAttributeValue(C + "name", defaultNamespace ? local : "  renamed:" + local + "  ");
                 set.SetAttributeValue(defaultNamespace ? "xmlns" : XNamespace.Xmlns + "renamed", "http://openoffice.org/2004/office");
             }
-            foreach (var item in xml.Descendants(C + "config-item")) { item.Value = item.Value == "true" ? " 1 " : " 0 "; }
+            foreach (var item in xml.Descendants(C + "config-item"))
+            {
+                item.Value = (string?)item.Attribute(C + "type") == "long" ? " -000 " : item.Value == "true" ? " 1 " : " 0 ";
+            }
         });
         Assert.Equal(fixture.Output, await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
     }
@@ -153,13 +156,66 @@ public sealed class DocumentSettingsTests
                 }
             });
         }
-        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
-        {
-            input.Position = 0;
-            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink()));
-            Assert.Equal(change == "version" ? ConversionFailure.UnsupportedInput : ConversionFailure.InvalidInput, error.Failure);
-            Assert.Equal(change == "media" ? "META-INF/manifest.xml" : "settings.xml", error.Diagnostic.Part);
-        }
+        await AssertSettingsFailureUnderBothPolicies(input,
+            change == "version" ? ConversionFailure.UnsupportedInput : ConversionFailure.InvalidInput,
+            change == "media" ? "META-INF/manifest.xml" : "settings.xml");
+    }
+
+    [Theory]
+    [InlineData("0")]
+    [InlineData(" &#x9;+000&#xD; ")]
+    public async Task EmptyViewAreaUsesTheSameOutputAsAnAbsentArea(string zero)
+    {
+        using var input = Source(Group("view-settings", ViewArea(zero)));
+        using var baseline = TextDocumentConversionTests.Package("<text:p>keep 世界</text:p>", "", "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+    }
+
+    [Theory]
+    [InlineData("ViewAreaTop", "10")]
+    [InlineData("ViewAreaLeft", "-1")]
+    [InlineData("ViewAreaHeight", "9223372036854775807")]
+    [InlineData("ViewAreaWidth", "1")]
+    [InlineData("ViewAreaWidth", null)]
+    public async Task NonzeroAndIncompleteViewAreasRequireLossPermission(string coordinate, string? value)
+    {
+        var settings = ViewArea("0").Replace(Item(coordinate, "long", "0"), value is null ? "" : Item(coordinate, "long", value),
+            StringComparison.Ordinal);
+        var browse = Item("InBrowseMode", "boolean", "true");
+        using var input = Source(Group("view-settings", settings + browse));
+        using var baseline = Source(Group("view-settings", browse));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains("document view area", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), await Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal(error.Diagnostic.Message, warning.Message);
+    }
+
+    [Theory]
+    [InlineData("int", "0")]
+    [InlineData("long", "9223372036854775808")]
+    [InlineData("long", "0.0")]
+    [InlineData("long", "")]
+    [InlineData("long", "<c:config-item/>")]
+    public async Task MalformedViewCoordinatesFailUnderBothPolicies(string type, string value)
+    {
+        using var input = Source(Group("view-settings", ViewArea("0").Replace(
+            Item("ViewAreaHeight", "long", "0"), Item("ViewAreaHeight", type, value), StringComparison.Ordinal)));
+        await AssertSettingsFailureUnderBothPolicies(input, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Fact]
+    public async Task DuplicateViewCoordinatesFailUnderBothPolicies()
+    {
+        using var input = Source(Group("view-settings", ViewArea("0") + Item("ViewAreaLeft", "long", "0")));
+        await AssertSettingsFailureUnderBothPolicies(input, ConversionFailure.InvalidInput, "settings.xml");
     }
 
     [Theory]
@@ -167,11 +223,13 @@ public sealed class DocumentSettingsTests
     [InlineData("foreign")]
     [InlineData("wrong-group")]
     [InlineData("nested")]
+    [InlineData("view-area-in-configuration")]
     public async Task UnmappedSettingsRemainDiagnosedAndCannotAcquireNativeMeaningFromTheirNames(string kind)
     {
         var unknown = Group("configuration-settings", Item("PrintHiddenText", "boolean", "true"));
         if (kind == "foreign") { unknown = Group("configuration-settings", Item("LoadReadonly", "boolean", "true")).Replace("app:configuration-settings", "bad:configuration-settings", StringComparison.Ordinal).Replace("<c:config-item-set", "<c:config-item-set xmlns:bad=\"urn:foreign\"", StringComparison.Ordinal); }
         if (kind == "wrong-group") { unknown = Group("view-settings", Item("LoadReadonly", "boolean", "true")); }
+        if (kind == "view-area-in-configuration") { unknown = Group("configuration-settings", Item("ViewAreaWidth", "long", "0")); }
         if (kind == "nested") { unknown = Group("view-settings", "<c:config-item-map-indexed c:name=\"Unknown\"><c:config-item-map-entry>" + Item("InBrowseMode", "boolean", "true") + "</c:config-item-map-entry></c:config-item-map-indexed>"); }
         using var input = Source(unknown);
         var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
@@ -353,6 +411,20 @@ public sealed class DocumentSettingsTests
     }
     private static string Group(string name, string properties) => "<c:config-item-set c:name=\"app:" + name + "\">" + properties + "</c:config-item-set>";
     private static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
+    private static string ViewArea(string value) => Item("ViewAreaTop", "long", value) + Item("ViewAreaLeft", "long", value)
+        + Item("ViewAreaWidth", "long", value) + Item("ViewAreaHeight", "long", value);
+
+    private static async Task AssertSettingsFailureUnderBothPolicies(MemoryStream input, ConversionFailure failure, string part)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(failure, error.Failure);
+            Assert.Equal(part, error.Diagnostic.Part);
+        }
+    }
+
     internal static async Task<byte[]> Convert(MemoryStream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
     {
         using var output = new MemoryStream();

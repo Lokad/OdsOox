@@ -171,7 +171,7 @@ Names below use the suffix `.odt.xml`.
 | east-asian-line-breaks | Independent strict line-breaking and hanging-punctuation flags, default/named inheritance and resets; separate `east-asian-line-breaks-expectations.json` |
 | character-spacing | Effective size-dependent kerning, physical spacing, nested resets and script-size selection; separate `character-spacing-expectations.json` |
 | text-position | Automatic super/subscript, explicit shifts/heights, nested baseline resets and per-script font bases; separate `text-position-expectations.json` |
-| settings | Web view, read-only recommendation, four layout compatibility flags and unchanged justified text/manual breaks; separate `settings-expectations.json` |
+| settings | Empty view area, web view, read-only recommendation, four layout flags, and justified text/manual breaks |
 | font-embedding-policy | Independent editor-save policies for embedding and common system fonts; unchanged text and separate policy intent in `font-embedding-policy-expectations.json`; selective font embedding remains unsupported |
 | embedded-fonts / embedded-fonts-cff / embedded-fonts-symbol | Original TrueType/CFF and private-use symbol fonts, with four native variants; separate font-byte/binding, live run selection and body-text intents in the corresponding expectations files |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |

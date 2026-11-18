@@ -38,6 +38,8 @@ sets. Policies that need document-level switches share one linked native DOCX se
 Flags are Boolean, except string `PrinterIndependentLayout` and short-integer
 `CharacterCompressionType`; XML whitespace is accepted. Missing settings add no policy;
 duplicate/malformed settings fail. Other settings require diagnosed omission.
+A Writer view area with all four signed 64-bit coordinates set to zero uses the native default.
+Nonzero or incomplete rectangles require loss permission.
 Word-compatible trailing blanks use native defaults; `wrapTrailSpaces` changes line breaking
 and cannot preserve Writer-specific trailing-space alignment and underlining.
 

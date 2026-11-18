@@ -19,7 +19,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
-    public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks | Property.PageStartSpacing)) != Property.None;
+    public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
+        | Property.PageStartSpacing | Property.ViewArea)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -28,6 +29,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         await using var xml = new XmlPart(stream, budget, context);
         var groups = new Group[3];
         var root = false; var settings = false; var view = false; var configuration = false;
+        var nonzeroViewArea = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -62,6 +64,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             {
                 var property = xml.Is(Config, "config-item") ? (parent, reader.GetAttribute("name", Config)) switch
                 {
+                    (Group.View, "ViewAreaTop") => Property.ViewAreaTop,
+                    (Group.View, "ViewAreaLeft") => Property.ViewAreaLeft,
+                    (Group.View, "ViewAreaWidth") => Property.ViewAreaWidth,
+                    (Group.View, "ViewAreaHeight") => Property.ViewAreaHeight,
                     (Group.View, "InBrowseMode") => Property.Browse,
                     (Group.View, "ShowRedlineChanges") => Property.ShowChanges,
                     (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
@@ -92,11 +98,19 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 }
                 if ((seen & property) != 0) { context.Invalid("A document settings property is duplicated."); }
                 seen |= property;
-                var type = property switch { Property.PrinterLayout => "string", Property.Compression => "short", _ => "boolean" };
+                var viewArea = (property & Property.ViewArea) != 0;
+                var type = viewArea ? "long" : property switch { Property.PrinterLayout => "string", Property.Compression => "short", _ => "boolean" };
                 if (reader.GetAttribute("type", Config) != type)
                 { context.Invalid("A document setting has the wrong scalar type."); }
                 xml.CheckAttributes((Config, "name"), (Config, "type"));
                 using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+                if (viewArea)
+                {
+                    if (!long.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var coordinate))
+                    { context.Invalid("A document view area coordinate is invalid for its long scalar type."); }
+                    nonzeroViewArea |= coordinate != 0;
+                    continue;
+                }
                 if (property == Property.PrinterLayout)
                 {
                     var mode = scalar.Value.AsSpan().Trim(" \t\r\n");
@@ -155,6 +169,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
         }
         if (!root || !settings) { context.Invalid("The settings part requires one settings document and settings container."); }
+        // Writer's complete zero rectangle is the default empty view area.
+        var area = seen & Property.ViewArea;
+        if (area != Property.None && (area != Property.ViewArea || nonzeroViewArea))
+        { context.Unsupported("An incomplete or nonzero document view area has no native mapping and is omitted."); }
     }
 
     public async Task WriteRevisionDisplayAsync(XmlWriter writer)
@@ -247,5 +265,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
         BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
-        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144, PageStartSpacing = 524288 }
+        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144, PageStartSpacing = 524288,
+        ViewAreaTop = 1 << 20, ViewAreaLeft = 1 << 21, ViewAreaWidth = 1 << 22, ViewAreaHeight = 1 << 23,
+        ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight }
 }
