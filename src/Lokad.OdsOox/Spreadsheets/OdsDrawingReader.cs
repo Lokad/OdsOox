@@ -11,7 +11,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
     private const string Xlink = "http://www.w3.org/1999/xlink";
 
     public static bool IsDrawingElement(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
-        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "polygon" or "polyline" or "path";
+        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "polygon" or "polyline" or "path" or "regular-polygon";
 
     public async Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
@@ -102,7 +102,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             || end is { } last && start is { } first && (last.Column == first.Column && last.X == first.X || last.Row == first.Row && last.Y == first.Y)))
         { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Collapsed partial ellipse bounds have no qualified native contour."); }
         var radius = shape && r.GetAttribute("corner-radius", Draw) is { } corner ? Measure(corner, false) : null;
-        var isPath = source is "polygon" or "polyline" or "path";
+        var isPath = source is "polygon" or "polyline" or "path" or "regular-polygon";
         var path = isPath ? ReadPath() : null;
         if (isPath && path is null) { await xml.SkipElementAsync().ConfigureAwait(false); return; }
         if (path?.MixedClosure == true && style.Shape.Fill == "solid")
@@ -131,7 +131,8 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         if (source is "circle" or "ellipse") { attributes.AddRange([(Draw, "kind"), (Draw, "start-angle"), (Draw, "end-angle")]); }
         attributes.Add((Draw, "text-style-name"));
         if (source == "rect") { attributes.Add((Draw, "corner-radius")); }
-        if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
+        if (source == "regular-polygon") { attributes.AddRange([(Draw, "corners"), (Draw, "concave"), (Draw, "sharpness")]); }
+        else if (path is not null) { attributes.Add((Svg, "viewBox")); attributes.Add(source == "path" ? (Svg, "d") : (Draw, "points")); }
         xml.CheckAttributes(attributes.ToArray());
         string? title = null, description = null;
         if (shape)
@@ -309,7 +310,7 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
             if (!line && format.Fill == "solid" && format.FillColor is null || format.Stroke == "solid" && format.StrokeColor is null)
             { context.Unsupported("A solid shape paint requires an explicit color; the incomplete paint is omitted."); }
             var shadow = format.Shadow.Resolve(context);
-            var preset = source switch { "rect" or "frame" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
+            var preset = source switch { "rect" or "frame" => "rect", "ellipse" or "circle" => "ellipse", "line" => "line", "regular-polygon" => "polygon", "polygon" or "polyline" or "path" => source, _ => throw new InvalidOperationException("Unexpected shape source.") };
             if (partial) { preset = circleKind switch { "arc" => "arc", "cut" => "chord", _ => "pie" }; }
             long? cornerRadius = null;
             if (source == "rect" && radius > 0)
@@ -357,10 +358,18 @@ internal sealed class OdsDrawingReader(PackageImages images, SpreadsheetStyles s
         }
         SpreadsheetShapePath? ReadPath()
         {
-            var box = r.GetAttribute("viewBox", Svg);
-            var data = source == "path" ? r.GetAttribute("d", Svg) : r.GetAttribute("points", Draw);
-            if (box is null || data is null) { context.Invalid("A drawing path requires a view box and coordinate sequence."); }
-            var result = new OdsDrawingPath(source, data, memory, owned, context).Read(box);
+            SpreadsheetShapePath? result;
+            if (source == "regular-polygon")
+            {
+                result = OdsRegularPolygon.Read(r.GetAttribute("corners", Draw), r.GetAttribute("concave", Draw), r.GetAttribute("sharpness", Draw), memory, owned, context);
+            }
+            else
+            {
+                var box = r.GetAttribute("viewBox", Svg);
+                var data = source == "path" ? r.GetAttribute("d", Svg) : r.GetAttribute("points", Draw);
+                if (box is null || data is null) { context.Invalid("A drawing path requires a view box and coordinate sequence."); }
+                result = new OdsDrawingPath(source, data, memory, owned, context).Read(box);
+            }
             if (result is not null) { owned = checked(owned + 128L + result.Commands.Count * 8L + result.Points.Count * 16L); context.Grow(memory, checked(65536 + owned)); }
             return result;
         }

@@ -1290,5 +1290,16 @@
       "content",
       "calculations"
     ]
+  },
+  {
+    "name": "regular-polygons",
+    "family": "ods",
+    "source": "tests/fixtures/features/regular-polygons.ods.xml",
+    "expectations": "tests/fixtures/features/regular-polygons-expectations.json",
+    "intents": [
+      "content",
+      "geometry",
+      "labels"
+    ]
   }
 ]

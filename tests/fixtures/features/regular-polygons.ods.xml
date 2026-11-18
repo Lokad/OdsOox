@@ -1,0 +1,65 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.3">
+  <office:font-face-decls>
+    <style:font-face style:name="Face" svg:font-family="DejaVu Sans" />
+  </office:font-face-decls>
+  <office:automatic-styles>
+    <style:style style:name="Green" style:family="graphic">
+      <style:graphic-properties draw:fill="solid" draw:stroke="solid" svg:stroke-color="#2244aa" svg:stroke-width="1.25pt" draw:stroke-linejoin="round" svg:stroke-linecap="butt" fo:padding="0cm" draw:fill-color="#44cc88" />
+      <style:text-properties style:font-name="Face" fo:font-size="11pt" fo:color="#112233" />
+    </style:style>
+    <style:style style:name="Open" style:family="graphic">
+      <style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-color="#2244aa" svg:stroke-width="1.25pt" draw:stroke-linejoin="bevel" svg:stroke-linecap="round" fo:padding="0cm" />
+      <style:text-properties style:font-name="Face" fo:font-size="11pt" fo:color="#112233" />
+    </style:style>
+    <style:style style:name="Orange" style:family="graphic">
+      <style:graphic-properties draw:fill="solid" draw:stroke="solid" svg:stroke-color="#2244aa" svg:stroke-width="1.25pt" draw:stroke-linejoin="miter" svg:stroke-linecap="square" fo:padding="0cm" draw:fill-color="#ffbb44" />
+      <style:text-properties style:font-name="Face" fo:font-size="11pt" fo:color="#112233" />
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Paths">
+        <table:shapes>
+          <draw:regular-polygon draw:name="Regular-3" draw:style-name="Green" draw:z-index="1" draw:corners="3" draw:concave="false" svg:x="1.0cm" svg:y="1cm" svg:width="2cm" svg:height="1.5cm">
+            <svg:title>Regular triangle</svg:title>
+            <svg:desc>Three authored corners</svg:desc>
+            <text:p>Triangle label</text:p>
+          </draw:regular-polygon>
+          <draw:regular-polygon draw:name="Regular-4" draw:style-name="Green" draw:z-index="2" draw:corners="4" draw:concave="false" svg:x="3.5cm" svg:y="1cm" svg:width="2cm" svg:height="1.5cm" />
+          <draw:regular-polygon draw:name="Regular-5" draw:style-name="Green" draw:z-index="3" draw:corners="5" draw:concave="false" svg:x="6.0cm" svg:y="1cm" svg:width="2cm" svg:height="1.5cm" />
+          <draw:regular-polygon draw:name="Regular-6" draw:style-name="Green" draw:z-index="4" draw:corners="6" draw:concave="false" svg:x="8.5cm" svg:y="1cm" svg:width="2cm" svg:height="1.5cm" />
+          <draw:regular-polygon draw:name="Regular-7" draw:style-name="Green" draw:z-index="5" draw:corners="7" draw:concave="false" svg:x="11.0cm" svg:y="1cm" svg:width="2cm" svg:height="1.5cm" />
+          <draw:regular-polygon draw:name="Regular-8" draw:style-name="Green" draw:z-index="6" draw:corners="8" draw:concave="false" svg:x="1.0cm" svg:y="3cm" svg:width="2cm" svg:height="1.5cm" />
+          <draw:regular-polygon draw:name="Regular-12" draw:style-name="Green" draw:z-index="7" draw:corners="12" draw:concave="false" svg:x="3.5cm" svg:y="3cm" svg:width="2cm" svg:height="1.5cm" />
+          <draw:regular-polygon draw:name="Star-2-50%" draw:style-name="Green" draw:z-index="8" draw:corners="2" draw:concave="true" svg:x="6.0cm" svg:y="3cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-3-50%" draw:style-name="Green" draw:z-index="9" draw:corners="3" draw:concave="true" svg:x="8.5cm" svg:y="3cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-4-50%" draw:style-name="Green" draw:z-index="10" draw:corners="4" draw:concave="true" svg:x="11.0cm" svg:y="3cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-5-50%" draw:style-name="Green" draw:z-index="11" draw:corners="5" draw:concave="true" svg:x="1.0cm" svg:y="5cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-6-50%" draw:style-name="Green" draw:z-index="12" draw:corners="6" draw:concave="true" svg:x="3.5cm" svg:y="5cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-7-50%" draw:style-name="Green" draw:z-index="13" draw:corners="7" draw:concave="true" svg:x="6.0cm" svg:y="5cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-8-50%" draw:style-name="Green" draw:z-index="14" draw:corners="8" draw:concave="true" svg:x="8.5cm" svg:y="5cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="50%" />
+          <draw:regular-polygon draw:name="Star-5-0%" draw:style-name="Green" draw:z-index="15" draw:corners="5" draw:concave="true" svg:x="11.0cm" svg:y="5cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="0%" />
+          <draw:regular-polygon draw:name="Star-5-25%" draw:style-name="Green" draw:z-index="16" draw:corners="5" draw:concave="true" svg:x="1.0cm" svg:y="7cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="25%" />
+          <draw:regular-polygon draw:name="Star-5-100%" draw:style-name="Green" draw:z-index="17" draw:corners="5" draw:concave="true" svg:x="3.5cm" svg:y="7cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="100%" />
+          <draw:regular-polygon draw:name="Star-5--25%" draw:style-name="Green" draw:z-index="18" draw:corners="5" draw:concave="true" svg:x="6.0cm" svg:y="7cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="-25%" />
+          <draw:regular-polygon draw:name="Star-5-125%" draw:style-name="Green" draw:z-index="19" draw:corners="5" draw:concave="true" svg:x="8.5cm" svg:y="7cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="125%" />
+          <draw:regular-polygon draw:name="Star-9-250%" draw:style-name="Green" draw:z-index="20" draw:corners="9" draw:concave="true" svg:x="11.0cm" svg:y="7cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="250%" />
+          <draw:regular-polygon draw:name="Star-64-75%" draw:style-name="Green" draw:z-index="21" draw:corners="64" draw:concave="true" svg:x="1.0cm" svg:y="9cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="75%" />
+          <draw:regular-polygon draw:name="Star-2-99.99999999999999999999999999999999999999%" draw:style-name="Green" draw:z-index="22" draw:corners="2" draw:concave="true" svg:x="3.5cm" svg:y="9cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="99.99999999999999999999999999999999999999%" />
+          <draw:regular-polygon draw:name="Star-2-100.00000000000000000000000000000000000001%" draw:style-name="Green" draw:z-index="23" draw:corners="2" draw:concave="true" svg:x="6.0cm" svg:y="9cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="100.00000000000000000000000000000000000001%" />
+          <draw:regular-polygon draw:name="Star-5-HugePositive" draw:style-name="Green" draw:z-index="24" draw:corners="5" draw:concave="true" svg:x="8.5cm" svg:y="9cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999%" />
+          <draw:regular-polygon draw:name="Star-5-HugeNegative" draw:style-name="Green" draw:z-index="25" draw:corners="5" draw:concave="true" svg:x="11.0cm" svg:y="9cm" svg:width="2cm" svg:height="1.5cm" draw:sharpness="-99999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999999%" />
+        </table:shapes>
+        <table:table-column table:number-columns-repeated="3" />
+        <table:table-row>
+          <table:table-cell office:value-type="string">
+            <text:p>Independent path cells</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="42.125" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

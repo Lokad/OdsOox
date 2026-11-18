@@ -15,6 +15,9 @@ public static class SpreadsheetShapes
         using var zip = ZipFile.OpenRead(path); List<string> errors = [];
         XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main", r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         XNamespace x = "http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing", a = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        var aspect = intent.TryGetProperty("shapeAspect", out var selected) ? selected.GetString() : "all";
+        if (aspect is not ("all" or "geometry" or "text")) { errors.Add("The shape check aspect is unknown."); return errors; }
+        var checkGeometry = aspect != "text"; var checkText = aspect != "geometry";
         var binding = NativeWorksheet.Bind(zip, intent.GetProperty("sheet").GetString() ?? "", errors);
         if (binding is null) { return errors; }
         var links = binding.Value.Sheet.Root?.Elements(s + "drawing").ToArray() ?? [];
@@ -36,58 +39,65 @@ public static class SpreadsheetShapes
             { Require(Flag(shape.Element(x + "nvSpPr")?.Element(x + "cNvSpPr"), "txBox") == textBox.GetBoolean(), "The editable text-box identity differs."); }
             Require(identity is not null && ids.Add(Number(identity, "id")) && Number(identity, "id") > 0, "Shape identities are missing or duplicated.");
             Require((string?)identity?.Attribute("name") == e.GetProperty("name").GetString(), "Shape name or stacking order differs.");
-            foreach (var (property, attribute) in new[] { ("title", "title"), ("description", "descr") })
-            { Require((string?)identity?.Attribute(attribute) == (e.TryGetProperty(property, out var text) ? text.GetString() : null), "Shape alternative metadata differs: " + property); }
+            if (checkText)
+            {
+                foreach (var (property, attribute) in new[] { ("title", "title"), ("description", "descr") })
+                { Require((string?)identity?.Attribute(attribute) == (e.TryGetProperty(property, out var text) ? text.GetString() : null), "Shape alternative metadata differs: " + property); }
+            }
             var kind = e.GetProperty("anchor").GetString();
             Require(anchor.Name == x + (kind switch { "absolute" => "absoluteAnchor", "oneCell" => "oneCellAnchor", "twoCell" => "twoCellAnchor", _ => throw new InvalidDataException() }), "Shape anchoring policy differs.");
             Require(anchor.Attribute("editAs") is null or { Value: "twoCell" }, "Shape move/resize policy differs.");
-            foreach (var (property, node, fields) in new[]
+            if (checkGeometry)
             {
-                ("position", anchor.Element(x + "pos"), new[]{"@x","@y"}), ("extent", anchor.Element(x + "ext"), new[]{"@cx","@cy"}),
-                ("start", anchor.Element(x + "from"), new[]{"col","row","colOff","rowOff"}), ("end", anchor.Element(x + "to"), new[]{"col","row","colOff","rowOff"})
-            })
-            {
-                if (!e.TryGetProperty(property, out var values)) { continue; }
-                Require(node is not null && fields.Select(f => f[0] == '@' ? Number(node, f[1..]) : Scalar(node?.Element(x + f))).SequenceEqual(values.EnumerateArray().Select(v => v.GetInt64())), "Shape geometry differs: " + property);
+                foreach (var (property, node, fields) in new[]
+                {
+                    ("position", anchor.Element(x + "pos"), new[]{"@x","@y"}), ("extent", anchor.Element(x + "ext"), new[]{"@cx","@cy"}),
+                    ("start", anchor.Element(x + "from"), new[]{"col","row","colOff","rowOff"}), ("end", anchor.Element(x + "to"), new[]{"col","row","colOff","rowOff"})
+                })
+                {
+                    if (!e.TryGetProperty(property, out var values)) { continue; }
+                    Require(node is not null && fields.Select(f => f[0] == '@' ? Number(node, f[1..]) : Scalar(node?.Element(x + f))).SequenceEqual(values.EnumerateArray().Select(v => v.GetInt64())), "Shape geometry differs: " + property);
+                }
+                var props = shape.Element(x + "spPr"); var transform = props?.Element(a + "xfrm");
+                Require(Number(transform, "rot") == 0, "Shape rotation differs.");
+                Require(Flag(transform, "flipH") == (e.TryGetProperty("flipHorizontal", out var horizontal) && horizontal.GetBoolean())
+                    && Flag(transform, "flipV") == (e.TryGetProperty("flipVertical", out var vertical) && vertical.GetBoolean()), "Shape orientation differs.");
+                if (transform?.Element(a + "ext") is { } ext)
+                { Require(e.TryGetProperty("extent", out var size) && new[] { Number(ext, "cx"), Number(ext, "cy") }.SequenceEqual(size.EnumerateArray().Select(v => v.GetInt64())), "The shape's internal extent conflicts with its anchor."); }
+                var preset = props?.Element(a + "prstGeom"); var native = (string?)preset?.Attribute("prst");
+                if (e.GetProperty("geometry").GetString() == "path") { CheckPath(props, e); }
+                else if (e.GetProperty("geometry").GetString() == "roundRect")
+                {
+                    var size = e.TryGetProperty("extent", out var fixedSize) ? fixedSize.EnumerateArray().Select(v => v.GetInt64()).ToArray()
+                        : e.GetProperty("geometryProbeExtent").EnumerateArray().Select(v => v.GetInt64()).ToArray();
+                    Require(NativeRoundedRectangle.Check(props, size[0], size[1], e.GetProperty("cornerRadius").GetDecimal()), "The rounded contour or its physical radius differs, including after resizing.");
+                }
+                else if (e.GetProperty("geometry").GetString() is "arc" or "chord" or "pie")
+                {
+                    var size = e.TryGetProperty("extent", out var fixedSize) ? fixedSize.EnumerateArray().Select(v => v.GetInt64()).ToArray()
+                        : e.GetProperty("geometryProbeExtent").EnumerateArray().Select(v => v.GetInt64()).ToArray();
+                    var angles = e.GetProperty("arcAngles").EnumerateArray().Select(v => v.GetDouble()).ToArray();
+                    Require(NativeDrawingArc.Check(props, size[0], size[1], e.GetProperty("geometry").GetString() ?? "", angles[0], angles[1]),
+                        "The partial ellipse contour, closure or parametric resizing differs.");
+                }
+                else { Require(native == e.GetProperty("geometry").GetString() && props?.Element(a + "custGeom") is null, "The primitive geometry differs."); }
+                CheckPaint(props, e.GetProperty("fill"), "fill");
+                var line = props?.Element(a + "ln"); var stroke = e.GetProperty("stroke"); CheckPaint(line, stroke, "stroke");
+                if (stroke.ValueKind != JsonValueKind.Null) { Require((line?.Attribute("w") is null ? 9525 : Number(line, "w")) == e.GetProperty("strokeWidth").GetInt64(), "The shape line width differs."); }
+                if (e.TryGetProperty("strokeCap", out var cap))
+                {
+                    var actual = ((string?)line?.Attribute("cap") ?? "flat") switch { "flat" => "butt", "rnd" => "round", "sq" => "square", _ => "invalid" };
+                    Require(actual == cap.GetString(), "The shape line cap differs.");
+                }
+                if (e.TryGetProperty("strokeJoin", out var join))
+                {
+                    var nodes = line?.Elements().Where(n => n.Name == a + "round" || n.Name == a + "bevel" || n.Name == a + "miter").ToArray() ?? [];
+                    Require(nodes.Length <= 1 && (nodes.Length == 0 ? "round" : nodes[0].Name.LocalName) == join.GetString(), "The shape line join differs.");
+                    if (join.GetString() == "miter") { Require(nodes.Length == 1 && Number(nodes[0], "lim") == 400000, "The shape miter limit differs."); }
+                }
+                if (e.TryGetProperty("shadow", out var shadow)) { errors.AddRange(NativeDrawingShadow.Check(shape, shadow)); }
             }
-            var props = shape.Element(x + "spPr"); var transform = props?.Element(a + "xfrm");
-            Require(Number(transform, "rot") == 0, "Shape rotation differs.");
-            Require(Flag(transform, "flipH") == (e.TryGetProperty("flipHorizontal", out var horizontal) && horizontal.GetBoolean())
-                && Flag(transform, "flipV") == (e.TryGetProperty("flipVertical", out var vertical) && vertical.GetBoolean()), "Shape orientation differs.");
-            if (transform?.Element(a + "ext") is { } ext)
-            { Require(e.TryGetProperty("extent", out var size) && new[] { Number(ext, "cx"), Number(ext, "cy") }.SequenceEqual(size.EnumerateArray().Select(v => v.GetInt64())), "The shape's internal extent conflicts with its anchor."); }
-            var preset = props?.Element(a + "prstGeom"); var native = (string?)preset?.Attribute("prst");
-            if (e.GetProperty("geometry").GetString() == "path") { CheckPath(props, e); }
-            else if (e.GetProperty("geometry").GetString() == "roundRect")
-            {
-                var size = e.TryGetProperty("extent", out var fixedSize) ? fixedSize.EnumerateArray().Select(v => v.GetInt64()).ToArray()
-                    : e.GetProperty("geometryProbeExtent").EnumerateArray().Select(v => v.GetInt64()).ToArray();
-                Require(NativeRoundedRectangle.Check(props, size[0], size[1], e.GetProperty("cornerRadius").GetDecimal()), "The rounded contour or its physical radius differs, including after resizing.");
-            }
-            else if (e.GetProperty("geometry").GetString() is "arc" or "chord" or "pie")
-            {
-                var size = e.TryGetProperty("extent", out var fixedSize) ? fixedSize.EnumerateArray().Select(v => v.GetInt64()).ToArray()
-                    : e.GetProperty("geometryProbeExtent").EnumerateArray().Select(v => v.GetInt64()).ToArray();
-                var angles = e.GetProperty("arcAngles").EnumerateArray().Select(v => v.GetDouble()).ToArray();
-                Require(NativeDrawingArc.Check(props, size[0], size[1], e.GetProperty("geometry").GetString() ?? "", angles[0], angles[1]),
-                    "The partial ellipse contour, closure or parametric resizing differs.");
-            }
-            else { Require(native == e.GetProperty("geometry").GetString() && props?.Element(a + "custGeom") is null, "The primitive geometry differs."); }
-            CheckPaint(props, e.GetProperty("fill"), "fill");
-            var line = props?.Element(a + "ln"); var stroke = e.GetProperty("stroke"); CheckPaint(line, stroke, "stroke");
-            if (stroke.ValueKind != JsonValueKind.Null) { Require((line?.Attribute("w") is null ? 9525 : Number(line, "w")) == e.GetProperty("strokeWidth").GetInt64(), "The shape line width differs."); }
-            if (e.TryGetProperty("strokeCap", out var cap))
-            {
-                var actual = ((string?)line?.Attribute("cap") ?? "flat") switch { "flat" => "butt", "rnd" => "round", "sq" => "square", _ => "invalid" };
-                Require(actual == cap.GetString(), "The shape line cap differs.");
-            }
-            if (e.TryGetProperty("strokeJoin", out var join))
-            {
-                var nodes = line?.Elements().Where(n => n.Name == a + "round" || n.Name == a + "bevel" || n.Name == a + "miter").ToArray() ?? [];
-                Require(nodes.Length <= 1 && (nodes.Length == 0 ? "round" : nodes[0].Name.LocalName) == join.GetString(), "The shape line join differs.");
-                if (join.GetString() == "miter") { Require(nodes.Length == 1 && Number(nodes[0], "lim") == 400000, "The shape miter limit differs."); }
-            }
-            if (e.TryGetProperty("shadow", out var shadow)) { errors.AddRange(NativeDrawingShadow.Check(shape, shadow)); }
+            if (!checkText) { continue; }
             var body = shape.Element(x + "txBody"); var bodyPr = body?.Element(a + "bodyPr");
             if (e.TryGetProperty("autoFit", out var autoFit))
             {

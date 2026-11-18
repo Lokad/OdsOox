@@ -9,6 +9,8 @@ Spreadsheet `fontFaces` intents can omit `cells` to check font/color bindings in
 from scalar content; text selections follow inline or live shared-string runs.
 Spreadsheet `calculations` intents check live results and operand edits independently of saved
 `cells`; top-level intent fields must be known and unique.
+Shape intents default to geometry, paint and text checks together. `shapeAspect: "geometry"` or
+`"text"` separates those checks while retaining live shape identity and attachment checks.
 
 ## Spreadsheet sources
 
@@ -50,6 +52,7 @@ Names below use the suffix `.ods.xml`.
 | document-line-numbers | Native intervals, distance/restart policy, character formatting, inherited inclusion/reset and separate text intent; separate `document-line-numbers-expectations.json` |
 | criteria | Typed COUNTIF/SUMIF predicates, escaped literals, errors, sum-area geometry and recalculation independent of stale caches; separate `criteria-expectations.json` |
 | multiple-criteria | COUNTIFS/SUMIFS conjunctions, typed operands, selected sum errors and operand edits; separate content/cached-value and calculation intents in `multiple-criteria-expectations.json` |
+| regular-polygons | Signed star sharpness and convex/concave contours; independent high-precision vertices, cell content and label expectations in `regular-polygons-expectations.json` |
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | single-lookups | Typed one-cell MATCH/VLOOKUP/HLOOKUP and COUNTIF/SUMIF, selected errors/empties, array context and independent content/calculation/operand-edit intent; separate `single-lookups-expectations.json` |

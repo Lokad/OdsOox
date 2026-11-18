@@ -17,7 +17,7 @@ public static class ContentExpectations
         "conditionalFormatting", "date1904", "dateFormats", "definedNames", "embeddedViewport", "fileSharing", "filtering",
         "fontFaces", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
         "native", "numberLocales", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
-        "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
+        "shapeAspect", "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
         "sheetProtection", "sourceInventory", "sourceNames", "themePalette", "validationData", "validations",
         "views", "workbookCodeName"
     };

@@ -432,6 +432,11 @@ absolute/relative moves, lines, horizontal/vertical segments, cubic/quadratic cu
 reflections and closure, including implicit line sequences and post-close subpath restarts.
 Decimal/exponent coordinates use an exact integer lattice; unrepresentable precision fails.
 Polygons close; open contours retain dormant fill paint without an invented fill region.
+Regular polygons and stars map explicit corner counts, concavity and signed sharpness to closed
+freeform contours. Sharpness outside 0–100% is supported; two-tip stars retain the exact side of
+100%. Vertices quantize to a 2^30-unit grid per axis and scale with the shape bounds. Native vertex
+editing replaces source corner-count/sharpness controls. Degenerate intrinsic models require loss
+permission. Pinned Calc drops source `draw:regular-polygon` elements on import.
 Explicit round/bevel/miter joins and butt/round/square caps inherit through graphic styles;
 miter joins use the SVG limit of four. Deprecated/unspecified join policies need loss permission.
 Zero-size view boxes require diagnosed omission; malformed coordinates fail and native coordinate
