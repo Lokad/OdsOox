@@ -1335,6 +1335,17 @@
     ]
   },
   {
+    "name": "live-line-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-line-charts.ods.xml",
+    "expectations": "tests/fixtures/features/live-line-charts-expectations.json",
+    "intents": [
+      "content",
+      "bindings",
+      "layout"
+    ]
+  },
+  {
     "name": "day-differences",
     "family": "ods",
     "source": "tests/fixtures/features/day-differences.ods.xml",

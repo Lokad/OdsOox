@@ -67,10 +67,11 @@ internal static class XlsxChartWriter
         }
         else { await Value("autoTitleDeleted", "1").ConfigureAwait(false); }
         await Start("plotArea").ConfigureAwait(false);
-        await Start("barChart").ConfigureAwait(false);
-        await Value("barDir", "col").ConfigureAwait(false);
-        await Value("grouping", "clustered").ConfigureAwait(false);
-        var categories = Formula(chart.Categories);
+        var line = chart.Kind == SpreadsheetChartKind.Line;
+        await Start(line ? "lineChart" : "barChart").ConfigureAwait(false);
+        if (!line) { await Value("barDir", "col").ConfigureAwait(false); }
+        await Value("grouping", line ? "standard" : "clustered").ConfigureAwait(false);
+        var categories = chart.Categories is { } range ? Formula(range) : null;
         for (var i = 0; i < chart.Series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -80,9 +81,21 @@ internal static class XlsxChartWriter
             await Value("idx", index).ConfigureAwait(false);
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            await ReferenceAsync("cat", "strRef", categories).ConfigureAwait(false);
+            if (line)
+            {
+                await Start("marker").ConfigureAwait(false);
+                await Value("symbol", "none").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            if (categories is not null) { await ReferenceAsync("cat", "strRef", categories).ConfigureAwait(false); }
             await ReferenceAsync("val", "numRef", Formula(series.Values)).ConfigureAwait(false);
+            if (line) { await Value("smooth", "0").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
+        }
+        if (line)
+        {
+            await Value("marker", "0").ConfigureAwait(false);
+            await Value("smooth", "0").ConfigureAwait(false);
         }
         await Value("axId", "1").ConfigureAwait(false);
         await Value("axId", "2").ConfigureAwait(false);
@@ -130,7 +143,7 @@ internal static class XlsxChartWriter
             await Value("tickLblPos", "nextTo").ConfigureAwait(false);
             await Value("crossAx", cross).ConfigureAwait(false);
             await Value("crosses", "autoZero").ConfigureAwait(false);
-            if (kind == "valAx") { await Value("crossBetween", "between").ConfigureAwait(false); }
+            if (kind == "valAx") { await Value("crossBetween", line ? "midCat" : "between").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
     }

@@ -37,11 +37,13 @@ internal static class SpreadsheetCharts
             if (chartPart is null) { continue; }
             var chart = Part(chartPart).Root?.Element(c + "chart");
             var plot = chart?.Element(c + "plotArea");
-            var columns = plot?.Element(c + "barChart");
-            if (columns is null) { errors.Add("The linked chart has no column plot."); continue; }
+            var plots = plot?.Elements().Where(element => element.Name.Namespace == c
+                && element.Name.LocalName.EndsWith("Chart", StringComparison.Ordinal)).Take(2).ToArray() ?? [];
+            if (plots.Length != 1) { errors.Add("The linked chart must have one plot."); continue; }
+            var nativePlot = plots[0];
             if (bindings)
             {
-                var series = columns.Elements(c + "ser").ToArray();
+                var series = nativePlot.Elements(c + "ser").ToArray();
                 var want = spec.GetProperty("series").EnumerateArray().ToArray();
                 Require(series.Length == want.Length, "The chart series count differs.");
                 for (var index = 0; index < Math.Min(series.Length, want.Length); index++)
@@ -55,8 +57,10 @@ internal static class SpreadsheetCharts
                     Binding("val", "numRef", "values");
                     void Binding(string element, string reference, string property)
                     {
-                        var actual = item.Element(c + element)?.Element(c + reference)?.Element(c + "f")?.Value;
-                        Require(actual == expectedSeries.GetProperty(property).GetString(), "The live chart " + property + " reference differs.");
+                        var field = item.Element(c + element);
+                        var expectedFormula = expectedSeries.GetProperty(property).GetString();
+                        Require(expectedFormula is null ? field is null : field?.Element(c + reference)?.Element(c + "f")?.Value == expectedFormula,
+                            "The live chart " + property + " reference differs.");
                     }
                 }
             }
@@ -72,8 +76,20 @@ internal static class SpreadsheetCharts
                     == spec.GetProperty("title").GetString(), "The chart title differs.");
                 Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
                 Require((plot?.Element(c + "valAx")?.Element(c + "majorGridlines") is not null) == spec.GetProperty("grid").GetBoolean(), "The chart major grid differs.");
-                Require((string?)columns.Element(c + "barDir")?.Attribute("val") == "col"
-                    && (string?)columns.Element(c + "grouping")?.Attribute("val") == "clustered", "The chart plot kind differs.");
+                var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
+                var layoutMatches = kind switch
+                {
+                    "column" => nativePlot.Name == c + "barChart" && Value(nativePlot, "barDir") == "col" && Value(nativePlot, "grouping") == "clustered",
+                    "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
+                        && Value(nativePlot, "marker") == "0" && Value(nativePlot, "smooth") == "0"
+                        && Value(plot?.Element(c + "valAx"), "crossBetween") == "midCat"
+                        && Value(chart, "dispBlanksAs") == "gap"
+                        && nativePlot.Elements(c + "ser").All(series => Value(series.Element(c + "marker"), "symbol") == "none"
+                            && Value(series, "smooth") == "0"),
+                    _ => false
+                };
+                Require(layoutMatches, "The chart plot layout differs.");
+                string? Value(XElement? node, string property) => (string?)node?.Element(c + property)?.Attribute("val");
                 void Pair(XElement? node, string first, string second, string property)
                 {
                     var pair = spec.GetProperty(property).EnumerateArray().Select(value => value.GetInt64()).ToArray();

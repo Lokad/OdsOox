@@ -246,7 +246,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (paragraphStyle is not null || flipHorizontal || flipVertical || style.PictureOpacity is not (null or 100000)
                 || style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none") || style.Shape.Shadow.Resolve(context) is not null)
             { context.Unsupported("Unmapped chart frame effects are omitted."); }
-            sheets.RequireChartSource(chart.Categories.Sheet);
+            if (chart.Categories is { } categories) { sheets.RequireChartSource(categories.Sheet); }
             foreach (var series in chart.Series)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

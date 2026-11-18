@@ -95,6 +95,8 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
     [InlineData("mismatched-count", ConversionFailure.UnsupportedContent)]
     [InlineData("embedded-table", ConversionFailure.UnsupportedContent)]
     [InlineData("unbound-chart", ConversionFailure.UnsupportedContent)]
+    [InlineData("invalid-line-categories", ConversionFailure.UnsupportedContent)]
+    [InlineData("mixed-line-series", ConversionFailure.UnsupportedContent)]
     public async Task BadChartSourcesCannotAppearAsSuccessfulStrictConversion(string problem, ConversionFailure expected)
     {
         using var source = await AlterAsync(zip =>
@@ -113,6 +115,16 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
                 var root = chart.Descendants(OdfChart + "chart").Single();
                 root.Attribute(Xlink + "href")?.Remove();
                 root.Add(new XElement(Table + "table", new XAttribute(Table + "name", "Chart data")));
+            }
+            else if (problem is "invalid-line-categories" or "mixed-line-series")
+            {
+                chart.Descendants(OdfChart + "chart").Single().SetAttributeValue(OdfChart + "class", "chart:line");
+                if (problem == "invalid-line-categories")
+                {
+                    chart.Descendants(OdfChart + "categories").Single()
+                        .SetAttributeValue(Table + "cell-range-address", "'Chart data'.A2:B3");
+                }
+                else { chart.Descendants(OdfChart + "series").First().SetAttributeValue(OdfChart + "class", "chart:bar"); }
             }
             else
             {
@@ -187,4 +199,49 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         using var output = zip.CreateEntry(part).Open();
         document.Save(output);
     }
+}
+
+public sealed class SpreadsheetLineChartFixture() : SemanticFeatureFixture("live-line-charts.ods.xml",
+    "features/live-line-charts-expectations.json", ["content", "bindings", "layout"]) { }
+
+public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixture) : IClassFixture<SpreadsheetLineChartFixture>
+{
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+
+    [Theory]
+    [InlineData("bindings")]
+    [InlineData("layout")]
+    public Task SemanticChecksDistinguishImplicitCategoriesFromPlotType(string changed) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/charts/chart2.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            var plot = document.Descendants(C + "lineChart").Single();
+            if (changed == "bindings")
+            {
+                foreach (var series in plot.Elements(C + "ser"))
+                {
+                    series.Element(C + "val")!.AddBeforeSelf(new XElement(C + "cat", new XElement(C + "strLit",
+                        new XElement(C + "ptCount", new XAttribute("val", "1")),
+                        new XElement(C + "pt", new XAttribute("idx", "0"), new XElement(C + "v", "First")))));
+                }
+            }
+            else
+            {
+                plot.Name = C + "barChart";
+                plot.AddFirst(new XElement(C + "barDir", new XAttribute("val", "col")));
+                plot.Element(C + "grouping")!.SetAttributeValue("val", "clustered");
+                plot.Descendants().Where(element => element.Name == C + "marker" || element.Name == C + "smooth").Remove();
+            }
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        foreach (var intent in new[] { "bindings", "layout", "content" })
+        {
+            var differences = ContentExpectations.Check(path, expected, intent);
+            if (intent == changed) { Assert.NotEmpty(differences); }
+            else { Assert.Empty(differences); }
+        }
+    });
 }

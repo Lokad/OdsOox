@@ -460,14 +460,13 @@ reduce larger source dimensions. Calc can rebase contours and ignore declared di
 source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
 mixing open/closed contours, empty paths and groups remain outside this path profile.
 
-Plain two-dimensional column charts map to editable clustered plots. Inline chart documents and
-manifest-declared chart parts share the same reader. Each chart needs one category vector and
-equally sized value vectors. Series names can bind to single cells. Ranges may use other workbook
-sheets, including sheets defined later. Worksheet values stay in place and the native chart holds
-live references. Plain titles, four legend positions, major value gridlines and drawing anchors
-are supported. Chart styles, chart-local data, other plot types, external workbooks and replacement
-images require loss permission. Within this profile, lossy mode retains the live plot and uses
-native defaults for omitted styling.
+Inline and manifest-declared charts map to editable two-dimensional clustered column and straight
+line plots. Columns require a category vector and equally sized value vectors. Lines also accept
+implicit numbered categories and independently sized vectors. Lines have no markers and show
+gaps at blank points. Values, categories and single-cell series names can bind to any worksheet,
+including sheets defined later. Plain titles, four legend positions, major value gridlines and
+drawing anchors survive. Chart styles, chart-local data, other plot types, external workbooks and
+replacement images require loss permission.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility, supported paragraph alignment and shadows survive. Empty notes do not
