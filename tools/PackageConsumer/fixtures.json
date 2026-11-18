@@ -1333,5 +1333,15 @@
       "bindings",
       "layout"
     ]
+  },
+  {
+    "name": "day-differences",
+    "family": "ods",
+    "source": "tests/fixtures/features/day-differences.ods.xml",
+    "expectations": "tests/fixtures/features/day-differences-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
   }
 ]

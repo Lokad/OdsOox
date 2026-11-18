@@ -1,0 +1,192 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Day differences">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fractional serials">
+            <text:p>fractional serials</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="61.5" />
+          <table:table-cell office:value-type="float" office:value="60.25" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B1];[.C1])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="reverse fractions">
+            <text:p>reverse fractions</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60.25" />
+          <table:table-cell office:value-type="float" office:value="61.5" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B2];[.C2])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="negative serials">
+            <text:p>negative serials</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1.25" />
+          <table:table-cell office:value-type="float" office:value="-2.5" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B3];[.C3])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="beyond native date range">
+            <text:p>beyond native date range</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="4000000" />
+          <table:table-cell office:value-type="float" office:value="3999999" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B4];[.C4])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Gregorian leap boundary">
+            <text:p>Gregorian leap boundary</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-01">
+            <text:p>1900-03-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28">
+            <text:p>1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B5];[.C5])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO date-time text">
+            <text:p>ISO date-time text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-03-01T02:00:00">
+            <text:p>2024-03-01T02:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="2024-02-29T23:00:00">
+            <text:p>2024-02-29T23:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B6];[.C6])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mixed date text and serial">
+            <text:p>mixed date text and serial</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="61.25" />
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28T23:00:00">
+            <text:p>1900-02-28T23:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B7];[.C7])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mixed serial and date text">
+            <text:p>mixed serial and date text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-01T02:00:00">
+            <text:p>1900-03-01T02:00:00</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="60.75" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B8];[.C8])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text">
+            <text:p>numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="61.5">
+            <text:p>61.5</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="60.25">
+            <text:p>60.25</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B9];[.C9])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="empty reference">
+            <text:p>empty reference</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B10];[.C10])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="logical values">
+            <text:p>logical values</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B11];[.C11])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="operand error priority">
+            <text:p>operand error priority</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B12];[.C12])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid Gregorian day">
+            <text:p>invalid Gregorian day</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-29">
+            <text:p>1900-02-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28">
+            <text:p>1900-02-28</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B13];[.C13])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="year zero">
+            <text:p>year zero</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="0000-01-01">
+            <text:p>0000-01-01</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B14];[.C14])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="explicit empty text">
+            <text:p>explicit empty text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B15];[.C15])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="two-digit date window">
+            <text:p>two-digit date window</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="12/31/29">
+            <text:p>12/31/29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="01/01/30">
+            <text:p>01/01/30</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B16];[.C16])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="typed modern dates">
+            <text:p>typed modern dates</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="date" office:date-value="2024-03-01" />
+          <table:table-cell office:value-type="date" office:date-value="2024-02-28" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B17];[.C17])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text before the epoch">
+            <text:p>text before the epoch</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1899-12-27">
+            <text:p>1899-12-27</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="1899-12-29">
+            <text:p>1899-12-29</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS([.B18];[.C18])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="nested DATE calls">
+            <text:p>nested DATE calls</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=DAYS(DATE(1900;3;1);DATE(1900;2;28))" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

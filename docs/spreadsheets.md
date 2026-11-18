@@ -238,7 +238,7 @@ Supported functions, with their existing argument order:
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
-| Dates/durations | DATE, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, TIME, HOUR, MINUTE, SECOND |
+| Dates/durations | DATE, DAYS, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, TIME, HOUR, MINUTE, SECOND |
 
 `SUMPRODUCT` evaluates each argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,
@@ -277,6 +277,7 @@ Locale-dependent text parsing can differ between consumers.
 | `HOUR(value)` | Hours 0–23 from the fractional day, including negative/multi-day serials; ISO clock precision avoids fractional-second carry into the next hour |
 | `MINUTE`, `SECOND` | Minutes/seconds 0–59 after rounding to the nearest second, half ties away from zero; ISO field precision and large serials survive |
 | `DATE(year;month;day)` | Truncate fields toward zero and roll months/days across years; result range 1582-10-15–9999-12-31, otherwise `#VALUE!`; years 0–99 use the default 1930–2029 window or an explicit positive null year ≤9999 |
+| `DAYS(end;start)` | Subtract two scalar serials, preserving numeric fractions. Date text contributes its Gregorian date under DATEVALUE rules, including when mixed with a numeric operand. |
 | `YEAR`, `MONTH`, `DAY` | Gregorian components of the floored serial, in DATE's result range; negative serials survive without a fictitious 1900 leap day |
 | `WEEKDAY(date;type)` | Types 1–3, 11–17; omitted type 1 (Sunday = 1); empty/invalid type gives `#VALUE!` |
 | `WEEKNUM(date;mode)` | Modes 1, 2, 11–17, 21, 150; omitted/empty mode 1; invalid mode gives `#VALUE!`; conventional weeks contain January 1 and can reach 54 |
@@ -284,7 +285,9 @@ Locale-dependent text parsing can differ between consumers.
 
 `MINUTE`/`SECOND` choose ODF's shared rounded-second algorithm; its contradictory floor-minute
 and unwrapped-second alternatives are not used. Calendar functions use the ODF epoch
-1899-12-30. Non-default epochs require omission; extraction also requires the default null year.
+1899-12-30. Non-default epochs require omission. DAYS and calendar extraction require the default
+null year. Calc can retain time fractions in DAYS text operands, while this translation uses the
+OpenFormula date from text.
 The early typed-calendar dependency guard still applies; general date-system translation is unsupported.
 
 Calendar extraction accepts ISO dates/date-times (space or `T` separator), preserving midnight

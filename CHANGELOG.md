@@ -11,6 +11,7 @@
   criteria/lookup compiler, including conditional averages and up to 127 criteria pairs.
   Active wildcards require a REGEXTEST-capable consumer.
 - DATE and TIME arguments retain sibling parenthesized expressions and their live operands.
+- DAYS keeps live operands, fractional numeric serials and Gregorian text dates.
 - Spreadsheet polygons/polylines retain scalable editable paths, inherited stroke joins and caps.
 - Regular polygons and stars retain signed sharpness as normalized, editable freeform contours.
 - SUMPRODUCT retains typed arrays, dimensions, scalar broadcasting and live argument dependencies.
