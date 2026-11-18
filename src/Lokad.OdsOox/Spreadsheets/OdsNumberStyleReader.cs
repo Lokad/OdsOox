@@ -8,6 +8,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 {
     public const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
     private const string Style = OdsStyleReader.Style;
+    private const string JapaneseLocale = "411";
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
     {
@@ -124,7 +125,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         Add(code, '\0');
                         await EmptyAsync(xml).ConfigureAwait(false);
                     }
-                    else if (element is "year" or "month" or "day" or "day-of-week" or "hours" or "minutes" or "seconds" or "am-pm")
+                    else if (element is "year" or "era" or "month" or "day" or "day-of-week" or "hours" or "minutes" or "seconds" or "am-pm")
                     {
                         if (kind is not (NumberFormatKind.Date or NumberFormatKind.Time)) { context.Unsupported("Date/time fields in this style family have no preservation mapping."); }
                         var longStyle = xml.Reader.GetAttribute("style", Number) switch
@@ -132,21 +133,32 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             null or "short" => false, "long" => true, _ => InvalidStyle()
                         };
                         var calendar = xml.Reader.GetAttribute("calendar", Number);
-                        if (calendar is not (null or "gregorian")) { context.Unsupported("Only the Gregorian calendar is implemented."); }
+                        var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
+                        if (element == "era" && !japaneseEra)
+                        {
+                            context.Unsupported("An era field requires the explicit Japanese calendar and a ja-JP date style; the field is omitted.");
+                            omittedFields = true;
+                            await xml.SkipElementAsync().ConfigureAwait(false);
+                            continue;
+                        }
+                        if (!japaneseEra && calendar is not (null or "gregorian"))
+                        { context.Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
                         var textual = Boolean(xml.Reader.GetAttribute("textual", Number), false);
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), 0, 7);
                         var code = element switch
                         {
-                            "year" => longStyle ? "yyyy" : "yy", "month" => textual ? longStyle ? "mmmm" : "mmm" : longStyle ? "mm" : "m",
+                            "year" when japaneseEra => longStyle ? "ee" : "e",
+                            "year" => longStyle ? "yyyy" : "yy", "era" => longStyle ? "ggg" : "g",
+                            "month" => textual ? longStyle ? "mmmm" : "mmm" : longStyle ? "mm" : "m",
                             "day" => longStyle ? "dd" : "d", "day-of-week" => longStyle ? "dddd" : "ddd",
                             "hours" => longStyle ? "hh" : "h", "minutes" => longStyle ? "mm" : "m",
                             "seconds" => (longStyle ? "ss" : "s") + (decimals == 0 ? "" : "." + new string('0', decimals)), _ => "AM/PM"
                         };
-                        var field = element switch { "hours" => 'h', "minutes" => 'm', "seconds" => 's', "month" => 'M', "year" => 'y', "day" or "day-of-week" => 'd', _ => 'a' };
+                        var field = element switch { "hours" => 'h', "minutes" => 'm', "seconds" => 's', "month" => 'M', "year" or "era" => 'y', "day" or "day-of-week" => 'd', _ => 'a' };
                         Add(code, field);
                         if (element == "seconds") { xml.CheckAttributes((Number, "style"), (Number, "decimal-places")); }
                         else if (element == "month") { xml.CheckAttributes((Number, "style"), (Number, "textual"), (Number, "calendar")); }
-                        else if (element is "year" or "day" or "day-of-week") { xml.CheckAttributes((Number, "style"), (Number, "calendar")); }
+                        else if (element is "year" or "era" or "day" or "day-of-week") { xml.CheckAttributes((Number, "style"), (Number, "calendar")); }
                         else if (element == "am-pm") { xml.CheckAttributes(); }
                         else { xml.CheckAttributes((Number, "style")); }
                         await EmptyAsync(xml).ConfigureAwait(false);
@@ -307,7 +319,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             ("es", "ES") => "C0A",
             ("es", "MX") => "80A",
             ("it", "IT") => "410",
-            ("ja", "JP") => "411",
+            ("ja", "JP") => JapaneseLocale,
             ("ko", "KR") => "412",
             ("nl", "NL") => "413",
             ("pt", "BR") => "416",

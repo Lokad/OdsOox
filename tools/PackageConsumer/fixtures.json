@@ -64,6 +64,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "japanese-era-dates",
+    "family": "ods",
+    "source": "tests/fixtures/features/japanese-era-dates.ods.xml",
+    "expectations": "tests/fixtures/features/japanese-era-dates-expectations.json",
+    "intents": ["content", "formats"]
+  },
+  {
     "name": "partial-ellipses",
     "family": "ods",
     "source": "tests/fixtures/features/partial-ellipses.ods.xml",

@@ -82,6 +82,8 @@ percentage scaling and text placeholders. Native locale tags support da-DK, de-D
 en-GB, en-US, es-ES, es-MX, fi-FI, fo-FO, fr-FR, is-IS, it-IT, ja-JP, ko-KR, nb-NO, nl-NL, nn-NO,
 pt-BR, pt-PT, sv-FI, sv-SE, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW.
 Regional mappings require both language and country. A lone `en` or `US` selects en-US.
+In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
+numeric era years, including padding and mixed Gregorian years. Other calendars require diagnosed loss.
 Date names follow the tag; decimal/group separators and AM/PM captions can still follow the
 editor's regional settings. Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,

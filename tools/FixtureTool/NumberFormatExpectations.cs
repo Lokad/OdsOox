@@ -55,17 +55,25 @@ public static class NumberFormatExpectations
         XDocument Read(string name) { using var input = (zip.GetEntry(name) ?? throw new InvalidDataException()).Open(); return XDocument.Load(input); }
     }
 
-    // Qualified Gregorian year/month/day pictures; spacing directives, conditions, locale modifiers and
-    // other format families require their own expectations rather than lossy normalization.
+    // Qualified date fields and a single leading locale. Literal text is separate from fields.
     private static bool TryDate(string? code, out List<(char Field, string Text)> tokens)
     {
         var result = new List<(char Field, string Text)>();
         tokens = result;
         if (code is null) { return false; }
+        var startOfPicture = 0;
+        var japaneseEra = false;
+        if (code.StartsWith("[$-", StringComparison.Ordinal))
+        {
+            startOfPicture = code.IndexOf(']') + 1;
+            if (startOfPicture == 0 || !TryLocale(code[..startOfPicture], out var locale)) { return false; }
+            result.Add(('L', locale.ToString(CultureInfo.InvariantCulture)));
+            japaneseEra = locale == 0x0411;
+        }
         var literal = new StringBuilder();
         var quoted = false;
         var fields = false;
-        for (var index = 0; index < code.Length; index++)
+        for (var index = startOfPicture; index < code.Length; index++)
         {
             var c = code[index];
             if (c == '"') { quoted = !quoted; continue; }
@@ -76,13 +84,14 @@ public static class NumberFormatExpectations
                 literal.Append(code[index]); continue;
             }
             var field = char.ToLowerInvariant(c);
-            if (field is 'y' or 'm' or 'd')
+            if (field is 'y' or 'm' or 'd' || japaneseEra && (field is 'e' or 'g'))
             {
                 FlushLiteral();
                 var start = index;
                 while (index + 1 < code.Length && char.ToLowerInvariant(code[index + 1]) == field) { index++; }
                 var count = index - start + 1;
-                if (count > 4) { return false; }
+                var maximum = field == 'e' ? 2 : field == 'g' ? 3 : 4;
+                if (count > maximum) { return false; }
                 tokens.Add((field, new string(field, count))); fields = true;
             }
             else if (c is '-' or '/' or ':' or '.' or ',' or ' ' or '(' or ')') { literal.Append(c); }
