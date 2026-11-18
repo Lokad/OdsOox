@@ -325,6 +325,16 @@
     ]
   },
   {
+    "name": "live-lookup-indexes",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-lookup-indexes.ods.xml",
+    "expectations": "tests/fixtures/features/live-lookup-indexes-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "single-lookups",
     "family": "ods",
     "source": "tests/fixtures/features/single-lookups.ods.xml",

@@ -55,11 +55,31 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         if (match) { return position; }
         var index = Argument(call.Arguments[2]);
-        if (!int.TryParse(index, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var ordinal) || ordinal < 1
-            || ordinal > (horizontal ? bottom - top + 1 : right - left + 1))
-        { return UnsupportedReference("Lookup result indexes currently require an in-range positive integer literal."); }
-        return horizontal ? "INDEX(" + table + "," + index + "," + position + ")"
-            : "INDEX(" + table + "," + position + "," + index + ")";
+        var extent = horizontal ? bottom - top + 1 : right - left + 1;
+        if (int.TryParse(index, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var ordinal) && ordinal >= 1 && ordinal <= extent)
+        { return Select(index); }
+        var literal = TryFiniteNumber(index, out var number);
+        if (literal && (number < 1 || Math.Floor(number) > extent))
+        { return UnsupportedReference("A literal lookup result index is outside the table."); }
+        var (indexStart, indexEnd) = Unwrap(call.Arguments[2]);
+        var direct = indexEnd == indexStart + 1 && tokens[indexStart].Area is { } indexArea && IsSingleCell(indexArea);
+        var prefix = "_xlpm.lookup" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
+        var value = prefix + "index";
+        var input = prefix + "input";
+        var size = (horizontal ? "ROWS(" : "COLUMNS(") + table + ")";
+        const string invalidIndex = "CHOOSE(0,1)";
+        // Check bounds before the match. INDEX with zero can return a whole axis.
+        var scalar = literal || direct;
+        var selector = scalar ? index : input;
+        var binding = scalar ? "" : $"{input},{index},";
+        // Some consumers reject scalar arguments to dimension queries.
+        var dimensions = scalar ? "" : $"IFERROR(ROWS({input}),1)=1,IFERROR(COLUMNS({input}),1)=1,";
+        var selection = $"IF(AND({dimensions}{value}>=1,{value}<={size}),{Select(value)},{invalidIndex})";
+        var expression = $"_xlfn.LET({binding}{value},INT({selector}),{selection})";
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        string Select(string index) => horizontal ? $"INDEX({table},{index},{position})" : $"INDEX({table},{position},{index})";
 
         string Vector()
         {

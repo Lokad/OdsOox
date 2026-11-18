@@ -1,0 +1,99 @@
+{
+  "license": "MIT. Project-authored lookup indexes, saved caches and independent operand edits.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Lookup",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {"type": "number", "value": "1"},
+        "B1": {"type": "number", "value": "4"},
+        "C1": {"type": "number", "value": "4"},
+        "A2": {"type": "number", "value": "4"},
+        "B2": {"type": "number", "value": "21"},
+        "C2": {"type": "number", "value": "22"},
+        "A3": {"type": "number", "value": "4"},
+        "B3": {"type": "number", "value": "31"},
+        "C3": {"type": "number", "value": "32"},
+        "E4": {"type": "number", "value": "2"},
+        "F4": {"type": "number", "value": "901"},
+        "G4": {"type": "number", "value": "902"},
+        "H4": {"type": "number", "value": "903"},
+        "I4": {"type": "number", "value": "904"},
+        "J4": {"type": "number", "value": "905"},
+        "K4": {"type": "number", "value": "906"}
+      }
+    },
+    "calculations": {
+      "sheet": "Lookup",
+      "calculations": {
+        "array": true,
+        "data": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [4,5,4,5]},{"sheet": "Control room", "bounds": [2,2,2,2]}],
+        "cases": [
+          {
+            "cell": "F4",
+            "ranges": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [1,1,3,1]},{"sheet": "Lookup", "bounds": [4,5,4,5]}],
+            "type": "number", "value": "21",
+            "probes": [
+              {"label": "switch to the first column", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "1"}], "type": "number", "value": "4"},
+              {"label": "floor into the last column", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "3.9"}], "type": "number", "value": "22"},
+              {"label": "prevent a whole column from escaping", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "0"}], "type": "error", "value": "#VALUE!"},
+              {"label": "outside the table", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "4"}], "type": "error", "value": "#VALUE!"},
+              {"label": "empty selector", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "blank", "value": ""}], "type": "error", "value": "#VALUE!"},
+              {"label": "Boolean selector", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "boolean", "value": "true"}], "type": "number", "value": "4"},
+              {"label": "numeric text", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "string", "value": "2.9"}], "type": "number", "value": "21"},
+              {"label": "invalid text", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "string", "value": "absent"}], "type": "error", "value": "#VALUE!"},
+              {"label": "error selector", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "error", "value": "#DIV/0!"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "G4",
+            "ranges": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [1,1,1,3]},{"sheet": "Lookup", "bounds": [4,5,4,5]}],
+            "type": "number", "value": "21",
+            "probes": [
+              {"label": "switch to the first row", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "1"}], "type": "number", "value": "4"},
+              {"label": "floor into the last row", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "3.9"}], "type": "number", "value": "31"},
+              {"label": "below the table", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "-0.1"}], "type": "error", "value": "#VALUE!"},
+              {"label": "above the table", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "1e+99"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "H4",
+            "ranges": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [1,1,3,1]},{"sheet": "Lookup", "bounds": [4,5,4,5]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"label": "invalid index takes precedence", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "0"}], "type": "error", "value": "#VALUE!"},
+              {"label": "valid index does not create a match", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "3"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "I4",
+            "ranges": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [1,1,1,3]},{"sheet": "Lookup", "bounds": [4,5,4,5]}],
+            "type": "number", "value": "31",
+            "probes": [
+              {"label": "recompute the index expression", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "1"}], "type": "number", "value": "21"},
+              {"label": "guard the result of an expression", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "3"}], "type": "error", "value": "#VALUE!"},
+              {"label": "fractional expression result", "changes": [{"sheet": "Lookup", "cell": "E4", "type": "number", "value": "0.4"}], "type": "number", "value": "4"}
+            ]
+          },
+          {
+            "cell": "J4",
+            "ranges": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [1,1,3,1]}],
+            "type": "number", "value": "21",
+            "probes": [
+              {"label": "the selected data remains live", "changes": [{"sheet": "Lookup", "cell": "B2", "type": "number", "value": "71"}], "type": "number", "value": "71"}
+            ]
+          },
+          {
+            "cell": "K4",
+            "ranges": [{"sheet": "Lookup", "bounds": [1,1,3,3]},{"sheet": "Lookup", "bounds": [1,1,3,1]},{"sheet": "Control room", "bounds": [2,2,2,2]}],
+            "type": "number", "value": "22",
+            "probes": [
+              {"label": "edit the other sheet", "changes": [{"sheet": "Control room", "cell": "B2", "type": "number", "value": "2"}], "type": "number", "value": "21"},
+              {"label": "first column on another sheet", "changes": [{"sheet": "Control room", "cell": "B2", "type": "number", "value": "1"}], "type": "number", "value": "4"}
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

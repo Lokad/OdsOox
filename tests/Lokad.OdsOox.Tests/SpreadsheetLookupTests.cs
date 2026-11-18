@@ -4,6 +4,45 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
+public sealed class SpreadsheetLookupIndexFixture() : SemanticFeatureFixture("live-lookup-indexes.ods.xml",
+    "features/live-lookup-indexes-expectations.json", ["content", "calculations"]) { }
+
+public sealed class SpreadsheetLookupIndexTests(SpreadsheetLookupIndexFixture fixture) : IClassFixture<SpreadsheetLookupIndexFixture>
+{
+    [Theory]
+    [InlineData("binding", "calculations")]
+    [InlineData("rounding", "calculations")]
+    [InlineData("last-index", "calculations")]
+    [InlineData("cache", "content")]
+    public Task LookupIndexEditsAreCheckedSeparatelyFromSavedValues(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/worksheets/sheet1.xml";
+        XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var sheet = SpreadsheetConversionTests.ReadXml(zip, part);
+            var cell = sheet.Descendants(s + "c").Single(item => (string?)item.Attribute("r") == "F4");
+            if (mutation == "cache") { Assert.IsType<XElement>(cell.Element(s + "v")).Value = "99"; }
+            else
+            {
+                var formula = Assert.IsType<XElement>(cell.Element(s + "f"));
+                var original = formula.Value;
+                formula.Value = mutation switch
+                {
+                    "binding" => original.Replace("INT(E4)", "INT(E3)", StringComparison.Ordinal),
+                    "rounding" => original.Replace("INT(E4)", "E4", StringComparison.Ordinal),
+                    _ => original.Replace("<=COLUMNS(", "<COLUMNS(", StringComparison.Ordinal)
+                };
+                Assert.NotEqual(original, formula.Value);
+            }
+            SpreadsheetChartTests.Write(zip, part, sheet);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.NotEmpty(ContentExpectations.Check(path, expected, changed));
+        Assert.Empty(ContentExpectations.Check(path, expected, changed == "content" ? "calculations" : "content"));
+    });
+}
+
 public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : IClassFixture<SpreadsheetLookupFixture>
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
@@ -99,6 +138,8 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     [InlineData("HLOOKUP(\"a~b\";[.A1:.B2];2;0)")]
     [InlineData("MATCH((+1);([.A1:.A2]);(0))")]
     [InlineData("VLOOKUP(1;[.A1:.B2];+2;0e0)")]
+    [InlineData("VLOOKUP(1;[.$A$1:.$B$2];[.C1];0)")]
+    [InlineData("HLOOKUP(1;[.$A$1:.$B$2];SUM([.$C$1:.$D$1]);0)")]
     public async Task ArrayRequirementsFollowCompositionAndRepeatedCellBindings(string formula)
     {
         var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999");
@@ -163,7 +204,8 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     [InlineData("MATCH(1;[.A1:.B2];0)")]
     [InlineData("MATCH(1;[.A:.A];0)")]
     [InlineData("MATCH(1;[$First.$A$1:$Last.$A$2];0)")]
-    [InlineData("VLOOKUP(1;[.A1:.B2];[.C1];0)")]
+    [InlineData("VLOOKUP(1;[.A1:.B2];[.C1:.C2];0)")]
+    [InlineData("HLOOKUP(1;[.A1:.B2];([.C1]~[.D1]);0)")]
     [InlineData("VLOOKUP(1;[.A1:.B2];3;0)")]
     public async Task UnqualifiedModesKeysAndAreasNeedExplicitLossPermission(string source)
     {

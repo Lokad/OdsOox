@@ -118,7 +118,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 }
                 if (c == '~')
                 {
-                    if (InPairedStatisticOperand()) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
+                    var consumer = InnermostMappedCall();
+                    if (consumer is not null && IsPairedStatistic(consumer.Name)) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
+                    if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
                     if ((validationScalar || InOrderStatisticRank()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
                 }
@@ -276,13 +278,17 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
         var inheritedEnd = split >= 0 && last.Value.Sheet is null
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
+        var consumer = InnermostMappedCall();
         if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
-            && InPairedStatisticOperand())
+            && consumer is not null && IsPairedStatistic(consumer.Name))
         { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
         if (InOrderStatisticRank() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
         { return UnsupportedReference("Order-statistic ranks require scalar values; explicit areas have no qualified mapping."); }
+        if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
+            || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
+        { return UnsupportedReference("Lookup result indexes require a scalar value; explicit areas are omitted."); }
         if (validationRange && !SupportedValidationRange(first.Value, inheritedEnd)) { return null; }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
@@ -412,13 +418,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR";
-    private bool InPairedStatisticOperand()
+    private MappedCall? InnermostMappedCall()
     {
-        if (mappedFunctions == 0) { return false; }
+        if (mappedFunctions == 0) { return null; }
         var function = frames.FindLastIndex(static frame => frame.Function);
-        return function >= 0 && frames[function].Mapped is { } call && IsPairedStatistic(call.Name);
+        return function < 0 ? null : frames[function].Mapped;
     }
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
+    private static bool IsLookupIndex(MappedCall? call) => call is { Name: "VLOOKUP" or "HLOOKUP", Arguments.Count: 2 };
     private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"

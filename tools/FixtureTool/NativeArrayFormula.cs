@@ -389,6 +389,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Name == "NA" && call.Arguments.Length == 0) { return FormulaScalar.Failure("#N/A"); }
+            if (call.Name == "CHOOSE" && call.Arguments.Length >= 2)
+            {
+                var index = Evaluate(call.Arguments[0], row, column);
+                if (index.Error is not null) { return index; }
+                if (!Number(index, out var ordinal) || ordinal < 1 || Math.Truncate(ordinal) >= call.Arguments.Length)
+                { return FormulaScalar.Failure("#VALUE!"); }
+                return Evaluate(call.Arguments[(int)ordinal], row, column);
+            }
             if (call.Name == "MATCH" && call.Arguments.Length == 3)
             {
                 var key = Evaluate(call.Arguments[0], 0, 0);

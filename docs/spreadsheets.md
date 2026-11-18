@@ -338,13 +338,19 @@ Text criteria and lookup keys share these case-insensitive, whole-cell policies:
 Logicals convert to `TRUE`/`FALSE`; numbers use native text conversion. Other tilde escapes,
 locale-dependent coercion, dynamic criteria, ordered text and 3D criteria ranges are unsupported.
 
-`MATCH`/`VLOOKUP`/`HLOOKUP` require explicit exact-match mode, bounded worksheet rectangles,
-literal numeric/logical or text keys, and in-range positive integer result indexes. `MATCH` requires
+`MATCH`/`VLOOKUP`/`HLOOKUP` require explicit exact-match mode, bounded worksheet rectangles and
+literal numeric/logical or text keys. `MATCH` requires
 a row/column vector, including one cell. Single-cell array formulas select the first typed match;
 selected blanks, empty strings, logicals and errors retain their meanings, including in composed
 or repeated calls. Numeric/logical keys match numeric/logical values; literal text keys match text.
+
+`VLOOKUP` and `HLOOKUP` accept live scalar result indexes. Fractional indexes round down. The
+generated formula uses `LET` to check the live table bounds and returns an error for an invalid
+index. Direct multi-cell indexes require loss permission. Numeric text conversion follows the
+consumer's rules.
+
 Unsupported: empty/digit-leading/other text keys needing numeric/logical/error/date coercion,
-approximate modes, dynamic keys/indexes, whole axes, 3D areas and lookup named definitions.
+approximate modes, dynamic keys, whole axes, 3D areas and lookup named definitions.
 
 Unlisted functions, date-system-dependent, volatile/external/vendor functions,
 inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
