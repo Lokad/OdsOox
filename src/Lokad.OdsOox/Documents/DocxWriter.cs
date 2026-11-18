@@ -14,9 +14,10 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
     internal const int MaximumBaselineHalfPoints = 3168;
     private WordHyphenationBoundary? boundaryHyphenation;
     private bool HasFontTable => styles.HasFontFaces || fonts.HasParts;
+    private bool? TrackChanges => settings.ProtectionEnablesTracking ? true : revisions.TrackChanges;
     private bool HasSettings => pages.MirrorMargins || pages.Stories.Even || notes.Any || variables.HasUserValues || settings.Any
         || styles.DefaultTabStop is not null || styles.AutomaticHyphenation || styles.ConsecutiveHyphenLimit is not null
-        || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || revisions.TrackChanges is not null;
+        || styles.DoNotHyphenateCaps is not null || styles.HyphenationZone is not null || boundaryHyphenation is not null || styles.HasTextOpacity || TrackChanges is not null;
 
     public Task WriteDocumentAsync(OdtReader reader) => WritePartAsync("word/document.xml", async writer =>
     {
@@ -194,7 +195,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Start(writer, "settings").ConfigureAwait(false);
                 await settings.WritePropertiesAsync(writer, pages.MirrorMargins).ConfigureAwait(false);
                 await settings.WriteRevisionDisplayAsync(writer).ConfigureAwait(false);
-                if (revisions.TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
+                if (TrackChanges is { } track) { await Value(writer, "trackRevisions", track ? "1" : "0").ConfigureAwait(false); }
                 await settings.WriteProtectionAsync(writer).ConfigureAwait(false);
                 if (styles.DefaultTabStop is { } interval) { await Value(writer, "defaultTabStop", Invariant(interval)).ConfigureAwait(false); }
                 if (styles.AutomaticHyphenation) { await Value(writer, "autoHyphenation", "1").ConfigureAwait(false); }

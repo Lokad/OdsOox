@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -41,6 +42,39 @@ public sealed class RevisionProtectionSettingsTests
         var expected = await DocumentSettingsTests.Convert(baseline, UnsupportedContentHandling.Strict, sink);
         Assert.Equal(expected, await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink));
         Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData(null, "Keep", "Keep")]
+    [InlineData("false", "beforeinsertedafter", "beforeafter")]
+    public async Task LossyConversionKeepsKeyEnabledRecordingWithOrWithoutHistory(string? recording, string accepted, string rejected)
+    {
+        using var input = Source(Key("base64Binary", "AQ=="), recording);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var target = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Contains("retains recording and omits the protection", warning.Message, StringComparison.Ordinal);
+        await DocumentOutputAssertions.Inspect(target, path =>
+        {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
+            Assert.True(history.Tracking);
+            Assert.Equal([accepted], history.AcceptedParagraphs);
+            Assert.Equal([rejected], history.RejectedParagraphs);
+            using var zip = ZipFile.OpenRead(path);
+            var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+            Assert.Null(settings.Root?.Element(TextDocumentConversionTests.W + "documentProtection"));
+        });
+    }
+
+    [Fact]
+    public async Task ActiveProtectionDoesNotBypassValidationOfTheAuthoredTrackingFlag()
+    {
+        using var input = Source(Key("base64Binary", "AQ=="), "invalid");
+        var error = await Assert.ThrowsAsync<ConversionException>(() =>
+            DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, new()));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
     }
 
     [Theory]

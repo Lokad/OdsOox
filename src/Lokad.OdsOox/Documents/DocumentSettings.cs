@@ -19,6 +19,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
+    public bool ProtectionEnablesTracking { get; private set; }
     public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey)) != Property.None;
 
@@ -137,8 +138,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 }
                 if (property == Property.RedlineProtectionKey)
                 {
-                    if (await OdfSettings.HasBase64ScalarAsync(xml, context, "The revision protection key").ConfigureAwait(false))
-                    { context.Unsupported("RedlineProtectionKey specifies protected change tracking, which has no native mapping and is omitted."); }
+                    ProtectionEnablesTracking = await OdfSettings.HasBase64ScalarAsync(xml, context, "The revision protection key").ConfigureAwait(false);
+                    if (ProtectionEnablesTracking)
+                    { context.Unsupported("RedlineProtectionKey specifies protected change tracking. Lossy conversion retains recording and omits the protection."); }
                     continue;
                 }
                 using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
