@@ -1356,6 +1356,16 @@
     ]
   },
   {
+    "name": "days360",
+    "family": "ods",
+    "source": "tests/fixtures/features/days360.ods.xml",
+    "expectations": "tests/fixtures/features/days360-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "month-offsets",
     "family": "ods",
     "source": "tests/fixtures/features/month-offsets.ods.xml",

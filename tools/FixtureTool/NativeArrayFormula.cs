@@ -318,6 +318,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var remainder = number - divisor * Math.Floor(number / divisor);
                 return double.IsFinite(remainder) ? FormulaScalar.Numeric(remainder) : FormulaScalar.Failure("#NUM!");
             }
+            if (call.Name == "STANDARDIZE" && call.Arguments.Length == 3)
+            {
+                var sample = Evaluate(call.Arguments[0], row, column);
+                var mean = Evaluate(call.Arguments[1], row, column);
+                var deviation = Evaluate(call.Arguments[2], row, column);
+                if (sample.Error is not null) { return sample; }
+                if (mean.Error is not null) { return mean; }
+                if (deviation.Error is not null) { return deviation; }
+                if (!Number(sample, out var number) || !Number(mean, out var center) || !Number(deviation, out var scale))
+                { return FormulaScalar.Failure("#VALUE!"); }
+                return scale > 0 ? FormulaScalar.Numeric((number - center) / scale) : FormulaScalar.Failure("#NUM!");
+            }
             if (call.Name is "LOG" or "POWER" && call.Arguments.Length == 2)
             {
                 var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);

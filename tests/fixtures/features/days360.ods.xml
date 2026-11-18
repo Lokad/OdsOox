@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body><office:spreadsheet>
+    <table:table table:name="360-day count">
+      <table:table-column table:number-columns-repeated="5"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="U.S. February to 31st"/>
+        <table:table-cell office:value-type="float" office:value="44985"/>
+        <table:table-cell office:value-type="float" office:value="45016"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B1];[.C1];[.D1])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="U.S. reversed February"/>
+        <table:table-cell office:value-type="float" office:value="45016"/>
+        <table:table-cell office:value-type="float" office:value="44985"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B2];[.C2];[.D2])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="European leap February"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="float" office:value="45382"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell table:formula="of:=DAYS360([.B3];[.C3];[.D3])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Both February month ends"/>
+        <table:table-cell office:value-type="float" office:value="44985"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B4];[.C4];[.D4])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="U.S. same February month end"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B5];[.C5];[.D5])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="U.S. end on the 31st with an early start"/>
+        <table:table-cell office:value-type="float" office:value="45320"/>
+        <table:table-cell office:value-type="float" office:value="45382"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=DAYS360([.B6];[.C6])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Missing method uses the U.S. rule"/>
+        <table:table-cell office:value-type="float" office:value="45321"/>
+        <table:table-cell office:value-type="float" office:value="45322"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=DAYS360([.B7];[.C7];)" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Negative fractional serial truncates"/>
+        <table:table-cell office:value-type="float" office:value="-.75"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B8];[.C8];[.D8])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Positive fractional dates truncate"/>
+        <table:table-cell office:value-type="float" office:value="60.75"/>
+        <table:table-cell office:value-type="float" office:value="61.5"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell table:formula="of:=DAYS360([.B9];[.C9];[.D9])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Gregorian century boundary"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-02-28"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-03-31"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B10];[.C10];[.D10])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ISO combined text uses the date"/>
+        <table:table-cell office:value-type="string" office:string-value="2024-02-28T23:59:59.999999"/>
+        <table:table-cell office:value-type="string" office:string-value="2024-03-31"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=DAYS360([.B11];[.C11];[.D11])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Numeric date text"/>
+        <table:table-cell office:value-type="string" office:string-value="45351.5"/>
+        <table:table-cell office:value-type="string" office:string-value="2024-03-31"/>
+        <table:table-cell office:value-type="float" office:value="-.5"/>
+        <table:table-cell table:formula="of:=DAYS360([.B12];[.C12];[.D12])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Month end before the native date window"/>
+        <table:table-cell office:value-type="string" office:string-value="1600-02-29"/>
+        <table:table-cell office:value-type="string" office:string-value="1600-03-31"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B13];[.C13];[.D13])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="First Gregorian year"/>
+        <table:table-cell office:value-type="string" office:string-value="0001-01-01"/>
+        <table:table-cell office:value-type="string" office:string-value="0001-02-28"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=DAYS360([.B14];[.C14];[.D14])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Final Gregorian year"/>
+        <table:table-cell office:value-type="string" office:string-value="9999-12-31"/>
+        <table:table-cell office:value-type="float" office:value="2958465.5"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B15];[.C15];[.D15])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Blank serial and method"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=DAYS360([.B16];[.C16];[.D16])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Unrecognized method text"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="float" office:value="45382"/>
+        <table:table-cell office:value-type="string" office:string-value="wrong"/>
+        <table:table-cell table:formula="of:=DAYS360([.B17];[.C17];[.D17])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Ordinary date range error"/>
+        <table:table-cell office:value-type="float" office:value="1E+100"/>
+        <table:table-cell office:value-type="float" office:value="45382"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B18];[.C18];[.D18])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Year zero"/>
+        <table:table-cell office:value-type="string" office:string-value="0000-12-31"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360([.B19];[.C19];[.D19])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Nested Gregorian month end"/>
+        <table:table-cell office:value-type="float" office:value="2023"/>
+        <table:table-cell office:value-type="string" office:string-value="1900-03-31"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360(EOMONTH(DATE([.B20];1;1);1);[.C20];[.D20])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="Inactive calendar branch"/>
+        <table:table-cell office:value-type="float" office:value="45351"/>
+        <table:table-cell office:value-type="float" office:value="45382"/>
+        <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell table:formula="of:=DAYS360(IF([.D21];EDATE(1/0;0);[.B21]);[.C21];[.D21])" office:value-type="float" office:value="987.125"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

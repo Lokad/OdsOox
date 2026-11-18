@@ -129,6 +129,10 @@ public sealed class SpreadsheetDaysBoundaryTests
     [InlineData("DAYS(;1)")]
     [InlineData("DAYS(1;)")]
     [InlineData("DAYS(1;2;3)")]
+    [InlineData("DAYS360(1)")]
+    [InlineData("DAYS360(;2)")]
+    [InlineData("DAYS360(1;;0)")]
+    [InlineData("DAYS360(1;2;0;1)")]
     public async Task MalformedArgumentsFailUnderBothPolicies(string formula)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -144,9 +148,19 @@ public sealed class SpreadsheetDaysBoundaryTests
     }
 
     [Fact]
-    public async Task AreaArgumentRequiresLossPermission()
+    public Task AreaArgumentRequiresLossPermission()
+        => AreaArgumentRequiresLossPermissionAsync("DAYS([.B1:.B2];1)");
+
+    [Theory]
+    [InlineData("DAYS360([.B1:.B2];1)")]
+    [InlineData("DAYS360(1;[.B1:.B2])")]
+    [InlineData("DAYS360(1;2;[.B1:.B2])")]
+    public Task DayCountAreaArgumentsRequireLossPermission(string formula)
+        => AreaArgumentRequiresLossPermissionAsync(formula);
+
+    private static async Task AreaArgumentRequiresLossPermissionAsync(string formula)
     {
-        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=DAYS([.B1:.B2];1)", "float", "987.125"), "");
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
         using var strict = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(

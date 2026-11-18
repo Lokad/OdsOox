@@ -6,6 +6,8 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string LetOpen = "_xlfn.LET(";
+    private const string CalendarBindingPrefix = "_xlpm.OdsOox.";
+    private const string CompactCalendarBindingPrefix = "_xlpm.o.";
     private const int MaxLetBindings = 126;
 
     private sealed record CalendarProgram(IReadOnlyList<CalendarDeclaration> Declarations, string Result);
@@ -15,13 +17,16 @@ internal sealed partial class OpenFormula
         public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
     }
 
-    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped?.Name is "DATE" or "EDATE" or "EOMONTH");
+    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped?.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH");
 
-    private static string CalendarPrefix(MappedCall call, string name, bool nested)
+    private bool CompactCalendarBindings(MappedCall call)
+        => call.Name == "DAYS360" || frames.Exists(frame => frame.Mapped?.Name == "DAYS360");
+
+    private static string CalendarPrefix(MappedCall call, string prefix, bool nested)
     {
         // Invocation order survives collapsed tokens and ignores authored trivia.
         var number = nested ? call.Sequence.ToString(CultureInfo.InvariantCulture) + "." : "";
-        return "_xlpm.OdsOox." + name + number;
+        return prefix + number;
     }
 
     private CalendarLet CalendarScope(MappedCall call, string name)
@@ -30,7 +35,8 @@ internal sealed partial class OpenFormula
         // Guarded branches repeat their names in each declaration. Use their
         // invocation number alone to leave room for both branches.
         var stem = frames.Exists(frame => frame.Mapped?.Name == "IF") ? "" : name + ".";
-        return new(CalendarPrefix(call, stem, nested), nested);
+        var prefix = CompactCalendarBindings(call) ? CompactCalendarBindingPrefix : CalendarBindingPrefix + stem;
+        return new(CalendarPrefix(call, prefix, nested), nested);
     }
 
     private void BindCalendarOperand(CalendarLet scope, string name, (int Start, int End) argument)
@@ -54,8 +60,9 @@ internal sealed partial class OpenFormula
         if (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0])) { return original; }
         if (1 + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings) { return original; }
 
-        var prefix = CalendarPrefix(call, "", true);
-        var selection = prefix + "selected";
+        var compact = CompactCalendarBindings(call);
+        var prefix = CalendarPrefix(call, compact ? CompactCalendarBindingPrefix : CalendarBindingPrefix, true);
+        var selection = prefix + (compact ? "s" : "selected");
         List<CalendarDeclaration> declarations = [new(selection, "IF(" + Argument(call.Arguments[0]) + ",1,0)")];
         var chosen = Branch(whenTrue, call.Arguments[1], "1");
         var alternate = Branch(whenFalse, call.Arguments[2], "0");
@@ -70,7 +77,7 @@ internal sealed partial class OpenFormula
         string Branch(CalendarOperand? operand, (int Start, int End) argument, string selected)
         {
             if (operand is not { } branch) { return Argument(argument); }
-            var guard = prefix + "branch" + selected;
+            var guard = prefix + (compact ? "b" : "branch") + selected;
             // An invalid predicate selects neither branch and still reaches the
             // final IF as its original error.
             declarations.Add(new(guard, "IFERROR(" + selection + "=" + selected + ",FALSE())"));

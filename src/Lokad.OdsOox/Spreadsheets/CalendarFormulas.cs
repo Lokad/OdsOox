@@ -5,6 +5,10 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string MinGregorianSerial = "-693593"; // 0001-01-01
+
+    private static string GregorianCycles(string day) => "INT((" + day + "-36586)/" + GregorianCycleDays + ")";
+
     private string? CompileCalendarPart(MappedCall call)
     {
         var weekday = call.Name == "WEEKDAY";
@@ -66,7 +70,7 @@ internal sealed partial class OpenFormula
             output.Append("IF(ISERROR(").Append(prefix).Append("number),").Append(prefix).Append("number,IF(").Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix).Append("result),").Append(prefix).Append("result)))");
             var weekFormula = output.ToString(); CheckNesting(weekFormula, call.Name); return weekFormula;
         }
-        Bind("cycles", "INT((" + prefix + "whole-36586)/" + GregorianCycleDays + ")");
+        Bind("cycles", GregorianCycles(prefix + "whole"));
         Bind("shifted", prefix + "whole-" + GregorianCycleDays + "*" + prefix + "cycles");
         // The inverse cycle keeps native extraction within 2000-03-01..2400-02-29,
         // avoiding both negative-date rejection and the fictitious 1900 leap day.
@@ -154,7 +158,6 @@ internal sealed partial class OpenFormula
         { return UnsupportedReference("Month offsets require the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
         if (!ScalarArguments(call)) { return null; }
 
-        const string minSerial = "-693593"; // 0001-01-01
         var scope = CalendarScope(call, "MonthShift");
         var prefix = scope.Prefix;
         if (numeric) { BindCalendarOperand(scope, "number", start); }
@@ -172,7 +175,7 @@ internal sealed partial class OpenFormula
         // Move the start into 2000-03..2400-02 and use only the remaining
         // months of the offset there. Gregorian cycles preserve end-of-month
         // clipping, including February, and avoid Excel's fictitious leap day.
-        scope.Bind("startCycles", "INT((" + day + "-36586)/" + GregorianCycleDays + ")");
+        scope.Bind("startCycles", GregorianCycles(day));
         scope.Bind("offsetCycles", "INT(" + months + "/4800)");
         var startCycles = prefix + "startCycles";
         var offsetCycles = prefix + "offsetCycles";
@@ -181,9 +184,9 @@ internal sealed partial class OpenFormula
         var serial = prefix + "serial";
         var result = new StringBuilder("IF(ISERROR(").Append(day).Append("),").Append(day)
             .Append(",IF(ISERROR(").Append(months).Append("),").Append(months)
-            .Append(",IFERROR(IF(AND(").Append(day).Append(">=").Append(minSerial)
+            .Append(",IFERROR(IF(AND(").Append(day).Append(">=").Append(MinGregorianSerial)
             .Append(',').Append(day).Append("<=").Append(MaxDateSerial)
-            .Append(',').Append(serial).Append(">=").Append(minSerial).Append(',')
+            .Append(',').Append(serial).Append(">=").Append(MinGregorianSerial).Append(',')
             .Append(serial).Append("<=").Append(MaxDateSerial).Append("),").Append(serial)
             .Append(",#VALUE!),#VALUE!)))").ToString();
         var formula = scope.Finish(call, result);
