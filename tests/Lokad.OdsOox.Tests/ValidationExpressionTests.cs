@@ -15,6 +15,8 @@ public sealed class ValidationExpressionTests
     [InlineData("STDEVP(1;[.A1:.A3])", "decimal", "STDEVP(")]
     [InlineData("VAR(1;[.A1:.A3])", "decimal", "VAR(")]
     [InlineData("VARP(1;[.A1:.A3])", "decimal", "VARP(")]
+    [InlineData("SMALL([.A1:.A3];1.9)", "decimal", "SMALL(")]
+    [InlineData("LARGE([.A1:.A3];SUM([.A1:.A3]))", "decimal", "ROUNDUP(")]
     [InlineData("[.A1]+1", "decimal", "+1")]
     [InlineData("TIME(12;0;0)", "time", "/24+")]
     [InlineData("1e2", "decimal", "1e2")]
@@ -55,6 +57,7 @@ public sealed class ValidationExpressionTests
     [InlineData("[.A1:.A2]+1", ConversionFailure.UnsupportedContent)]
     [InlineData("IF(TRUE();[.A1:.A2];0)", ConversionFailure.UnsupportedContent)]
     [InlineData("SUM(ABS([.A1:.A2]))", ConversionFailure.UnsupportedContent)]
+    [InlineData("SMALL([.A1:.A3];[.A1:.A2])", ConversionFailure.UnsupportedContent)]
     [InlineData("[Other.A1]+1", ConversionFailure.UnsupportedContent)]
     public async Task UnsupportedAndMalformedExpressionsKeepTheirFailureKinds(string expression, ConversionFailure expected)
     {

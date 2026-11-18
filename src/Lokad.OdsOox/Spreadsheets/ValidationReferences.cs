@@ -179,13 +179,18 @@ internal sealed partial class OpenFormula
         finally { validationRange = false; validationScalar = false; validationName = null; }
     }
 
-    private bool SupportedValidationRange(ReferenceEnd first, ReferenceEnd last)
+    private bool ReducesArea()
     {
         var consumer = frames.FindLastIndex(static frame => frame.Function);
-        var reducesArea = consumer >= 0 && (frames[consumer].Mapped is { } aggregate && IsSequenceAggregate(aggregate.Name)
+        return consumer >= 0 && (frames[consumer].Mapped is { } aggregate
+            && (IsSequenceAggregate(aggregate.Name) || IsOrderStatistic(aggregate.Name) && aggregate.Arguments.Count == 0)
             || tokens[frames[consumer].Opening].Text is "SUM(" or "AVERAGE(" or "MIN(" or "MAX(" or "COUNT(" or "COUNTA(" or "COUNTBLANK(" or "PRODUCT(" or "SUMSQ("
             or "ROWS(" or "COLUMNS(" or "COUNTIF(" or "SUMIF(" or "MATCH(" or "VLOOKUP(" or "HLOOKUP(");
-        if (validationScalar && !reducesArea && (first.Shape != 0 || last.Shape != 0 || first.Column != last.Column || first.Row != last.Row))
+    }
+
+    private bool SupportedValidationRange(ReferenceEnd first, ReferenceEnd last)
+    {
+        if (validationScalar && !ReducesArea() && (first.Shape != 0 || last.Shape != 0 || first.Column != last.Column || first.Row != last.Row))
         { context.Unsupported("A bracketed comparison operand must identify one cell; area operands require a qualified scalar expression."); return false; }
         if (!string.Equals(first.Sheet, last.Sheet, StringComparison.OrdinalIgnoreCase))
         { context.Unsupported("A validation reference spanning worksheets is outside the implemented profile; this rule is omitted."); return false; }

@@ -38,8 +38,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell)
     {
         List<Dictionary<string, FormulaScalar>> bindings = [];
-        if (References.Count == 0) { throw new FormatException("The calculation lost its data references."); }
         if (node is not Call { Name: "SUMPRODUCT", Arguments.Length: 1 } product) { return Evaluate(node, 0, 0); }
+        if (References.Count == 0) { throw new FormatException("The calculation lost its data references."); }
         var first = References[0];
         var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
         if (References.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
@@ -55,6 +55,33 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
         }
         return FormulaScalar.Numeric(sum);
+
+        FormulaScalar? CollectNumbers(IEnumerable<Node> arguments, int row, int column, List<double> numbers)
+        {
+            foreach (var item in arguments)
+            {
+                if (item is Reference area)
+                {
+                    for (var y = 0; y <= area.Bounds.Bottom - area.Bounds.Top; y++)
+                    {
+                        for (var x = 0; x <= area.Bounds.Right - area.Bounds.Left; x++)
+                        {
+                            var scalar = cell(area.Bounds, y, x);
+                            if (scalar.Error is not null) { return scalar; }
+                            if (scalar.Number is { } number) { numbers.Add(number); }
+                        }
+                    }
+                }
+                else
+                {
+                    var scalar = Evaluate(item, row, column);
+                    if (scalar.Error is not null) { return scalar; }
+                    if (!Number(scalar, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                    numbers.Add(number);
+                }
+            }
+            return null;
+        }
 
         FormulaScalar Evaluate(Node value, int row, int column)
         {
@@ -130,31 +157,25 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (operandValue.Error is not null) { return operandValue; }
                 return Number(operandValue, out var serial) ? NativeCalendarValues.Part(serial, call.Name, date1904) : FormulaScalar.Failure("#VALUE!");
             }
+            if (call.Name is "SMALL" or "LARGE")
+            {
+                if (call.Arguments.Length != 2) { throw new FormatException("An order statistic requires data and one rank."); }
+                var rank = Evaluate(call.Arguments[1], row, column);
+                if (rank.Error is not null) { return rank; }
+                if (!Number(rank, out var k)) { return FormulaScalar.Failure("#VALUE!"); }
+                List<double> numbers = [];
+                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers) is { } error) { return error; }
+                // Native bounds precede fractional rank rounding; the source compiler must
+                // make the source rounding explicit before this call is reached.
+                if (k < 1 || k > numbers.Count) { return FormulaScalar.Failure("#NUM!"); }
+                numbers.Sort();
+                var index = call.Name == "SMALL" ? (int)Math.Floor(k) - 1 : numbers.Count - (int)Math.Ceiling(k);
+                return FormulaScalar.Numeric(numbers[index]);
+            }
             if (call.Name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP")
             {
                 List<double> numbers = [];
-                foreach (var item in call.Arguments)
-                {
-                    if (item is Reference area)
-                    {
-                        for (var y = 0; y <= area.Bounds.Bottom - area.Bounds.Top; y++)
-                        {
-                            for (var x = 0; x <= area.Bounds.Right - area.Bounds.Left; x++)
-                            {
-                                var scalar = cell(area.Bounds, y, x);
-                                if (scalar.Error is not null) { return scalar; }
-                                if (scalar.Number is { } number) { numbers.Add(number); }
-                            }
-                        }
-                    }
-                    else
-                    {
-                        var scalar = Evaluate(item, row, column);
-                        if (scalar.Error is not null) { return scalar; }
-                        if (!Number(scalar, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
-                        numbers.Add(number);
-                    }
-                }
+                if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
                 if (call.Name != "MEDIAN")
                 {
                     var divisor = numbers.Count - (call.Name is "STDEV" or "VAR" ? 1 : 0);
@@ -303,6 +324,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     return found < 0 ? FormulaScalar.Failure("#VALUE!") : FormulaScalar.Numeric(found + 1);
                 }
                 return FormulaScalar.Failure("#VALUE!");
+            }
+            if (call.Name == "ROUNDUP")
+            {
+                if (call.Arguments.Length != 2) { throw new FormatException("A qualified ROUNDUP requires two arguments."); }
+                var operand = Evaluate(call.Arguments[0], row, column); var digits = Evaluate(call.Arguments[1], row, column);
+                if (operand.Error is not null) { return operand; } if (digits.Error is not null) { return digits; }
+                if (!Number(operand, out var number) || !Number(digits, out var places)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (places != 0) { throw new FormatException("The fixture reader qualifies ROUNDUP only to an integer."); }
+                return FormulaScalar.Numeric(number < 0 ? Math.Floor(number) : Math.Ceiling(number));
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             var argument = Evaluate(call.Arguments[0], row, column);

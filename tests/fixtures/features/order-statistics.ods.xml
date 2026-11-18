@@ -1,0 +1,556 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" office:version="1.4" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Order">
+        <table:table-column table:number-columns-repeated="10" />
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="first">
+            <text:p>first</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B1:.F1];[.H1])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B1:.F1];[.H1])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="last">
+            <text:p>last</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B2:.F2];[.H2])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B2:.F2];[.H2])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fraction down">
+            <text:p>fraction down</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B3:.F3];[.H3])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B3:.F3];[.H3])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fraction up">
+            <text:p>fraction up</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2.1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B4:.F4];[.H4])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B4:.F4];[.H4])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="lower boundary">
+            <text:p>lower boundary</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="0.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B5:.F5];[.H5])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B5:.F5];[.H5])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="upper boundary">
+            <text:p>upper boundary</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="5.1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B6:.F6];[.H6])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B6:.F6];[.H6])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zero">
+            <text:p>zero</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B7:.F7];[.H7])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B7:.F7];[.H7])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="negative">
+            <text:p>negative</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="-1.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B8:.F8];[.H8])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B8:.F8];[.H8])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="too large">
+            <text:p>too large</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1e100" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B9:.F9];[.H9])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B9:.F9];[.H9])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="numeric text">
+            <text:p>numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="2.1">
+            <text:p>2.1</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B10:.F10];[.H10])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B10:.F10];[.H10])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="logical true">
+            <text:p>logical true</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B11:.F11];[.H11])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B11:.F11];[.H11])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="logical false">
+            <text:p>logical false</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B12:.F12];[.H12])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B12:.F12];[.H12])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="blank rank">
+            <text:p>blank rank</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B13:.F13];[.H13])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B13:.F13];[.H13])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="bad rank">
+            <text:p>bad rank</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="bad">
+            <text:p>bad</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B14:.F14];[.H14])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B14:.F14];[.H14])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="empty rank">
+            <text:p>empty rank</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="">
+            <text:p />
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B15:.F15];[.H15])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B15:.F15];[.H15])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="rank error">
+            <text:p>rank error</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="9" />
+          <table:table-cell />
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B16:.F16];[.H16])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B16:.F16];[.H16])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mixed reference types">
+            <text:p>mixed reference types</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="8" />
+          <table:table-cell office:value-type="string" office:string-value="100">
+            <text:p>100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="-2" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B17:.F17];[.H17])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B17:.F17];[.H17])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="no numeric data">
+            <text:p>no numeric data</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="100">
+            <text:p>100</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B18:.F18];[.H18])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B18:.F18];[.H18])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="duplicates">
+            <text:p>duplicates</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-4" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="8" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B19:.F19];[.H19])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B19:.F19];[.H19])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="identical">
+            <text:p>identical</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B20:.F20];[.H20])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B20:.F20];[.H20])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="large finite">
+            <text:p>large finite</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-1e+308" />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="1e+308" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B21:.F21];[.H21])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B21:.F21];[.H21])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="tiny">
+            <text:p>tiny</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="5e-324" />
+          <table:table-cell office:value-type="float" office:value="1e-323" />
+          <table:table-cell office:value-type="float" office:value="2.2250738585072014e-308" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B22:.F22];[.H22])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B22:.F22];[.H22])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #N/A">
+            <text:p>data error #N/A</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#N/A" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B23:.F23];[.H23])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B23:.F23];[.H23])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #DIV/0!">
+            <text:p>data error #DIV/0!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#DIV/0!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B24:.F24];[.H24])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B24:.F24];[.H24])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #VALUE!">
+            <text:p>data error #VALUE!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#VALUE!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B25:.F25];[.H25])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B25:.F25];[.H25])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #REF!">
+            <text:p>data error #REF!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#REF!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B26:.F26];[.H26])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B26:.F26];[.H26])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #NUM!">
+            <text:p>data error #NUM!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#NUM!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B27:.F27];[.H27])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B27:.F27];[.H27])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #NAME?">
+            <text:p>data error #NAME?</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#NAME?" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B28:.F28];[.H28])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B28:.F28];[.H28])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="data error #NULL!">
+            <text:p>data error #NULL!</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="error" office:string-value="#NULL!" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="5" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B29:.F29];[.H29])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B29:.F29];[.H29])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="direct number">
+            <text:p>direct number</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL(7;[.H30])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE(7;[.H30])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="direct true">
+            <text:p>direct true</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL(TRUE();[.H31])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE(TRUE();[.H31])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="direct false">
+            <text:p>direct false</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL(FALSE();[.H32])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE(FALSE();[.H32])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="direct numeric text">
+            <text:p>direct numeric text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="7">
+            <text:p>7</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL(&quot;7&quot;;[.H33])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE(&quot;7&quot;;[.H33])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="direct bad text">
+            <text:p>direct bad text</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="string" office:string-value="bad">
+            <text:p>bad</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL(&quot;bad&quot;;[.H34])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE(&quot;bad&quot;;[.H34])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="direct blank">
+            <text:p>direct blank</text:p>
+          </table:table-cell>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B35];[.H35])" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B35];[.H35])" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="constant expression">
+            <text:p>constant expression</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="7" />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1.9" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL(7;1.9)" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE(7;1.9)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="nested scalar rank">
+            <text:p>nested scalar rank</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="4" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="1.1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=SMALL([.B37:.F37];ABS([.H37])+1)" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=LARGE([.B37:.F37];ABS([.H37])+1)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="grouped and scaled">
+            <text:p>grouped and scaled</text:p>
+          </table:table-cell>
+          <table:table-cell office:value-type="float" office:value="-8" />
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="float" office:value="4" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell office:value-type="float" office:value="16" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="2.1" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=((SMALL([.B38:.F38];[.H38])))*2" />
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=((LARGE([.B38:.F38];[.H38])))*2" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

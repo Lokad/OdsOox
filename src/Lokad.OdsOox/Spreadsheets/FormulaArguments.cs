@@ -133,9 +133,20 @@ internal sealed partial class OpenFormula
         if (token.After) { output.Append(')'); }
     }
 
-    private string CompileSequenceAggregate(MappedCall call)
+    private string CompileAggregate(MappedCall call)
     {
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (IsOrderStatistic(call.Name))
+        {
+            if (call.Arguments.Count != 2) { Invalid(); }
+            var rank = TokenText(call.Arguments[1]);
+            // ODF rounds before checking the rank bounds. Native SMALL/LARGE can reject
+            // the original fractional value first, even when its rounded rank is valid.
+            var expression = call.Name + "(" + TokenText(call.Arguments[0]) + ","
+                + (call.Name == "SMALL" ? "INT(" + rank + ")" : "ROUNDUP(" + rank + ",0)") + ")";
+            CheckNesting(expression, call.Name);
+            return expression;
+        }
         return call.Name + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
     }
 

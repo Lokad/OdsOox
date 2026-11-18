@@ -68,7 +68,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                     {
                         "COUNTIF" or "SUMIF" => CompileCriteria(call),
                         "TIME" => CompileTime(call),
-                        _ when IsSequenceAggregate(call.Name) => CompileSequenceAggregate(call),
+                        _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "DATE" => CompileDate(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -110,7 +110,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 {
                     op += source[position++];
                 }
-                if (c == '~') { frames[^1] = frames[^1] with { Union = true }; op = ","; }
+                if (c == '~')
+                {
+                    if (InOrderStatisticRank() && !ReducesArea()) { return Unsupported("Order-statistic ranks require scalar values; explicit unions have no qualified mapping."); }
+                    frames[^1] = frames[^1] with { Union = true }; op = ",";
+                }
                 if (c == '!') { op = " "; }
                 Add(op); operand = true; continue;
             }
@@ -204,10 +208,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
             if (!explicitName && sheet is null && position < source.Length && source[position] == '(')
             {
                 var function = identifier.ToUpperInvariant();
-                if (!FunctionNames.Contains(function) && !IsSequenceAggregate(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                if (!FunctionNames.Contains(function) && !IsAggregate(function)) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || IsSequenceAggregate(function) || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
+                var call = matching || IsAggregate(function) || function is "TIME" or "DATE" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" ? new MappedCall(function, tokens.Count) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -262,6 +266,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
         var inheritedEnd = split >= 0 && last.Value.Sheet is null
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
+        if (InOrderStatisticRank() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
+            || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
+            || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
+        { return UnsupportedReference("Order-statistic ranks require scalar values; explicit areas have no qualified mapping."); }
         if (validationRange && !SupportedValidationRange(first.Value, inheritedEnd)) { return null; }
         if (namedDefinition && (!first.Value.Absolute || !inheritedEnd.Absolute))
         { return NamedReference(first.Value, inheritedEnd, split >= 0); }
@@ -380,6 +388,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP";
+    private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
+    private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
+    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name);
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",

@@ -83,6 +83,7 @@ Names below use the suffix `.ods.xml`.
 | validation-expressions | Composed bounds, scoped/global names, caller axes, repeated bindings, quoted delimiters and duration arithmetic; separate `validation-expressions-expectations.json` |
 | median | Odd/even aggregates, reference/scalar coercion, errors, composition, extreme values, stale caches and independent edits; separate `median-expectations.json` |
 | dispersion | Sample/population standard deviation and variance share operand rows; independent exact-math expectations, edits and stale caches in `dispersion-expectations.json` |
+| order-statistics | SMALL/LARGE rank rounding, coercion, errors and live data/rank edits; caches and calculations checked separately in `order-statistics-expectations.json` |
 | list-validation | Exact literal choices, independent helpers, unresolved identities and original cells/names |
 | relative-names | Authored offsets, caller sheets, scopes, aliases, whole axes and grid-edge errors |
 | validation-sources | Live areas/name dependencies, relative callers, base-sheet lookup and original caches |

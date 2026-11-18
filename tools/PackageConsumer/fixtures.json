@@ -1228,5 +1228,15 @@
       "header",
       "header-shadows"
     ]
+  },
+  {
+    "name": "order-statistics",
+    "family": "ods",
+    "source": "tests/fixtures/features/order-statistics.ods.xml",
+    "expectations": "tests/fixtures/features/order-statistics-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
   }
 ]
