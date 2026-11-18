@@ -24,6 +24,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Binary(string Operator, Node Left, Node Right) : Node;
     private sealed record Call(string Name, Node[] Arguments) : Node;
     private sealed record Variable(string Name) : Node;
+    private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, Binding? Parent);
     private int position;
     private int depth;
     public List<Area> References { get; } = [];
@@ -37,24 +38,57 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
     public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell)
     {
-        List<Dictionary<string, FormulaScalar>> bindings = [];
-        if (node is not Call { Name: "SUMPRODUCT", Arguments.Length: 1 } product) { return Evaluate(node, 0, 0); }
-        if (References.Count == 0) { throw new FormatException("The calculation lost its data references."); }
-        var first = References[0];
-        var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
-        if (References.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
-        { return FormulaScalar.Failure("#VALUE!"); }
-        double sum = 0;
-        for (var row = 0; row < rows; row++)
+        Binding? bindings = null;
+        return Evaluate(node, 0, 0);
+
+        FormulaScalar AggregateArray(Node expression, bool average)
         {
-            for (var column = 0; column < columns; column++)
+            var areas = BoundAreas(expression).ToArray();
+            if (areas.Length == 0) { throw new FormatException("The array calculation lost its data references."); }
+            var first = areas[0];
+            var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
+            if (areas.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
+            { return FormulaScalar.Failure("#VALUE!"); }
+            double sum = 0; List<double> numbers = [];
+            for (var row = 0; row < rows; row++)
             {
-                var value = Evaluate(product.Arguments[0], row, column);
-                if (value.Error is not null) { return value; }
-                if (value.Number is { } number) { sum += number; }
+                for (var column = 0; column < columns; column++)
+                {
+                    var value = Evaluate(expression, row, column);
+                    if (value.Error is not null) { return value; }
+                    if (value.Number is { } number)
+                    { if (average) { numbers.Add(number); } else { sum += number; } }
+                }
+            }
+            if (!average) { return FormulaScalar.Numeric(sum); }
+            if (numbers.Count == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+            var scale = numbers.Max(Math.Abs);
+            return FormulaScalar.Numeric(scale == 0 ? 0 : numbers.Sum(number => number / scale) / numbers.Count * scale);
+        }
+
+        Binding Resolve(string name)
+        {
+            for (var bound = bindings; bound is not null; bound = bound.Parent)
+            { if (bound.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) { return bound; } }
+            throw new FormatException("An identifier is not bound by the native LET expression.");
+        }
+
+        IEnumerable<Area> BoundAreas(Node expression)
+        {
+            if (expression is Variable variable) { foreach (var area in Resolve(variable.Name).References) { yield return area; } }
+            else if (expression is Reference reference) { yield return reference.Bounds; }
+            else if (expression is Binary binary)
+            {
+                foreach (var area in BoundAreas(binary.Left)) { yield return area; }
+                foreach (var area in BoundAreas(binary.Right)) { yield return area; }
+            }
+            else if (expression is Call call)
+            {
+                if (call.Name == "_XLFN.LET")
+                { foreach (var area in Areas(call)) { yield return area; } }
+                else { foreach (var argument in call.Arguments) { foreach (var area in BoundAreas(argument)) { yield return area; } } }
             }
         }
-        return FormulaScalar.Numeric(sum);
 
         FormulaScalar? CollectNumbers(IEnumerable<Node> arguments, int row, int column, List<double> numbers)
         {
@@ -87,11 +121,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             if (value is Constant constant) { return constant.Value; }
             if (value is Variable variable)
-            {
-                for (var index = bindings.Count - 1; index >= 0; index--)
-                { if (bindings[index].TryGetValue(variable.Name, out var bound)) { return bound; } }
-                throw new FormatException("An identifier is not bound by the native LET expression.");
-            }
+            { return Resolve(variable.Name).Evaluate(row, column); }
             if (value is Reference reference) { return cell(reference.Bounds, row, column); }
             if (value is Binary binary)
             {
@@ -110,23 +140,34 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name is "SUMPRODUCT" or "AVERAGE" && call.Arguments.Length == 1)
+            { return AggregateArray(call.Arguments[0], call.Name == "AVERAGE"); }
             if (call.Name is "TRUE" or "FALSE" && call.Arguments.Length == 0)
             { return FormulaScalar.Boolean(call.Name == "TRUE"); }
             if (call.Name == "_XLFN.LET")
             {
                 if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
-                Dictionary<string, FormulaScalar> scope = new(StringComparer.OrdinalIgnoreCase); bindings.Add(scope);
+                var caller = bindings; HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
                 try
                 {
                     for (var index = 0; index < call.Arguments.Length - 1; index += 2)
                     {
                         if (call.Arguments[index] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
-                        var bound = Evaluate(call.Arguments[index + 1], row, column);
-                        if (!scope.TryAdd(parameter.Name, bound)) { throw new FormatException("A LET parameter is duplicated."); }
+                        var expression = call.Arguments[index + 1]; var areas = BoundAreas(expression).ToArray();
+                        var environment = bindings;
+                        Dictionary<(int Row, int Column), FormulaScalar> values = [];
+                        if (!names.Add(parameter.Name)) { throw new FormatException("A LET parameter is duplicated."); }
+                        bindings = new Binding(parameter.Name, (r, c) =>
+                        {
+                            if (values.TryGetValue((r, c), out var cached)) { return cached; }
+                            var saved = bindings; bindings = environment;
+                            try { var result = Evaluate(expression, r, c); values.Add((r, c), result); return result; }
+                            finally { bindings = saved; }
+                        }, areas, environment);
                     }
                     return Evaluate(call.Arguments[^1], row, column);
                 }
-                finally { bindings.RemoveAt(bindings.Count - 1); }
+                finally { bindings = caller; }
             }
             if (call.Name == "DATE" && call.Arguments.Length == 3)
             {
@@ -283,7 +324,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var condition = Evaluate(call.Arguments[0], row, column);
                 if (condition.Error is not null) { return condition; }
                 if (!Number(condition, out var flag)) { return FormulaScalar.Failure("#VALUE!"); }
-                return Evaluate(call.Arguments[flag == 0 ? 2 : 1], row, column);
+                var selected = Evaluate(call.Arguments[flag == 0 ? 2 : 1], row, column);
+                return selected.Blank ? FormulaScalar.Numeric(0) : selected;
             }
             if (call.Name == "IFERROR" && call.Arguments.Length == 2)
             {

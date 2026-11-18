@@ -17,6 +17,8 @@ public sealed class CustomValidationTests
     [InlineData("IF([.A1]=\"a;b)\";TRUE();FALSE())")]
     [InlineData("COUNTIFS([$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
     [InlineData("SUMIFS([$Entry.$C$1:$Entry.$C$3];[$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
+    [InlineData("AVERAGEIF([$Entry.$A$1:$Entry.$A$3];1;[$Entry.$C$1:$Entry.$C$3])>0")]
+    [InlineData("AVERAGEIFS([$Entry.$C$1:$Entry.$C$3];[$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
     public async Task ScalarPredicatesUseTheSharedCompilerWithoutChangingExistingValues(string expression)
     {
         using var input = Source("is-true-formula(" + expression + ")");
@@ -57,6 +59,8 @@ public sealed class CustomValidationTests
     [InlineData("UNSUPPORTED([.A1])")]
     [InlineData("COUNTIFS([.A1:.A3];1;[.B1:.B3];\"red\")>0")]
     [InlineData("SUMIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];\"red\")>0")]
+    [InlineData("AVERAGEIF([.A1:.A3];1)>0")]
+    [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.A3];1)>0")]
     public async Task UnsupportedScalarContextsKeepStrictFailureAndLossyBindingOmission(string expression)
     {
         foreach (var policy in Policies)

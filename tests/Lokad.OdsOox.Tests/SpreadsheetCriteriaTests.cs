@@ -104,6 +104,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS([.A:.A];1;[.B:.B];1)")]
     [InlineData("SUMIFS([.1:.1];[.2:.2];1)")]
     [InlineData("SMALL([.C1:.C3];COUNTIFS([.A1:.A3];1;[.B1:.B3];1))")]
+    [InlineData("AVERAGEIF(([.A1:.A3]);(+1))")]
+    [InlineData("IF(TRUE();AVERAGEIF([.A1:.A3];\">0\";[.B1]);0)")]
+    [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];TRUE())")]
+    [InlineData("SMALL([.C1:.C3];AVERAGEIF([.A1:.A3];1))")]
     public async Task CriteriaFunctionsComposeWithExistingFormulaTokens(string source)
     {
         using var input = Input(source);
@@ -128,6 +132,15 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("SUMIFS([.A1];[.B1];1;[.C1])")]
     [InlineData("SUMIFS(;[.B1];1)")]
     [InlineData("SUMIFS([.A1];[.B1];)")]
+    [InlineData("AVERAGEIF()")]
+    [InlineData("AVERAGEIF([.A1])")]
+    [InlineData("AVERAGEIF([.A1];1;[.B1];[.C1])")]
+    [InlineData("AVERAGEIF([.A1];1;)")]
+    [InlineData("AVERAGEIFS()")]
+    [InlineData("AVERAGEIFS([.A1];[.B1])")]
+    [InlineData("AVERAGEIFS([.A1];[.B1];1;[.C1])")]
+    [InlineData("AVERAGEIFS(;[.B1];1)")]
+    [InlineData("AVERAGEIFS([.A1];[.B1];)")]
     public async Task MissingOrExtraArgumentsAreInvalidInBothPolicies(string source)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -157,6 +170,15 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS([.A1:.A3];1;Amounts;1)")]
     [InlineData("SUMIFS(Amounts;[.A1:.A3];1)")]
     [InlineData("COUNTIFS([$First.$A$1:$Last.$A$3];1)")]
+    [InlineData("AVERAGEIF([.A1:.A3];[.B1])")]
+    [InlineData("AVERAGEIF([.A1:.A3];\"a.*\")")]
+    [InlineData("AVERAGEIF([.A1:.A3];1;[.B1]~[.B3])")]
+    [InlineData("AVERAGEIF(Amounts;1)")]
+    [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];[.C1])")]
+    [InlineData("AVERAGEIFS([.C1];[.A1:.A3];1)")]
+    [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.C1];1)")]
+    [InlineData("AVERAGEIFS(Amounts;[.A1:.A3];1)")]
+    [InlineData("AVERAGEIFS([.C1:.C3];[$First.$A$1:$Last.$A$3];1)")]
     public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
@@ -181,6 +203,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("COUNTIFS([.A1];1;[.B1];1)", 61)]
     [InlineData("COUNTIFS([.A1];\"\";[.B1];\"\")", 62)]
     [InlineData("SUMIFS([.C1];[.A1];1;[.B1];1)", 60)]
+    [InlineData("AVERAGEIF([.A1];1)", 59)]
+    [InlineData("AVERAGEIFS([.C1];[.A1];1;[.B1];1)", 59)]
     public async Task ExpandedNativeNestingHonorsTheExcelBound(string source, int wrappers)
     {
         var prefix = string.Concat(Enumerable.Repeat("SUM(", wrappers));
@@ -202,9 +226,11 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("SUMIFS", 127, true)]
     [InlineData("COUNTIFS", 128, false)]
     [InlineData("SUMIFS", 128, false)]
+    [InlineData("AVERAGEIFS", 127, true)]
+    [InlineData("AVERAGEIFS", 128, false)]
     public async Task MultipleCriteriaShareTheNativeArgumentBound(string function, int pairs, bool supported)
     {
-        var source = function + "(" + (function == "SUMIFS" ? "[.C1];" : "")
+        var source = function + "(" + (function != "COUNTIFS" ? "[.C1];" : "")
             + string.Join(";", Enumerable.Repeat("[.A1];\"\"", pairs)) + ")";
         if (!supported) { await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput); return; }
         using var input = Input(source); using var output = await SpreadsheetFormulaTests.Convert(input);
@@ -214,9 +240,10 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [Theory]
     [InlineData("COUNTIFS")]
     [InlineData("SUMIFS")]
+    [InlineData("AVERAGEIFS")]
     public async Task MultipleCriteriaHonorGeneratedLengthEvenWithinTheArgumentBound(string function)
     {
-        var source = function + "(" + (function == "SUMIFS" ? "[.C1];" : "")
+        var source = function + "(" + (function != "COUNTIFS" ? "[.C1];" : "")
             + string.Join(";", Enumerable.Repeat("[.$XFD$1048575];1", 127)) + ")";
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedInput);
     }
@@ -239,6 +266,29 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             Assert.Equal("array", (string?)formula.Attribute("t")); Assert.Equal((string?)cell.Attribute("r"), (string?)formula.Attribute("ref"));
             Assert.Equal("999", cell.Element(S + "v")?.Value);
         }
+    }
+
+    [Theory]
+    [InlineData("AVERAGEIF([$Means.$A$1:$Means.$A$2];1;[$Means.$B$1:$Means.$B$2])")]
+    [InlineData("AVERAGEIFS([$Means.$B$1:$Means.$B$2];[$Means.$A$1:$Means.$A$2];1)")]
+    public async Task ConditionalAveragesUseTheSharedDefinedNameAndRepeatedCellPath(string expression)
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Means">
+            <table:table-row><table:table-cell office:value-type="float" office:value="1"/><table:table-cell office:value-type="float" office:value="10"/>
+            <table:table-cell table:number-columns-repeated="2" table:formula="of:=Measure" office:value-type="float" office:value="999"/></table:table-row>
+            <table:table-row><table:table-cell office:value-type="float" office:value="1"/><table:table-cell office:value-type="float" office:value="30"/>
+            <table:table-cell table:number-columns-repeated="2" table:formula="of:=Measure" office:value-type="float" office:value="999"/></table:table-row>
+            </table:table><table:named-expressions><table:named-expression table:name="Measure" table:expression="of:=
+            """ + System.Security.SecurityElement.Escape(expression) + "\"/></table:named-expressions>");
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+            Assert.StartsWith("_xlfn.LET(", name.Value, StringComparison.Ordinal);
+            var cells = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").Where(c => c.Element(S + "f") is not null).ToArray();
+            Assert.Equal(4, cells.Length);
+            Assert.All(cells, c => { Assert.Equal("Measure", c.Element(S + "f")?.Value); Assert.Equal("999", c.Element(S + "v")?.Value); });
+        });
     }
 
     [Fact]

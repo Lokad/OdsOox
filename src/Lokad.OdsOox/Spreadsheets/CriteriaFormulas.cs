@@ -6,7 +6,7 @@ internal sealed partial class OpenFormula
 {
     private string? CompileCriteria(MappedCall call)
     {
-        if (call.Name is "COUNTIFS" or "SUMIFS") { return CompileMultipleCriteria(call); }
+        if (call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") { return CompileMultipleCriteria(call); }
         if (call.Arguments.Count is < 2 or > 3 || call.Name == "COUNTIF" && call.Arguments.Count != 2) { Invalid(); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         var source = StaticArea(call.Arguments[0]);
@@ -17,20 +17,16 @@ internal sealed partial class OpenFormula
         {
             var destination = StaticArea(call.Arguments[2]);
             if (destination is null) { return null; }
-            (reference, sum) = AlignSumArea(bounds, destination.Value.Area);
+            (reference, sum) = AlignCriteriaAreas(bounds, destination.Value.Area);
         }
         var predicate = CriteriaPredicate(call.Arguments[1], reference, out var predicateDepth);
         if (predicate is null) { return null; }
-        var depth = call.Name == "COUNTIF" ? predicateDepth + 1 : Math.Max(4, predicateDepth + 2);
-        if (functions + depth > 64) { Limit("A translated criteria formula exceeds the XLSX 64-function nesting bound."); }
-        arrayFormula = true;
-        return call.Name == "COUNTIF" ? "SUMPRODUCT(" + predicate + ")"
-            : "SUMPRODUCT(IF(" + predicate + ",IF(ISTEXT(" + sum + "),0," + sum + "*1),0))";
+        return CompileCriteriaResult(call.Name, predicate, sum, predicateDepth);
     }
 
     private string? CompileMultipleCriteria(MappedCall call)
     {
-        var sum = call.Name == "SUMIFS"; var first = sum ? 1 : 0;
+        var first = call.Name == "COUNTIFS" ? 0 : 1;
         if (call.Arguments.Count < first + 2 || (call.Arguments.Count - first) % 2 != 0
             || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         var basis = StaticArea(call.Arguments[0]);
@@ -49,12 +45,28 @@ internal sealed partial class OpenFormula
             if (predicate is null) { return null; }
             predicates.Add(predicate); nesting = Math.Max(nesting, depth);
         }
-        var generatedDepth = sum ? Math.Max(4, nesting + 2) : nesting + 1;
-        if (functions + generatedDepth > 64) { Limit("A translated criteria formula exceeds the XLSX 64-function nesting bound."); }
         var mask = string.Join("*", predicates.Select(predicate => "(" + predicate + ")"));
+        return CompileCriteriaResult(call.Name, mask, basis.Value.Text, nesting);
+    }
+
+    private string CompileCriteriaResult(string function, string predicate, string values, int nesting)
+    {
+        var count = function is "COUNTIF" or "COUNTIFS";
+        var average = function is "AVERAGEIF" or "AVERAGEIFS";
+        var depth = count ? nesting + 1 : average ? Math.Max(5, nesting + 1) : Math.Max(4, nesting + 2);
+        if (functions + depth > 64) { Limit("A translated criteria formula exceeds the XLSX 64-function nesting bound."); }
         arrayFormula = true;
-        return sum ? "SUMPRODUCT(IF(" + mask + ",IF(ISTEXT(" + basis.Value.Text + "),0," + basis.Value.Text + "*1),0))"
-            : "SUMPRODUCT(" + mask + ")";
+        if (count) { return "SUMPRODUCT(" + predicate + ")"; }
+        if (average)
+        {
+            // Explicit counts avoid consumers counting FALSE exclusions as zero.
+            // LET evaluates the shared matching mask once.
+            const string mask = "_xlpm.OdsOox.Criteria.mask";
+            return "_xlfn.LET(" + mask + "," + predicate + ",SUMPRODUCT(IF(" + mask + ",IF(ISTEXT(" + values
+                + ")+ISLOGICAL(" + values + "),0," + values + "*1),0))/SUMPRODUCT(" + mask + "*ISNUMBER(" + values
+                + ")*NOT(ISLOGICAL(" + values + "))))";
+        }
+        return "SUMPRODUCT(IF(" + predicate + ",IF(ISTEXT(" + values + "),0," + values + "*1),0))";
     }
 
     private string? CriteriaPredicate((int Start, int End) argument, string range, out int nesting)
@@ -99,7 +111,7 @@ internal sealed partial class OpenFormula
         string Numeric(string value, string comparison) => NumericPredicate(range, value, comparison);
     }
 
-    private (string Range, string Sum) AlignSumArea(FormulaArea criteria, FormulaArea sums)
+    private (string Range, string Values) AlignCriteriaAreas(FormulaArea criteria, FormulaArea sums)
     {
         var source = CriteriaBounds(criteria);
         var destination = CriteriaBounds(sums);

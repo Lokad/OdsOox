@@ -1,0 +1,1981 @@
+{
+  "license": "MIT; original project-authored typed averages. Selected cells and exact binary64 Fraction means are independent of native formulas; saved caches are deliberately stale.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Means",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "1"
+        },
+        "B1": {
+          "type": "string",
+          "value": "red"
+        },
+        "C1": {
+          "type": "number",
+          "value": "10"
+        },
+        "D1": {
+          "type": "number",
+          "value": "999"
+        },
+        "E1": {
+          "type": "number",
+          "value": "999"
+        },
+        "A2": {
+          "type": "number",
+          "value": "2"
+        },
+        "B2": {
+          "type": "string",
+          "value": "RED"
+        },
+        "C2": {
+          "type": "number",
+          "value": "20"
+        },
+        "D2": {
+          "type": "number",
+          "value": "999"
+        },
+        "E2": {
+          "type": "number",
+          "value": "999"
+        },
+        "A3": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "B3": {
+          "type": "string",
+          "value": "blue"
+        },
+        "C3": {
+          "type": "number",
+          "value": "30"
+        },
+        "D3": {
+          "type": "number",
+          "value": "999"
+        },
+        "E3": {
+          "type": "number",
+          "value": "999"
+        },
+        "A4": {
+          "type": "string",
+          "value": "1"
+        },
+        "B4": {
+          "type": "string",
+          "value": "red"
+        },
+        "C4": {
+          "type": "string",
+          "value": "100"
+        },
+        "D4": {
+          "type": "number",
+          "value": "999"
+        },
+        "E4": {
+          "type": "number",
+          "value": "999"
+        },
+        "A5": {
+          "type": "blank",
+          "value": ""
+        },
+        "B5": {
+          "type": "blank",
+          "value": ""
+        },
+        "C5": {
+          "type": "number",
+          "value": "50"
+        },
+        "D5": {
+          "type": "number",
+          "value": "999"
+        },
+        "E5": {
+          "type": "number",
+          "value": "999"
+        },
+        "A6": {
+          "type": "number",
+          "value": "0"
+        },
+        "B6": {
+          "type": "string",
+          "value": "blue"
+        },
+        "C6": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "D6": {
+          "type": "number",
+          "value": "999"
+        },
+        "E6": {
+          "type": "number",
+          "value": "999"
+        },
+        "A7": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "B7": {
+          "type": "string",
+          "value": "red"
+        },
+        "C7": {
+          "type": "missing-cache",
+          "value": "",
+          "formula": "NA()"
+        },
+        "D7": {
+          "type": "number",
+          "value": "999"
+        },
+        "E7": {
+          "type": "number",
+          "value": "999"
+        },
+        "A8": {
+          "type": "string",
+          "value": "Apple"
+        },
+        "B8": {
+          "type": "string",
+          "value": "RED"
+        },
+        "C8": {
+          "type": "number",
+          "value": "-5"
+        },
+        "D8": {
+          "type": "number",
+          "value": "999"
+        },
+        "E8": {
+          "type": "number",
+          "value": "999"
+        },
+        "A9": {
+          "type": "number",
+          "value": "3"
+        },
+        "B9": {
+          "type": "string",
+          "value": "red"
+        },
+        "C9": {
+          "type": "blank",
+          "value": ""
+        },
+        "D9": {
+          "type": "number",
+          "value": "999"
+        },
+        "E9": {
+          "type": "number",
+          "value": "999"
+        },
+        "A10": {
+          "type": "number",
+          "value": "3"
+        },
+        "B10": {
+          "type": "string",
+          "value": "blue"
+        },
+        "C10": {
+          "type": "string",
+          "value": ""
+        },
+        "D10": {
+          "type": "number",
+          "value": "999"
+        },
+        "E10": {
+          "type": "number",
+          "value": "999"
+        },
+        "A11": {
+          "type": "number",
+          "value": "3"
+        },
+        "B11": {
+          "type": "string",
+          "value": "green"
+        },
+        "C11": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "D11": {
+          "type": "number",
+          "value": "999"
+        },
+        "E11": {
+          "type": "number",
+          "value": "999"
+        },
+        "A12": {
+          "type": "number",
+          "value": "3"
+        },
+        "B12": {
+          "type": "string",
+          "value": "red"
+        },
+        "C12": {
+          "type": "number",
+          "value": "0"
+        },
+        "D12": {
+          "type": "number",
+          "value": "999"
+        },
+        "E12": {
+          "type": "number",
+          "value": "999"
+        },
+        "A13": {
+          "type": "number",
+          "value": "1"
+        },
+        "B13": {
+          "type": "number",
+          "value": "0"
+        },
+        "C13": {
+          "type": "number",
+          "value": "1"
+        },
+        "D13": {
+          "type": "number",
+          "value": "999"
+        },
+        "E13": {
+          "type": "number",
+          "value": "999"
+        },
+        "A14": {
+          "type": "number",
+          "value": "2"
+        },
+        "B14": {
+          "type": "blank",
+          "value": ""
+        },
+        "C14": {
+          "type": "number",
+          "value": "6"
+        },
+        "D14": {
+          "type": "number",
+          "value": "999"
+        },
+        "E14": {
+          "type": "number",
+          "value": "999"
+        },
+        "A15": {
+          "type": "blank",
+          "value": ""
+        },
+        "B15": {
+          "type": "blank",
+          "value": ""
+        },
+        "C15": {
+          "type": "blank",
+          "value": ""
+        },
+        "D15": {
+          "type": "number",
+          "value": "999"
+        },
+        "E15": {
+          "type": "number",
+          "value": "999"
+        },
+        "A16": {
+          "type": "blank",
+          "value": ""
+        },
+        "B16": {
+          "type": "blank",
+          "value": ""
+        },
+        "C16": {
+          "type": "blank",
+          "value": ""
+        },
+        "D16": {
+          "type": "number",
+          "value": "999"
+        },
+        "E16": {
+          "type": "number",
+          "value": "999"
+        },
+        "A17": {
+          "type": "blank",
+          "value": ""
+        },
+        "B17": {
+          "type": "blank",
+          "value": ""
+        },
+        "C17": {
+          "type": "blank",
+          "value": ""
+        },
+        "D17": {
+          "type": "number",
+          "value": "999"
+        },
+        "E17": {
+          "type": "number",
+          "value": "999"
+        },
+        "A18": {
+          "type": "blank",
+          "value": ""
+        },
+        "B18": {
+          "type": "blank",
+          "value": ""
+        },
+        "C18": {
+          "type": "blank",
+          "value": ""
+        },
+        "D18": {
+          "type": "number",
+          "value": "999"
+        },
+        "E18": {
+          "type": "number",
+          "value": "999"
+        }
+      }
+    },
+    "calculations": {
+      "sheet": "Means",
+      "calculations": {
+        "array": true,
+        "maxUlps": 2,
+        "data": [
+          {
+            "sheet": "Means",
+            "bounds": [
+              1,
+              1,
+              14,
+              3
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "D1",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "20.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "65.0"
+              }
+            ]
+          },
+          {
+            "cell": "E1",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "D2",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "20.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "65.0"
+              }
+            ]
+          },
+          {
+            "cell": "E2",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "30.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "20.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "30.0"
+              }
+            ]
+          },
+          {
+            "cell": "D3",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "20.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "65.0"
+              }
+            ]
+          },
+          {
+            "cell": "E3",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "100.0"
+              }
+            ]
+          },
+          {
+            "cell": "D4",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "E4",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              }
+            ]
+          },
+          {
+            "cell": "D5",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "50.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              }
+            ]
+          },
+          {
+            "cell": "E5",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "50.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              }
+            ]
+          },
+          {
+            "cell": "D6",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "20.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              }
+            ]
+          },
+          {
+            "cell": "E6",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "20.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "65.0"
+              }
+            ]
+          },
+          {
+            "cell": "D7",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "21.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "39.0"
+              }
+            ]
+          },
+          {
+            "cell": "E7",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "8.333333333333334",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "7.5"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "38.333333333333336"
+              }
+            ]
+          },
+          {
+            "cell": "D8",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "E8",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "D9",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "20.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "50.0"
+              }
+            ]
+          },
+          {
+            "cell": "E9",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "30.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "20.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "30.0"
+              }
+            ]
+          },
+          {
+            "cell": "D10",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              }
+            ]
+          },
+          {
+            "cell": "E10",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              }
+            ]
+          },
+          {
+            "cell": "D11",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "-5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "-5.0"
+              }
+            ]
+          },
+          {
+            "cell": "E11",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "-5.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "number",
+                "value": "-5.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "number",
+                "value": "-5.0"
+              }
+            ]
+          },
+          {
+            "cell": "D12",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "E12",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  3,
+                  8,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  1,
+                  8,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  1,
+                  2,
+                  8,
+                  2
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "B1",
+                    "type": "string",
+                    "value": "blue"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C1",
+                    "type": "number",
+                    "value": "100"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "D13",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  10,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  10,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": []
+          },
+          {
+            "cell": "E13",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  10,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  10,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": []
+          },
+          {
+            "cell": "D14",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  12,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3.0",
+            "probes": []
+          },
+          {
+            "cell": "E14",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  12,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3.0",
+            "probes": []
+          },
+          {
+            "cell": "D15",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  12,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              }
+            ]
+          },
+          {
+            "cell": "E15",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  12,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              }
+            ]
+          },
+          {
+            "cell": "D16",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  12,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              }
+            ]
+          },
+          {
+            "cell": "E16",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  1,
+                  12,
+                  1
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              }
+            ]
+          },
+          {
+            "cell": "D17",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  13,
+                  1,
+                  13,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  14,
+                  1,
+                  14,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "4.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C14",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "number",
+                "value": "6.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "A14",
+                    "type": "blank",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "6.0"
+              }
+            ]
+          },
+          {
+            "cell": "E17",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  13,
+                  1,
+                  13,
+                  3
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  14,
+                  1,
+                  14,
+                  3
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "4.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C14",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "number",
+                "value": "6.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "A14",
+                    "type": "blank",
+                    "value": ""
+                  }
+                ],
+                "type": "number",
+                "value": "6.0"
+              }
+            ]
+          },
+          {
+            "cell": "D18",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  2,
+                  12,
+                  2
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              }
+            ]
+          },
+          {
+            "cell": "E18",
+            "ranges": [
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  2,
+                  12,
+                  2
+                ]
+              },
+              {
+                "sheet": "Means",
+                "bounds": [
+                  9,
+                  3,
+                  12,
+                  3
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#DIV/0!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Means",
+                    "cell": "C12",
+                    "type": "number",
+                    "value": "10"
+                  }
+                ],
+                "type": "error",
+                "value": "#DIV/0!"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

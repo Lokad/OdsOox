@@ -8,7 +8,7 @@
   merges, printing/views, sheet/cell protection, PNG/JPEG/SVG pictures, notes, validation, filters,
   conditional styles and properties.
 - Compatible calculation settings retain formulas; literal and wildcard matching share the
-  criteria/lookup compiler, including COUNTIFS/SUMIFS with up to 127 criteria pairs.
+  criteria/lookup compiler, including conditional averages and up to 127 criteria pairs.
   Active wildcards require a REGEXTEST-capable consumer.
 - DATE and TIME arguments retain sibling parenthesized expressions and their live operands.
 - Spreadsheet polygons/polylines retain scalable editable paths, inherited stroke joins and caps.

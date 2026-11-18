@@ -202,7 +202,7 @@ internal sealed partial class OpenFormula
         return consumer >= 0 && (frames[consumer].Mapped is { } aggregate
             && (IsSequenceAggregate(aggregate.Name) || IsOrderStatistic(aggregate.Name) && aggregate.Arguments.Count == 0)
             || tokens[frames[consumer].Opening].Text is "SUM(" or "AVERAGE(" or "MIN(" or "MAX(" or "COUNT(" or "COUNTA(" or "COUNTBLANK(" or "PRODUCT(" or "SUMSQ("
-            or "ROWS(" or "COLUMNS(" or "COUNTIF(" or "SUMIF(" or "COUNTIFS(" or "SUMIFS(" or "MATCH(" or "VLOOKUP(" or "HLOOKUP(");
+            or "ROWS(" or "COLUMNS(" or "COUNTIF(" or "SUMIF(" or "COUNTIFS(" or "SUMIFS(" or "AVERAGEIF(" or "AVERAGEIFS(" or "MATCH(" or "VLOOKUP(" or "HLOOKUP(");
     }
 
     private bool SupportedValidationRange(ReferenceEnd first, ReferenceEnd last)

@@ -1,0 +1,136 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Means">
+        <table:table-column table:number-columns-repeated="5" />
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="string" office:string-value="red" />
+          <table:table-cell office:value-type="float" office:value="10" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];1;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];1;[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell office:value-type="string" office:string-value="RED" />
+          <table:table-cell office:value-type="float" office:value="20" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];TRUE();[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];TRUE();[.$B$1:.$B$8];&quot;blue&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="string" office:string-value="blue" />
+          <table:table-cell office:value-type="float" office:value="30" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;1&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;1&quot;;[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="1" />
+          <table:table-cell office:value-type="string" office:string-value="red" />
+          <table:table-cell office:value-type="string" office:string-value="100" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];0;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];0;[.$B$1:.$B$8];&quot;blue&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="50" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;&quot;;[.$B$1:.$B$8];&quot;&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="string" office:string-value="blue" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="true" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;&gt;0&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;&gt;0&quot;;[.$A$1:.$A$8];&quot;&lt;2&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="string" office:string-value="red" />
+          <table:table-cell table:formula="of:=NA()" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;&lt;&gt;0&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;&lt;&gt;0&quot;;[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Apple" />
+          <table:table-cell office:value-type="string" office:string-value="RED" />
+          <table:table-cell office:value-type="float" office:value="-5" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;&lt;&gt;1&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;&lt;&gt;1&quot;;[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="string" office:string-value="red" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;&gt;=1&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;&gt;=1&quot;;[.$B$1:.$B$8];&quot;&lt;&gt;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="string" office:string-value="blue" />
+          <table:table-cell office:value-type="string" office:string-value="" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;&gt;99&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;&gt;99&quot;;[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="string" office:string-value="green" />
+          <table:table-cell office:value-type="boolean" office:boolean-value="false" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];&quot;Apple&quot;;[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];&quot;Apple&quot;;[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="3" />
+          <table:table-cell office:value-type="string" office:string-value="red" />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$1:.$A$8];FALSE();[.$C$1:.$C$8])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$1:.$C$8];[.$A$1:.$A$8];FALSE();[.$B$1:.$B$8];&quot;red&quot;)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell office:value-type="float" office:value="1" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$9:.$A$10];3;[.$C$9:.$C$10])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$9:.$C$10];[.$A$9:.$A$10];3)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="2" />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="6" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$9:.$A$12];3)" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$A$9:.$A$12];[.$A$9:.$A$12];3)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$9:.$A$12];3;[.$C$9])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$9:.$C$12];[.$A$9:.$A$12];3)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$12:.$A$9];3;[.$C$12:.$C$9])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$12:.$C$9];[.$A$12:.$A$9];3)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$A$13:.$C$13];1;[.$A$14])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$A$14:.$C$14];[.$A$13:.$C$13];1)" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIF([.$B$9:.$B$12];&quot;green&quot;;[.$C$9:.$C$12])" />
+          <table:table-cell office:value-type="float" office:value="999" table:formula="of:=AVERAGEIFS([.$C$9:.$C$12];[.$B$9:.$B$12];&quot;green&quot;)" />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

@@ -236,7 +236,7 @@ Supported functions, with their existing argument order:
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Criteria/lookups | COUNTIF, SUMIF, COUNTIFS, SUMIFS, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
+| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
 | Dates/durations | DATE, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, TIME, HOUR, MINUTE, SECOND |
 
 `MEDIAN` requires at least one nonempty argument. It selects the middle number or averages the
@@ -288,12 +288,15 @@ mode 150 and extreme serials.
 
 ### Criteria and lookup formulas
 
-`COUNTIF`, `SUMIF`, `COUNTIFS` and `SUMIFS` accept explicit worksheet ranges, literal numeric/logical
-criteria, numeric comparisons, empty strings and whole-cell text equality/inequality. Numeric/text/logical types,
-blank matching and selected sum errors stay distinct in single-cell array formulas. `SUMIF` sizes
-its sum area from the top-left cell and criteria geometry, clipping at the native grid.
-`COUNTIFS`/`SUMIFS` combine up to 127 criteria pairs with AND and require identical row and
-column counts in all ranges, including the first `SUMIFS` sum range.
+Criteria functions accept explicit worksheet ranges, literal numeric/logical criteria, numeric
+comparisons, empty strings and whole-cell text equality/inequality. Numeric/text/logical types,
+blank matching and selected errors stay distinct in single-cell array formulas. `SUMIF`/`AVERAGEIF`
+size their value area from its top-left cell and criteria geometry, clipping at the native grid;
+omitting that area uses the criteria range. `COUNTIFS`, `SUMIFS` and `AVERAGEIFS` combine up to
+127 criteria pairs with AND and require identical row and column counts in every range.
+Conditional averages omit blank, text and logical average values, including empty/numeric strings;
+no selected numbers yields `#DIV/0!`. Selected errors propagate. Calc can count logical values instead.
+These averages require a `LET`-capable consumer; their matching mask is evaluated once.
 Inside defined names, including validation helpers, criteria ranges must fix their worksheet and axes.
 
 Text criteria and lookup keys share these case-insensitive, whole-cell policies:

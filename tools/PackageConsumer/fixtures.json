@@ -1280,5 +1280,15 @@
       "content",
       "calculations"
     ]
+  },
+  {
+    "name": "average-criteria",
+    "family": "ods",
+    "source": "tests/fixtures/features/average-criteria.ods.xml",
+    "expectations": "tests/fixtures/features/average-criteria-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
   }
 ]
