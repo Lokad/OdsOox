@@ -20,7 +20,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
     public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
-        | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData)) != Property.None;
+        | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -104,6 +104,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "CurrentDatabaseCommand") => Property.DatabaseCommand,
                     (Group.Configuration, "CurrentDatabaseCommandType") => Property.DatabaseCommandType,
                     (Group.Configuration, "ApplyUserData") => Property.ApplyUserData,
+                    (Group.Configuration, "RedlineProtectionKey") => Property.RedlineProtectionKey,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -123,6 +124,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     Property.DatabaseCommandType => "int",
                     Property.PrinterLayout => "string",
                     Property.Compression => "short",
+                    Property.RedlineProtectionKey => "base64Binary",
                     _ => "boolean"
                 };
                 if (reader.GetAttribute("type", Config) != type)
@@ -131,6 +133,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 if (databaseName)
                 {
                     if (await OdfSettings.HasScalarTextAsync(xml, context).ConfigureAwait(false)) { OmitDatabaseSetting(name); }
+                    continue;
+                }
+                if (property == Property.RedlineProtectionKey)
+                {
+                    if (await OdfSettings.HasBase64ScalarAsync(xml, context, "The revision protection key").ConfigureAwait(false))
+                    { context.Unsupported("RedlineProtectionKey specifies protected change tracking, which has no native mapping and is omitted."); }
                     continue;
                 }
                 using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
@@ -310,5 +318,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight,
         EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
         DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
-        ApplyUserData = 1 << 28 }
+        ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29 }
 }

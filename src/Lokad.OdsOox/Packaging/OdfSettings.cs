@@ -42,7 +42,7 @@ internal static class OdfSettings
         }
         else if (setting == PrintSetting.Setup)
         {
-            active = await HasPrinterSetupAsync(xml, context).ConfigureAwait(false);
+            active = await HasBase64ScalarAsync(xml, context, "The printer setup").ConfigureAwait(false);
         }
         else
         {
@@ -55,10 +55,9 @@ internal static class OdfSettings
         { context.Unsupported("The explicit print setting \"" + name + "\" has no native mapping and is omitted."); }
     }
 
-    private static async Task<bool> HasPrinterSetupAsync(XmlPart xml, ConversionContext context)
+    public static async Task<bool> HasBase64ScalarAsync(XmlPart xml, ConversionContext context, string description)
     {
-        // Printer data is opaque. Check the base64 syntax in place without decoding it
-        // or retaining the driver settings.
+        // Validate opaque data in place without decoding or retaining the payload.
         var quartet = new char[4];
         var length = 0;
         var present = false;
@@ -80,7 +79,7 @@ internal static class OdfSettings
         if (length != 0) { Invalid(); }
         return present;
 
-        void Invalid() => context.Invalid("The printer setup is not valid base64.");
+        void Invalid() => context.Invalid(description + " is not valid base64.");
     }
 
     public static bool IsSet(XmlReader reader, string localName, IMemoryBudget budget, ConversionContext context)

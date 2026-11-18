@@ -527,6 +527,8 @@ individually does not preserve the source change as one atomic operation. The au
 `text:track-changes` flag controls future edits, independently of existing history; its ODF default
 is true. Change marks without declarations in their enclosing text scope are ignored under ODF rules.
 Editors may add their required caret paragraph when the entire current story is empty.
+Writer's empty `RedlineProtectionKey` uses the native default of unlocked change tracking.
+A nonempty key requires loss permission.
 
 `ShowRedlineChanges` in view settings preserves markup visibility separately from recording edits.
 Hiding changes keeps their text and attribution available for later accept/reject operations;

@@ -149,7 +149,7 @@ Names below use the suffix `.odt.xml`.
 | document-comments | Point/range attribution, rich/list bodies and repeated attachments through live relationships, independently of main text; separate `document-comments-expectations.json` |
 | document-insertions | Authored attribution, inline/paragraph membership, both accepted/rejected text views and repeats through live main/settings relationships; separate `document-insertions-expectations.json` |
 | document-deletions | Inactive rich text, paragraph reconstruction, repeated bodies and attribution through live main/settings/styles relationships; separate `document-deletions-expectations.json` |
-| revision-display | Independent markup visibility, retained insertion/deletion history and current text/comments through live settings relationships; separate `revision-display-expectations.json` |
+| revision-display | Markup visibility, empty revision-protection key, insertion/deletion history and current text/comments |
 | form-protection | Form mode, unprotected section policy and stored text checked independently; separate `form-protection-expectations.json` |
 | protected-sections | Editing boundaries and protected/unprotected regions, independently of stored text; separate `protected-sections-expectations.json` |
 | collapsed-borders | Width-based visible edges across style weights, merges, repeats, resets and nesting; independent edge/text intents in `collapsed-borders-expectations.json` |
