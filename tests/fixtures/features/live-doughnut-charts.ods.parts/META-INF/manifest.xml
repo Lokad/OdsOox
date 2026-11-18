@@ -1,0 +1,8 @@
+<manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3">
+  <manifest:file-entry manifest:full-path="/" manifest:media-type="application/vnd.oasis.opendocument.spreadsheet" manifest:version="1.3" />
+  <manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml" />
+  <manifest:file-entry manifest:full-path="RegionalRings/" manifest:media-type="application/vnd.oasis.opendocument.chart" manifest:version="1.3" />
+  <manifest:file-entry manifest:full-path="RegionalRings/content.xml" manifest:media-type="text/xml" />
+  <manifest:file-entry manifest:full-path="ForecastRing/" manifest:media-type="application/vnd.oasis.opendocument.chart" manifest:version="1.3" />
+  <manifest:file-entry manifest:full-path="ForecastRing/content.xml" manifest:media-type="text/xml" />
+</manifest:manifest>

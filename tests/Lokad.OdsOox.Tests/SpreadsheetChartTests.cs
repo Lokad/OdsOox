@@ -329,6 +329,119 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
     }
 }
 
+public sealed class SpreadsheetDoughnutChartFixture() : SemanticFeatureFixture("live-doughnut-charts.ods.xml",
+    "features/live-doughnut-charts-expectations.json", ["content", "bindings", "layout"]) { }
+
+public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixture fixture) : IClassFixture<SpreadsheetDoughnutChartFixture>
+{
+    private const string Source = "live-doughnut-charts.ods.xml";
+    private const string Forecast = "ForecastRing/content.xml";
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+
+    [Theory]
+    [InlineData(false, "bindings")]
+    [InlineData(true, "layout")]
+    public Task RingBindingsAndHoleSizeAreIndependent(bool resizeHole, string changed) => fixture.WithCopyAsync((path, expected) =>
+    {
+        var part = resizeHole ? "xl/charts/chart2.xml" : "xl/charts/chart1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            if (resizeHole) { document.Descendants(C + "holeSize").Single().SetAttributeValue("val", "30"); }
+            else
+            {
+                var values = document.Descendants(C + "val").Select(series => series.Descendants(C + "f").Single()).ToArray();
+                (values[0].Value, values[1].Value) = (values[1].Value, values[0].Value);
+            }
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        foreach (var intent in new[] { "bindings", "layout", "content" })
+        {
+            var differences = ContentExpectations.Check(path, expected, intent);
+            if (intent == changed) { Assert.NotEmpty(differences); }
+            else { Assert.Empty(differences); }
+        }
+    });
+
+    [Theory]
+    [InlineData("8%", ConversionFailure.UnsupportedContent)]
+    [InlineData("70.00000000000000000000000000001%", ConversionFailure.UnsupportedContent)]
+    [InlineData("1e2%", ConversionFailure.InvalidInput)]
+    public async Task DoughnutHoleSizesRequireAQualifiedPercentage(string size, ConversionFailure expectedFailure)
+    {
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, Forecast);
+            chart.Descendants().Attributes(OdfChart + "hole-size").Single().Value = size;
+            SpreadsheetChartTests.Write(zip, Forecast, chart);
+        }, Source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(expectedFailure, failure.Failure);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        output.SetLength(0);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var conversion = SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        if (expectedFailure == ConversionFailure.InvalidInput)
+        { Assert.Equal(expectedFailure, (await Assert.ThrowsAsync<ConversionException>(() => conversion)).Failure); }
+        else
+        {
+            await conversion;
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart2.xml");
+            Assert.Equal("50", (string?)chart.Descendants(C + "holeSize").Single().Attribute("val"));
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        }
+        Assert.Equal(Forecast, Assert.Single(sink.Diagnostics).Part);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task TenUnstyledRingsRequirePermissionForTheNativeMinimumHole()
+    {
+        const string part = "RegionalRings/content.xml";
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var plot = chart.Descendants(OdfChart + "plot-area").Single();
+            var first = plot.Elements(OdfChart + "series").First();
+            for (var i = 0; i < 8; i++) { plot.Add(new XElement(first)); }
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, Source);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(source, output, budget,
+            new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+
+        source.Position = 0;
+        output.SetLength(0);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(part, Assert.Single(sink.Diagnostics).Part);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal(10, target.Descendants(C + "ser").Count());
+        Assert.Equal("10", (string?)target.Descendants(C + "holeSize").Single().Attribute("val"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task AutomaticPlotStyleAdmissionAndCancellationRefundScratch(bool cancellation)
+    {
+        var prepared = await FeatureFixtureSource.CreateAsync(Source);
+        await ConversionAdmissionAssertions.SweepAsync(prepared.Input, SpreadsheetConversionTests.Convert, cancellation, 32 * 1024 * 1024);
+    }
+}
+
 public sealed class SpreadsheetPieChartFixture() : SemanticFeatureFixture("live-pie-charts.ods.xml",
     "features/live-pie-charts-expectations.json", ["content", "bindings", "layout", "metadata"]) { }
 

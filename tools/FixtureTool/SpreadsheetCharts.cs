@@ -25,7 +25,7 @@ internal static class SpreadsheetCharts
         var drawing = Part(drawingPart);
         var frames = drawing.Descendants(x + "graphicFrame").ToArray();
         if (frames.Length != expected.Length) { errors.Add("The chart count differs."); return errors; }
-        if (!bindings && expected.Any(spec => spec.TryGetProperty("kind", out var kind) && kind.GetString() == "pie"))
+        if (!bindings && expected.Any(spec => spec.TryGetProperty("kind", out var kind) && kind.GetString() is "pie" or "doughnut"))
         {
             DocumentPackage.RelatedPart(zip, sheet.Value.Main, "theme", errors, true);
         }
@@ -107,15 +107,17 @@ internal static class SpreadsheetCharts
                         && nativePlot.Elements(c + "ser").All(series =>
                             (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
                             == spec.GetProperty("stroke").GetString()),
-                    "pie" => nativePlot.Name == c + "pieChart" && Value(nativePlot, "varyColors") == "1"
-                        && Value(nativePlot, "firstSliceAng") == spec.GetProperty("firstSliceAngle").GetString()
-                        && (title is not null || Value(chart, "autoTitleDeleted") == "1")
-                        && nativePlot.Element(c + "axId") is null
-                        && plot is not null && !plot.Elements().Any(element => element.Name.Namespace == c
-                            && element.Name.LocalName.EndsWith("Ax", StringComparison.Ordinal)),
+                    "pie" => CircularLayoutMatches("pieChart"),
+                    "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
                 };
                 Require(layoutMatches, "The chart plot layout differs.");
+                bool CircularLayoutMatches(string nativeName) => nativePlot.Name == c + nativeName && Value(nativePlot, "varyColors") == "1"
+                    && Value(nativePlot, "firstSliceAng") == spec.GetProperty("firstSliceAngle").GetString()
+                    && (title is not null || Value(chart, "autoTitleDeleted") == "1")
+                    && nativePlot.Element(c + "axId") is null
+                    && plot is not null && !plot.Elements().Any(element => element.Name.Namespace == c
+                        && element.Name.LocalName.EndsWith("Ax", StringComparison.Ordinal));
                 bool StraightWithoutMarkers() => nativePlot.Elements(c + "ser")
                     .All(series => Value(series.Element(c + "marker"), "symbol") == "none" && Value(series, "smooth") == "0");
                 bool ScatterAxesMatch()

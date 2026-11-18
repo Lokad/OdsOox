@@ -69,12 +69,13 @@ internal static class XlsxChartWriter
         await Start("plotArea").ConfigureAwait(false);
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
-        var pie = chart.Kind == SpreadsheetChartKind.Pie;
+        var circular = chart.IsCircular;
         await Start(chart.Kind switch
         {
             SpreadsheetChartKind.Line => "lineChart",
             SpreadsheetChartKind.Scatter => "scatterChart",
             SpreadsheetChartKind.Pie => "pieChart",
+            SpreadsheetChartKind.Doughnut => "doughnutChart",
             _ => "barChart"
         }).ConfigureAwait(false);
         if (scatter)
@@ -82,7 +83,7 @@ internal static class XlsxChartWriter
             // Office uses lineMarker with each series' marker hidden for straight lines without markers.
             await Value("scatterStyle", "lineMarker").ConfigureAwait(false);
         }
-        else if (pie)
+        else if (circular)
         {
             await Value("varyColors", "1").ConfigureAwait(false);
         }
@@ -138,9 +139,10 @@ internal static class XlsxChartWriter
             await Value("marker", "0").ConfigureAwait(false);
             await Value("smooth", "0").ConfigureAwait(false);
         }
-        if (pie)
+        if (circular)
         {
             await Value("firstSliceAng", "0").ConfigureAwait(false);
+            if (chart.HoleSize is { } hole) { await Value("holeSize", Number(hole)).ConfigureAwait(false); }
         }
         else
         {
@@ -148,7 +150,7 @@ internal static class XlsxChartWriter
             await Value("axId", "2").ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
-        if (!pie)
+        if (!circular)
         {
             await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", "b", chart.HorizontalMajorGrid).ConfigureAwait(false);
             await AxisAsync("valAx", "2", "1", "l", chart.MajorGrid).ConfigureAwait(false);
@@ -161,7 +163,7 @@ internal static class XlsxChartWriter
             await Value("overlay", "0").ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
-        if (!pie) { await Value("dispBlanksAs", scatter ? "span" : "gap").ConfigureAwait(false); }
+        if (!circular) { await Value("dispBlanksAs", scatter ? "span" : "gap").ConfigureAwait(false); }
         await End().ConfigureAwait(false);
         await End().ConfigureAwait(false);
 

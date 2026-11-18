@@ -204,7 +204,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                         continue;
                     }
                     objectSeen = true;
-                    var chartReader = new OdsChartReader(package, memory, owned, context);
+                    var chartReader = new OdsChartReader(package, budget, memory, owned, context);
                     chart = await chartReader.ReadObjectAsync(xml, sheet).ConfigureAwait(false);
                     owned = checked(owned + chartReader.RetainedBytes);
                 }
