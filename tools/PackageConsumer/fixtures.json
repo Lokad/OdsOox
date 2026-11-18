@@ -1369,6 +1369,16 @@
     ]
   },
   {
+    "name": "tagged-formats",
+    "family": "ods",
+    "source": "tests/fixtures/features/tagged-formats.ods.xml",
+    "expectations": "tests/fixtures/features/tagged-formats-expectations.json",
+    "intents": [
+      "content",
+      "locales"
+    ]
+  },
+  {
     "name": "live-column-charts",
     "family": "ods",
     "source": "tests/fixtures/features/live-column-charts.ods.xml",

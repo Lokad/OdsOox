@@ -37,6 +37,25 @@ internal static class OdfLexical
         return result || value is "false" or "0";
     }
 
+    // XML Schema language lexical form. Callers decide which locale identities they can preserve.
+    public static bool IsLanguageTag(ReadOnlySpan<char> value)
+    {
+        if (value.IsEmpty || value[0] == '-' || value[^1] == '-') { return false; }
+        var first = true;
+        var count = 0;
+        foreach (var c in value)
+        {
+            if (c == '-')
+            {
+                if (count == 0) { return false; }
+                count = 0;
+                first = false;
+            }
+            else if (++count > 8 || (first ? !char.IsAsciiLetter(c) : !char.IsAsciiLetterOrDigit(c))) { return false; }
+        }
+        return true;
+    }
+
     public static bool TryRgbColor(string value, out string rgb)
     {
         rgb = "";

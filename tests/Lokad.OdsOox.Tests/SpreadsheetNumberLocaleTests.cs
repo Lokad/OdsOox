@@ -11,6 +11,127 @@ public sealed class SpreadsheetNumberLocaleFixture() : SemanticFeatureFixture("n
 public sealed class RegionalFormatsFixture() : SemanticFeatureFixture("regional-formats.ods.xml",
     "features/regional-formats-expectations.json", ["content", "locales", "fractions"]) { }
 
+public sealed class TaggedFormatsFixture() : SemanticFeatureFixture("tagged-formats.ods.xml",
+    "features/tagged-formats-expectations.json", ["content", "locales"]) { }
+
+public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) : IClassFixture<TaggedFormatsFixture>
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Fact]
+    public Task CurrencySymbolLocaleLeavesTheLiteralAndParentLocaleIntact() => fixture.WithCopyAsync((path, _) =>
+    {
+        using var zip = ZipFile.OpenRead(path);
+        Assert.Contains(SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt"),
+            node => (string?)node.Attribute("formatCode") == "[$-580A]\"US$\"\" \"#,##0.00");
+    });
+
+    [Fact]
+    public Task ASerbianScriptSwapFailsOnlyTheLocaleIntent() => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            const string part = "xl/styles.xml";
+            var styles = SpreadsheetConversionTests.ReadXml(zip, part);
+            var format = styles.Descendants(S + "numFmt").Single(node =>
+                ((string?)node.Attribute("formatCode"))?.StartsWith("[$-281A]", StringComparison.Ordinal) == true);
+            var code = (string?)format.Attribute("formatCode") ?? "";
+            format.SetAttributeValue("formatCode", code.Replace("[$-281A]", "[$-241A]", StringComparison.Ordinal));
+            zip.GetEntry(part)?.Delete();
+            using var output = zip.CreateEntry(part).Open();
+            styles.Save(output);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+        Assert.Single(ContentExpectations.Check(path, expected, "locales"));
+    });
+
+    [Theory]
+    [InlineData("sr-Cyrl-RS", """number:language="SR" number:script="cYRL" number:country="rs" """)]
+    [InlineData("zh-hANS-CN", """number:language="zh" number:country="CN" """)]
+    [InlineData("ZH-HANT-hk", """number:language="zh" number:script="Hant" number:country="HK" """)]
+    [InlineData("zh-Hant-MO", """number:language="zh" number:country="MO" """)]
+    [InlineData("zh-Hans-SG", """number:language="zh" number:country="SG" """)]
+    [InlineData(" \t en-GB ", """number:language="en" number:country="GB" """)]
+    public async Task EquivalentLocaleSyntaxProducesIdenticalWorkbooks(string tag, string components)
+    {
+        using var tagged = NumberWithLocale($"""number:rfc-language-tag="{tag}" """, false);
+        using var legacy = NumberWithLocale(components, false);
+        using var taggedOutput = await SpreadsheetFormulaTests.Convert(tagged);
+        using var legacyOutput = await SpreadsheetFormulaTests.Convert(legacy);
+        Assert.Equal(legacyOutput.ToArray(), taggedOutput.ToArray());
+    }
+
+    [Theory]
+    [InlineData("", false)]
+    [InlineData("sr__RS", true)]
+    [InlineData("es--419", false)]
+    public async Task InvalidLanguageTagSyntaxFailsEvenWithLossPermission(string tag, bool currencySymbol)
+    {
+        using var input = NumberWithLocale($"""number:rfc-language-tag="{tag}" """, currencySymbol);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+        Assert.Single(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("""number:rfc-language-tag="fr-FR-u-nu-arab" number:language="fr" number:country="FR" """)]
+    [InlineData("""number:rfc-language-tag="es" """)]
+    [InlineData("""number:rfc-language-tag="fr-DZ" """)]
+    [InlineData("""number:language="zh" number:script="Hans" number:country="TW" """)]
+    [InlineData("""number:language="sr" number:country="RS" """)]
+    public async Task UnmappedLocaleIdentityRequiresDiagnosedLoss(string attributes)
+    {
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        using (var strict = NumberWithLocale(attributes, false))
+        {
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(strict, output,
+                new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        }
+        Assert.Single(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+
+        output.SetLength(0);
+        sink.Diagnostics.Clear();
+        using var input = NumberWithLocale(attributes, false);
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        Assert.Equal("[$-409]0.00", (string?)Assert.Single(
+            SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml").Descendants(S + "numFmt")).Attribute("formatCode"));
+        Assert.Equal("1234.5678", Assert.Single(
+            SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "v")).Value);
+        Assert.Single(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static MemoryStream NumberWithLocale(string attributes, bool currencySymbol)
+    {
+        var definition = currencySymbol
+            ? $"""<number:currency-style style:name="N"><number:currency-symbol {attributes}>US$</number:currency-symbol><number:number number:decimal-places="2"/></number:currency-style>"""
+            : $"""<number:number-style style:name="N" {attributes}><number:number number:decimal-places="2"/></number:number-style>""";
+        var styles = $"""
+            <office:automatic-styles>
+              {definition}
+              <style:style style:name="Cell" style:family="table-cell" style:data-style-name="N"/>
+            </office:automatic-styles>
+            """;
+        const string table = """
+            <table:table table:name="Locale"><table:table-row>
+              <table:table-cell table:style-name="Cell" office:value-type="float" office:value="1234.5678"/>
+            </table:table-row></table:table>
+            """;
+        return SpreadsheetStyleTests.Package("", styles, table);
+    }
+}
+
 public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixture) : IClassFixture<RegionalFormatsFixture>
 {
     private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";

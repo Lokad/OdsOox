@@ -35,7 +35,7 @@ internal sealed class DocumentTemporalStyles(IMemoryBudget budget, ConversionCon
         if (language is null && isoLanguage is not null)
         { language = isoLanguage + (script is null ? "" : "-" + script) + (country is null ? "" : "-" + country); }
         else if (language is null && (country is not null || script is not null)) { Unsupported("A temporal locale requires its language; the cached display is retained."); }
-        if (language is not null && !TextLanguage.IsTag(language)) { context.Invalid("A temporal data style has an invalid language tag."); }
+        if (language is not null && !OdfLexical.IsLanguageTag(language)) { context.Invalid("A temporal data style has an invalid language tag."); }
         if (xml.Reader.GetAttribute("format-source", Number) is { } source)
         {
             if (source is not ("fixed" or "language")) { context.Invalid("A temporal format source must be fixed or language."); }

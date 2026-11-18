@@ -8,6 +8,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
 {
     public const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
     private const string Style = OdsStyleReader.Style;
+    private const string UsEnglishLocale = "409";
     private const string JapaneseLocale = "411";
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
@@ -28,14 +29,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         var name = xml.Reader.GetAttribute("name", Style);
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
-        var language = xml.Reader.GetAttribute("language", Number);
-        var country = xml.Reader.GetAttribute("country", Number);
-        var locale = Locale(language, country);
+        var locale = ReadLocale(xml.Reader);
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
-        xml.CheckAttributes((Style, "name"), (Number, "language"), (Number, "country"), (Number, "automatic-order"), (Number, "truncate-on-overflow"), (Number, "format-source"));
+        xml.CheckAttributes((Style, "name"), (Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"),
+            (Number, "automatic-order"), (Number, "truncate-on-overflow"), (Number, "format-source"));
         var tokens = new List<(string Code, char Field)>();
         var characters = 0;
         var percent = false;
@@ -55,8 +55,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         if (element == "currency-symbol" && kind != NumberFormatKind.Currency) { context.Unsupported("A currency symbol outside a currency style has no preservation mapping."); }
                         if (element == "currency-symbol")
                         {
-                            Locale(xml.Reader.GetAttribute("language", Number), xml.Reader.GetAttribute("country", Number));
-                            xml.CheckAttributes((Number, "language"), (Number, "country"));
+                            ReadLocale(xml.Reader);
+                            xml.CheckAttributes((Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"));
                         }
                         else { xml.CheckAttributes(); }
                         var text = await ReadTextAsync(xml).ConfigureAwait(false);
@@ -304,63 +304,124 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         return result.ToString();
     }
 
-    private string? Locale(string? language, string? country)
+    private string? ReadLocale(XmlReader reader)
     {
-        if (language is null && country is null) { return null; }
-        // MS-LCID language and region identities, independent of host culture or ICU.
-        var tag = (language, country) switch
+        const string whitespace = " \t\r\n";
+        if (reader.GetAttribute("rfc-language-tag", Number) is { } explicitTag)
         {
-            (null or "en", null or "US") => "409",
-            ("en", "GB") => "809",
-            ("en", "AU") => "C09",
-            ("en", "CA") => "1009",
-            ("fr", "BE") => "80C",
-            ("fr", "CA") => "C0C",
-            ("fr", "CD") => "240C",
-            ("fr", "CH") => "100C",
-            ("fr", "CI") => "300C",
-            ("fr", "CM") => "2C0C",
-            ("fr", "FR") => "40C",
-            ("fr", "HT") => "3C0C",
-            ("fr", "LU") => "140C",
-            ("fr", "MA") => "380C",
-            ("fr", "MC") => "180C",
-            ("fr", "ML") => "340C",
-            ("fr", "RE") => "200C",
-            ("fr", "SN") => "280C",
-            ("de", "AT") => "C07",
-            ("de", "CH") => "807",
-            ("de", "DE") => "407",
-            ("de", "LI") => "1407",
-            ("de", "LU") => "1007",
-            ("es", "ES") => "C0A",
-            ("es", "MX") => "80A",
-            ("it", "IT") => "410",
-            ("it", "CH") => "810",
-            ("ja", "JP") => JapaneseLocale,
-            ("ko", "KR") => "412",
-            ("nl", "BE") => "813",
-            ("nl", "NL") => "413",
-            ("pt", "BR") => "416",
-            ("pt", "PT") => "816",
-            ("da", "DK") => "406",
-            ("fi", "FI") => "40B",
-            ("fo", "FO") => "438",
-            ("is", "IS") => "40F",
-            ("nb", "NO") => "414",
-            ("nn", "NO") => "814",
-            ("sv", "FI") => "81D",
-            ("sv", "SE") => "41D",
-            ("zh", "CN") => "804",
-            ("zh", "HK") => "C04",
-            ("zh", "MO") => "1404",
-            ("zh", "SG") => "1004",
-            ("zh", "TW") => "404",
+            // An explicit tag defines the locale. The other attributes may carry legacy fallbacks.
+            var tag = explicitTag.AsSpan().Trim(whitespace);
+            if (!OdfLexical.IsLanguageTag(tag)) { context.Invalid("A number-format language tag is invalid."); }
+            return FixedLocaleId(tag) ?? UnsupportedLocale();
+        }
+
+        var language = reader.GetAttribute("language", Number);
+        var script = reader.GetAttribute("script", Number);
+        var country = reader.GetAttribute("country", Number);
+        if (language is null && script is null && country is null) { return null; }
+
+        var languageCode = language.AsSpan().Trim(whitespace);
+        var scriptCode = script.AsSpan().Trim(whitespace);
+        var countryCode = country.AsSpan().Trim(whitespace);
+        if (language is not null && !Letters(languageCode, 2)
+            || country is not null && !Letters(countryCode, 2)
+            || script is not null && !Letters(scriptCode, 4)) { return UnsupportedLocale(); }
+        if (script is null
+            && (language is null || languageCode.Equals("en", StringComparison.OrdinalIgnoreCase))
+            && (country is null || countryCode.Equals("us", StringComparison.OrdinalIgnoreCase))) { return UsEnglishLocale; }
+        if (language is null || country is null) { return UnsupportedLocale(); }
+
+        Span<char> key = stackalloc char[10];
+        languageCode.CopyTo(key);
+        key[2] = '-';
+        var regionOffset = 3;
+        if (script is not null)
+        {
+            scriptCode.CopyTo(key[3..]);
+            key[7] = '-';
+            regionOffset = 8;
+        }
+        countryCode.CopyTo(key[regionOffset..]);
+        return FixedLocaleId(key[..(regionOffset + 2)]) ?? UnsupportedLocale();
+
+        static bool Letters(ReadOnlySpan<char> code, int length)
+        {
+            if (code.Length != length) { return false; }
+            foreach (var c in code) { if (!char.IsAsciiLetter(c)) { return false; } }
+            return true;
+        }
+    }
+
+    private string UnsupportedLocale()
+    {
+        context.Unsupported("This number-format locale has no preservation mapping; en-US formatting is retained in lossy mode.");
+        return UsEnglishLocale;
+    }
+
+    private static string? FixedLocaleId(ReadOnlySpan<char> tag)
+    {
+        // Fixed MS-LCID identities, independent of host culture or ICU.
+        Span<char> lower = stackalloc char[10];
+        if (tag.Length > lower.Length) { return null; }
+        tag.ToLowerInvariant(lower);
+        return lower[..tag.Length] switch
+        {
+            "en-us" => UsEnglishLocale,
+            "en-gb" => "809",
+            "en-au" => "C09",
+            "en-ca" => "1009",
+            "fr-029" => "1C0C",
+            "fr-be" => "80C",
+            "fr-ca" => "C0C",
+            "fr-cd" => "240C",
+            "fr-ch" => "100C",
+            "fr-ci" => "300C",
+            "fr-cm" => "2C0C",
+            "fr-fr" => "40C",
+            "fr-ht" => "3C0C",
+            "fr-lu" => "140C",
+            "fr-ma" => "380C",
+            "fr-mc" => "180C",
+            "fr-ml" => "340C",
+            "fr-re" => "200C",
+            "fr-sn" => "280C",
+            "de-at" => "C07",
+            "de-ch" => "807",
+            "de-de" => "407",
+            "de-li" => "1407",
+            "de-lu" => "1007",
+            "es-419" => "580A",
+            "es-es" => "C0A",
+            "es-mx" => "80A",
+            "it-it" => "410",
+            "it-ch" => "810",
+            "ja-jp" => JapaneseLocale,
+            "ko-kr" => "412",
+            "nl-be" => "813",
+            "nl-nl" => "413",
+            "pt-br" => "416",
+            "pt-pt" => "816",
+            "da-dk" => "406",
+            "fi-fi" => "40B",
+            "fo-fo" => "438",
+            "is-is" => "40F",
+            "nb-no" => "414",
+            "nn-no" => "814",
+            "sr-cyrl-ba" => "1C1A",
+            "sr-cyrl-me" => "301A",
+            "sr-cyrl-rs" => "281A",
+            "sr-latn-ba" => "181A",
+            "sr-latn-me" => "2C1A",
+            "sr-latn-rs" => "241A",
+            "sv-fi" => "81D",
+            "sv-se" => "41D",
+            "zh-cn" or "zh-hans-cn" => "804",
+            "zh-hk" or "zh-hant-hk" => "C04",
+            "zh-mo" or "zh-hant-mo" => "1404",
+            "zh-sg" or "zh-hans-sg" => "1004",
+            "zh-tw" or "zh-hant-tw" => "404",
             _ => null
         };
-        if (tag is not null) { return tag; }
-        context.Unsupported("This number-format language and country combination has no preservation mapping; en-US formatting is retained in lossy mode.");
-        return "409";
     }
 
     private bool InvalidStyle() { context.Invalid("A number-field style must be short or long."); return false; }

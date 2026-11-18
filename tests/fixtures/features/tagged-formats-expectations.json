@@ -1,0 +1,47 @@
+{
+  "license": "MIT. Project-authored dates and currency with fixed locale expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Locales",
+      "cells": {
+        "A1": {"type": "string", "value": "fr-029"},
+        "B1": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A2": {"type": "string", "value": "es-419"},
+        "B2": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A3": {"type": "string", "value": "sr-Cyrl-BA"},
+        "B3": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A4": {"type": "string", "value": "sr-Latn-BA"},
+        "B4": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A5": {"type": "string", "value": "sr-Cyrl-ME"},
+        "B5": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A6": {"type": "string", "value": "sr-Latn-ME"},
+        "B6": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A7": {"type": "string", "value": "sr-Cyrl-RS"},
+        "B7": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A8": {"type": "string", "value": "sr-Latn-RS"},
+        "B8": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A9": {"type": "string", "value": "zh-Hans-CN"},
+        "B9": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "A10": {"type": "string", "value": "zh-Hant-TW"},
+        "B10": {"type": "number", "value": "45351", "sourceType": "date", "sourceValue": "2024-02-29"},
+        "C1": {"type": "number", "value": "1234.5678", "sourceType": "currency", "sourceValue": "1234.5678", "currency": "USD"}
+      }
+    },
+    "locales": {
+      "sheet": "Locales",
+      "numberLocales": {
+        "B1": 7180,
+        "B2": 22538,
+        "B3": 7194,
+        "B4": 6170,
+        "B5": 12314,
+        "B6": 11290,
+        "B7": 10266,
+        "B8": 9242,
+        "B9": 2052,
+        "B10": 1028,
+        "C1": 22538
+      }
+    }
+  }
+}

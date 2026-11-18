@@ -58,6 +58,7 @@ Names below use the suffix `.ods.xml`.
 | regular-polygons | Signed star sharpness and convex/concave contours; independent high-precision vertices, cell content and label expectations in `regular-polygons-expectations.json` |
 | sumproduct | Typed matrix products, shape checks, broadcasting, nested reductions and operand edits; separate caches/calculations in `sumproduct-expectations.json` |
 | regional-formats | Regional Gregorian dates, literal currencies and fixed-denominator fractions across 42 locales, with separate locale and value checks |
+| tagged-formats | BCP 47 macroregions and explicit Serbian and Chinese scripts, with separate locale and value checks |
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
 | live-line-charts | Line charts with worksheet or implicit categories, unequal vector lengths, and separate layout and binding checks |
 | live-scatter-charts | Numeric XY scatter chart with shared and independent X ranges, unequal vector lengths, and separate layout and binding checks |

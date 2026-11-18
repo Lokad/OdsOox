@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Wide" style:family="table-column">
+      <style:table-column-properties style:column-width="7cm"/>
+    </style:style>
+    <number:date-style style:name="fr-029" number:rfc-language-tag="FR-029" number:language="fr">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="fr-029-date" style:family="table-cell" style:data-style-name="fr-029"/>
+    <number:date-style style:name="es-419" number:rfc-language-tag="es-419" number:language="es">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="es-419-date" style:family="table-cell" style:data-style-name="es-419"/>
+    <number:date-style style:name="sr-Cyrl-BA" number:language="sr" number:script="Cyrl" number:country="BA">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="sr-Cyrl-BA-date" style:family="table-cell" style:data-style-name="sr-Cyrl-BA"/>
+    <number:date-style style:name="sr-Latn-BA" number:language="sr" number:script="Latn" number:country="BA">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="sr-Latn-BA-date" style:family="table-cell" style:data-style-name="sr-Latn-BA"/>
+    <number:date-style style:name="sr-Cyrl-ME" number:language="sr" number:script="Cyrl" number:country="ME">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="sr-Cyrl-ME-date" style:family="table-cell" style:data-style-name="sr-Cyrl-ME"/>
+    <number:date-style style:name="sr-Latn-ME" number:language="sr" number:script="Latn" number:country="ME">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="sr-Latn-ME-date" style:family="table-cell" style:data-style-name="sr-Latn-ME"/>
+    <number:date-style style:name="sr-Cyrl-RS" number:language="SR" number:script="cyRL" number:country="rs">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="sr-Cyrl-RS-date" style:family="table-cell" style:data-style-name="sr-Cyrl-RS"/>
+    <number:date-style style:name="sr-Latn-RS" number:language="sr" number:script="Latn" number:country="RS">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="sr-Latn-RS-date" style:family="table-cell" style:data-style-name="sr-Latn-RS"/>
+    <number:date-style style:name="zh-Hans-CN" number:language="zh" number:script="Hans" number:country="CN">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="zh-Hans-CN-date" style:family="table-cell" style:data-style-name="zh-Hans-CN"/>
+    <number:date-style style:name="zh-Hant-TW" number:language="zh" number:script="Hant" number:country="TW">
+      <number:day-of-week number:style="long" number:calendar="gregorian"/>
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true"/>
+    </number:date-style>
+    <style:style style:name="zh-Hant-TW-date" style:family="table-cell" style:data-style-name="zh-Hant-TW"/>
+    <number:currency-style style:name="Dollar" number:rfc-language-tag="es-419">
+      <number:currency-symbol number:rfc-language-tag="fr-029">US$</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:name="Dollar-cell" style:family="table-cell" style:data-style-name="Dollar"/>
+  </office:automatic-styles>
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Locales">
+        <table:table-column table:style-name="Wide" table:number-columns-repeated="3"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-029"/>
+          <table:table-cell table:style-name="fr-029-date" office:value-type="date" office:date-value="2024-02-29"/>
+          <table:table-cell table:style-name="Dollar-cell" office:value-type="currency" office:currency="USD" office:value="1234.5678"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="es-419"/>
+          <table:table-cell table:style-name="es-419-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="sr-Cyrl-BA"/>
+          <table:table-cell table:style-name="sr-Cyrl-BA-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="sr-Latn-BA"/>
+          <table:table-cell table:style-name="sr-Latn-BA-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="sr-Cyrl-ME"/>
+          <table:table-cell table:style-name="sr-Cyrl-ME-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="sr-Latn-ME"/>
+          <table:table-cell table:style-name="sr-Latn-ME-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="sr-Cyrl-RS"/>
+          <table:table-cell table:style-name="sr-Cyrl-RS-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="sr-Latn-RS"/>
+          <table:table-cell table:style-name="sr-Latn-RS-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-Hans-CN"/>
+          <table:table-cell table:style-name="zh-Hans-CN-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-Hant-TW"/>
+          <table:table-cell table:style-name="zh-Hant-TW-date" office:value-type="date" office:date-value="2024-02-29"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

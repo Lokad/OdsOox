@@ -29,7 +29,7 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
         var tag = Token(reader.GetAttribute("rfc-language-tag" + suffix, OdtStyleReader.Style));
         if (tag is not null)
         {
-            if (!IsTag(tag)) { context.Invalid("A text language tag is invalid."); }
+            if (!OdfLexical.IsLanguageTag(tag)) { context.Invalid("A text language tag is invalid."); }
             // ODF permits implementation-dependent legacy fallbacks beside an authoritative full tag.
             return new(code, script, country, tag);
         }
@@ -54,17 +54,4 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
     public static bool IsAttribute(string ns, string name) => ns == OdtStyleReader.Fo && name is "language" or "country" or "script"
         || ns == OdtStyleReader.Style && name is "rfc-language-tag" or "language-asian" or "country-asian" or "script-asian" or "rfc-language-tag-asian"
             or "language-complex" or "country-complex" or "script-complex" or "rfc-language-tag-complex";
-
-    // XML Schema language lexical form, shared with the existing temporal data-style contract.
-    public static bool IsTag(string value)
-    {
-        var span = value.AsSpan(); if (span.IsEmpty || span[0] == '-' || span[^1] == '-') { return false; }
-        var first = true; var count = 0;
-        foreach (var c in span)
-        {
-            if (c == '-') { if (count == 0) { return false; } count = 0; first = false; }
-            else if (++count > 8 || (first ? !char.IsAsciiLetter(c) : !char.IsAsciiLetterOrDigit(c))) { return false; }
-        }
-        return true;
-    }
 }
