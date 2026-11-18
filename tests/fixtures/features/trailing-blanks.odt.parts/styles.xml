@@ -1,0 +1,11 @@
+<?xml version='1.0' encoding='utf-8'?>
+<ns0:document-styles xmlns:ns0="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:ns1="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:ns2="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:ns3="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" ns0:version="1.3"><ns0:font-face-decls><ns1:font-face ns1:name="Courier" ns2:font-family="'Courier New'" ns1:font-family-generic="modern" ns1:font-pitch="fixed" /></ns0:font-face-decls>
+<ns0:styles><ns1:style ns1:name="First" ns1:family="paragraph" ns1:master-page-name="Master"><ns1:paragraph-properties ns3:text-align="left" ns3:margin-top="0cm" ns3:margin-bottom="0cm" ns3:line-height="14pt" /><ns1:text-properties ns1:font-name="Courier" ns3:font-size="12pt" /></ns1:style>
+<ns1:style ns1:name="Left" ns1:family="paragraph"><ns1:paragraph-properties ns3:text-align="left" ns3:margin-top="0cm" ns3:margin-bottom="0cm" ns3:line-height="14pt" /><ns1:text-properties ns1:font-name="Courier" ns3:font-size="12pt" /></ns1:style>
+<ns1:style ns1:name="Center" ns1:family="paragraph"><ns1:paragraph-properties ns3:text-align="center" ns3:margin-top="0cm" ns3:margin-bottom="0cm" ns3:line-height="14pt" /><ns1:text-properties ns1:font-name="Courier" ns3:font-size="12pt" /></ns1:style>
+<ns1:style ns1:name="Right" ns1:family="paragraph"><ns1:paragraph-properties ns3:text-align="right" ns3:margin-top="0cm" ns3:margin-bottom="0cm" ns3:line-height="14pt" /><ns1:text-properties ns1:font-name="Courier" ns3:font-size="12pt" /></ns1:style>
+<ns1:style ns1:name="RTL" ns1:family="paragraph"><ns1:paragraph-properties ns3:text-align="center" ns1:writing-mode="rl-tb" ns3:margin-top="0cm" ns3:margin-bottom="0cm" ns3:line-height="14pt" /><ns1:text-properties ns1:font-name="Courier" ns3:font-size="12pt" /></ns1:style>
+<ns1:style ns1:name="Under" ns1:family="text"><ns1:text-properties ns1:text-underline-style="solid" ns1:text-underline-type="single" /></ns1:style>
+</ns0:styles><ns0:automatic-styles><ns1:page-layout ns1:name="Page"><ns1:page-layout-properties ns3:page-width="12cm" ns3:page-height="20cm" ns3:margin="1cm" /></ns1:page-layout>
+</ns0:automatic-styles><ns0:master-styles><ns1:master-page ns1:name="Master" ns1:page-layout-name="Page" /></ns0:master-styles>
+</ns0:document-styles>

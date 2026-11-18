@@ -1238,5 +1238,15 @@
       "content",
       "calculations"
     ]
+  },
+  {
+    "name": "trailing-blanks",
+    "family": "odt",
+    "source": "tests/fixtures/features/trailing-blanks.odt.xml",
+    "expectations": "tests/fixtures/features/trailing-blanks-expectations.json",
+    "intents": [
+      "content",
+      "spaces"
+    ]
   }
 ]

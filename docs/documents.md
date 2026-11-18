@@ -22,6 +22,7 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `EmbedSystemFonts` | Include or exclude common system fonts independently of the embedding switch |
 | `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |
 | `MsWordUlTrailSpace` | Underline trailing spaces |
+| `MsWordCompTrailingBlanks` | `true` uses native Word trailing-space alignment and underlining; `false` requires loss permission |
 | `DoNotJustifyLinesWithManualBreak` | Suppress justification of lines ending in a manual break |
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
@@ -36,6 +37,8 @@ sets. Policies that need document-level switches share one linked native DOCX se
 Flags are Boolean, except string `PrinterIndependentLayout` and short-integer
 `CharacterCompressionType`; XML whitespace is accepted. Missing settings add no policy;
 duplicate/malformed settings fail. Other settings require diagnosed omission.
+Word-compatible trailing blanks use native defaults; `wrapTrailSpaces` changes line breaking
+and cannot preserve Writer-specific trailing-space alignment and underlining.
 
 `PrinterIndependentLayout="low-resolution"` retains device-independent layout with loss permission
 for the virtual-printer resolution. `UseOldPrinterMetrics` remains unsupported. Form mode is

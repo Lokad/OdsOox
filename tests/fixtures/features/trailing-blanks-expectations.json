@@ -1,0 +1,22 @@
+{
+  "license": "MIT; authored trailing-space alignment, underlining, direction and line-break controls.",
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "LEFT                                                                                TAIL",
+        "CENTER        ",
+        "RIGHT        ",
+        "UNDER        \nAFTER",
+        "INTERNAL   TAIL",
+        "RTL        ",
+        "END"
+      ]
+    },
+    "spaces": {
+      "documentSettings": {
+        "wrapTrailingSpaces": false,
+        "underlineTrailingSpace": false
+      }
+    }
+  }
+}

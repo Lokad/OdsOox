@@ -1,0 +1,10 @@
+<ns0:document-content xmlns:ns0="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:ns1="urn:oasis:names:tc:opendocument:xmlns:text:1.0" ns0:version="1.3">
+<ns0:body><ns0:text>
+<ns1:p ns1:style-name="First">LEFT<ns1:s ns1:c="80" />TAIL</ns1:p>
+<ns1:p ns1:style-name="Center">CENTER<ns1:s ns1:c="8" /></ns1:p>
+<ns1:p ns1:style-name="Right">RIGHT<ns1:s ns1:c="8" /></ns1:p>
+<ns1:p ns1:style-name="Center"><ns1:span ns1:style-name="Under">UNDER<ns1:s ns1:c="8" /></ns1:span><ns1:line-break />AFTER</ns1:p>
+<ns1:p ns1:style-name="Left">INTERNAL<ns1:s ns1:c="3" />TAIL</ns1:p>
+<ns1:p ns1:style-name="RTL">RTL<ns1:s ns1:c="8" /></ns1:p>
+<ns1:p ns1:style-name="Left">END</ns1:p>
+</ns0:text></ns0:body></ns0:document-content>

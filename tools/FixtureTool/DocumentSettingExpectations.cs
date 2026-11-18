@@ -113,6 +113,7 @@ public static class DocumentSettingExpectations
                 "readOnlyRecommended" => Flag(Single(root, "writeProtection"), "recommended", false),
                 "externalLeading" => !Flag(Compatibility("noLeading"), "val", false),
                 "underlineTrailingSpace" => Flag(Compatibility("ulTrailSpace"), "val", false),
+                "wrapTrailingSpaces" => Flag(Compatibility("wrapTrailSpaces"), "val", false),
                 "justifyManualBreak" => !Flag(Compatibility("doNotExpandShiftReturn"), "val", false),
                 "tableLineHeightsUseGrid" => Flag(Compatibility("adjustLineHeightInTable"), "val", false),
                 "balanceHalfFullWidthSpaces" => Flag(Compatibility("balanceSingleByteDoubleByteWidth"), "val", false),
