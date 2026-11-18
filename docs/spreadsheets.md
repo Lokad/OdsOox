@@ -234,7 +234,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -259,11 +259,15 @@ text/logicals/blanks, direct values coerce, and invalid ranks or empty numeric d
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared
 deviations. Both use the same sequence and coercion rules and return zero for a singleton.
+`SKEW` and `SKEWP` use sample and population skewness and require three numbers.
+`SKEWP` maps to Excel's `SKEW.P`. `KURT` calculates sample-adjusted excess kurtosis
+and requires four numbers. Excel returns `#DIV/0!` for inadequate counts or zero spread.
 References ignore text/logicals/blanks; direct values coerce and errors propagate.
 Excel can round large midpoints, overflow on finite mathematical results, and flush tiny results.
 Calc can include referenced logicals, reject direct numeric text, return zero for deviation ranges
-without numbers, and report `#VALUE!` for invalid SMALL/LARGE ranks. Its error-cell imports and
-cache precision also differ. The converter retains the stored values and caches.
+without numbers, and report `#VALUE!` for invalid SMALL/LARGE ranks. It reports an invalid
+argument for zero-spread skewness and can lose precision on closely spaced large values.
+Calc's error-cell imports and cache precision also differ. The converter retains the stored values and caches.
 
 ### Calendar and duration formulas
 

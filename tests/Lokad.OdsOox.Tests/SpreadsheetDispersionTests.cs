@@ -6,7 +6,7 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetDispersionTests
 {
-    private static readonly string[] Functions = ["STDEV", "STDEVP", "VAR", "VARP", "AVEDEV", "DEVSQ"];
+    private static readonly string[] Functions = ["STDEV", "STDEVP", "VAR", "VARP", "AVEDEV", "DEVSQ", "SKEW", "SKEWP", "KURT"];
 
     [Theory]
     [InlineData("STDEV")]
@@ -15,6 +15,9 @@ public sealed class SpreadsheetDispersionTests
     [InlineData("VARP")]
     [InlineData("AVEDEV")]
     [InlineData("DEVSQ")]
+    [InlineData("SKEW")]
+    [InlineData("SKEWP")]
+    [InlineData("KURT")]
     public async Task RequiredSequenceArgumentsCannotBeEmpty(string function)
     {
         foreach (var arguments in new[] { "", ";1", "1;", "1;;2" })
@@ -48,7 +51,8 @@ public sealed class SpreadsheetDispersionTests
             else
             {
                 await operation; output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
-                Assert.Equal(expression.Replace(';', ','), Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "f")).Value);
+                var expected = expression.Replace(';', ',').Replace("SKEWP(", "_xlfn.SKEW.P(", StringComparison.Ordinal);
+                Assert.Equal(expected, Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "f")).Value);
             }
             Assert.Equal(0, budget.Current);
         }
@@ -75,14 +79,14 @@ public sealed class SpreadsheetDispersionTests
             </table:table-row></table:table>
             <table:named-expressions>
             <table:named-range table:name="Values" table:cell-range-address="$Statistics.$B$1:.$D$1"/>
-            <table:named-expression table:name="Spread" table:expression="of:=STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)"/>
+            <table:named-expression table:name="Spread" table:expression="of:=STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)+SKEW(Values)+SKEWP(Values)+KURT(Values)"/>
             </table:named-expressions>
             """);
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var s = SpreadsheetPrintTests.S;
             var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").ToDictionary(n => (string?)n.Attribute("name") ?? "");
-            Assert.Equal("STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)", names["Spread"].Value);
+            Assert.Equal("STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)+SKEW(Values)+_xlfn.SKEW.P(Values)+KURT(Values)", names["Spread"].Value);
             Assert.Equal("'Statistics'!$B$1:$D$1", names["Values"].Value);
             var cell = SpreadsheetPrintTests.Sheet(zip).Descendants(s + "c").Single(n => (string?)n.Attribute("r") == "A1");
             Assert.Equal("Spread", cell.Element(s + "f")?.Value); Assert.Equal("987.125", cell.Element(s + "v")?.Value);
@@ -91,6 +95,38 @@ public sealed class SpreadsheetDispersionTests
 
     private static MemoryStream Source(string expression)
         => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "987.125"), "");
+}
+
+public sealed class DistributionShapeFixture() : SemanticFeatureFixture("distribution-shape.ods.xml",
+    "features/distribution-shape-expectations.json", ["content", "calculations"]);
+
+public sealed class DistributionShapeTests(DistributionShapeFixture fixture) : IClassFixture<DistributionShapeFixture>
+{
+    [Theory]
+    [InlineData("G1", "_xlfn.SKEW.P(B1:F1)", "calculations")]
+    [InlineData("H1", "SKEW(B1:F1)", "calculations")]
+    [InlineData("I9", "KURT(B9:F9)", "calculations")]
+    [InlineData("G1", "99", "content")]
+    public Task DistinguishesLiveStatisticsFromSavedResults(string address, string replacement, string changed)
+        => fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                const string part = "xl/worksheets/sheet1.xml";
+                var s = SpreadsheetPrintTests.S;
+                var document = SpreadsheetConversionTests.ReadXml(zip, part);
+                var cell = document.Descendants(s + "c").Single(node => (string?)node.Attribute("r") == address);
+                cell.SetElementValue(s + (changed == "content" ? "v" : "f"), replacement);
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/selected.xml", "worksheet", document);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            foreach (var intent in new[] { "content", "calculations" })
+            {
+                var differences = ContentExpectations.Check(path, expected, intent);
+                if (intent == changed) { Assert.NotEmpty(differences); }
+                else { Assert.Empty(differences); }
+            }
+        });
 }
 
 public sealed class DispersionFixture() : SemanticFeatureFixture("dispersion.ods.xml", "features/dispersion-expectations.json", ["content", "statistics"]);

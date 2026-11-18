@@ -173,7 +173,8 @@ internal sealed partial class OpenFormula
             CheckNesting(expression, call.Name);
             return expression;
         }
-        return call.Name + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
+        var function = call.Name == "SKEWP" ? "_xlfn.SKEW.P" : call.Name;
+        return function + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
     }
 
     private string CompileTime(MappedCall call)

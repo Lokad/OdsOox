@@ -43,6 +43,13 @@
     "intents": ["content", "statistics"]
   },
   {
+    "name": "distribution-shape",
+    "family": "ods",
+    "source": "tests/fixtures/features/distribution-shape.ods.xml",
+    "expectations": "tests/fixtures/features/distribution-shape-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "partial-ellipses",
     "family": "ods",
     "source": "tests/fixtures/features/partial-ellipses.ods.xml",

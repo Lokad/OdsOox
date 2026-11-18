@@ -1,0 +1,426 @@
+{
+  "license": "MIT. Independent central moments use exact fractions and 100-digit decimal square roots.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Distribution",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "string", "value": "right skew"},
+        "B1": {"type": "number", "value": "1"},
+        "C1": {"type": "number", "value": "2"},
+        "D1": {"type": "number", "value": "4"},
+        "E1": {"type": "number", "value": "8"},
+        "F1": {"type": "number", "value": "16"},
+        "G1": {"type": "number", "value": "987.125"},
+        "H1": {"type": "number", "value": "986.25"},
+        "I1": {"type": "number", "value": "985.5"},
+        "A2": {"type": "string", "value": "left skew"},
+        "B2": {"type": "number", "value": "-11"},
+        "C2": {"type": "number", "value": "-3"},
+        "D2": {"type": "number", "value": "-2"},
+        "E2": {"type": "number", "value": "6"},
+        "F2": {"type": "number", "value": "6"},
+        "G2": {"type": "number", "value": "987.125"},
+        "H2": {"type": "number", "value": "986.25"},
+        "I2": {"type": "number", "value": "985.5"},
+        "A3": {"type": "string", "value": "symmetric"},
+        "B3": {"type": "number", "value": "-2"},
+        "C3": {"type": "number", "value": "-1"},
+        "D3": {"type": "number", "value": "0"},
+        "E3": {"type": "number", "value": "1"},
+        "F3": {"type": "number", "value": "2"},
+        "G3": {"type": "number", "value": "987.125"},
+        "H3": {"type": "number", "value": "986.25"},
+        "I3": {"type": "number", "value": "985.5"},
+        "A4": {"type": "string", "value": "three values"},
+        "B4": {"type": "number", "value": "2"},
+        "C4": {"type": "number", "value": "5"},
+        "D4": {"type": "number", "value": "12"},
+        "E4": {"type": "blank", "value": ""},
+        "F4": {"type": "blank", "value": ""},
+        "G4": {"type": "number", "value": "987.125"},
+        "H4": {"type": "number", "value": "986.25"},
+        "I4": {"type": "number", "value": "985.5"},
+        "A5": {"type": "string", "value": "two values"},
+        "B5": {"type": "number", "value": "2"},
+        "C5": {"type": "number", "value": "9"},
+        "D5": {"type": "blank", "value": ""},
+        "E5": {"type": "blank", "value": ""},
+        "F5": {"type": "blank", "value": ""},
+        "G5": {"type": "number", "value": "987.125"},
+        "H5": {"type": "number", "value": "986.25"},
+        "I5": {"type": "number", "value": "985.5"},
+        "A6": {"type": "string", "value": "zero spread"},
+        "B6": {"type": "number", "value": "3"},
+        "C6": {"type": "number", "value": "3"},
+        "D6": {"type": "number", "value": "3"},
+        "E6": {"type": "number", "value": "3"},
+        "F6": {"type": "number", "value": "3"},
+        "G6": {"type": "number", "value": "987.125"},
+        "H6": {"type": "number", "value": "986.25"},
+        "I6": {"type": "number", "value": "985.5"},
+        "A7": {"type": "string", "value": "mixed types"},
+        "B7": {"type": "number", "value": "4"},
+        "C7": {"type": "string", "value": "900"},
+        "D7": {"type": "boolean", "value": "1"},
+        "E7": {"type": "number", "value": "10"},
+        "F7": {"type": "blank", "value": ""},
+        "G7": {"type": "number", "value": "987.125"},
+        "H7": {"type": "number", "value": "986.25"},
+        "I7": {"type": "number", "value": "985.5"},
+        "A8": {"type": "string", "value": "referenced error"},
+        "B8": {"type": "number", "value": "1"},
+        "C8": {"type": "number", "value": "2"},
+        "D8": {"type": "error", "value": "#N/A"},
+        "E8": {"type": "number", "value": "7"},
+        "F8": {"type": "number", "value": "13"},
+        "G8": {"type": "number", "value": "987.125"},
+        "H8": {"type": "number", "value": "986.25"},
+        "I8": {"type": "number", "value": "985.5"},
+        "A9": {"type": "string", "value": "disjoint ranges"},
+        "B9": {"type": "number", "value": "1"},
+        "C9": {"type": "number", "value": "7"},
+        "D9": {"type": "number", "value": "999"},
+        "E9": {"type": "number", "value": "4"},
+        "F9": {"type": "number", "value": "25"},
+        "G9": {"type": "number", "value": "987.125"},
+        "H9": {"type": "number", "value": "986.25"},
+        "I9": {"type": "number", "value": "985.5"},
+        "A10": {"type": "string", "value": "direct logical and text"},
+        "B10": {"type": "number", "value": "2"},
+        "C10": {"type": "number", "value": "4"},
+        "D10": {"type": "number", "value": "5"},
+        "E10": {"type": "number", "value": "7"},
+        "F10": {"type": "number", "value": "12"},
+        "G10": {"type": "number", "value": "987.125"},
+        "H10": {"type": "number", "value": "986.25"},
+        "I10": {"type": "number", "value": "985.5"},
+        "A11": {"type": "string", "value": "close large values"},
+        "B11": {"type": "number", "value": "1000000001"},
+        "C11": {"type": "number", "value": "1000000002"},
+        "D11": {"type": "number", "value": "1000000005"},
+        "E11": {"type": "number", "value": "1000000010"},
+        "F11": {"type": "number", "value": "1000000017"},
+        "G11": {"type": "number", "value": "987.125"},
+        "H11": {"type": "number", "value": "986.25"},
+        "I11": {"type": "number", "value": "985.5"},
+        "A12": {"type": "string", "value": "empty numeric sequence"},
+        "B12": {"type": "blank", "value": ""},
+        "C12": {"type": "string", "value": "label"},
+        "D12": {"type": "blank", "value": ""},
+        "E12": {"type": "blank", "value": ""},
+        "F12": {"type": "string", "value": "900"},
+        "G12": {"type": "number", "value": "987.125"},
+        "H12": {"type": "number", "value": "986.25"},
+        "I12": {"type": "number", "value": "985.5"}
+      }
+    },
+    "calculations": {
+      "sheet": "Distribution",
+      "calculations": {
+          "maxUlps": 4,
+        "data": [
+          {
+            "sheet": "Distribution",
+            "bounds": [
+              1,
+              2,
+              12,
+              6
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "G1", "ranges": [{"sheet": "Distribution", "bounds": [1, 2, 1, 6]}],
+            "type": "number", "value": "1.3253147098134048",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B1", "type": "number", "value": "24"}], "type": "number", "value": "0.7811297984453229"},
+              {"changes": [{"sheet": "Distribution", "cell": "B1", "type": "number", "value": "24"}, {"sheet": "Distribution", "cell": "C1", "type": "string", "value": "retired"}], "type": "number", "value": "0.48156304844927"}
+            ]
+          },
+          {
+            "cell": "H1", "ranges": [{"sheet": "Distribution", "bounds": [1, 2, 1, 6]}],
+            "type": "number", "value": "0.8890481348169543",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B1", "type": "number", "value": "24"}], "type": "number", "value": "0.5239977985723354"},
+              {"changes": [{"sheet": "Distribution", "cell": "B1", "type": "number", "value": "24"}, {"sheet": "Distribution", "cell": "C1", "type": "string", "value": "retired"}], "type": "number", "value": "0.27803055565396284"}
+            ]
+          },
+          {
+            "cell": "I1", "ranges": [{"sheet": "Distribution", "bounds": [1, 2, 1, 6]}],
+            "type": "number", "value": "1.303763440860215",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B1", "type": "number", "value": "24"}], "type": "number", "value": "-0.9056028106508875"},
+              {"changes": [{"sheet": "Distribution", "cell": "B1", "type": "number", "value": "24"}, {"sheet": "Distribution", "cell": "C1", "type": "string", "value": "retired"}], "type": "number", "value": "-1.699511634587762"}
+            ]
+          },
+          {
+            "cell": "G2", "ranges": [{"sheet": "Distribution", "bounds": [2, 2, 2, 6]}],
+            "type": "number", "value": "-0.5132908001097825",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B2", "type": "number", "value": "-20"}], "type": "number", "value": "-1.389711027930935"},
+              {"changes": [{"sheet": "Distribution", "cell": "B2", "type": "number", "value": "-20"}, {"sheet": "Distribution", "cell": "C2", "type": "string", "value": "retired"}], "type": "number", "value": "-1.4941046080533187"}
+            ]
+          },
+          {
+            "cell": "H2", "ranges": [{"sheet": "Distribution", "bounds": [2, 2, 2, 6]}],
+            "type": "number", "value": "-0.344325936381219",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B2", "type": "number", "value": "-20"}], "type": "number", "value": "-0.9322464982604038"},
+              {"changes": [{"sheet": "Distribution", "cell": "B2", "type": "number", "value": "-20"}, {"sheet": "Distribution", "cell": "C2", "type": "string", "value": "retired"}], "type": "number", "value": "-0.8626216976570439"}
+            ]
+          },
+          {
+            "cell": "I2", "ranges": [{"sheet": "Distribution", "bounds": [2, 2, 2, 6]}],
+            "type": "number", "value": "-0.6443518550937759",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B2", "type": "number", "value": "-20"}], "type": "number", "value": "2.0798909763090387"},
+              {"changes": [{"sheet": "Distribution", "cell": "B2", "type": "number", "value": "-20"}, {"sheet": "Distribution", "cell": "C2", "type": "string", "value": "retired"}], "type": "number", "value": "1.8729701427229954"}
+            ]
+          },
+          {
+            "cell": "G3", "ranges": [{"sheet": "Distribution", "bounds": [3, 2, 3, 6]}],
+            "type": "number", "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B3", "type": "number", "value": "4"}], "type": "number", "value": "0.5901286563843656"},
+              {"changes": [{"sheet": "Distribution", "cell": "B3", "type": "number", "value": "4"}, {"sheet": "Distribution", "cell": "C3", "type": "string", "value": "retired"}], "type": "number", "value": "0.7528371991317256"}
+            ]
+          },
+          {
+            "cell": "H3", "ranges": [{"sheet": "Distribution", "bounds": [3, 2, 3, 6]}],
+            "type": "number", "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B3", "type": "number", "value": "4"}], "type": "number", "value": "0.395870337343817"},
+              {"changes": [{"sheet": "Distribution", "cell": "B3", "type": "number", "value": "4"}, {"sheet": "Distribution", "cell": "C3", "type": "string", "value": "retired"}], "type": "number", "value": "0.43465075957466565"}
+            ]
+          },
+          {
+            "cell": "I3", "ranges": [{"sheet": "Distribution", "bounds": [3, 2, 3, 6]}],
+            "type": "number", "value": "-1.2",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B3", "type": "number", "value": "4"}], "type": "number", "value": "-0.02191380569758948"},
+              {"changes": [{"sheet": "Distribution", "cell": "B3", "type": "number", "value": "4"}, {"sheet": "Distribution", "cell": "C3", "type": "string", "value": "retired"}], "type": "number", "value": "0.34285714285714286"}
+            ]
+          },
+          {
+            "cell": "G4", "ranges": [{"sheet": "Distribution", "bounds": [4, 2, 4, 6]}],
+            "type": "number", "value": "1.0902905798280034",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B4", "type": "number", "value": "6"}], "type": "number", "value": "1.5970969928697363"},
+              {"changes": [{"sheet": "Distribution", "cell": "B4", "type": "number", "value": "6"}, {"sheet": "Distribution", "cell": "C4", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "H4", "ranges": [{"sheet": "Distribution", "bounds": [4, 2, 4, 6]}],
+            "type": "number", "value": "0.4451092653236363",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B4", "type": "number", "value": "6"}], "type": "number", "value": "0.6520121170440463"},
+              {"changes": [{"sheet": "Distribution", "cell": "B4", "type": "number", "value": "6"}, {"sheet": "Distribution", "cell": "C4", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "I4", "ranges": [{"sheet": "Distribution", "bounds": [4, 2, 4, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B4", "type": "number", "value": "6"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B4", "type": "number", "value": "6"}, {"sheet": "Distribution", "cell": "C4", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "G5", "ranges": [{"sheet": "Distribution", "bounds": [5, 2, 5, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B5", "type": "number", "value": "7"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B5", "type": "number", "value": "7"}, {"sheet": "Distribution", "cell": "C5", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "H5", "ranges": [{"sheet": "Distribution", "bounds": [5, 2, 5, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B5", "type": "number", "value": "7"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B5", "type": "number", "value": "7"}, {"sheet": "Distribution", "cell": "C5", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "I5", "ranges": [{"sheet": "Distribution", "bounds": [5, 2, 5, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B5", "type": "number", "value": "7"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B5", "type": "number", "value": "7"}, {"sheet": "Distribution", "cell": "C5", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "G6", "ranges": [{"sheet": "Distribution", "bounds": [6, 2, 6, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B6", "type": "number", "value": "12"}], "type": "number", "value": "2.23606797749979"},
+              {"changes": [{"sheet": "Distribution", "cell": "B6", "type": "number", "value": "12"}, {"sheet": "Distribution", "cell": "C6", "type": "string", "value": "retired"}], "type": "number", "value": "2.0"}
+            ]
+          },
+          {
+            "cell": "H6", "ranges": [{"sheet": "Distribution", "bounds": [6, 2, 6, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B6", "type": "number", "value": "12"}], "type": "number", "value": "1.5"},
+              {"changes": [{"sheet": "Distribution", "cell": "B6", "type": "number", "value": "12"}, {"sheet": "Distribution", "cell": "C6", "type": "string", "value": "retired"}], "type": "number", "value": "1.1547005383792515"}
+            ]
+          },
+          {
+            "cell": "I6", "ranges": [{"sheet": "Distribution", "bounds": [6, 2, 6, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B6", "type": "number", "value": "12"}], "type": "number", "value": "5.0"},
+              {"changes": [{"sheet": "Distribution", "cell": "B6", "type": "number", "value": "12"}, {"sheet": "Distribution", "cell": "C6", "type": "string", "value": "retired"}], "type": "number", "value": "4.0"}
+            ]
+          },
+          {
+            "cell": "G7", "ranges": [{"sheet": "Distribution", "bounds": [7, 2, 7, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B7", "type": "number", "value": "6"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B7", "type": "number", "value": "6"}, {"sheet": "Distribution", "cell": "C7", "type": "number", "value": "14"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "H7", "ranges": [{"sheet": "Distribution", "bounds": [7, 2, 7, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B7", "type": "number", "value": "6"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B7", "type": "number", "value": "6"}, {"sheet": "Distribution", "cell": "C7", "type": "number", "value": "14"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "I7", "ranges": [{"sheet": "Distribution", "bounds": [7, 2, 7, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B7", "type": "number", "value": "6"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B7", "type": "number", "value": "6"}, {"sheet": "Distribution", "cell": "C7", "type": "number", "value": "14"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "G8", "ranges": [{"sheet": "Distribution", "bounds": [8, 2, 8, 6]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B8", "type": "number", "value": "4"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Distribution", "cell": "B8", "type": "number", "value": "4"}, {"sheet": "Distribution", "cell": "C8", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "H8", "ranges": [{"sheet": "Distribution", "bounds": [8, 2, 8, 6]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B8", "type": "number", "value": "4"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Distribution", "cell": "B8", "type": "number", "value": "4"}, {"sheet": "Distribution", "cell": "C8", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "I8", "ranges": [{"sheet": "Distribution", "bounds": [8, 2, 8, 6]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B8", "type": "number", "value": "4"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Distribution", "cell": "B8", "type": "number", "value": "4"}, {"sheet": "Distribution", "cell": "C8", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "G9", "ranges": [{"sheet": "Distribution", "bounds": [9, 2, 9, 3]}, {"sheet": "Distribution", "bounds": [9, 5, 9, 6]}],
+            "type": "number", "value": "1.6963867993291317",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B9", "type": "number", "value": "9"}], "type": "number", "value": "1.713139492485868"},
+              {"changes": [{"sheet": "Distribution", "cell": "B9", "type": "number", "value": "9"}, {"sheet": "Distribution", "cell": "C9", "type": "string", "value": "retired"}], "type": "number", "value": "1.3360957607299795"}
+            ]
+          },
+          {
+            "cell": "H9", "ranges": [{"sheet": "Distribution", "bounds": [9, 2, 9, 3]}, {"sheet": "Distribution", "bounds": [9, 5, 9, 6]}],
+            "type": "number", "value": "0.9794093752424018",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B9", "type": "number", "value": "9"}], "type": "number", "value": "0.9890815471460949"},
+              {"changes": [{"sheet": "Distribution", "cell": "B9", "type": "number", "value": "9"}, {"sheet": "Distribution", "cell": "C9", "type": "string", "value": "retired"}], "type": "number", "value": "0.5454588102140288"}
+            ]
+          },
+          {
+            "cell": "I9", "ranges": [{"sheet": "Distribution", "bounds": [9, 2, 9, 3]}, {"sheet": "Distribution", "bounds": [9, 5, 9, 6]}],
+            "type": "number", "value": "3.014360041623309",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B9", "type": "number", "value": "9"}], "type": "number", "value": "3.132004911362743"},
+              {"changes": [{"sheet": "Distribution", "cell": "B9", "type": "number", "value": "9"}, {"sheet": "Distribution", "cell": "C9", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "G10", "ranges": [{"sheet": "Distribution", "bounds": [10, 2, 10, 6]}],
+            "type": "number", "value": "0.4884913560459802",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B10", "type": "number", "value": "16"}], "type": "number", "value": "0.4873623812694215"},
+              {"changes": [{"sheet": "Distribution", "cell": "B10", "type": "number", "value": "16"}, {"sheet": "Distribution", "cell": "C10", "type": "string", "value": "retired"}], "type": "number", "value": "0.13550408725885207"}
+            ]
+          },
+          {
+            "cell": "H10", "ranges": [{"sheet": "Distribution", "bounds": [10, 2, 10, 6]}],
+            "type": "number", "value": "0.37687926332709865",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B10", "type": "number", "value": "16"}], "type": "number", "value": "0.3760082403768701"},
+              {"changes": [{"sheet": "Distribution", "cell": "B10", "type": "number", "value": "16"}, {"sheet": "Distribution", "cell": "C10", "type": "string", "value": "retired"}], "type": "number", "value": "0.09895819363442886"}
+            ]
+          },
+          {
+            "cell": "I10", "ranges": [{"sheet": "Distribution", "bounds": [10, 2, 10, 6]}],
+            "type": "number", "value": "-0.6298359375",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B10", "type": "number", "value": "16"}], "type": "number", "value": "-0.3021815527681661"},
+              {"changes": [{"sheet": "Distribution", "cell": "B10", "type": "number", "value": "16"}, {"sheet": "Distribution", "cell": "C10", "type": "string", "value": "retired"}], "type": "number", "value": "-0.2515395709805178"}
+            ]
+          },
+          {
+            "cell": "G11", "ranges": [{"sheet": "Distribution", "bounds": [11, 2, 11, 6]}],
+            "type": "number", "value": "0.9846560795909894",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B11", "type": "number", "value": "1000000023"}], "type": "number", "value": "0.4170524409277515"},
+              {"changes": [{"sheet": "Distribution", "cell": "B11", "type": "number", "value": "1000000023"}, {"sheet": "Distribution", "cell": "C11", "type": "string", "value": "retired"}], "type": "number", "value": "0.13997925212388065"}
+            ]
+          },
+          {
+            "cell": "H11", "ranges": [{"sheet": "Distribution", "bounds": [11, 2, 11, 6]}],
+            "type": "number", "value": "0.6605273785271687",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B11", "type": "number", "value": "1000000023"}], "type": "number", "value": "0.27976728242900034"},
+              {"changes": [{"sheet": "Distribution", "cell": "B11", "type": "number", "value": "1000000023"}, {"sheet": "Distribution", "cell": "C11", "type": "string", "value": "retired"}], "type": "number", "value": "0.08081705889468499"}
+            ]
+          },
+          {
+            "cell": "I11", "ranges": [{"sheet": "Distribution", "bounds": [11, 2, 11, 6]}],
+            "type": "number", "value": "-0.061038446294094335",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B11", "type": "number", "value": "1000000023"}], "type": "number", "value": "-1.5289041371327545"},
+              {"changes": [{"sheet": "Distribution", "cell": "B11", "type": "number", "value": "1000000023"}, {"sheet": "Distribution", "cell": "C11", "type": "string", "value": "retired"}], "type": "number", "value": "-1.8940984822825437"}
+            ]
+          },
+          {
+            "cell": "G12", "ranges": [{"sheet": "Distribution", "bounds": [12, 2, 12, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B12", "type": "number", "value": "20"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B12", "type": "number", "value": "20"}, {"sheet": "Distribution", "cell": "C12", "type": "number", "value": "22"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "H12", "ranges": [{"sheet": "Distribution", "bounds": [12, 2, 12, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B12", "type": "number", "value": "20"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B12", "type": "number", "value": "20"}, {"sheet": "Distribution", "cell": "C12", "type": "number", "value": "22"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "I12", "ranges": [{"sheet": "Distribution", "bounds": [12, 2, 12, 6]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Distribution", "cell": "B12", "type": "number", "value": "20"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Distribution", "cell": "B12", "type": "number", "value": "20"}, {"sheet": "Distribution", "cell": "C12", "type": "number", "value": "22"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
