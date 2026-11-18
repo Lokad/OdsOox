@@ -43,6 +43,7 @@ Names below use the suffix `.ods.xml`.
 | days360 | U.S. and European day counts, reversed dates, February ends, scalar edits and independent caches |
 | networkdays | Inclusive workday counts, live holiday and workweek ranges, the 1900 boundary, operand edits and independent caches |
 | workday | Signed workday offsets, fractional inputs, editable calendars, both directions across the 1900 boundary and independent caches |
+| business-day-intl | Calc's business-day aliases, live weekend codes and masks, quoted holiday arrays, rounding and independent caches |
 | weekday | All ten weekday modes, early/negative/large serials, binary boundaries, typed operands/errors and independent stale caches/date and mode edits in `weekday-expectations.json` |
 | shape-shadow | Inherited/reset shadows on two sheets, signed physical vectors, opacity, hidden/transparent and mirrored-line controls; geometry/text and original cells have independent intent |
 | image-shadow | JPEG, encoded-alpha PNG and SVG picture shadows; image/shadow opacity, mirrors, original bytes, geometry and cells have independent checks |

@@ -48,6 +48,8 @@ internal sealed partial class OpenFormula
     }
 
     // Unlike a blank cell, an empty text value is not an integer.
-    private static string TruncateCalendarInteger(string raw)
-        => "IF(ISTEXT(" + raw + "),IF(" + raw + "=\"\",#VALUE!,TRUNC(" + raw + ")),TRUNC(" + raw + "))";
+    private static string TruncateCalendarInteger(string raw) => RoundCalendarInteger(raw, "TRUNC");
+
+    private static string RoundCalendarInteger(string raw, string rounding)
+        => $"IF(ISTEXT({raw}),IF({raw}=\"\",#VALUE!,{rounding}({raw})),{rounding}({raw}))";
 }

@@ -88,8 +88,21 @@ internal static class NativeCalendarValues
 
     private static string? WeekMask(FormulaScalar value)
     {
-        var mask = value.Number == 1 ? "0000011" : value.Text;
-        return mask is { Length: 7 } && mask.All(c => c is '0' or '1') ? mask : null;
+        if (value.Text is { } text)
+        { return text.Length == 7 && text.All(c => c is '0' or '1') ? text : null; }
+        if (value.Number is not { } number || number != Math.Truncate(number)) { return null; }
+        var first = number switch
+        {
+            >= 1 and <= 7 => ((int)number + 4) % 7,
+            >= 11 and <= 17 => ((int)number + 2) % 7,
+            _ => -1
+        };
+        if (first < 0) { return null; }
+        Span<char> mask = stackalloc char[7];
+        mask.Fill('0');
+        mask[first] = '1';
+        if (number <= 7) { mask[(first + 1) % 7] = '1'; }
+        return mask.ToString();
     }
 
     private static bool Works(string mask, DateOnly date) => mask[((int)date.DayOfWeek + 6) % 7] == '0';

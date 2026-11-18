@@ -1,0 +1,220 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Schedule">
+        <table:table-column table:number-columns-repeated="6"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Negative fractional offset"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="-1.8"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="60.5"/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B1];[.C1])" office:value-type="date" office:date-value="2025-01-31"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Reversed interval"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="62"/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B2];[.C2])" office:value-type="float" office:value="753.25"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Negative fractional start"/>
+          <table:table-cell office:value-type="float" office:value="-1.8"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="61"/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B3];[.C3])" office:value-type="float" office:value="753.375"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Negative fractional start at zero offset"/>
+          <table:table-cell office:value-type="float" office:value="-1.8"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="59"/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B4];[.C4])" office:value-type="float" office:value="753.5"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Forward across 1900 with omitted week"/>
+          <table:table-cell office:value-type="float" office:value="59"/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B5];[.C5];;[.$E$1:.$E$2])" office:value-type="float" office:value="753.625"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Backward across 1900 with live mask"/>
+          <table:table-cell office:value-type="float" office:value="62"/>
+          <table:table-cell office:value-type="float" office:value="-2"/>
+          <table:table-cell office:value-type="string" office:string-value="0000011"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B6];[.C6];[.D6];[.$E$3:.$E$4])" office:value-type="float" office:value="753.75"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="February and March holiday bank"/>
+          <table:table-cell office:value-type="float" office:value="59"/>
+          <table:table-cell office:value-type="float" office:value="65"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B7];[.C7];;[.$E$1:.$E$4])" office:value-type="float" office:value="753.875"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Empty text in holiday array"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="string" office:string-value="0000000"/>
+          <table:table-cell office:value-type="float" office:value="45352"/>
+          <table:table-cell table:formula='of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B8];[.C8];[.D8];{""})' office:value-type="float" office:value="754.0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Numeric zero text in holiday array"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="string" office:string-value="0000000"/>
+          <table:table-cell office:value-type="float" office:value="45352.75"/>
+          <table:table-cell table:formula='of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B9];[.C9];[.D9];{"0"})' office:value-type="float" office:value="754.125"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Negative fraction in a text holiday"/>
+          <table:table-cell office:value-type="float" office:value="-3"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="string" office:string-value="45355"/>
+          <table:table-cell table:formula='of:=COM.MICROSOFT.WORKDAY.INTL([.B10];[.C10];;{"-1.8"})' office:value-type="float" office:value="754.25"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Live weekend code"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="7"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B11];[.C11];[.D11])" office:value-type="float" office:value="754.375"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Live Monday-first mask"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45353"/>
+          <table:table-cell office:value-type="string" office:string-value="0000110"/>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B12];[.C12];[.D12])" office:value-type="float" office:value="754.5"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="All days closed with zero offset"/>
+          <table:table-cell office:value-type="float" office:value="45353"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="string" office:string-value="1111111"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B13];[.C13];[.D13])" office:value-type="float" office:value="754.625"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="All days closed for a count"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="string" office:string-value="1111111"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B14];[.C14];[.D14])" office:value-type="float" office:value="754.75"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Text code is not a numeric code"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="string" office:string-value="7"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B15];[.C15];[.D15])" office:value-type="float" office:value="754.875"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="An explicit blank weekend cell"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B16];[.C16];[.D16])" office:value-type="float" office:value="755.0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="A logical weekend code"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B17];[.C17];[.D17])" office:value-type="float" office:value="755.125"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Fractional weekend code"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="7.9"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B18];[.C18];[.D18])" office:value-type="float" office:value="755.25"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Weekend formula error"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B19];[.C19];[.D19])" office:value-type="float" office:value="755.375"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Rectangular ISO and numeric holiday text"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula='of:=COM.MICROSOFT.WORKDAY.INTL([.B20];[.C20];;{"2024-03-01T11:00:00";"45355"|"";"2024-03-01"})' office:value-type="float" office:value="755.5"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Holiday formula error"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B21];[.C21];;[.$E$12])" office:value-type="float" office:value="755.625"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO date operand at the boundary"/>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-28T15:15:00"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B22];[.C22])" office:value-type="float" office:value="755.75"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Numeric-looking text in a holiday range"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL([.B23];[.C23];;[.$E$8:.$E$11])" office:value-type="float" office:value="755.875"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Nested count and generated date"/>
+          <table:table-cell office:value-type="float" office:value="45352"/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.WORKDAY.INTL(EOMONTH(45351;0)+1;COM.MICROSOFT.NETWORKDAYS.INTL(45351;45352))" office:value-type="float" office:value="756.0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Entire Gregorian domain"/>
+          <table:table-cell office:value-type="float" office:value="-693593"/>
+          <table:table-cell office:value-type="float" office:value="2958465"/>
+          <table:table-cell/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.NETWORKDAYS.INTL([.B25];[.C25];;[.$E$1:.$E$4])" office:value-type="float" office:value="756.125"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Single-day weekend numeric code"/>
+          <table:table-cell office:value-type="float" office:value="45354"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="12"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=com.microsoft.workday.intl([.B26];[.C26];[.D26])" office:value-type="float" office:value="756.25"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

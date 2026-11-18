@@ -1475,6 +1475,16 @@
     ]
   },
   {
+    "name": "business-day-intl",
+    "family": "ods",
+    "source": "tests/fixtures/features/business-day-intl.ods.xml",
+    "expectations": "tests/fixtures/features/business-day-intl-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "month-offsets",
     "family": "ods",
     "source": "tests/fixtures/features/month-offsets.ods.xml",

@@ -324,6 +324,10 @@ null year. DAYS360, NETWORKDAYS, WORKDAY and month shifts require it when date o
 time fractions in DAYS text operands, while this translation uses the OpenFormula date from text.
 The early typed-calendar dependency guard still applies; general date-system translation is unsupported.
 Business-day holiday ranges skip blank and text cells. Calc can count numeric text in ODS WORKDAY.
+Calc's `COM.MICROSOFT.NETWORKDAYS.INTL` and `COM.MICROSOFT.WORKDAY.INTL` aliases take
+a live weekend code or Monday-first mask before holidays. The latter floors fractional starts,
+offsets and holidays. Alias holiday arrays also accept numeric text, ISO dates and timestamps,
+and empty strings. Locale-dependent date text in a holiday array requires diagnosed omission.
 
 Calendar extraction accepts ISO dates/date-times (space or `T` separator), preserving midnight
 fractional precision and whole-hour rollover. Numeric text retains its serial. Week functions floor

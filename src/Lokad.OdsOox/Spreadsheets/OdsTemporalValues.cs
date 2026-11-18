@@ -7,6 +7,9 @@ internal static class OdsTemporalValues
     private const decimal MaximumDays = 2958466;
     private static readonly string[] DateTimeFormats = ["yyyy-MM-dd'T'HH:mm:ss", "yyyy-MM-dd'T'HH:mm:ss.FFFFFFF"];
 
+    public static bool TryIsoTimestamp(ReadOnlySpan<char> text, out DateTime stamp)
+        => DateTime.TryParseExact(text, DateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out stamp);
+
     public static (CellKind Kind, string Value, string SourceValue) Date(string? value, ConversionContext context)
     {
         if (value is null) { context.Invalid("A date cell has no calendar value."); }
@@ -44,7 +47,7 @@ internal static class OdsTemporalValues
                     if (fraction.Length > 7) { Limit(context, "Date fractions finer than 100 nanoseconds are not implemented."); }
                     normalized = text[..(10 + point + (fraction.IsEmpty ? 0 : 1 + fraction.Length))];
                 }
-                if (!DateTime.TryParseExact(normalized, DateTimeFormats, CultureInfo.InvariantCulture, DateTimeStyles.None, out var stamp))
+                if (!TryIsoTimestamp(normalized, out var stamp))
                 {
                     context.Invalid("A date cell has an invalid clock time.");
                 }

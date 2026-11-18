@@ -5,10 +5,17 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string NetworkdaysIntl = "COM.MICROSOFT.NETWORKDAYS.INTL";
+    private const string WorkdayIntl = "COM.MICROSOFT.WORKDAY.INTL";
+
     // Five Gregorian cycles shift every early date into the range shared by the
     // two date systems without changing its weekday.
     private const string EarlyBusinessDayShift = "730485";
     private sealed record BusinessCalendar(string Mask, string? Holidays, bool TruncateHolidays);
+
+    private static bool IsIntlBusinessDay(string name) => name is NetworkdaysIntl or WorkdayIntl;
+    private static bool IsBusinessDayFunction(string name) => name is "NETWORKDAYS" or "WORKDAY" || IsIntlBusinessDay(name);
+    private static (int Weekend, int Holidays) BusinessDayArgumentIndexes(string name) => IsIntlBusinessDay(name) ? (2, 3) : (3, 2);
 
     private string? CompileNetworkdays(MappedCall call)
     {
@@ -20,7 +27,7 @@ internal sealed partial class OpenFormula
         var startNumeric = startArithmetic is not null || IsNumericOperand(startArgument);
         var endNumeric = endArithmetic is not null || IsNumericOperand(endArgument);
         if (!DateCalendarSupported || !(startNumeric && endNumeric) && NullYear != 1930)
-        { return UnsupportedReference("NETWORKDAYS requires the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
+        { return UnsupportedReference(call.Name + " requires the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
         var scope = CalendarScope(call, "Networkdays");
         var prefix = scope.Prefix;
         var start = prefix + "start";
@@ -52,17 +59,21 @@ internal sealed partial class OpenFormula
         var startArithmetic = GeneratedCalendarArithmetic(startArgument);
         var startNumeric = startArithmetic is not null || IsNumericOperand(startArgument);
         if (!DateCalendarSupported || !startNumeric && NullYear != 1930)
-        { return UnsupportedReference("WORKDAY requires the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
+        { return UnsupportedReference(call.Name + " requires the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
 
+        var intl = IsIntlBusinessDay(call.Name);
+        // The producer extension floors negative fractions. The OpenFormula
+        // function truncates the same operands toward zero.
+        var rounding = intl ? "INT" : "TRUNC";
         var scope = CalendarScope(call, "Workday");
         var prefix = scope.Prefix;
         var start = prefix + "start";
         var offset = prefix + "offset";
-        scope.Bind("start", "TRUNC(" + BindDateSerial(scope, "s.", startArgument, startNumeric, startArithmetic) + ")");
+        scope.Bind("start", rounding + "(" + BindDateSerial(scope, "s.", startArgument, startNumeric, startArithmetic) + ")");
         var offsetArgument = call.Arguments[1];
         scope.Bind("rawOffset", Argument(offsetArgument), GeneratedCalendarArithmetic(offsetArgument) ?? GeneratedCalendarOperand(offsetArgument));
-        scope.Bind("offset", TruncateCalendarInteger(prefix + "rawOffset"));
-        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: true);
+        scope.Bind("offset", RoundCalendarInteger(prefix + "rawOffset", rounding));
+        var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl);
         if (calendar is null) { return null; }
 
         var allowed = prefix + "allowed";
@@ -97,7 +108,7 @@ internal sealed partial class OpenFormula
         // A custom week with no working days is meaningful at offset zero in ODF.
         // Use an ordinary mask in that case so the native call still checks holidays.
         var mask = calendar.Mask;
-        if (mask != "1") { mask = $"IF(AND({offset}=0,{mask}=\"1111111\"),1,{mask})"; }
+        if (!intl && mask != "1") { mask = $"IF(AND({offset}=0,{mask}=\"1111111\"),1,{mask})"; }
         var native = BusinessDayCall("WORKDAY.INTL", origin, remaining, calendar with { Mask = mask }, targetEarly);
         scope.Bind("result", $"IF({allowed},{native}-{targetShift},#NUM!)");
         var result = scope.Finish(call, $"IF(OR({date}<{MinGregorianSerial},{date}>{MaxDateSerial}),#NUM!,{date})");
@@ -114,18 +125,20 @@ internal sealed partial class OpenFormula
 
     private BusinessCalendar? BindBusinessCalendar(MappedCall call, CalendarLet scope, bool truncateHolidays)
     {
+        var (weekendIndex, holidayIndex) = BusinessDayArgumentIndexes(call.Name);
         string mask = "1";
-        if (call.Arguments.Count == 4 && call.Arguments[3].Start != call.Arguments[3].End)
+        if (call.Arguments.Count > weekendIndex && call.Arguments[weekendIndex].Start != call.Arguments[weekendIndex].End)
         {
-            var translated = BusinessDayMask(call.Arguments[3], scope, call.Name);
+            var argument = call.Arguments[weekendIndex];
+            var translated = IsIntlBusinessDay(call.Name) ? IntlWeekendMask(call, argument, scope) : BusinessDayMask(argument, scope, call.Name);
             if (translated is null) { return null; }
             mask = translated;
         }
 
         string? holidays = null;
-        if (call.Arguments.Count >= 3 && call.Arguments[2].Start != call.Arguments[2].End)
+        if (call.Arguments.Count > holidayIndex && call.Arguments[holidayIndex].Start != call.Arguments[holidayIndex].End)
         {
-            var argument = call.Arguments[2];
+            var argument = call.Arguments[holidayIndex];
             var (first, last) = Unwrap(argument);
             if (IsNumericOperand(argument))
             {
@@ -139,6 +152,18 @@ internal sealed partial class OpenFormula
             { UnsupportedReference(call.Name + " holidays require a numeric scalar, constant array or one worksheet range; this formula is omitted."); return null; }
         }
         return new(mask, holidays, truncateHolidays);
+    }
+
+    private string? IntlWeekendMask(MappedCall call, (int Start, int End) argument, CalendarLet scope)
+    {
+        if (!ScalarArgument(call, argument)) { return null; }
+        BindCalendarOperand(scope, "rawWeek", argument);
+        var raw = scope.Prefix + "rawWeek";
+        var code = scope.Prefix + "weekCode";
+        scope.Bind("weekCode", raw + "*1");
+        var numeric = $"AND({code}=INT({code}),OR(AND({code}>=1,{code}<=7),AND({code}>=11,{code}<=17)))";
+        scope.Bind("week", $"IF(ISTEXT({raw}),{raw},IF({numeric},{code},#VALUE!))");
+        return scope.Prefix + "week";
     }
 
     private static string BusinessDayCall(string function, string first, string second, BusinessCalendar calendar, string early)
@@ -201,12 +226,15 @@ internal sealed partial class OpenFormula
         var columns = 0;
         var width = 0;
         var first = ++position;
+        var quoted = false;
+        var intl = IsIntlBusinessDay(function);
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (position - first >= MaxFormulaLength) { Limit("A business-day array exceeds the XLSX formula-length bound."); }
             var delimiter = source[position++];
-            if (delimiter is not (';' or '|' or '}')) { continue; }
+            if (delimiter == '"') { quoted = !quoted; continue; }
+            if (quoted || delimiter is not (';' or '|' or '}')) { continue; }
 
             var element = source.AsSpan(first, position - first - 1).Trim(whitespace);
             if (element.IsEmpty) { Invalid(); }
@@ -225,8 +253,11 @@ internal sealed partial class OpenFormula
                 if (numeric) { array.Append(element); }
                 else if (isTrue || isFalse) { array.Append(isTrue ? '1' : '0'); }
                 else if (IsError(element.ToString())) { array.Append(element); }
-                else
-                { return UnsupportedReference(function + " holiday arrays require constant numeric, logical or error entries; this formula is omitted."); }
+                else if (!intl || !TryAppendIntlHolidayText(array, element))
+                {
+                    var extra = intl ? ", empty or locale-independent date and numeric text" : "";
+                    return UnsupportedReference(function + " holiday arrays require constant numeric, logical or error entries" + extra + "; this formula is omitted.");
+                }
                 array.Append(delimiter is ';' ? ',' : delimiter is '|' ? ';' : '}');
             }
             count++;
@@ -247,5 +278,24 @@ internal sealed partial class OpenFormula
         }
         Invalid();
         return null;
+    }
+
+    private static bool TryAppendIntlHolidayText(StringBuilder array, ReadOnlySpan<char> element)
+    {
+        if (element.Length < 2 || element[0] != '"' || element[^1] != '"') { return false; }
+        var value = element[1..^1];
+        // An empty text entry is skipped. A quoted numeric zero is a holiday on
+        // the epoch day, so keep that distinction in the transformed array.
+        if (value.IsEmpty) { array.Append(element); return true; }
+        value = value.Trim(" \t\r\n");
+        if (TryFiniteNumber(value, out _)) { array.Append(value); return true; }
+        if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
+        {
+            if (!OdsTemporalValues.TryIsoTimestamp(value, out var stamp)) { return false; }
+            day = DateOnly.FromDateTime(stamp);
+        }
+        var serial = day.DayNumber - new DateOnly(1899, 12, 30).DayNumber;
+        array.Append(serial.ToString(CultureInfo.InvariantCulture));
+        return true;
     }
 }

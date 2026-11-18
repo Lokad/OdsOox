@@ -75,8 +75,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
                         "DAYS360" => CompileDays360(call),
-                        "NETWORKDAYS" => CompileNetworkdays(call),
-                        "WORKDAY" => CompileWorkday(call),
+                        "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call),
+                        "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileCalendarIf(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
@@ -136,7 +136,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (!operand) { Invalid(); }
             if (c == '{' && InnermostMappedCall() is { Arguments.Count: 2 or 3 } businessDays && IsBusinessDayFunction(businessDays.Name))
             {
-                var weekend = businessDays.Arguments.Count == 3;
+                var weekend = businessDays.Arguments.Count == BusinessDayArgumentIndexes(businessDays.Name).Weekend;
+                if (weekend && IsIntlBusinessDay(businessDays.Name))
+                { return Unsupported(businessDays.Name + " requires a scalar weekend code or mask; this formula is omitted."); }
                 var array = ReadBusinessDayArray(source, ref position, weekend, businessDays.Name);
                 if (array is null) { return null; }
                 Add(array);
@@ -452,7 +454,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
-    private static bool IsBusinessDayFunction(string name) => name is "NETWORKDAYS" or "WORKDAY";
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",
