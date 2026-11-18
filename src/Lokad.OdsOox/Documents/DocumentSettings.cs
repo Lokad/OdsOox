@@ -20,7 +20,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
     public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
-        | Property.PageStartSpacing | Property.ViewArea | Property.Database)) != Property.None;
+        | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -103,6 +103,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "CurrentDatabaseDataSource") => Property.DatabaseDataSource,
                     (Group.Configuration, "CurrentDatabaseCommand") => Property.DatabaseCommand,
                     (Group.Configuration, "CurrentDatabaseCommandType") => Property.DatabaseCommandType,
+                    (Group.Configuration, "ApplyUserData") => Property.ApplyUserData,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -191,6 +192,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
                     case Property.EmbedSystemFonts: embedSystemFonts = value; break;
+                    case Property.ApplyUserData: OdfSettings.CheckApplyUserData(value, context); break;
                     case Property.CollapseEmptyCells:
                         // Native tables already collapse an empty final paragraph after nested
                         // content; hideMark would also shrink ordinary empty cells.
@@ -307,5 +309,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         ViewAreaTop = 1 << 20, ViewAreaLeft = 1 << 21, ViewAreaWidth = 1 << 22, ViewAreaHeight = 1 << 23,
         ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight,
         EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
-        DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType }
+        DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
+        ApplyUserData = 1 << 28 }
 }

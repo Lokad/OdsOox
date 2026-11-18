@@ -614,6 +614,9 @@ application-selected policy. This does not enable external formula support or ma
 fetch/update links. Editor enforcement is unqualified: pinned Calc imports report application-selected
 state for every saved mode.
 
+`ApplyUserData=true` uses the native default of recording the editor's identity on save.
+`false` requires loss permission. Authored metadata is preserved independently.
+
 `LoadReadonly` maps the workbook's read-only recommendation. `ModifyPasswordHash` preserves a
 nonzero legacy 16-bit password-to-modify verifier; zero means no verifier. The two settings are
 independent of sheet protection and calculation. Office requires a reservation name with a legacy
