@@ -1,5 +1,5 @@
 {
-  "license": "MIT. Project-authored pie charts and separate cell, binding and layout expectations.",
+  "license": "MIT. Project-authored pie charts, metadata and independent expectations.",
   "spreadsheets": {
     "content": {
       "sheet": "Pie data",
@@ -20,6 +20,9 @@
         "B5": { "type": "number", "value": "1" },
         "C5": { "type": "number", "value": "1" }
       }
+    },
+    "metadata": {
+      "properties": { "application": "Lokad fixture generator" }
     },
     "bindings": {
       "sheet": "Dashboard",

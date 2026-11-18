@@ -20,6 +20,8 @@ internal sealed class OdfPackage
     private readonly IMemoryBudget budget;
     private readonly string mime;
     private int unreadCharts;
+    // Companion references are covered by the admitted package index.
+    private List<(string Part, bool Metadata)>? chartCompanions;
 
     private OdfPackage(Stream input, Dictionary<string, EntryIdentity> identities,
         string mime, ConversionContext context, IMemoryBudget budget)
@@ -100,6 +102,59 @@ internal sealed class OdfPackage
         }
     }
 
+    public async Task CheckChartCompanionsAsync(DocumentProperties properties)
+    {
+        if (chartCompanions is null) { return; }
+        var workbookGenerator = properties.Generator;
+        foreach (var (part, metadata) in chartCompanions)
+        {
+            await using var stream = await OpenPartAsync(part).ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, context);
+            if (metadata) { await DocumentProperties.CheckChartMetadataAsync(xml, workbookGenerator, context).ConfigureAwait(false); }
+            else { await CheckChartStylesAsync(xml).ConfigureAwait(false); }
+        }
+    }
+
+    private async Task CheckChartStylesAsync(XmlPart xml)
+    {
+        var root = false;
+        var section = 0;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.Element && !root)
+            {
+                if (!xml.Is(Office, "document-styles")) { context.Invalid("The embedded chart styles root is invalid."); }
+                root = true;
+                CheckVersion(reader.GetAttribute("version", Office), context);
+                xml.CheckAttributes((Office, "version"));
+            }
+            else if (reader.NodeType == XmlNodeType.Element)
+            {
+                var next = reader.Depth == 1 && reader.NamespaceURI == Office ? reader.LocalName switch
+                {
+                    "font-face-decls" => 1,
+                    "styles" => 2,
+                    "automatic-styles" => 3,
+                    "master-styles" => 4,
+                    _ => 0
+                } : 0;
+                if (next == 0)
+                {
+                    xml.Unsupported("This embedded chart style content has no native mapping and is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                    continue;
+                }
+                if (next <= section) { context.Invalid("Embedded chart style sections are duplicated or out of order."); }
+                section = next;
+                xml.CheckAttributes();
+            }
+            else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("Unexpected text in the embedded chart styles part."); }
+        }
+        if (!root) { context.Invalid("The embedded chart styles root is missing."); }
+    }
+
     private async Task ValidateMimetypeAsync()
     {
         if (!identities.TryGetValue("mimetype", out var identity) || identity.Offset != 0
@@ -165,8 +220,9 @@ internal sealed class OdfPackage
                 {
                     // Retain the already admitted ZIP identity, not arbitrary manifest strings.
                     name = identity.Name;
-                    if (mime == SpreadsheetMime && name.EndsWith("/content.xml", StringComparison.Ordinal)
-                        && (media == "text/xml" || identity.Media == ChartMime))
+                    if (mime == SpreadsheetMime && (identity.Media == ChartMime || media == "text/xml"
+                        && (name.EndsWith("/content.xml", StringComparison.Ordinal) || name.EndsWith("/meta.xml", StringComparison.Ordinal)
+                            || name.EndsWith("/styles.xml", StringComparison.Ordinal))))
                     {
                         identities[name] = identity with { XmlDeclaration = media == "text/xml" };
                     }
@@ -232,6 +288,14 @@ internal sealed class OdfPackage
             }
             if (identities[name] is { Media: ChartMime, XmlDeclaration: false })
             { context.Invalid("The embedded chart content part must be declared as XML."); }
+            if (unreadCharts != 0 && (name.EndsWith("/meta.xml", StringComparison.Ordinal) || name.EndsWith("/styles.xml", StringComparison.Ordinal))
+                && IsChartPart(name[..(name.LastIndexOf('/') + 1)] + "content.xml"))
+            {
+                context.Part = name;
+                if (!identities[name].XmlDeclaration) { context.Invalid("An embedded chart companion part must be declared as XML."); }
+                (chartCompanions ??= []).Add((name, name.EndsWith("/meta.xml", StringComparison.Ordinal)));
+                continue;
+            }
             if (name == "manifest.rdf")
             {
                 await Rdf.ReadAsync(this, budget, context).ConfigureAwait(false);

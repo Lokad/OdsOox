@@ -486,6 +486,10 @@ labels and automatic slice colors from the workbook theme. Slice direction follo
 editor's native chart rules. Chart styles, chart-local data, other plot types, external workbooks
 and replacement images require loss permission.
 
+Embedded chart packages can include empty style sections and a generator identical to the workbook
+generator. The workbook application property preserves that value. Other chart metadata requires
+loss permission.
+
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility, supported paragraph alignment and shadows survive. Empty notes do not
 invent cell values. Comments/VML coexist with picture drawings. Dates/initials, text ranges, lists,

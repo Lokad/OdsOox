@@ -1378,7 +1378,8 @@
     "intents": [
       "content",
       "bindings",
-      "layout"
+      "layout",
+      "metadata"
     ]
   },
   {

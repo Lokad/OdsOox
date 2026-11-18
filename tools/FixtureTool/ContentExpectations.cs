@@ -66,6 +66,7 @@ public static class ContentExpectations
             Formatting("chartLayout", () => SpreadsheetCharts.Check(zip, intent, false));
             Formatting("comments", () => SpreadsheetComments.Check(packagePath, intent));
             Formatting("themePalette", () => ThemePaletteExpectations.Check(packagePath, intent.GetProperty("themePalette")));
+            Formatting("properties", () => PropertyExpectations.Check(packagePath, intent));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
             void Formatting(string property, Func<IReadOnlyList<string>> check)
@@ -128,7 +129,6 @@ public static class ContentExpectations
 
         void CheckSpreadsheet(JsonElement intent)
         {
-            if (intent.TryGetProperty("properties", out _)) { errors.AddRange(PropertyExpectations.Check(packagePath, intent)); }
             if (intent.TryGetProperty("liveLists", out _) || intent.TryGetProperty("liveBounds", out _))
             { errors.AddRange(ReferencedValidationExpectations.Check(packagePath, intent)); return; }
             if (intent.TryGetProperty("namedReferences", out _)) { errors.AddRange(RelativeNameExpectations.Check(packagePath, intent)); return; }

@@ -37,6 +37,7 @@ public static class SpreadsheetConverter
         var package = await OdfPackage.OpenAsync(source, OdfPackage.SpreadsheetMime, scope, context).ConfigureAwait(false);
         using var properties = new DocumentProperties(scope, context);
         await properties.ReadAsync(package).ConfigureAwait(false);
+        await package.CheckChartCompanionsAsync(properties).ConfigureAwait(false);
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);

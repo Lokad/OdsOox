@@ -330,12 +330,14 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
 }
 
 public sealed class SpreadsheetPieChartFixture() : SemanticFeatureFixture("live-pie-charts.ods.xml",
-    "features/live-pie-charts-expectations.json", ["content", "bindings", "layout"]) { }
+    "features/live-pie-charts-expectations.json", ["content", "bindings", "layout", "metadata"]) { }
 
 public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture) : IClassFixture<SpreadsheetPieChartFixture>
 {
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace OdfMeta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
+    private const string PieMetadata = "RegionalPie/meta.xml";
 
     [Theory]
     [InlineData("categories", "bindings")]
@@ -359,13 +361,118 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
         }
         Assert.Empty(TargetValidation.Validate(path));
-        foreach (var intent in new[] { "bindings", "layout", "content" })
+        foreach (var intent in new[] { "bindings", "layout", "content", "metadata" })
         {
             var differences = ContentExpectations.Check(path, expected, intent);
             if (intent == changed) { Assert.NotEmpty(differences); }
             else { Assert.Empty(differences); }
         }
     });
+
+    [Fact]
+    public Task ApplicationMetadataIsIndependentOfTheLiveChart() => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string app = "docProps/app.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, app);
+            var root = Assert.IsType<XElement>(document.Root);
+            root.Elements().Single(property => property.Name.LocalName == "Application").Value = "Different producer";
+            SpreadsheetChartTests.Write(zip, app, document);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.NotEmpty(ContentExpectations.Check(path, expected, "metadata"));
+        foreach (var intent in new[] { "content", "layout", "bindings" })
+        { Assert.Empty(ContentExpectations.Check(path, expected, intent)); }
+    });
+
+    [Theory]
+    [InlineData("different-generator", PieMetadata, ConversionFailure.UnsupportedContent)]
+    [InlineData("missing-workbook-generator", PieMetadata, ConversionFailure.UnsupportedContent)]
+    [InlineData("chart-title", PieMetadata, ConversionFailure.UnsupportedContent)]
+    [InlineData("generator-child", PieMetadata, ConversionFailure.InvalidInput)]
+    [InlineData("wrong-media", PieMetadata, ConversionFailure.InvalidInput)]
+    [InlineData("style-definition", "RegionalPie/styles.xml", ConversionFailure.UnsupportedContent)]
+    [InlineData("unrelated-styles", "Unrelated/styles.xml", ConversionFailure.UnsupportedContent)]
+    public async Task EmbeddedChartCompanionsRequireEquivalentContent(string mutation, string part, ConversionFailure expectedFailure)
+    {
+        const string sourceFile = "live-pie-charts.ods.xml";
+        const string manifestPart = "META-INF/manifest.xml";
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var edited = mutation switch
+            {
+                "missing-workbook-generator" => "meta.xml",
+                "wrong-media" or "unrelated-styles" => manifestPart,
+                _ => part
+            };
+            var document = SpreadsheetConversionTests.ReadXml(zip, edited);
+            var root = Assert.IsType<XElement>(document.Root);
+            switch (mutation)
+            {
+                case "different-generator":
+                    document.Descendants(OdfMeta + "generator").Single().Value += " ";
+                    break;
+                case "missing-workbook-generator":
+                    document.Descendants(OdfMeta + "generator").Remove();
+                    break;
+                case "chart-title":
+                    document.Descendants(OdfMeta + "generator").Single().AddAfterSelf(
+                        new XElement(XName.Get("title", "http://purl.org/dc/elements/1.1/"), "Authored title"));
+                    break;
+                case "generator-child":
+                    document.Descendants(OdfMeta + "generator").Single().Add(new XElement(OdfMeta + "generator"));
+                    break;
+                case "style-definition":
+                    XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+                    root.Elements().Single().Add(new XElement(style + "style",
+                        new XAttribute(style + "name", "Authored style"), new XAttribute(style + "family", "chart")));
+                    break;
+                default:
+                    XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
+                    if (mutation == "wrong-media")
+                    {
+                        root.Elements().Single(entry => (string?)entry.Attribute(manifest + "full-path") == part)
+                            .SetAttributeValue(manifest + "media-type", "image/png");
+                    }
+                    else
+                    {
+                        root.Add(new XElement(manifest + "file-entry",
+                            new XAttribute(manifest + "full-path", part), new XAttribute(manifest + "media-type", "text/xml")));
+                        SpreadsheetChartTests.Write(zip, part, SpreadsheetConversionTests.ReadXml(zip, "RegionalPie/styles.xml"));
+                    }
+                    break;
+            }
+            SpreadsheetChartTests.Write(zip, edited, document);
+        }, sourceFile);
+
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var strict = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, strict, CancellationToken.None));
+        Assert.Equal(expectedFailure, failure.Failure);
+        Assert.Equal(part, Assert.Single(strict.Diagnostics).Part);
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(0, output.Length);
+
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        var conversion = SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, lossy, CancellationToken.None);
+        if (expectedFailure == ConversionFailure.InvalidInput)
+        {
+            Assert.Equal(expectedFailure, (await Assert.ThrowsAsync<ConversionException>(() => conversion)).Failure);
+        }
+        else
+        {
+            await conversion;
+            using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+            Assert.NotNull(zip.GetEntry("xl/charts/chart2.xml"));
+            Assert.Equal(mutation != "missing-workbook-generator", zip.GetEntry("docProps/app.xml") is not null);
+        }
+        Assert.Equal(part, Assert.Single(lossy.Diagnostics).Part);
+        Assert.Equal(0, budget.Current);
+    }
 
     [Theory]
     [InlineData(true, 1)]

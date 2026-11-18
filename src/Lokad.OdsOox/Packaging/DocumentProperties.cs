@@ -29,6 +29,7 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
     private long bytes;
     private string? printedBy;
     public string? PrintedByPrefix { get; private set; }
+    public string? Generator => values.Find(property => property.Part == "app" && property.Name == "Application")?.Value;
 
     public IEnumerable<(string Name, string Root, string Namespace, string Relationship, string ContentType)> Parts
     {
@@ -45,6 +46,61 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
         if (!package.Contains("meta.xml")) { return; }
         await using var stream = await package.OpenPartAsync("meta.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
+        await ReadMetadataAsync(xml, ReadPropertyAsync, context).ConfigureAwait(false);
+        if (printedBy is not null)
+        {
+            var name = AuxiliaryName("ODF Printed By"); Admit(name.Length); values.Add(new("custom", Custom, name, "lpwstr", printedBy, true));
+            PrintedByPrefix = CustomPrefix(name);
+        }
+        // Choose generated names after all authored properties, independently of input order.
+        foreach (var (name, value) in statistics)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            Add(new("custom", Custom, AuxiliaryName(name), "ui8", value, true));
+        }
+    }
+
+    public static async Task CheckChartMetadataAsync(XmlPart xml, string? workbookGenerator, ConversionContext context)
+    {
+        var generatorSeen = false;
+        await ReadMetadataAsync(xml, ReadChartPropertyAsync, context).ConfigureAwait(false);
+
+        async Task ReadChartPropertyAsync(XmlPart metadata)
+        {
+            if (!metadata.Is(Meta, "generator"))
+            {
+                metadata.Unsupported("This embedded chart metadata has no native mapping and is omitted.");
+                await metadata.SkipElementAsync().ConfigureAwait(false);
+                return;
+            }
+            metadata.CheckAttributes();
+            var matches = workbookGenerator is not null && !generatorSeen;
+            generatorSeen = true;
+            var offset = 0;
+            if (!metadata.Reader.IsEmptyElement)
+            {
+                while (await metadata.ReadAsync().ConfigureAwait(false))
+                {
+                    var node = metadata.Reader.NodeType;
+                    if (node == XmlNodeType.EndElement) { break; }
+                    if (node == XmlNodeType.Element) { context.Invalid("A metadata generator permits character data only."); }
+                    if (node is not (XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)) { continue; }
+                    int count;
+                    while (matches && (count = await metadata.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                    {
+                        var remaining = workbookGenerator.AsSpan(offset);
+                        matches = remaining.StartsWith(metadata.TextChunk(count), StringComparison.Ordinal);
+                        if (matches) { offset += count; }
+                    }
+                }
+            }
+            if (!matches || offset != workbookGenerator?.Length)
+            { context.Unsupported("A chart generator can only be preserved as the same workbook application property."); }
+        }
+    }
+
+    private static async Task ReadMetadataAsync(XmlPart xml, Func<XmlPart, Task> readProperty, ConversionContext context)
+    {
         var root = false; var container = false;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
@@ -62,7 +118,7 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
                 while (await xml.ReadAsync().ConfigureAwait(false))
                 {
                     if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                    if (xml.Reader.NodeType == XmlNodeType.Element) { await ReadPropertyAsync(xml).ConfigureAwait(false); }
+                    if (xml.Reader.NodeType == XmlNodeType.Element) { await readProperty(xml).ConfigureAwait(false); }
                     else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Metadata text requires a property element."); }
                 }
             }
@@ -71,17 +127,6 @@ internal sealed class DocumentProperties(IMemoryBudget budget, ConversionContext
             else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected text outside the metadata container."); }
         }
         if (!root) { context.Invalid("The metadata XML root is missing."); }
-        if (printedBy is not null)
-        {
-            var name = AuxiliaryName("ODF Printed By"); Admit(name.Length); values.Add(new("custom", Custom, name, "lpwstr", printedBy, true));
-            PrintedByPrefix = CustomPrefix(name);
-        }
-        // Choose generated names after all authored properties, independently of input order.
-        foreach (var (name, value) in statistics)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            Add(new("custom", Custom, AuxiliaryName(name), "ui8", value, true));
-        }
     }
 
     private async Task ReadPropertyAsync(XmlPart xml)
