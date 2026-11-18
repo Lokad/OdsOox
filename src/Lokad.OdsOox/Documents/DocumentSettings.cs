@@ -18,7 +18,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool HasFormProtectionMode => protectForm is not null;
     public bool GutterAtTop => gutterAtTop == true;
     public bool RequiresLegacyLeading => externalLeading == false;
-    public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks)) != Property.None;
+    public bool KeepsPageStartSpacing { get; private set; }
+    public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks | Property.PageStartSpacing)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -71,6 +72,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AdjustTableLineHeightsToGridHeight") => Property.TableGridHeight,
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
+                    (Group.Configuration, "AddParaTableSpacingAtStart") => Property.PageStartSpacing,
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
@@ -127,6 +129,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.TableGridHeight: tableGridHeight = value; break;
                     case Property.BalanceSpaces: balanceSpaces = value; break;
                     case Property.ParagraphSpacing: paragraphSpacing = value; break;
+                    case Property.PageStartSpacing:
+                        // The default layout and mode 14 retain before spacing at supported
+                        // explicit breaks. Mode 15 is selected separately for hyphenation.
+                        KeepsPageStartSpacing = value;
+                        if (!value) { context.Unsupported("AddParaTableSpacingAtStart=false has no native page-start spacing mapping."); }
+                        break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
@@ -239,5 +247,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     [Flags]
     private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
         BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
-        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144 }
+        EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144, PageStartSpacing = 524288 }
 }

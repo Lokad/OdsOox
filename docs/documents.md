@@ -27,6 +27,7 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `AdjustTableLineHeightsToGridHeight` | Adjust table line heights to the document grid |
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
 | `AddParaTableSpacing` | Paragraph/table spacing compatibility, through `doNotUseHTMLParagraphAutoSpacing` |
+| `AddParaTableSpacingAtStart` | `true` uses Word’s default before-spacing behavior at supported page, column, and story starts. `false` requires loss permission. |
 | `GutterAtTop` | Place declared page gutters at the top; omitted widths stay zero |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
@@ -155,8 +156,9 @@ selected body layouts have one column. `loext:hyphenation-keep-type="column"` al
 Standard keeping moves the word; `loext:hyphenation-keep-line="false"` instead moves one whole
 hyphenated line, which can leave an earlier consecutive hyphen split across the boundary.
 Explicit `true` restores word movement. Used policies must agree document-wide. Keeping requires
-Word mode 15 and conflicts with positive zones or disabled external leading; diagnosed lossy
-fallback retains those existing policies and omits keeping. Page-only keeping with multiple
+Word mode 15 and conflicts with positive zones, disabled external leading, or enabled
+page-start spacing. Lossy conversion reports the conflict and retains those layout policies.
+Page-only keeping with multiple
 columns, other regions and per-style native storage remain unsupported. Writer treats standard
 page-only keeping as column keeping and defaults to whole-line movement; these differences remain.
 

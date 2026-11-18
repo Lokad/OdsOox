@@ -191,27 +191,38 @@ public sealed class HyphenationBoundaryTests(HyphenationBoundaryFixture fixture)
     }
 
     [Theory]
-    [InlineData("zone")] [InlineData("leading")]
+    [InlineData("zone")] [InlineData("leading")] [InlineData("page-start")]
     public async Task Mode15ConflictsRetainExistingPoliciesWithExplicitLossPermission(string conflict)
     {
         using var input = Copy(fixture.Input);
         if (conflict == "zone") { Change(input, "styles.xml", xml => xml.Descendants(S + "default-style").Single().Element(S + "text-properties")?.SetAttributeValue(L + "hyphenation-zone", "720")); }
         else
         {
-            var settings = "<office:document-settings xmlns:office=\"urn:oasis:names:tc:opendocument:xmlns:office:1.0\" xmlns:c=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\" xmlns:a=\"http://openoffice.org/2004/office\" office:version=\"1.3\"><office:settings><c:config-item-set c:name=\"a:configuration-settings\"><c:config-item c:name=\"AddExternalLeading\" c:type=\"boolean\">false</c:config-item></c:config-item-set></office:settings></office:document-settings>";
-            using (var zip = new ZipArchive(input, ZipArchiveMode.Update, true))
-            { using var target = zip.CreateEntry("settings.xml").Open(); using var writer = new StreamWriter(target); writer.Write(settings); }
-            Change(input, "META-INF/manifest.xml", xml =>
-            {
-                XNamespace manifest = "urn:oasis:names:tc:opendocument:xmlns:manifest:1.0";
-                xml.Root?.Add(new XElement(manifest + "file-entry", new XAttribute(manifest + "full-path", "settings.xml"), new XAttribute(manifest + "media-type", "text/xml")));
-            });
+            var (name, value) = conflict == "leading" ? ("AddExternalLeading", "false") : ("AddParaTableSpacingAtStart", "true");
+            DocumentSettingsTests.AddSettings(input,
+                $"<c:config-item-set c:name=\"app:configuration-settings\"><c:config-item c:name=\"{name}\" c:type=\"boolean\">{value}</c:config-item></c:config-item-set>");
         }
-        input.Position = 0; Assert.Equal(ConversionFailure.UnsupportedContent, (await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input))).Failure);
+        input.Position = 0;
+        var error = await Assert.ThrowsAsync<ConversionException>(() => TextDocumentConversionTests.ConvertBytes(input));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        if (conflict == "page-start") { Assert.Contains("AddParaTableSpacingAtStart=true", error.Diagnostic.Message); }
         input.Position = 0; var sink = new SpreadsheetConversionTests.DiagnosticSink(); await Inspect(await Convert(input, UnsupportedContentHandling.AllowLossy, sink), path =>
         {
             Assert.Empty(ContentExpectations.Check(path, Expectations, "content"));
-            Assert.Empty(DocumentSettingExpectations.Check(path, conflict == "zone" ? JsonSerializer.SerializeToElement(new { hyphenationZone = 720, compatibilityMode = 12 }) : JsonSerializer.SerializeToElement(new { externalLeading = false, compatibilityMode = 12 })));
+            var intent = conflict switch
+            {
+                "zone" => JsonSerializer.SerializeToElement(new { hyphenationZone = 720, compatibilityMode = 12 }),
+                "leading" => JsonSerializer.SerializeToElement(new { externalLeading = false, compatibilityMode = 12 }),
+                _ => JsonSerializer.SerializeToElement(new { compatibilityMode = 12 })
+            };
+            Assert.Empty(DocumentSettingExpectations.Check(path, intent));
+            if (conflict == "page-start")
+            {
+                using var zip = ZipFile.OpenRead(path);
+                var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+                Assert.DoesNotContain(settings.Descendants(W + "compatSetting"),
+                    element => (string?)element.Attribute(W + "name") == "allowHyphenationAtTrackBottom");
+            }
         }); Assert.Single(sink.Diagnostics);
     }
 

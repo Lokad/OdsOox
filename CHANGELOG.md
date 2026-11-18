@@ -19,6 +19,7 @@
 - Plain clustered column charts remain editable and linked to live worksheet ranges.
 - Settings-loss diagnostics identify each omitted key or registry without exposing scalar values.
 - Document settings retain independent font-embedding and common-system-font policies for editor saves.
+- Enabled Writer page-start spacing uses the compatible Word layout, with diagnostics for mode 15 conflicts.
 - Embedded document fonts retain original static TrueType/CFF bytes and native family/variant bindings.
 - Raster/SVG copying and XML lookahead admission handle fragmented asynchronous input reads.
 - Workbook settings preserve independent read-only recommendations and compatible legacy

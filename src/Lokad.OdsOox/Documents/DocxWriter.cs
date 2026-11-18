@@ -55,7 +55,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public async Task FinishPartsAsync()
     {
-        boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading);
+        boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
         await WritePartAsync("word/styles.xml", async writer =>

@@ -22,6 +22,49 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Theory]
+    [InlineData("true", false)]
+    [InlineData(" 1 ", true)]
+    public async Task EnabledPageStartSpacingUsesExistingWordLayout(string value, bool opacity)
+    {
+        const string body = "<text:p text:style-name=\"Gap\">keep</text:p>";
+        var fill = opacity
+            ? "<style:text-properties xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\" fo:color=\"#FF0000\" loext:opacity=\"25%\"/>"
+            : "";
+        var styles = "<style:style style:name=\"Gap\" style:family=\"paragraph\"><style:paragraph-properties fo:margin-top=\"24pt\"/>" + fill + "</style:style>";
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("AddParaTableSpacingAtStart", "boolean", value)));
+        var native = await TextDocumentConversionTests.ConvertBytes(input);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), native);
+        await Inspect(native, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var word = TextDocumentConversionTests.W;
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Equal("keep", TextDocumentConversionTests.Text(document.Root ?? throw new InvalidDataException()));
+            if (opacity)
+            { Assert.Empty(DocumentSettingExpectations.Check(path, JsonSerializer.SerializeToElement(new { compatibilityMode = 14 }))); }
+            else { Assert.Null(zip.GetEntry("word/settings.xml")); }
+        });
+    }
+
+    [Fact]
+    public async Task DisablingPageStartSpacingRequiresLossPermission()
+    {
+        using var input = Source("AddParaTableSpacingAtStart", "boolean", "false");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        input.Position = 0;
+        sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Contains("AddParaTableSpacingAtStart=false", Assert.Single(sink.Diagnostics).Message);
+        using var baseline = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "");
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+    }
+
+    [Theory]
     [InlineData("disabled", true)]
     [InlineData("high-resolution", false)]
     public async Task PrinterMetricsFollowTheActualLayoutSelector(string mode, bool printerMetrics)
@@ -60,6 +103,8 @@ public sealed class DocumentLayoutSettingsTests
     [Theory]
     [InlineData("BalanceSpacesAndIdeographicSpaces", "string", "true")]
     [InlineData("AddParaTableSpacing", "short", "1")]
+    [InlineData("AddParaTableSpacingAtStart", "string", "true")]
+    [InlineData("AddParaTableSpacingAtStart", "boolean", "on")]
     [InlineData("GutterAtTop", "string", "false")]
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
     public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
@@ -68,6 +113,7 @@ public sealed class DocumentLayoutSettingsTests
     [Theory]
     [InlineData("BalanceSpacesAndIdeographicSpaces", "boolean", "true")]
     [InlineData("AddParaTableSpacing", "boolean", "false")]
+    [InlineData("AddParaTableSpacingAtStart", "boolean", "true")]
     [InlineData("GutterAtTop", "boolean", "false")]
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
     public async Task DuplicateKnownPropertiesCannotOverrideEarlierValues(string name, string type, string value)

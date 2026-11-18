@@ -281,7 +281,7 @@ internal sealed class TextStyles : IDisposable
         { context.Unsupported("Different paragraph boundary hyphenation policies have no single document-wide native mapping; boundary keeping is omitted."); }
     }
 
-    public WordHyphenationBoundary? PrepareHyphenationBoundary(bool legacyLeading)
+    public WordHyphenationBoundary? PrepareHyphenationBoundary(bool legacyLeading, bool pageStartSpacing)
     {
         var boundary = hyphenBoundary.UniformValue;
         if (unmappedHyphenBoundary || boundary is null) { return null; }
@@ -289,6 +289,8 @@ internal sealed class TextStyles : IDisposable
         { context.Unsupported("Page-only hyphenation keeping cannot be combined with selected multi-column layouts; the native boundary policy is omitted."); return null; }
         if (!boundary.Value.Allow && (HyphenationZone is > 0 || legacyLeading))
         { context.Unsupported("Boundary hyphenation keeping requires Word mode 15, which cannot preserve positive hyphenation zones or disabled external leading; the boundary policy is omitted."); return null; }
+        if (!boundary.Value.Allow && pageStartSpacing)
+        { context.Unsupported("Boundary hyphenation keeping requires Word mode 15, which suppresses explicit-break paragraph spacing required by AddParaTableSpacingAtStart=true; the boundary policy is omitted."); return null; }
         return boundary;
     }
 
