@@ -14,7 +14,7 @@ public static class ContentExpectations
     private static readonly HashSet<string> SpreadsheetProperties = new(StringComparer.Ordinal)
     {
         "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "comments",
-        "conditionalFormatting", "date1904", "definedNames", "embeddedViewport", "fileSharing", "filtering",
+        "conditionalFormatting", "date1904", "dateFormats", "definedNames", "embeddedViewport", "fileSharing", "filtering",
         "fontFaces", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
         "native", "numberLocales", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
         "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
@@ -43,6 +43,9 @@ public static class ContentExpectations
                 if (!properties.Add(property.Name)) { errors.Add("Duplicate spreadsheet intent property: " + property.Name + "."); }
                 if (!SpreadsheetProperties.Contains(property.Name)) { errors.Add("Unknown spreadsheet intent property: " + property.Name + "."); }
             }
+            if (intent.TryGetProperty("cells", out var cellIntents)
+                && cellIntents.EnumerateObject().Any(cell => cell.Value.TryGetProperty("dateFormat", out _)))
+            { errors.Add("Cell dateFormat is retired; declare dateFormats as a separate formatting expectation."); }
             if (errors.Count != 0) { return errors; }
             var hasCalculations = intent.TryGetProperty("calculations", out var calculations);
             if (hasCalculations) { errors.AddRange(ArrayCalculationExpectations.Check(packagePath, intent, calculations)); }
@@ -52,6 +55,7 @@ public static class ContentExpectations
             Formatting("alignments", () => AlignmentExpectations.Check(packagePath, intent));
             Formatting("fractionFormats", () => NumberFormatExpectations.Fractions(packagePath, intent));
             Formatting("numberLocales", () => NumberFormatExpectations.Locales(packagePath, intent));
+            Formatting("dateFormats", () => NumberFormatExpectations.Dates(packagePath, intent));
             Formatting("cellBorders", () => CellBorderExpectations.Check(packagePath, intent));
             Formatting("pageBreaks", () => PageBreakExpectations.Check(packagePath, intent));
             Formatting("pageBreakGuides", () => PageBreakExpectations.CheckGuides(packagePath, intent));
@@ -359,15 +363,9 @@ public static class ContentExpectations
                         Require((string?)source?.Attribute(office + "currency") == currency.GetString(), $"{address}: source currency differs.");
                     }
                 }
-                if (spec.TryGetProperty("dateFormat", out var format))
+                if (spec.TryGetProperty("fill", out var fill))
                 {
-                    var xf = xfs[int.Parse((string?)cell?.Attribute("s") ?? "0", CultureInfo.InvariantCulture)];
-                    var formatId = (string?)xf.Attribute("numFmtId");
-                    var code = (string?)styles.Descendants(s + "numFmt").SingleOrDefault(f => (string?)f.Attribute("numFmtId") == formatId)?.Attribute("formatCode");
-                    Require(string.Equals(code?.Replace("\\", "", StringComparison.Ordinal).Replace("\"", "", StringComparison.Ordinal),
-                        format.GetString(), StringComparison.OrdinalIgnoreCase), $"{address}: date number format differs.");
-                    Require((string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("date1904") is not ("1" or "true"), "Unexpected 1904 date system.");
-                    if (spec.TryGetProperty("fill", out var fill))
+                    if (NativeCellFormat.Resolve(styles, worksheet, cell, address, errors) is { } xf)
                     {
                         var fillElement = styles.Root?.Element(s + "fills")?.Elements().ElementAt(int.Parse((string?)xf.Attribute("fillId") ?? "0", CultureInfo.InvariantCulture));
                         Require((string?)fillElement?.Element(s + "patternFill")?.Element(s + "fgColor")?.Attribute("rgb") == fill.GetString(), $"{address}: fill differs.");

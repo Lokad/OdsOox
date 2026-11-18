@@ -22,6 +22,10 @@ public static class NumberFormatExpectations
     public static IReadOnlyList<string> Locales(string path, JsonElement intent)
         => Check(path, intent, "numberLocales", (code, expected) => TryLocale(code, out var locale) && locale == expected.GetUInt32());
 
+    public static IReadOnlyList<string> Dates(string path, JsonElement intent)
+        => Check(path, intent, "dateFormats", (code, expected) => TryDate(code, out var actual)
+            && TryDate(expected.GetString(), out var wanted) && actual.SequenceEqual(wanted));
+
     private static IReadOnlyList<string> Check(string path, JsonElement intent, string property, Func<string?, JsonElement, bool> matches)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
@@ -30,7 +34,10 @@ public static class NumberFormatExpectations
         if (main is null) { return errors; }
         var stylePart = DocumentPackage.RelatedPart(zip, main, "styles", errors, true);
         if (stylePart is null) { return errors; }
-        var selected = Read(main).Descendants(s + "sheet").Where(n => (string?)n.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
+        var workbook = Read(main);
+        if (property == "dateFormats" && (string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("date1904") is not (null or "0" or "false"))
+        { errors.Add("Unexpected 1904 date system."); }
+        var selected = workbook.Descendants(s + "sheet").Where(n => (string?)n.Attribute("name") == intent.GetProperty("sheet").GetString()).ToArray();
         if (selected.Length != 1 || (string?)selected[0].Attribute(r + "id") is not { } id) { errors.Add("The number-format worksheet is missing or ambiguous."); return errors; }
         var sheetPart = DocumentPackage.RelatedPart(zip, main, "worksheet", id, errors, true);
         if (sheetPart is null) { return errors; }
@@ -41,10 +48,54 @@ public static class NumberFormatExpectations
             if (cells.Length != 1 || NativeCellFormat.Resolve(styles, sheet, cells[0], item.Name, errors) is not { } format)
             { errors.Add(item.Name + ": the number-format cell or style binding is invalid."); continue; }
             var code = NativeCellFormat.NumberCode(styles, format, errors);
-            if (!matches(code, item.Value)) { errors.Add(item.Name + ": live " + property + " differs."); }
+            if (!matches(code, item.Value))
+            { errors.Add(item.Name + (property == "dateFormats" ? ": date number format differs." : ": live " + property + " differs.")); }
         }
         return errors;
         XDocument Read(string name) { using var input = (zip.GetEntry(name) ?? throw new InvalidDataException()).Open(); return XDocument.Load(input); }
+    }
+
+    // Qualified Gregorian year/month/day pictures; spacing directives, conditions, locale modifiers and
+    // other format families require their own expectations rather than lossy normalization.
+    private static bool TryDate(string? code, out List<(char Field, string Text)> tokens)
+    {
+        var result = new List<(char Field, string Text)>();
+        tokens = result;
+        if (code is null) { return false; }
+        var literal = new StringBuilder();
+        var quoted = false;
+        var fields = false;
+        for (var index = 0; index < code.Length; index++)
+        {
+            var c = code[index];
+            if (c == '"') { quoted = !quoted; continue; }
+            if (quoted) { literal.Append(c); continue; }
+            if (c == '\\')
+            {
+                if (++index == code.Length) { return false; }
+                literal.Append(code[index]); continue;
+            }
+            var field = char.ToLowerInvariant(c);
+            if (field is 'y' or 'm' or 'd')
+            {
+                FlushLiteral();
+                var start = index;
+                while (index + 1 < code.Length && char.ToLowerInvariant(code[index + 1]) == field) { index++; }
+                var count = index - start + 1;
+                if (count > 4) { return false; }
+                tokens.Add((field, new string(field, count))); fields = true;
+            }
+            else if (c is '-' or '/' or ':' or '.' or ',' or ' ' or '(' or ')') { literal.Append(c); }
+            else { return false; }
+        }
+        FlushLiteral();
+        return fields && !quoted;
+
+        void FlushLiteral()
+        {
+            if (literal.Length == 0) { return; }
+            result.Add(('\0', literal.ToString())); literal.Clear();
+        }
     }
 
     // A quoted or escaped locale-looking label does not declare a number-format locale.

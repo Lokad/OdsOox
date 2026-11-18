@@ -33,8 +33,9 @@
     },
     "date-style": {
       "sheet": "Date",
+      "dateFormats": { "A1": "yyyy-mm-dd" },
       "native": { "cells": { "A1": { "sourceType": "date", "sourceValue": "2024-02-29" } } },
-      "cells": { "A1": { "type": "number", "value": "45351", "dateFormat": "yyyy-mm-dd", "bold": true, "fill": "FFFFFF00" } }
+      "cells": { "A1": { "type": "number", "value": "45351", "bold": true, "fill": "FFFFFF00" } }
     },
     "merge": {
       "sheet": "Merged",

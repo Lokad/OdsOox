@@ -2563,7 +2563,6 @@
         "A2": {
           "type": "number",
           "value": "45351",
-          "dateFormat": "yyyy-mm-dd",
           "sourceType": "date",
           "sourceValue": "2024-02-29"
         },
@@ -2621,6 +2620,10 @@
           "sourceValue": "2024-02-29"
         }
       }
+    },
+    "number-formats-dates": {
+      "sheet": "Formats",
+      "dateFormats": { "A2": "yyyy-mm-dd" }
     },
     "print-layout": {
       "sheet": "Print O'Brien 🧮",

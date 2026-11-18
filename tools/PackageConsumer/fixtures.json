@@ -148,7 +148,8 @@
     "source": "tests/fixtures/features/number-formats.ods.xml",
     "expectations": "tests/fixtures/features/expectations.json",
     "intents": [
-      "number-formats"
+      "number-formats",
+      "number-formats-dates"
     ]
   },
   {
