@@ -8,7 +8,7 @@ internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 
 // The two grammars have the same operator precedence. Tokens are translated without
 // evaluating expressions or changing their grouping. Explicit frames avoid recursive parsing.
-internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext context)
+internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters filters, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private const int MaxFormulaLength = 8192;
@@ -70,6 +70,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                     {
                         "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" => CompileCriteria(call),
                         "TIME" => CompileTime(call),
+                        "SUBTOTAL" => CompileSubtotal(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
@@ -220,11 +221,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 var function = identifier.ToUpperInvariant();
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
-                if (!FunctionNames.Contains(function) && !aggregate && !dateTime) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                var subtotal = function == "SUBTOTAL";
+                if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
                 var calendarIf = function == "IF" && InCalendarComposition();
-                var call = matching || aggregate || dateTime || calendarIf ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
+                var call = matching || aggregate || dateTime || calendarIf || subtotal ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -389,7 +391,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
+            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }

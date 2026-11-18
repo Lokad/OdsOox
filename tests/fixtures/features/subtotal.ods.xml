@@ -1,0 +1,146 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Totals">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>AVERAGE</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="901" table:formula="of:=SUBTOTAL(1;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="801" table:formula="of:=SUBTOTAL(101;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>COUNT</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="902" table:formula="of:=SUBTOTAL(2;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="802" table:formula="of:=SUBTOTAL(102;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>COUNTA</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="903" table:formula="of:=SUBTOTAL(3;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="803" table:formula="of:=SUBTOTAL(103;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>MAX</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="904" table:formula="of:=SUBTOTAL(4;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="804" table:formula="of:=SUBTOTAL(104;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>MIN</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="905" table:formula="of:=SUBTOTAL(5;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="805" table:formula="of:=SUBTOTAL(105;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>PRODUCT</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="906" table:formula="of:=SUBTOTAL(6;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="806" table:formula="of:=SUBTOTAL(106;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>STDEV</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="907" table:formula="of:=SUBTOTAL(7;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="807" table:formula="of:=SUBTOTAL(107;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>STDEVP</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="908" table:formula="of:=SUBTOTAL(8;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="808" table:formula="of:=SUBTOTAL(108;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>SUM</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="909" table:formula="of:=SUBTOTAL(9;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="809" table:formula="of:=SUBTOTAL(109;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>VAR</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="910" table:formula="of:=SUBTOTAL(10;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="810" table:formula="of:=SUBTOTAL(110;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>VARP</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="911" table:formula="of:=SUBTOTAL(11;[$Filtered.$B$2:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="811" table:formula="of:=SUBTOTAL(111;[$Mixed.$B$2:.$B$6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>Disjoint references</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="932" table:formula="of:=SUBTOTAL(9;[$Mixed.$B$2];[$Mixed.$B$5:.$B$6])"/>
+        <table:table-cell office:value-type="float" office:value="832" table:formula="of:=SUBTOTAL(109;[$Manual.$A$1:.$A$3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>Manual visibility</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="933" table:formula="of:=SUBTOTAL(9;[$Manual.$A$1:.$A$3])"/>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Filtered">
+      <table:table-column table:number-columns-repeated="2"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>State</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Value</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>keep</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row table:visibility="filter">
+        <table:table-cell office:value-type="string"><text:p>drop</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="5"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>keep</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="7"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>keep</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="11"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>Nested</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="97" table:formula="of:=SUBTOTAL(9;[.B2:.B5])"/>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Mixed">
+      <table:table-column table:number-columns-repeated="2"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>State</text:p></table:table-cell>
+        <table:table-cell office:value-type="string"><text:p>Value</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>keep</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row table:visibility="filter">
+        <table:table-cell office:value-type="string"><text:p>drop</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="5"/>
+      </table:table-row>
+      <table:table-row table:visibility="collapse">
+        <table:table-cell office:value-type="string"><text:p>keep</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="7"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string"><text:p>keep</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="11"/>
+      </table:table-row>
+      <table:table-row table:visibility="collapse">
+        <table:table-cell office:value-type="string"><text:p>Outside</text:p></table:table-cell>
+        <table:table-cell office:value-type="float" office:value="17"/>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Manual">
+      <table:table-column table:number-columns-repeated="1"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row table:visibility="collapse">
+        <table:table-cell office:value-type="float" office:value="7"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="11"/>
+      </table:table-row>
+    </table:table>
+    <table:database-ranges>
+      <table:database-range table:name="FilteredData" table:target-range-address="Filtered.A1:.B5" table:display-filter-buttons="true">
+        <table:filter><table:filter-condition table:field-number="0" table:operator="=" table:value="keep"/></table:filter>
+      </table:database-range>
+      <table:database-range table:name="MixedData" table:target-range-address="Mixed.A1:.B5" table:display-filter-buttons="true">
+        <table:filter><table:filter-condition table:field-number="0" table:operator="=" table:value="keep"/></table:filter>
+      </table:database-range>
+    </table:database-ranges>
+  </office:spreadsheet></office:body>
+</office:document-content>

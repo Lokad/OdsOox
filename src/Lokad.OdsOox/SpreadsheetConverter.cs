@@ -41,10 +41,10 @@ public static class SpreadsheetConverter
         context.Part = "";
         using var sheets = new SheetNames(scope, context);
         using var styles = new SpreadsheetStyles(scope, context);
-        using var formulas = new SpreadsheetFormulas(sheets, scope, context);
-        using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var filters = new SpreadsheetFilters(scope, context);
         await filters.ReadAsync(package).ConfigureAwait(false);
+        using var formulas = new SpreadsheetFormulas(sheets, filters, scope, context);
+        using var validations = new SpreadsheetValidations(formulas, sheets, scope, context);
         using var settings = new SpreadsheetSettings(scope, context);
         await settings.ReadAsync(package).ConfigureAwait(false);
         using var images = new PackageImages(package, scope, context);

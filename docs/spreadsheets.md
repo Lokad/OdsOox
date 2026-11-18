@@ -236,7 +236,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -248,6 +248,13 @@ matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1
 including numeric text, contribute zero. Errors propagate, including when another factor is zero.
 Arithmetic and comparisons retain array evaluation and scalar broadcasting within each argument.
 It requires a LET-capable consumer; pinned Calc can reject nested native LET bindings.
+
+`SUBTOTAL` accepts literal codes 1–11 and 101–111 with explicit same-sheet references per
+argument. Both groups exclude mapped filter-hidden rows and nested subtotals. Codes 101–111
+also exclude manually hidden rows. Codes 1–11 require loss permission when a referenced row
+is manually hidden inside an AutoFilter range, or filter-hidden outside its mapped range. XLSX
+stores one row-hidden flag, and importers can lose the distinction. Lossy conversion omits the
+affected formula and retains its saved value.
 
 `MEDIAN` requires at least one nonempty argument. It selects the middle number or averages the
 middle pair, ignoring text/logicals/blanks in references. Direct logicals and numeric text coerce

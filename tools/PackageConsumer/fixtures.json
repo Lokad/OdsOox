@@ -71,6 +71,13 @@
     "intents": ["content", "formats"]
   },
   {
+    "name": "subtotal",
+    "family": "ods",
+    "source": "tests/fixtures/features/subtotal.ods.xml",
+    "expectations": "tests/fixtures/features/subtotal-expectations.json",
+    "intents": ["content", "calculations", "nested"]
+  },
+  {
     "name": "partial-ellipses",
     "family": "ods",
     "source": "tests/fixtures/features/partial-ellipses.ods.xml",

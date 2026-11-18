@@ -15,7 +15,7 @@ public static class ContentExpectations
     {
         "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "chartBindings", "chartLayout", "comments",
         "conditionalFormatting", "date1904", "dateFormats", "definedNames", "embeddedViewport", "fileSharing", "filtering",
-        "fontFaces", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
+        "fontFaces", "formulas", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
         "native", "numberLocales", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
         "shapeAspect", "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
         "sheetProtection", "sourceInventory", "sourceNames", "themePalette", "validationData", "validations",
@@ -67,6 +67,7 @@ public static class ContentExpectations
             Formatting("comments", () => SpreadsheetComments.Check(packagePath, intent));
             Formatting("themePalette", () => ThemePaletteExpectations.Check(packagePath, intent.GetProperty("themePalette")));
             Formatting("properties", () => PropertyExpectations.Check(packagePath, intent));
+            Formatting("formulas", () => CheckFormulaBindings(zip, intent));
             // Formatting/calculation-only intents stay independent from saved scalar content.
             if (intent.TryGetProperty("cells", out _) || !hasFormatting && !hasCalculations) { CheckSpreadsheet(intent); }
             void Formatting(string property, Func<IReadOnlyList<string>> check)
@@ -549,6 +550,23 @@ public static class ContentExpectations
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null });
             return XDocument.Load(reader, LoadOptions.PreserveWhitespace);
         }
+    }
+
+    private static IReadOnlyList<string> CheckFormulaBindings(ZipArchive zip, JsonElement intent)
+    {
+        var errors = new List<string>();
+        var name = intent.GetProperty("sheet").GetString() ?? throw new InvalidDataException("A formula intent requires a worksheet name.");
+        if (NativeWorksheet.ReadSheet(zip, name, errors) is not { } worksheet) { return errors; }
+        XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+        var formulas = worksheet.Descendants(s + "c").Where(cell => cell.Element(s + "f") is not null)
+            .ToDictionary(cell => (string?)cell.Attribute("r") ?? "", cell => cell.Element(s + "f")?.Value, StringComparer.Ordinal);
+        foreach (var expected in intent.GetProperty("formulas").EnumerateObject())
+        {
+            if (!formulas.Remove(expected.Name, out var formula) || !string.Equals(formula, expected.Value.GetString(), StringComparison.Ordinal))
+            { errors.Add(expected.Name + ": live formula differs."); }
+        }
+        foreach (var address in formulas.Keys) { errors.Add(address + ": unexpected live formula."); }
+        return errors;
     }
 
     // Decode each ST_Xstring item once; patterns spanning runs and eight-digit names stay literal.

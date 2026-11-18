@@ -1,0 +1,83 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Totals",
+      "sheetCount": 4,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "string", "value": "AVERAGE"},
+        "B1": {"type": "number", "value": "901"},
+        "C1": {"type": "number", "value": "801"},
+        "A2": {"type": "string", "value": "COUNT"},
+        "B2": {"type": "number", "value": "902"},
+        "C2": {"type": "number", "value": "802"},
+        "A3": {"type": "string", "value": "COUNTA"},
+        "B3": {"type": "number", "value": "903"},
+        "C3": {"type": "number", "value": "803"},
+        "A4": {"type": "string", "value": "MAX"},
+        "B4": {"type": "number", "value": "904"},
+        "C4": {"type": "number", "value": "804"},
+        "A5": {"type": "string", "value": "MIN"},
+        "B5": {"type": "number", "value": "905"},
+        "C5": {"type": "number", "value": "805"},
+        "A6": {"type": "string", "value": "PRODUCT"},
+        "B6": {"type": "number", "value": "906"},
+        "C6": {"type": "number", "value": "806"},
+        "A7": {"type": "string", "value": "STDEV"},
+        "B7": {"type": "number", "value": "907"},
+        "C7": {"type": "number", "value": "807"},
+        "A8": {"type": "string", "value": "STDEVP"},
+        "B8": {"type": "number", "value": "908"},
+        "C8": {"type": "number", "value": "808"},
+        "A9": {"type": "string", "value": "SUM"},
+        "B9": {"type": "number", "value": "909"},
+        "C9": {"type": "number", "value": "809"},
+        "A10": {"type": "string", "value": "VAR"},
+        "B10": {"type": "number", "value": "910"},
+        "C10": {"type": "number", "value": "810"},
+        "A11": {"type": "string", "value": "VARP"},
+        "B11": {"type": "number", "value": "911"},
+        "C11": {"type": "number", "value": "811"},
+        "A12": {"type": "string", "value": "Disjoint references"},
+        "B12": {"type": "number", "value": "932"},
+        "C12": {"type": "number", "value": "832"},
+        "A13": {"type": "string", "value": "Manual visibility"},
+        "B13": {"type": "number", "value": "933"}
+      }
+    },
+    "calculations": {
+      "sheet": "Totals",
+      "formulas": {
+        "B1": "SUBTOTAL(1,'Filtered'!$B$2:$B$6)",
+        "C1": "SUBTOTAL(101,'Mixed'!$B$2:$B$6)",
+        "B2": "SUBTOTAL(2,'Filtered'!$B$2:$B$6)",
+        "C2": "SUBTOTAL(102,'Mixed'!$B$2:$B$6)",
+        "B3": "SUBTOTAL(3,'Filtered'!$B$2:$B$6)",
+        "C3": "SUBTOTAL(103,'Mixed'!$B$2:$B$6)",
+        "B4": "SUBTOTAL(4,'Filtered'!$B$2:$B$6)",
+        "C4": "SUBTOTAL(104,'Mixed'!$B$2:$B$6)",
+        "B5": "SUBTOTAL(5,'Filtered'!$B$2:$B$6)",
+        "C5": "SUBTOTAL(105,'Mixed'!$B$2:$B$6)",
+        "B6": "SUBTOTAL(6,'Filtered'!$B$2:$B$6)",
+        "C6": "SUBTOTAL(106,'Mixed'!$B$2:$B$6)",
+        "B7": "SUBTOTAL(7,'Filtered'!$B$2:$B$6)",
+        "C7": "SUBTOTAL(107,'Mixed'!$B$2:$B$6)",
+        "B8": "SUBTOTAL(8,'Filtered'!$B$2:$B$6)",
+        "C8": "SUBTOTAL(108,'Mixed'!$B$2:$B$6)",
+        "B9": "SUBTOTAL(9,'Filtered'!$B$2:$B$6)",
+        "C9": "SUBTOTAL(109,'Mixed'!$B$2:$B$6)",
+        "B10": "SUBTOTAL(10,'Filtered'!$B$2:$B$6)",
+        "C10": "SUBTOTAL(110,'Mixed'!$B$2:$B$6)",
+        "B11": "SUBTOTAL(11,'Filtered'!$B$2:$B$6)",
+        "C11": "SUBTOTAL(111,'Mixed'!$B$2:$B$6)",
+        "B12": "SUBTOTAL(9,'Mixed'!$B$2,'Mixed'!$B$5:$B$6)",
+        "C12": "SUBTOTAL(109,'Manual'!$A$1:$A$3)",
+        "B13": "SUBTOTAL(9,'Manual'!$A$1:$A$3)"
+      }
+    },
+    "nested": {
+      "sheet": "Filtered",
+      "formulas": {"B6": "SUBTOTAL(9,B2:B5)"}
+    }
+  }
+}

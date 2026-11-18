@@ -178,6 +178,27 @@ internal sealed partial class OpenFormula
         return function + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
     }
 
+    private string? CompileSubtotal(MappedCall call)
+    {
+        if (call.Arguments.Count < 2 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (!TryFiniteNumber(Argument(call.Arguments[0]), out var code) || code != Math.Truncate(code)
+            || code is not (>= 1 and <= 11 or >= 101 and <= 111))
+        { return UnsupportedReference("SUBTOTAL requires a literal function code from 1–11 or 101–111."); }
+
+        for (var i = 1; i < call.Arguments.Count; i++)
+        {
+            var (start, end) = Unwrap(call.Arguments[i]);
+            if (end != start + 1 || tokens[start].Area is not { } area)
+            { return UnsupportedReference("SUBTOTAL requires explicit worksheet references for its data arguments."); }
+            var sheet = area.First.Sheet ?? context.Sheet;
+            if (!string.Equals(sheet, area.Last.Sheet ?? sheet, StringComparison.OrdinalIgnoreCase))
+            { return UnsupportedReference("SUBTOTAL cannot preserve a three-dimensional data argument."); }
+            if (code <= 11 && filters.HasSubtotalVisibilityLoss(sheet, area.First.Row, area.Last.Row))
+            { return UnsupportedReference("SUBTOTAL cannot distinguish manual and filter-hidden rows in this data range after conversion."); }
+        }
+        return "SUBTOTAL(" + code.ToString(CultureInfo.InvariantCulture) + "," + string.Join(',', call.Arguments.Skip(1).Select(TokenText)) + ")";
+    }
+
     private string CompilePairedStatistic(MappedCall call)
     {
         var forecast = call.Name == "FORECAST";

@@ -6,14 +6,17 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
 {
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
+    private const int MaxRows = 1_048_576;
     private readonly List<(FilterArea Area, string? Name)> ranges = [];
     private readonly Dictionary<string, SheetFilter> filters = new(StringComparer.Ordinal);
     private readonly HashSet<string> names = new(StringComparer.Ordinal);
     private readonly HashSet<string> targets = new(StringComparer.Ordinal);
     private readonly HashSet<string> matched = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, List<HiddenRows>> hiddenRows = new(StringComparer.OrdinalIgnoreCase);
     private IMemoryReservation? retained;
     private long characters;
     private long criteria;
+    private long hiddenSpans;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -31,6 +34,7 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
                 OdfPackage.CheckVersion(r.GetAttribute("version", Office), context);
             }
             else if (r.Depth == 1 && xml.Is(Office, "body") || r.Depth == 2 && xml.Is(Office, "spreadsheet")) { }
+            else if (r.Depth == 3 && xml.Is(Table, "table")) { await ReadRowVisibilityAsync(xml).ConfigureAwait(false); }
             else if (r.Depth == 3 && xml.Is(Table, "database-ranges"))
             {
                 if (++collections != 1) { context.Invalid("The database-range collection is duplicated."); }
@@ -38,7 +42,92 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
             }
             else { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
+        RetainAmbiguousRows();
         context.Sheet = null;
+    }
+
+    private async Task ReadRowVisibilityAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var sheet = xml.Reader.GetAttribute("name", Table);
+        context.Sheet = sheet;
+        var depth = xml.Reader.Depth;
+        var row = 1;
+        List<HiddenRows>? spans = null;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (reader.NodeType != XmlNodeType.Element) { continue; }
+            if (xml.Is(Table, "table-rows") || xml.Is(Table, "table-header-rows")) { continue; }
+            if (xml.Is(Table, "table-row"))
+            {
+                var repeat = OdsTextTokens.Repetitions(reader.GetAttribute("number-rows-repeated", Table), MaxRows, context);
+                if (repeat > MaxRows - row + 1)
+                { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The sheet exceeds the XLSX row bound."); }
+                var visibility = reader.GetAttribute("visibility", Table);
+                if (sheet is not null && (visibility is "collapse" or "filter"))
+                {
+                    if (spans is null)
+                    {
+                        if (!hiddenRows.TryGetValue(sheet, out spans))
+                        {
+                            characters += sheet.Length;
+                            Admit();
+                            hiddenRows.Add(sheet, spans = []);
+                        }
+                    }
+                    hiddenSpans++;
+                    Admit();
+                    spans.Add(new(row, row + repeat - 1, visibility == "filter"));
+                }
+                row += repeat;
+            }
+            await xml.SkipElementAsync().ConfigureAwait(false);
+        }
+        context.Sheet = null;
+    }
+
+    private void RetainAmbiguousRows()
+    {
+        foreach (var (sheet, spans) in hiddenRows)
+        {
+            filters.TryGetValue(sheet, out var filter);
+            var retainedSpans = 0;
+            for (var i = 0; i < spans.Count; i++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var span = spans[i];
+                if (span.Filtered)
+                {
+                    // Orphan filter-hidden rows fall back to manually hidden rows in lossy mode.
+                    if (filter?.CoversRows(span.First, span.Last - span.First + 1) != true) { spans[retainedSpans++] = span; }
+                }
+                else if (filter is not null && span.First <= filter.Area.Bottom && span.Last >= filter.Area.Top)
+                {
+                    // XLSX persists one hidden flag. Importers can read collapsed rows inside an AutoFilter as filtered out, even without criteria.
+                    spans[retainedSpans++] = new(Math.Max(span.First, filter.Area.Top), Math.Min(span.Last, filter.Area.Bottom), false);
+                }
+            }
+            spans.RemoveRange(retainedSpans, spans.Count - retainedSpans);
+        }
+    }
+
+    public bool HasSubtotalVisibilityLoss(string? sheet, int first, int last)
+    {
+        if (sheet is null) { return hiddenRows.Values.Any(spans => spans.Count != 0); }
+        if (!hiddenRows.TryGetValue(sheet, out var rows)) { return false; }
+        var low = first == 0 ? 1 : Math.Min(first, last);
+        var high = first == 0 ? MaxRows : Math.Max(first, last);
+        var left = 0;
+        var right = rows.Count;
+        while (left < right)
+        {
+            var middle = left + (right - left) / 2;
+            if (rows[middle].Last < low) { left = middle + 1; }
+            else { right = middle; }
+        }
+        return left < rows.Count && rows[left].First <= high;
     }
 
     private async Task ReadRangesAsync(XmlPart xml)
@@ -169,11 +258,13 @@ internal sealed class SpreadsheetFilters(IMemoryBudget budget, ConversionContext
     private void Admit()
     {
         // Retained strings plus simultaneous wildcard/ST_Xstring builders and copies.
-        var required = checked(65536 + characters * 64 + (ranges.Count + matched.Count + 2L + criteria) * 2048);
+        var required = checked(65536 + characters * 64 + (ranges.Count + matched.Count + 2L + criteria) * 2048 + hiddenSpans * 64);
         var bytes = checked((required + 65535) / 65536 * 65536);
         if (retained is null) { retained = context.Reserve(budget, bytes); }
         else { context.Grow(retained, bytes); }
     }
 
     public void Dispose() => retained?.Dispose();
+
+    private readonly record struct HiddenRows(int First, int Last, bool Filtered);
 }
