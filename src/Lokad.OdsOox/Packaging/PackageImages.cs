@@ -45,10 +45,12 @@ internal sealed class PackageImages : IDisposable
         return image;
     }
 
-    public uint NextDrawingId()
+    public uint NextDrawingId(uint count = 1)
     {
-        if (drawingId == uint.MaxValue) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native drawing identifiers exceed the unsigned integer range."); }
-        return ++drawingId;
+        if (count > uint.MaxValue - drawingId) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Native drawing identifiers exceed the unsigned integer range."); }
+        var first = drawingId + 1;
+        drawingId += count;
+        return first;
     }
 
     // Media precedes content XML, so no content reader shares the package's cursor.

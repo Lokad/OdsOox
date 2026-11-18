@@ -104,26 +104,19 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                     if (pictures.ChartCount != 0)
                     {
                         var part = chartCount;
-                        foreach (var placement in pictures.Placements)
-                        {
-                            context.CancellationToken.ThrowIfCancellationRequested();
-                            if (placement.Picture.Content is SpreadsheetChartContent)
-                            { await Relationship(writer, XlsxChartWriter.RelationshipId(placement.Id), "chart", "../" + ChartPart(++part)).ConfigureAwait(false); }
-                        }
+                        foreach (var placement in pictures.Charts())
+                        { await Relationship(writer, XlsxChartWriter.RelationshipId(placement.Id), "chart", "../" + ChartPart(++part)).ConfigureAwait(false); }
                     }
                     await writer.WriteEndElementAsync().ConfigureAwait(false);
                 }).ConfigureAwait(false);
             }
             if (pictures.ChartCount != 0)
             {
-                foreach (var placement in pictures.Placements)
+                foreach (var placement in pictures.Charts())
                 {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    if (placement.Picture.Content is SpreadsheetChartContent chart)
-                    {
-                        hasCircularChart |= chart.IsCircular;
-                        await WritePartAsync("xl/" + ChartPart(checked(++chartCount)), writer => XlsxChartWriter.WriteAsync(writer, chart, context)).ConfigureAwait(false);
-                    }
+                    var chart = (SpreadsheetChartContent)placement.Picture.Content;
+                    hasCircularChart |= chart.IsCircular;
+                    await WritePartAsync("xl/" + ChartPart(checked(++chartCount)), writer => XlsxChartWriter.WriteAsync(writer, chart, context)).ConfigureAwait(false);
                 }
             }
         }

@@ -12,7 +12,7 @@ internal static class XlsxChartWriter
 
     public static string RelationshipId(uint id) => "rIdChart" + Number(id);
 
-    public static async Task FrameAsync(XmlWriter writer, DrawingPlacement placement)
+    public static async Task FrameAsync(XmlWriter writer, DrawingPlacement placement, bool grouped)
     {
         await Start("graphicFrame").ConfigureAwait(false);
         await Start("nvGraphicFramePr").ConfigureAwait(false);
@@ -21,14 +21,7 @@ internal static class XlsxChartWriter
         await End().ConfigureAwait(false);
         await End().ConfigureAwait(false);
         await Start("xfrm").ConfigureAwait(false);
-        await writer.WriteStartElementAsync("a", "off", A).ConfigureAwait(false);
-        await Attr("x", "0").ConfigureAwait(false);
-        await Attr("y", "0").ConfigureAwait(false);
-        await End().ConfigureAwait(false);
-        await writer.WriteStartElementAsync("a", "ext", A).ConfigureAwait(false);
-        await Attr("cx", Number(placement.Picture.Width)).ConfigureAwait(false);
-        await Attr("cy", Number(placement.Picture.Height)).ConfigureAwait(false);
-        await End().ConfigureAwait(false);
+        await XlsxDrawingWriter.WriteBoundsAsync(writer, placement.Picture, grouped).ConfigureAwait(false);
         await End().ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "graphic", A).ConfigureAwait(false);
         await writer.WriteStartElementAsync("a", "graphicData", A).ConfigureAwait(false);

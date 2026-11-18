@@ -428,8 +428,13 @@ size/aspect fallback is diagnosed and requires raster data. An SVG-only frame wi
 dimensions or explicit cell endpoints is diagnosed and omitted. Names/title/description and inherited mirrors survive.
 Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
 The native multiplier preserves encoded pixel alpha, media bytes and geometry.
-External images, drawing groups, other embedded objects, cropping, transforms, other effects and picture
+External images, other embedded objects, cropping, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
+
+Drawing groups with positive extents stay editable, including nested groups of supported shapes,
+pictures and charts. Child order, names, titles and descriptions survive. Sheet, fixed cell and
+resizing cell anchors apply to the entire group. Empty and collapsed groups, group-level
+style effects and independently anchored children require loss permission.
 
 Rectangles, circular rounded corners, circles/ellipses and straight lines map to native vector shapes.
 Circles/ellipses accept center/radius or bounding-box geometry. Bounds are derived before rounding

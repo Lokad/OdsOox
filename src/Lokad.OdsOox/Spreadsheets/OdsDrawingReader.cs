@@ -12,9 +12,170 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
     private const string Xlink = "http://www.w3.org/1999/xlink";
 
     public static bool IsDrawingElement(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
-        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "polygon" or "polyline" or "path" or "regular-polygon";
+        && reader.LocalName is "g" or "frame" or "rect" or "ellipse" or "circle" or "line" or "polygon" or "polyline" or "path" or "regular-polygon";
 
-    public async Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
+    public Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
+    {
+        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add);
+
+        void Add(SpreadsheetDrawing drawing) => pictures.Add(drawing, columns, rows);
+    }
+
+    private async Task ReadGroupAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add)
+    {
+        using var memory = context.Reserve(budget, 65536);
+        var r = xml.Reader;
+        long retained = 65536;
+        var parents = new Stack<PendingGroup>();
+        var root = OpenGroup();
+        parents.Push(root);
+        if (!r.IsEmptyElement)
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                var group = parents.Peek();
+                if (r.NodeType == XmlNodeType.EndElement && r.Depth == group.Depth)
+                {
+                    if (group == root) { break; }
+                    CloseMember();
+                }
+                else if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
+                {
+                    var title = xml.Is(Svg, "title");
+                    if ((title ? group.Title : group.Description) is not null) { context.Invalid("Drawing group alternative metadata is duplicated."); }
+                    var text = await ReadMetadataAsync(xml, memory, retained).ConfigureAwait(false);
+                    if (title) { group.Title = text; } else { group.Description = text; }
+                    AddMemory(checked(text.Length * 8L));
+                }
+                else if (r.NodeType == XmlNodeType.Element)
+                {
+                    if (!IsDrawingElement(r) || HasEndpoint())
+                    {
+                        xml.Unsupported("This drawing group member has no qualified group mapping and is omitted.");
+                        group.MissingMember = true;
+                        await xml.SkipElementAsync().ConfigureAwait(false);
+                        continue;
+                    }
+                    // ODF 19.231 uses XML order within a group.
+                    if (r.GetAttribute("z-index", Draw) is not null)
+                    { xml.Unsupported("A drawing group member has an explicit stacking index; its XML order is used."); }
+                    if (xml.Is(Draw, "g"))
+                    {
+                        parents.Push(OpenGroup());
+                        if (r.IsEmptyElement) { CloseMember(); }
+                    }
+                    else
+                    {
+                        var before = group.Members.Count;
+                        await ReadObjectAsync(xml, sheet, 0, 0, member =>
+                        {
+                            var bytes = checked(1024 + member.RetainedMemory());
+                            AddMemory(bytes);
+                            group.Add(member, bytes);
+                        }).ConfigureAwait(false);
+                        group.MissingMember |= before == group.Members.Count;
+                    }
+                }
+                else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                { context.Invalid("Unexpected character data in a drawing group."); }
+            }
+        }
+        if (Build(root, column, row) is { } drawing) { add(drawing); }
+
+        bool HasEndpoint() => r.GetAttribute("end-cell-address", OdfPackage.Table) is not null
+            || r.GetAttribute("end-x", OdfPackage.Table) is not null || r.GetAttribute("end-y", OdfPackage.Table) is not null;
+
+        PendingGroup OpenGroup()
+        {
+            var name = r.GetAttribute("name", Draw) ?? "Group";
+            var cell = r.GetAttribute("end-cell-address", OdfPackage.Table);
+            var x = r.GetAttribute("end-x", OdfPackage.Table);
+            var y = r.GetAttribute("end-y", OdfPackage.Table);
+            AddMemory(checked(1024 + (name.Length + (long)(cell?.Length ?? 0) + (x?.Length ?? 0) + (y?.Length ?? 0)) * 8));
+            var style = r.GetAttribute("style-name", Draw);
+            if (style is not null && styles.Layout(StyleFamily.Graphic, style) != styles.Layout(StyleFamily.Graphic, null))
+            { xml.Unsupported("Unmapped drawing group style effects are omitted."); }
+            var anchor = r.GetAttribute("anchor-type", OdfPackage.Text);
+            if (anchor is not null && anchor != (parents.Count == 0 && column != 0 ? "paragraph" : "page"))
+            { xml.Unsupported("This drawing group anchor policy has no qualified mapping; its physical anchor is retained."); }
+            xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (OdfPackage.Text, "anchor-type"),
+                (OdfPackage.Table, "end-cell-address"), (OdfPackage.Table, "end-x"), (OdfPackage.Table, "end-y"));
+            return new(name, r.Depth, parents.Count == 0 ? ReadOrder(r) : 0, cell, x, y);
+        }
+
+        void CloseMember()
+        {
+            var child = parents.Pop();
+            var parent = parents.Peek();
+            var member = Build(child, 0, 0);
+            if (member is not null) { parent.Add(member, checked(1024 + member.RetainedMemory())); }
+            else
+            {
+                retained = checked(retained - child.MemberMemory - 1024 - (child.Name.Length
+                    + (long)(child.Title?.Length ?? 0) + (child.Description?.Length ?? 0)) * 8);
+            }
+            parent.MissingMember |= member is null || child.MissingMember;
+        }
+
+        SpreadsheetDrawing? Build(PendingGroup group, int startColumn, int startRow)
+        {
+            if (group.Members.Count == 0 || group.Right == group.Left || group.Bottom == group.Top)
+            {
+                context.Unsupported("An empty or collapsed drawing group has no qualified native geometry and is omitted.");
+                return null;
+            }
+            DrawingMarker? start = startColumn == 0 ? null : new(startColumn - 1, startRow - 1, group.Left, group.Top);
+            var end = ReadEnd(sheet, start, group.EndCell, group.EndX, group.EndY, group: true);
+            if (end is not null && group.MissingMember)
+            {
+                context.Unsupported("A drawing group with omitted members keeps its fixed extent instead of resizing with cells.");
+                end = null;
+            }
+            var width = OdfDrawingLength.Round(group.Right - group.Left, false, context);
+            var height = OdfDrawingLength.Round(group.Bottom - group.Top, false, context);
+            return new(new SpreadsheetGroupContent(group.Members, group.Count, group.MemberMemory),
+                group.Name, group.Title, group.Description, start, end, group.Left, group.Top, width, height, group.Order, false, false);
+        }
+
+        void AddMemory(long bytes)
+        {
+            retained = checked(retained + bytes);
+            context.Grow(memory, retained);
+        }
+    }
+
+    private sealed class PendingGroup(string name, int depth, uint order, string? endCell, string? endX, string? endY)
+    {
+        public string Name { get; } = name;
+        public int Depth { get; } = depth;
+        public uint Order { get; } = order;
+        public string? EndCell { get; } = endCell;
+        public string? EndX { get; } = endX;
+        public string? EndY { get; } = endY;
+        public string? Title { get; set; }
+        public string? Description { get; set; }
+        public List<SpreadsheetDrawing> Members { get; } = [];
+        public bool MissingMember { get; set; }
+        public long MemberMemory { get; private set; }
+        public uint Count { get; private set; } = 1;
+        public long Left { get; private set; } = long.MaxValue;
+        public long Top { get; private set; } = long.MaxValue;
+        public long Right { get; private set; } = long.MinValue;
+        public long Bottom { get; private set; } = long.MinValue;
+
+        public void Add(SpreadsheetDrawing member, long bytes)
+        {
+            Left = Math.Min(Left, member.X);
+            Top = Math.Min(Top, member.Y);
+            Right = Math.Max(Right, member.X + member.Width);
+            Bottom = Math.Max(Bottom, member.Y + member.Height);
+            Count = checked(Count + (member.Content is SpreadsheetGroupContent group ? group.Count : 1));
+            MemberMemory = checked(MemberMemory + bytes);
+            Members.Add(member);
+        }
+    }
+
+    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add)
     {
         using var memory = context.Reserve(budget, 65536);
         var r = xml.Reader;
@@ -71,25 +232,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             flipHorizontal ^= x2 < x1; flipVertical ^= y2 < y1;
         }
         DrawingMarker? start = column == 0 ? null : new(column - 1, row - 1, x, y);
-        DrawingMarker? end = null;
-        if (endText is not null)
-        {
-            if (start is null) { context.Unsupported("A sheet-level image has an endpoint without a starting cell; its fixed extent is retained."); }
-            else if (OdfCellAddress.ReadReference(endText.AsSpan(), sheet, context) is { } point)
-            {
-                var endX = r.GetAttribute("end-x", OdfPackage.Table);
-                var endY = r.GetAttribute("end-y", OdfPackage.Table);
-                if (endX is null || endY is null) { context.Invalid("A cell-resizing picture requires both endpoint offsets."); }
-                end = new DrawingMarker(point.Column - 1, point.Row - 1, Measure(endX, true) ?? 0, Measure(endY, true) ?? 0)
-                { AbsoluteColumn = point.AbsoluteColumn, AbsoluteRow = point.AbsoluteRow };
-                if (end.Value.Column < start.Value.Column || end.Value.Row < start.Value.Row
-                    || end.Value.Column == start.Value.Column && end.Value.X < x
-                    || end.Value.Row == start.Value.Row && end.Value.Y < y)
-                { context.Unsupported("Reversed image endpoints have no qualified native mapping; its fixed extent is retained."); end = null; }
-            }
-        }
-        else if (r.GetAttribute("end-x", OdfPackage.Table) is not null || r.GetAttribute("end-y", OdfPackage.Table) is not null)
-        { context.Invalid("Image endpoint offsets require an endpoint cell."); }
+        var end = ReadEnd(sheet, start, endText, r.GetAttribute("end-x", OdfPackage.Table), r.GetAttribute("end-y", OdfPackage.Table));
         // ODF 19.636/19.637: explicit cell endpoints supersede the shape size attributes.
         var width = end is null ? (derivedWidth is { } knownWidth ? OdfDrawingLength.Round(knownWidth, false, context) : Length("width", false)) : null;
         var height = end is null ? (derivedHeight is { } knownHeight ? OdfDrawingLength.Round(knownHeight, false, context) : Length("height", false)) : null;
@@ -111,9 +254,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             context.Unsupported("A filled path mixing open and closed contours has no qualified native mapping; the whole shape is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false); return;
         }
-        var zText = r.GetAttribute("z-index", Draw); uint order = 0;
-        if (zText is not null && !uint.TryParse(zText.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out order))
-        { Limit("The image stacking order exceeds the native unsigned integer range."); }
+        var order = ReadOrder(r);
         if (r.GetAttribute("transform", Draw) is not null) { context.Unsupported("Image matrix transforms have no qualified mapping and are omitted."); }
         if (r.GetAttribute("anchor-type", OdfPackage.Text) is { } anchor && anchor != (start is null ? "page" : "paragraph"))
         { context.Unsupported("This spreadsheet image anchor policy has no qualified mapping; its physical worksheet anchor is retained."); }
@@ -255,7 +396,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 if (series.XCoordinates is { } coordinates) { sheets.RequireChartSource(coordinates.Sheet); }
             }
             name = sourceName ?? "Chart";
-            pictures.Add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false), columns, rows);
+            add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false));
             return;
         }
         if (representations.Selected is not { } image)
@@ -271,21 +412,20 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var intrinsicX = metrics.Width * 914400m / metrics.DpiX; var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        pictures.Add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
-            style.PictureFlipHorizontal == true, style.PictureFlipVertical == true), columns, rows);
+        add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+            style.PictureFlipHorizontal == true, style.PictureFlipVertical == true));
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
         long? Measure(string value, bool negative) => OdfDrawingLength.Read(value, negative, context);
         long Coordinate(decimal value, bool negative) => OdfDrawingLength.Round(value, negative, context);
-        void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
         long Endpoint(string attribute)
         {
             var raw = r.GetAttribute(attribute, Svg);
             if (raw is null) { context.Invalid("A line requires all four endpoint coordinates."); }
             return Measure(raw, true) ?? 0;
         }
-        void AddShape(SpreadsheetShapeContent content) => pictures.Add(new(content, name, title, description, start, end, x, y,
-            width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical), columns, rows);
+        void AddShape(SpreadsheetShapeContent content) => add(new(content, name, title, description, start, end, x, y,
+            width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical));
         async Task<SpreadsheetShapeContent?> ReadShapeAsync(RowBuffer scratch, bool textBox)
         {
             List<DrawingParagraph> paragraphs = [];
@@ -398,7 +538,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var isTitle = xml.Is(Svg, "title");
             if (isTitle ? title is not null : description is not null)
             { context.Invalid(drawing ? "Drawing alternative metadata is duplicated." : "Image alternative metadata is duplicated."); }
-            var text = await MetadataAsync().ConfigureAwait(false);
+            var text = await ReadMetadataAsync(xml, memory, checked(65536 + owned)).ConfigureAwait(false);
+            owned = checked(owned + text.Length * 8L);
             if (isTitle) { title = text; } else { description = text; }
         }
         SpreadsheetShapePath? ReadPath()
@@ -418,22 +559,61 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             if (result is not null) { owned = checked(owned + 128L + result.Commands.Count * 8L + result.Points.Count * 16L); context.Grow(memory, checked(65536 + owned)); }
             return result;
         }
-        async Task<string> MetadataAsync()
+    }
+
+    private uint ReadOrder(XmlReader r)
+    {
+        var text = r.GetAttribute("z-index", Draw);
+        if (text is null) { return 0; }
+        if (!uint.TryParse(text.AsSpan().Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var order))
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The image stacking order exceeds the native unsigned integer range."); }
+        return order;
+    }
+
+    private DrawingMarker? ReadEnd(string sheet, DrawingMarker? start, string? cell, string? x, string? y, bool group = false)
+    {
+        if (cell is null)
         {
-            xml.CheckAttributes(); if (r.IsEmptyElement) { return ""; } var text = new StringBuilder(); var metadataDepth = r.Depth;
-            while (await xml.ReadAsync().ConfigureAwait(false))
-            {
-                if (r.NodeType == XmlNodeType.EndElement && r.Depth == metadataDepth) { break; }
-                if (r.NodeType == XmlNodeType.Element)
-                { context.Unsupported("Nested image alternative metadata and its content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
-                else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
-                {
-                    int count;
-                    while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                    { context.Grow(memory, checked(65536 + owned + (text.Length + (long)count) * 8L)); text.Append(xml.TextChunk(count)); }
-                }
-            }
-            owned = checked(owned + text.Length * 8L); return text.ToString();
+            if (x is not null || y is not null)
+            { context.Invalid(group ? "Drawing group endpoint offsets require an endpoint cell." : "Image endpoint offsets require an endpoint cell."); }
+            return null;
         }
+        if (start is not { } first)
+        {
+            context.Unsupported(group ? "A sheet-level drawing group has an endpoint without a starting cell; its fixed extent is retained."
+                : "A sheet-level image has an endpoint without a starting cell; its fixed extent is retained.");
+            return null;
+        }
+        if (OdfCellAddress.ReadReference(cell.AsSpan(), sheet, context) is not { } point) { return null; }
+        if (x is null || y is null) { context.Invalid(group ? "A cell-resizing drawing group requires both endpoint offsets." : "A cell-resizing picture requires both endpoint offsets."); }
+        var end = new DrawingMarker(point.Column - 1, point.Row - 1, OdfDrawingLength.Read(x, true, context) ?? 0, OdfDrawingLength.Read(y, true, context) ?? 0)
+        { AbsoluteColumn = point.AbsoluteColumn, AbsoluteRow = point.AbsoluteRow };
+        if (end.Column < first.Column || end.Row < first.Row
+            || end.Column == first.Column && end.X < first.X || end.Row == first.Row && end.Y < first.Y)
+        {
+            context.Unsupported(group ? "Reversed drawing group endpoints have no qualified native mapping; its fixed extent is retained."
+                : "Reversed image endpoints have no qualified native mapping; its fixed extent is retained.");
+            return null;
+        }
+        return end;
+    }
+
+    private async Task<string> ReadMetadataAsync(XmlPart xml, IMemoryReservation memory, long retained)
+    {
+        var r = xml.Reader;
+        xml.CheckAttributes(); if (r.IsEmptyElement) { return ""; } var text = new StringBuilder(); var metadataDepth = r.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (r.NodeType == XmlNodeType.EndElement && r.Depth == metadataDepth) { break; }
+            if (r.NodeType == XmlNodeType.Element)
+            { context.Unsupported("Nested image alternative metadata and its content are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
+            else if (r.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
+            {
+                int count;
+                while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
+                { context.Grow(memory, checked(retained + (text.Length + (long)count) * 8L)); text.Append(xml.TextChunk(count)); }
+            }
+        }
+        return text.ToString();
     }
 }

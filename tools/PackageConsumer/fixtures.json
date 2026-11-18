@@ -313,6 +313,13 @@
     "intents": ["content", "geometry"]
   },
   {
+    "name": "drawing-groups",
+    "family": "ods",
+    "source": "tests/fixtures/features/drawing-groups.ods.xml",
+    "expectations": "tests/fixtures/features/drawing-groups-expectations.json",
+    "intents": ["content", "groups"]
+  },
+  {
     "name": "mirrored-pages",
     "family": "odt",
     "source": "tests/fixtures/features/mirrored-pages.odt.xml",

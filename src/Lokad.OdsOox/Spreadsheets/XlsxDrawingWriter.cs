@@ -24,14 +24,58 @@ internal static class XlsxDrawingWriter
             await Start("ext").ConfigureAwait(false);
             await Number("cx", picture.Width).ConfigureAwait(false); await Number("cy", picture.Height).ConfigureAwait(false); await End().ConfigureAwait(false);
         }
-        if (picture.Content is SpreadsheetShapeContent shape)
-        { await XlsxShapeWriter.WriteAsync(writer, placement, shape, styles, context).ConfigureAwait(false); }
-        else if (picture.Content is SpreadsheetChartContent)
-        { await XlsxChartWriter.FrameAsync(writer, placement).ConfigureAwait(false); }
-        else
+        await WriteObjectAsync(placement, false).ConfigureAwait(false);
+        if (picture.Content is SpreadsheetGroupContent)
         {
-            var image = (SpreadsheetImageContent)picture.Content;
-            await Start("pic").ConfigureAwait(false); await Start("nvPicPr").ConfigureAwait(false); await WriteIdentityAsync(writer, placement).ConfigureAwait(false);
+            var openGroups = 1;
+            foreach (var (member, depth) in placement.Members())
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                while (openGroups > depth) { await End().ConfigureAwait(false); openGroups--; }
+                await WriteObjectAsync(member, true).ConfigureAwait(false);
+                if (member.Picture.Content is SpreadsheetGroupContent) { openGroups++; }
+            }
+            while (openGroups > 0) { await End().ConfigureAwait(false); openGroups--; }
+        }
+        await Start("clientData").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+
+        async Task WriteObjectAsync(DrawingPlacement item, bool grouped)
+        {
+            switch (item.Picture.Content)
+            {
+                case SpreadsheetShapeContent shape:
+                    await XlsxShapeWriter.WriteAsync(writer, item, shape, styles, context, grouped).ConfigureAwait(false);
+                    break;
+                case SpreadsheetChartContent:
+                    await XlsxChartWriter.FrameAsync(writer, item, grouped).ConfigureAwait(false);
+                    break;
+                case SpreadsheetGroupContent:
+                    await StartGroupAsync(item).ConfigureAwait(false);
+                    break;
+                case SpreadsheetImageContent image:
+                    await WriteImageAsync(item, image, grouped).ConfigureAwait(false);
+                    break;
+                default:
+                    throw new InvalidOperationException("Unknown worksheet drawing content.");
+            }
+        }
+
+        async Task StartGroupAsync(DrawingPlacement item)
+        {
+            var drawing = item.Picture;
+            await Start("grpSp").ConfigureAwait(false); await Start("nvGrpSpPr").ConfigureAwait(false);
+            await WriteIdentityAsync(writer, item).ConfigureAwait(false);
+            await Start("cNvGrpSpPr").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Start("grpSpPr").ConfigureAwait(false); await writer.WriteStartElementAsync("a", "xfrm", A).ConfigureAwait(false);
+            await WriteBoundsAsync(writer, drawing, true).ConfigureAwait(false);
+            await WriteBoundsAsync(writer, drawing, true, childSpace: true).ConfigureAwait(false);
+            await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+        }
+
+        async Task WriteImageAsync(DrawingPlacement item, SpreadsheetImageContent image, bool grouped)
+        {
+            var drawing = item.Picture;
+            await Start("pic").ConfigureAwait(false); await Start("nvPicPr").ConfigureAwait(false); await WriteIdentityAsync(writer, item).ConfigureAwait(false);
             await Start("cNvPicPr").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             await Start("blipFill").ConfigureAwait(false);
             await ImageBlip.WriteAsync(writer, image.Image, image.Opacity).ConfigureAwait(false);
@@ -39,11 +83,12 @@ internal static class XlsxDrawingWriter
             await writer.WriteStartElementAsync("a", "fillRect", A).ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             await Start("spPr").ConfigureAwait(false);
-            if (picture.FlipHorizontal || picture.FlipVertical)
+            if (grouped || drawing.FlipHorizontal || drawing.FlipVertical)
             {
                 await writer.WriteStartElementAsync("a", "xfrm", A).ConfigureAwait(false);
-                if (picture.FlipHorizontal) { await Attr("flipH", "1").ConfigureAwait(false); }
-                if (picture.FlipVertical) { await Attr("flipV", "1").ConfigureAwait(false); }
+                if (drawing.FlipHorizontal) { await Attr("flipH", "1").ConfigureAwait(false); }
+                if (drawing.FlipVertical) { await Attr("flipV", "1").ConfigureAwait(false); }
+                if (grouped) { await WriteBoundsAsync(writer, drawing, true).ConfigureAwait(false); }
                 await End().ConfigureAwait(false);
             }
             await writer.WriteStartElementAsync("a", "prstGeom", A).ConfigureAwait(false); await Attr("prst", "rect").ConfigureAwait(false);
@@ -51,7 +96,6 @@ internal static class XlsxDrawingWriter
             await DrawingShadowWriter.WriteAsync(writer, image.Shadow, context).ConfigureAwait(false);
             await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
-        await Start("clientData").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         Task Start(string name) => writer.WriteStartElementAsync("xdr", name, Xdr);
         Task End() => writer.WriteEndElementAsync();
         Task Attr(string name, string value) => writer.WriteAttributeStringAsync(null, name, null, value);
@@ -66,6 +110,18 @@ internal static class XlsxDrawingWriter
             }
             await End().ConfigureAwait(false);
         }
+    }
+
+    public static async Task WriteBoundsAsync(XmlWriter writer, SpreadsheetDrawing drawing, bool positioned, bool childSpace = false)
+    {
+        await writer.WriteStartElementAsync("a", childSpace ? "chOff" : "off", A).ConfigureAwait(false);
+        await Number("x", positioned ? drawing.X : 0).ConfigureAwait(false);
+        await Number("y", positioned ? drawing.Y : 0).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteStartElementAsync("a", childSpace ? "chExt" : "ext", A).ConfigureAwait(false);
+        await Number("cx", drawing.Width).ConfigureAwait(false); await Number("cy", drawing.Height).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        Task Number(string name, long value) => writer.WriteAttributeStringAsync(null, name, null, value.ToString(CultureInfo.InvariantCulture));
     }
 
     public static async Task WriteIdentityAsync(XmlWriter writer, DrawingPlacement placement)

@@ -1,0 +1,61 @@
+{
+  "license": "MIT; authored group hierarchy, physical geometry and live drawing relationships.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Groups",
+      "cells": {
+        "A1": { "type": "string", "value": "Independent cell" },
+        "C1": { "type": "string", "value": "North" },
+        "D1": { "type": "number", "value": "7" },
+        "C2": { "type": "string", "value": "South" },
+        "D2": { "type": "number", "value": "11" }
+      }
+    },
+    "groups": {
+      "sheet": "Groups",
+      "drawingGroups": [
+        {
+          "kind": "group", "name": "Resizing pair", "offset": [72000, 36000], "extent": [720000, 324000],
+          "anchors": [{ "kind": "twoCellAnchor", "from": [0, 2, 72000, 36000], "to": [1, 3, 72000, 72000] }],
+          "members": [
+            { "kind": "rect", "name": "Near", "offset": [72000, 36000], "extent": [360000, 216000], "fill": "E9A23B" },
+            { "kind": "ellipse", "name": "Far", "offset": [396000, 180000], "extent": [396000, 180000], "fill": "447AC9" }
+          ]
+        },
+        {
+          "kind": "group", "name": "Dashboard", "title": "Dashboard title", "description": "Three editable members",
+          "offset": [360000, 360000], "extent": [4320000, 1800000],
+          "anchors": [{ "kind": "absoluteAnchor", "position": [360000, 360000], "extent": [4320000, 1800000] }],
+          "members": [
+            { "kind": "rect", "name": "Amber rectangle", "offset": [360000, 360000], "extent": [720000, 360000], "fill": "E9A23B" },
+            {
+              "kind": "group", "name": "Picture pair", "offset": [720000, 720000], "extent": [900000, 540000],
+              "members": [
+                { "kind": "ellipse", "name": "Blue ellipse", "offset": [720000, 720000], "extent": [720000, 360000], "fill": "447AC9" },
+                {
+                  "kind": "picture", "name": "Swatch", "offset": [1080000, 900000], "extent": [540000, 360000],
+                  "sha256": "5606EDD04D476304D302B8C7F2C60B34FFA8A4C4966B7C2509FA30C53A7B432F"
+                }
+              ]
+            },
+            {
+              "kind": "chart", "name": "Live totals", "offset": [1800000, 360000], "extent": [2880000, 1800000],
+              "formulas": ["'Groups'!$C$1:$C$2", "'Groups'!$D$1:$D$2"]
+            }
+          ]
+        },
+        {
+          "kind": "group", "name": "Fixed pair", "offset": [72000, 36000], "extent": [252000, 144000],
+          "anchors": [
+            { "kind": "oneCellAnchor", "from": [0, 1, 72000, 36000], "extent": [252000, 144000] },
+            { "kind": "oneCellAnchor", "from": [1, 1, 72000, 36000], "extent": [252000, 144000] }
+          ],
+          "members": [
+            { "kind": "rect", "name": "Near", "offset": [72000, 36000], "extent": [144000, 108000], "fill": "E9A23B" },
+            { "kind": "ellipse", "name": "Far", "offset": [180000, 108000], "extent": [144000, 72000], "fill": "447AC9" }
+          ]
+        }
+      ]
+    }
+  }
+}

@@ -15,7 +15,7 @@ public static class ContentExpectations
     {
         "alignments", "calculateOnLoad", "calculation", "calculations", "cellBorders", "cells", "chartBindings", "chartLayout", "comments",
         "conditionalFormatting", "date1904", "dateFormats", "definedNames", "embeddedViewport", "fileSharing", "filtering",
-        "fontFaces", "formulas", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
+        "drawingGroups", "fontFaces", "formulas", "fractionFormats", "linkUpdates", "liveBounds", "liveLists", "merges", "namedReferences",
         "native", "numberLocales", "pageBreakGuides", "pageBreaks", "pictures", "printStories", "printing", "properties", "shapes",
         "shapeAspect", "sheet", "sheetCodeName", "sheetCount", "sheetDirection", "sheetPassword", "sheetPermissions",
         "sheetProtection", "sourceInventory", "sourceNames", "themePalette", "validationData", "validations",
@@ -62,6 +62,7 @@ public static class ContentExpectations
             Formatting("sheetDirection", () => SheetDirectionExpectations.Check(packagePath, intent));
             Formatting("pictures", () => SpreadsheetPictures.Check(packagePath, intent));
             Formatting("shapes", () => SpreadsheetShapes.Check(packagePath, intent));
+            Formatting("drawingGroups", () => SpreadsheetGroups.Check(zip, intent));
             Formatting("chartBindings", () => SpreadsheetCharts.Check(zip, intent, true));
             Formatting("chartLayout", () => SpreadsheetCharts.Check(zip, intent, false));
             Formatting("comments", () => SpreadsheetComments.Check(packagePath, intent));

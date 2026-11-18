@@ -8,7 +8,8 @@ internal static class XlsxShapeWriter
     private const string Xdr = XlsxDrawingWriter.Xdr;
     private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
 
-    public static async Task WriteAsync(XmlWriter writer, DrawingPlacement placement, SpreadsheetShapeContent shape, SpreadsheetStyles styles, ConversionContext context)
+    public static async Task WriteAsync(XmlWriter writer, DrawingPlacement placement, SpreadsheetShapeContent shape, SpreadsheetStyles styles,
+        ConversionContext context, bool grouped)
     {
         var drawing = placement.Picture;
         var automaticWarning = false;
@@ -21,11 +22,7 @@ internal static class XlsxShapeWriter
         await Start(A, "xfrm").ConfigureAwait(false);
         if (drawing.FlipHorizontal) { await Attr("flipH", "1").ConfigureAwait(false); }
         if (drawing.FlipVertical) { await Attr("flipV", "1").ConfigureAwait(false); }
-        if (placement.End is null)
-        {
-            await Start(A, "off").ConfigureAwait(false); await Number("x", 0).ConfigureAwait(false); await Number("y", 0).ConfigureAwait(false); await End().ConfigureAwait(false);
-            await Start(A, "ext").ConfigureAwait(false); await Number("cx", drawing.Width).ConfigureAwait(false); await Number("cy", drawing.Height).ConfigureAwait(false); await End().ConfigureAwait(false);
-        }
+        if (placement.End is null) { await XlsxDrawingWriter.WriteBoundsAsync(writer, drawing, grouped).ConfigureAwait(false); }
         await End().ConfigureAwait(false);
         if (shape.Arc is { } arc) { await PartialEllipse(arc).ConfigureAwait(false); }
         else if (shape.Path is { } path) { await Path(path).ConfigureAwait(false); }
