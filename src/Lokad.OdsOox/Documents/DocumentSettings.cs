@@ -30,6 +30,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         var groups = new Group[3];
         var root = false; var settings = false; var view = false; var configuration = false;
         var nonzeroViewArea = false;
+        var seenPrintSettings = OdfSettings.PrintSetting.None;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var reader = xml.Reader;
@@ -62,7 +63,17 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
             }
             else
             {
-                var property = xml.Is(Config, "config-item") ? (parent, reader.GetAttribute("name", Config)) switch
+                var item = xml.Is(Config, "config-item");
+                var name = item ? reader.GetAttribute("name", Config) : null;
+                var printSetting = parent == Group.Configuration ? OdfSettings.GetPrintSetting(name, true) : OdfSettings.PrintSetting.None;
+                if (printSetting != OdfSettings.PrintSetting.None)
+                {
+                    if ((seenPrintSettings & printSetting) != 0) { context.Invalid("A document print setting is duplicated."); }
+                    seenPrintSettings |= printSetting;
+                    await OdfSettings.ReadPrintSettingAsync(xml, budget, context, printSetting).ConfigureAwait(false);
+                    continue;
+                }
+                var property = item ? (parent, name) switch
                 {
                     (Group.View, "ViewAreaTop") => Property.ViewAreaTop,
                     (Group.View, "ViewAreaLeft") => Property.ViewAreaLeft,

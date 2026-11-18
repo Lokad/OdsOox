@@ -1,0 +1,138 @@
+using System.IO.Compression;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class PrintSettingsTests
+{
+    private const int BudgetLimit = 8 * 1024 * 1024;
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DefaultPrintSettingsProduceIdenticalPackagesToAnEmptyConfiguration(bool writer)
+    {
+        var settings = Item("PrinterName", "string", "") + Item("PrinterSetup", "base64Binary", "<![CDATA[ \t\n ]]>")
+            + Item("AllowPrintJobCancel", "boolean", " 1 ") + Item("PrinterPaperFromSetup", "boolean", "0");
+        if (writer) { settings += Item("PrintPaperFromSetup", "boolean", "false"); }
+        using var baseline = Source(writer, "");
+        using var input = Source(writer, settings);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await ConvertAsync(baseline, writer, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(expected, await ConvertAsync(input, writer, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(new MemoryStream(expected));
+        Assert.DoesNotContain(zip.Entries, entry => entry.FullName.Contains("printerSettings", StringComparison.Ordinal));
+        Assert.Null(zip.GetEntry("word/settings.xml"));
+    }
+
+    [Theory]
+    [InlineData(false, "PrinterName", "string", "<![CDATA[ ]]>")]
+    [InlineData(true, "PrinterName", "string", "Fixture printer")]
+    [InlineData(false, "PrinterSetup", "base64Binary", "QU JD")]
+    [InlineData(true, "PrinterSetup", "base64Binary", " Z g = = ")]
+    [InlineData(false, "AllowPrintJobCancel", "boolean", "0")]
+    [InlineData(true, "AllowPrintJobCancel", "boolean", "false")]
+    [InlineData(false, "PrinterPaperFromSetup", "boolean", "true")]
+    [InlineData(true, "PrinterPaperFromSetup", "boolean", "1")]
+    [InlineData(true, "PrintPaperFromSetup", "boolean", "true")]
+    public async Task ActivePrintSettingsRequireLossPermissionAndKeepLaterSettings(bool writer, string name, string type, string value)
+    {
+        var next = Item("LoadReadonly", "boolean", "true");
+        using var baseline = Source(writer, next);
+        using var input = Source(writer, Item(name, type, value) + next);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, writer, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains(name, error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await ConvertAsync(baseline, writer, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(expected, await ConvertAsync(input, writer, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+    }
+
+    public static IEnumerable<object[]> MalformedPrintSettings()
+    {
+        var properties = new[]
+        {
+            Item("PrinterName", "boolean", ""),
+            Item("AllowPrintJobCancel", "boolean", "yes"),
+            Item("PrinterSetup", "base64Binary", "AB"),
+            Item("PrinterSetup", "base64Binary", "AA==A"),
+            Item("PrinterSetup", "base64Binary", "AA•="),
+            Item("PrinterName", "string", "<c:config-item/>"),
+            Item("PrinterSetup", "base64Binary", "") + Item("PrinterSetup", "base64Binary", "")
+        };
+        foreach (var writer in new[] { false, true })
+        {
+            foreach (var property in properties) { yield return [writer, property]; }
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(MalformedPrintSettings))]
+    public async Task PrintSettingsRequireUniqueTypedScalarsUnderBothPolicies(bool writer, string properties)
+    {
+        using var input = Source(writer, properties);
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, writer, policy, new()));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal("settings.xml", error.Diagnostic.Part);
+        }
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task LargeOpaquePrinterDataIsValidatedAndSkippedInBoundedMemory(bool writer)
+    {
+        // The final quartet spans text/CDATA nodes as well as the reader's chunks.
+        var base64 = new string('A', 1024 * 1024) + " A<![CDATA[A]]>== ";
+        using var input = Source(writer, Item("PrinterSetup", "base64Binary", base64));
+        using var baseline = Source(writer, "");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await ConvertAsync(baseline, writer, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(expected, await ConvertAsync(input, writer, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Contains("PrinterSetup", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+    }
+
+    [Fact]
+    public async Task WriterPrintPaperPreferenceStaysUnsupportedInCalc()
+    {
+        using var input = Source(false, Item("PrintPaperFromSetup", "boolean", "false"));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => ConvertAsync(input, false, UnsupportedContentHandling.Strict, new()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+    }
+
+    private static string Item(string name, string type, string value)
+        => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
+
+    private static MemoryStream Source(bool writer, string properties)
+    {
+        if (!writer) { return SpreadsheetConfigurationTests.Source(SpreadsheetConfigurationTests.Configuration(properties), true); }
+        var input = TextDocumentConversionTests.Package("<text:p>retain printer-neutral content</text:p>", "", "");
+        DocumentSettingsTests.AddSettings(input, "<c:config-item-set c:name=\"app:configuration-settings\">" + properties + "</c:config-item-set>");
+        return input;
+    }
+
+    private static async Task<byte[]> ConvertAsync(MemoryStream input, bool writer, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
+    {
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(BudgetLimit);
+        try
+        {
+            if (writer) { await TextDocumentConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); }
+            else { await SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None); }
+            return output.ToArray();
+        }
+        finally
+        {
+            Assert.Equal(0, budget.Current);
+            Assert.True(input.CanRead && output.CanWrite);
+        }
+    }
+}

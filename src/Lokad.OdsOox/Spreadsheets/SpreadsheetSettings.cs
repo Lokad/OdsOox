@@ -191,7 +191,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
             "LinkUpdateMode" => "short",
             _ => null
         };
-        if (!xml.Is(Config, "config-item") || name is null || type is null)
+        var printSetting = OdfSettings.GetPrintSetting(name, false);
+        if (!xml.Is(Config, "config-item") || name is null || type is null && printSetting == OdfSettings.PrintSetting.None)
         {
             xml.Unsupported("This spreadsheet configuration setting has no preservation mapping and is omitted.");
             await xml.SkipElementAsync().ConfigureAwait(false);
@@ -199,6 +200,11 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         }
         if (configurationSeen.Count == 0) { Retain(0); }
         if (!configurationSeen.Add(name)) { context.Invalid("A spreadsheet configuration property is duplicated."); }
+        if (printSetting != OdfSettings.PrintSetting.None)
+        {
+            await OdfSettings.ReadPrintSettingAsync(xml, budget, context, printSetting).ConfigureAwait(false);
+            return;
+        }
         var hash = name == "ModifyPasswordHash";
         if (xml.Reader.GetAttribute("type", Config) != type)
         { context.Invalid("A spreadsheet configuration property has the wrong scalar type."); }

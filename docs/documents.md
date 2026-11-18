@@ -40,6 +40,9 @@ Flags are Boolean, except string `PrinterIndependentLayout` and short-integer
 duplicate/malformed settings fail. Other settings require diagnosed omission.
 A Writer view area with all four signed 64-bit coordinates set to zero uses the native default.
 Nonzero or incomplete rectangles require loss permission.
+Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`, and disabled
+`PrinterPaperFromSetup` and `PrintPaperFromSetup` use the native defaults. Other values
+require loss permission.
 Word-compatible trailing blanks use native defaults; `wrapTrailSpaces` changes line breaking
 and cannot preserve Writer-specific trailing-space alignment and underlining.
 

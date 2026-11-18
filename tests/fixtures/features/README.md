@@ -75,7 +75,7 @@ Names below use the suffix `.ods.xml`.
 | sheet-direction | Horizontal table/page modes, defaults, named inheritance, aliases and explicit resets; independent logical cells/merges and per-view direction in `sheet-direction-expectations.json` |
 | underline-defaults | Native automatic thickness and text-color binding, independent single/double/none policies, inherited fonts, rich spans and typed cells; separate `underline-defaults-expectations.json` |
 | sheet-password | Legacy sheet verifiers, zero/inactive keys, cell flags and stale caches on four sheets; separate `sheet-password-expectations.json` |
-| configuration | Manual calculation, unchanged formula/cache/zero cells and document-wide display defaults; separate `configuration-expectations.json` |
+| configuration | Manual calculation, formula/cache/zero cells, display defaults, and default print settings |
 | code-names | Independent workbook/sheet code identities, empty/absent names and unchanged cell/formula caches; separate `code-names-expectations.json` |
 | grid-colors | Configuration/view grid colors, shared palette bindings and unchanged cell colors/caches on both sheets; separate `grid-colors-expectations.json` |
 | link-updates | Stored link-update policy, code identities, unchanged cell/formula caches and independent other-sheet intent; separate `link-updates-expectations.json` |
@@ -171,7 +171,7 @@ Names below use the suffix `.odt.xml`.
 | east-asian-line-breaks | Independent strict line-breaking and hanging-punctuation flags, default/named inheritance and resets; separate `east-asian-line-breaks-expectations.json` |
 | character-spacing | Effective size-dependent kerning, physical spacing, nested resets and script-size selection; separate `character-spacing-expectations.json` |
 | text-position | Automatic super/subscript, explicit shifts/heights, nested baseline resets and per-script font bases; separate `text-position-expectations.json` |
-| settings | Empty view area, web view, read-only recommendation, four layout flags, and justified text/manual breaks |
+| settings | Empty view area, default print settings, web view, read-only recommendation, and layout flags |
 | font-embedding-policy | Independent editor-save policies for embedding and common system fonts; unchanged text and separate policy intent in `font-embedding-policy-expectations.json`; selective font embedding remains unsupported |
 | embedded-fonts / embedded-fonts-cff / embedded-fonts-symbol | Original TrueType/CFF and private-use symbol fonts, with four native variants; separate font-byte/binding, live run selection and body-text intents in the corresponding expectations files |
 | variables | Assignment/getter bindings, static user values, sequence references and hidden caches |

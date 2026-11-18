@@ -1,3 +1,4 @@
+using System.Buffers.Text;
 using System.Text;
 using System.Xml;
 
@@ -7,6 +8,72 @@ namespace Lokad.OdsOox;
 internal static class OdfSettings
 {
     public const string Config = "urn:oasis:names:tc:opendocument:xmlns:config:1.0";
+
+    [Flags]
+    public enum PrintSetting { None = 0, Name = 1, Setup = 2, Cancellation = 4, PrinterPaper = 8, WriterPrintPaper = 16 }
+
+    public static PrintSetting GetPrintSetting(string? name, bool writer) => name switch
+    {
+        "PrinterName" => PrintSetting.Name,
+        "PrinterSetup" => PrintSetting.Setup,
+        "AllowPrintJobCancel" => PrintSetting.Cancellation,
+        "PrinterPaperFromSetup" => PrintSetting.PrinterPaper,
+        "PrintPaperFromSetup" when writer => PrintSetting.WriterPrintPaper,
+        _ => PrintSetting.None
+    };
+
+    public static async Task ReadPrintSettingAsync(XmlPart xml, IMemoryBudget budget, ConversionContext context, PrintSetting setting)
+    {
+        var name = xml.Reader.GetAttribute("name", Config);
+        var type = setting switch { PrintSetting.Name => "string", PrintSetting.Setup => "base64Binary", _ => "boolean" };
+        if (xml.Reader.GetAttribute("type", Config) != type)
+        { context.Invalid("A print setting has the wrong scalar type."); }
+        xml.CheckAttributes((Config, "name"), (Config, "type"));
+        bool active;
+        if (setting is PrintSetting.Name or PrintSetting.Setup)
+        {
+            active = await ReadPrinterDataAsync(xml, context, setting == PrintSetting.Setup).ConfigureAwait(false);
+        }
+        else
+        {
+            using var scalar = await ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+            if (!OdfLexical.TryBoolean(scalar.Value.AsSpan().Trim(" \t\r\n"), out var value))
+            { context.Invalid("A print setting flag is invalid."); }
+            active = value != (setting == PrintSetting.Cancellation);
+        }
+        if (active)
+        { context.Unsupported("The explicit print setting \"" + name + "\" has no native mapping and is omitted."); }
+    }
+
+    private static async Task<bool> ReadPrinterDataAsync(XmlPart xml, ConversionContext context, bool binary)
+    {
+        // Printer data is opaque. Check the base64 syntax in place without decoding it
+        // or retaining the printer name or driver settings.
+        var quartet = binary ? new char[4] : null;
+        var length = 0;
+        var present = false;
+        var padded = false;
+        await ScanScalarAsync(xml, context, count =>
+        {
+            if (quartet is null) { present = true; return; }
+            foreach (var c in xml.TextChunk(count))
+            {
+                if (c is ' ' or '\t' or '\r' or '\n') { continue; }
+                if (padded) { Invalid(); }
+                quartet[length++] = c;
+                if (length != quartet.Length) { continue; }
+                if (!Base64.IsValid(quartet)) { Invalid(); }
+                padded = quartet[^1] == '=';
+                present = true;
+                length = 0;
+            }
+        }).ConfigureAwait(false);
+        if (length != 0) { Invalid(); }
+        return present;
+
+        void Invalid() => context.Invalid("The printer setup is not valid base64.");
+    }
+
     public static bool IsSet(XmlReader reader, string localName, IMemoryBudget budget, ConversionContext context)
     {
         var name = reader.GetAttribute("name", Config); if (name is null) { return false; }
@@ -22,27 +89,29 @@ internal static class OdfSettings
         try
         {
             var text = new StringBuilder();
-            if (!xml.Reader.IsEmptyElement)
+            await ScanScalarAsync(xml, context, count =>
             {
-                var depth = xml.Reader.Depth;
-                while (await xml.ReadAsync().ConfigureAwait(false))
-                {
-                    if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                    if (xml.Reader.NodeType == XmlNodeType.Element) { context.Invalid("A scalar document setting contains an element."); }
-                    if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
-                    {
-                        int count;
-                        while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0)
-                        {
-                            context.Grow(scratch, checked(65536 + (text.Length + (long)count) * 16));
-                            text.Append(xml.TextChunk(count));
-                        }
-                    }
-                }
-            }
+                context.Grow(scratch, checked(65536 + (text.Length + (long)count) * 16));
+                text.Append(xml.TextChunk(count));
+            }).ConfigureAwait(false);
             return new(text.ToString(), scratch);
         }
         catch { scratch.Dispose(); throw; }
+    }
+
+    private static async Task ScanScalarAsync(XmlPart xml, ConversionContext context, Action<int> visit)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
+            if (xml.Reader.NodeType == XmlNodeType.Element) { context.Invalid("A scalar document setting contains an element."); }
+            if (xml.Reader.NodeType is not (XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace))
+            { continue; }
+            int count;
+            while ((count = await xml.ReadTextChunkAsync().ConfigureAwait(false)) != 0) { visit(count); }
+        }
     }
 
     public sealed class ScalarValue(string value, IMemoryReservation reservation) : IDisposable

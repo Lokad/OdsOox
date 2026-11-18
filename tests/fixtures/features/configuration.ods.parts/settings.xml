@@ -1,6 +1,10 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3">
   <office:settings><config:config-item-set config:name="ooo:configuration-settings">
+    <config:config-item config:name="AllowPrintJobCancel" config:type="boolean">true</config:config-item>
+    <config:config-item config:name="PrinterName" config:type="string"/>
+    <config:config-item config:name="PrinterSetup" config:type="base64Binary"/>
+    <config:config-item config:name="PrinterPaperFromSetup" config:type="boolean">false</config:config-item>
     <config:config-item config:name="AutoCalculate" config:type="boolean">false</config:config-item>
     <config:config-item config:name="ShowGrid" config:type="boolean">false</config:config-item>
     <config:config-item config:name="ShowZeroValues" config:type="boolean">false</config:config-item>

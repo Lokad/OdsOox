@@ -93,7 +93,9 @@ public sealed class DocumentSettingsTests
             }
             foreach (var item in xml.Descendants(C + "config-item"))
             {
-                item.Value = (string?)item.Attribute(C + "type") == "long" ? " -000 " : item.Value == "true" ? " 1 " : " 0 ";
+                var type = (string?)item.Attribute(C + "type");
+                if (type == "long") { item.Value = " -000 "; }
+                if (type == "boolean") { item.Value = item.Value == "true" ? " 1 " : " 0 "; }
             }
         });
         Assert.Equal(fixture.Output, await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));

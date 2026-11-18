@@ -545,6 +545,9 @@ universal interactive collation/coercion/editing behavior is promised.
 
 ## Printing and views
 
+Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`, and disabled
+`PrinterPaperFromSetup` use the native defaults. Other values require loss permission.
+
 Table/master/page layouts resolve named inheritance and declaring-part scope. Supported printing
 includes common paper sizes/orientation, physical margins, page order/centering, grid/headings,
 comment-at-end settings, first-page numbering and contiguous row/column titles. Print areas are

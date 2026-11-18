@@ -9,6 +9,11 @@
       <c:config-item c:name="InBrowseMode" c:type="boolean">true</c:config-item>
     </c:config-item-set>
     <c:config-item-set c:name="app:configuration-settings">
+      <c:config-item c:name="PrinterName" c:type="string"/>
+      <c:config-item c:name="PrinterSetup" c:type="base64Binary"/>
+      <c:config-item c:name="AllowPrintJobCancel" c:type="boolean">true</c:config-item>
+      <c:config-item c:name="PrinterPaperFromSetup" c:type="boolean">false</c:config-item>
+      <c:config-item c:name="PrintPaperFromSetup" c:type="boolean">false</c:config-item>
       <c:config-item c:name="LoadReadonly" c:type="boolean">true</c:config-item>
       <c:config-item c:name="AddExternalLeading" c:type="boolean">false</c:config-item>
       <c:config-item c:name="MsWordUlTrailSpace" c:type="boolean">true</c:config-item>
