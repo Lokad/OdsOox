@@ -14,6 +14,10 @@
       <c:config-item c:name="AllowPrintJobCancel" c:type="boolean">true</c:config-item>
       <c:config-item c:name="PrinterPaperFromSetup" c:type="boolean">false</c:config-item>
       <c:config-item c:name="PrintPaperFromSetup" c:type="boolean">false</c:config-item>
+      <c:config-item c:name="EmbeddedDatabaseName" c:type="string"/>
+      <c:config-item c:name="CurrentDatabaseDataSource" c:type="string"/>
+      <c:config-item c:name="CurrentDatabaseCommand" c:type="string"/>
+      <c:config-item c:name="CurrentDatabaseCommandType" c:type="int">0</c:config-item>
       <c:config-item c:name="LoadReadonly" c:type="boolean">true</c:config-item>
       <c:config-item c:name="AddExternalLeading" c:type="boolean">false</c:config-item>
       <c:config-item c:name="MsWordUlTrailSpace" c:type="boolean">true</c:config-item>

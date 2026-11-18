@@ -20,7 +20,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
     public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
-        | Property.PageStartSpacing | Property.ViewArea)) != Property.None;
+        | Property.PageStartSpacing | Property.ViewArea | Property.Database)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -99,6 +99,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "EmbedSystemFonts") => Property.EmbedSystemFonts,
                     (Group.Configuration, "CollapseEmptyCellPara") => Property.CollapseEmptyCells,
                     (Group.Configuration, "MsWordCompTrailingBlanks") => Property.WordTrailingBlanks,
+                    (Group.Configuration, "EmbeddedDatabaseName") => Property.EmbeddedDatabaseName,
+                    (Group.Configuration, "CurrentDatabaseDataSource") => Property.DatabaseDataSource,
+                    (Group.Configuration, "CurrentDatabaseCommand") => Property.DatabaseCommand,
+                    (Group.Configuration, "CurrentDatabaseCommandType") => Property.DatabaseCommandType,
                     _ => Property.None
                 } : Property.None;
                 if (property == Property.None)
@@ -110,11 +114,32 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 if ((seen & property) != 0) { context.Invalid("A document settings property is duplicated."); }
                 seen |= property;
                 var viewArea = (property & Property.ViewArea) != 0;
-                var type = viewArea ? "long" : property switch { Property.PrinterLayout => "string", Property.Compression => "short", _ => "boolean" };
+                var databaseName = (property & Property.DatabaseNames) != 0;
+                var type = property switch
+                {
+                    _ when viewArea => "long",
+                    _ when databaseName => "string",
+                    Property.DatabaseCommandType => "int",
+                    Property.PrinterLayout => "string",
+                    Property.Compression => "short",
+                    _ => "boolean"
+                };
                 if (reader.GetAttribute("type", Config) != type)
                 { context.Invalid("A document setting has the wrong scalar type."); }
                 xml.CheckAttributes((Config, "name"), (Config, "type"));
+                if (databaseName)
+                {
+                    if (await OdfSettings.HasScalarTextAsync(xml, context).ConfigureAwait(false)) { OmitDatabaseSetting(name); }
+                    continue;
+                }
                 using var scalar = await OdfSettings.ReadScalarAsync(xml, budget, context).ConfigureAwait(false);
+                if (property == Property.DatabaseCommandType)
+                {
+                    if (!int.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var commandType))
+                    { context.Invalid("A database command type is invalid for its int scalar type."); }
+                    if (commandType != 0) { OmitDatabaseSetting(name); }
+                    continue;
+                }
                 if (viewArea)
                 {
                     if (!long.TryParse(scalar.Value.AsSpan().Trim(" \t\r\n"), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var coordinate))
@@ -184,6 +209,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         var area = seen & Property.ViewArea;
         if (area != Property.None && (area != Property.ViewArea || nonzeroViewArea))
         { context.Unsupported("An incomplete or nonzero document view area has no native mapping and is omitted."); }
+
+        void OmitDatabaseSetting(string? name) => context.Unsupported("The explicit database setting \"" + name + "\" has no native mapping and is omitted.");
     }
 
     public async Task WriteRevisionDisplayAsync(XmlWriter writer)
@@ -278,5 +305,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
         EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144, PageStartSpacing = 524288,
         ViewAreaTop = 1 << 20, ViewAreaLeft = 1 << 21, ViewAreaWidth = 1 << 22, ViewAreaHeight = 1 << 23,
-        ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight }
+        ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight,
+        EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
+        DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType }
 }

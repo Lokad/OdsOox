@@ -43,6 +43,9 @@ Nonzero or incomplete rectangles require loss permission.
 Empty `PrinterName` and `PrinterSetup`, enabled `AllowPrintJobCancel`, and disabled
 `PrinterPaperFromSetup` and `PrintPaperFromSetup` use the native defaults. Other values
 require loss permission.
+Writer's empty database names and command and command type zero are defaults. Nonempty names or
+commands and nonzero command types require loss permission. Database fields retain their cached
+display with loss permission.
 Word-compatible trailing blanks use native defaults; `wrapTrailSpaces` changes line breaking
 and cannot preserve Writer-specific trailing-space alignment and underlining.
 

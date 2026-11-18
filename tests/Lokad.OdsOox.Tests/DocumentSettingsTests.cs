@@ -79,7 +79,7 @@ public sealed class DocumentSettingsTests
     [Theory]
     [InlineData(false)]
     [InlineData(true)]
-    public async Task ExpandedSetNamesAndEquivalentBooleanLexicalFormsKeepIdenticalOutput(bool defaultNamespace)
+    public async Task ExpandedSetNamesAndEquivalentScalarFormsKeepIdenticalOutput(bool defaultNamespace)
     {
         var fixture = await FeatureFixtureSource.CreateAsync("settings.odt.xml");
         using var input = Copy(fixture.Input);
@@ -94,11 +94,78 @@ public sealed class DocumentSettingsTests
             foreach (var item in xml.Descendants(C + "config-item"))
             {
                 var type = (string?)item.Attribute(C + "type");
-                if (type == "long") { item.Value = " -000 "; }
+                if (type is "long" or "int") { item.Value = " -000 "; }
                 if (type == "boolean") { item.Value = item.Value == "true" ? " 1 " : " 0 "; }
             }
         });
         Assert.Equal(fixture.Output, await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+    }
+
+    [Fact]
+    public async Task UnboundDatabaseSettingsMatchAnEmptyConfigurationWithoutCreatingNativeSettings()
+    {
+        using var baseline = Source(Group("configuration-settings", ""));
+        using var input = Source(Group("configuration-settings", UnboundDatabaseSettings));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await Convert(baseline, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(expected, await Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(new MemoryStream(expected));
+        Assert.Null(zip.GetEntry("word/settings.xml"));
+    }
+
+    [Theory]
+    [InlineData("EmbeddedDatabaseName", "string", "Fixture storage")]
+    [InlineData("CurrentDatabaseDataSource", "string", "Fixture source")]
+    [InlineData("CurrentDatabaseCommand", "string", "<![CDATA[ ]]>")]
+    [InlineData("CurrentDatabaseCommandType", "int", "1")]
+    public async Task ActiveDatabaseSettingsRequireLossPermissionAndKeepLaterSettings(string name, string type, string value)
+    {
+        var next = Item("LoadReadonly", "boolean", "true");
+        using var baseline = Source(Group("configuration-settings", next));
+        using var input = Source(Group("configuration-settings", Item(name, type, value) + next));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains(name, error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("Fixture", error.Diagnostic.Message, StringComparison.Ordinal);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await Convert(baseline, UnsupportedContentHandling.Strict, new());
+        Assert.Equal(expected, await Convert(input, UnsupportedContentHandling.AllowLossy, sink));
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData("EmbeddedDatabaseName", "boolean", "", false)]
+    [InlineData("CurrentDatabaseDataSource", "string", "<c:config-item/>", false)]
+    [InlineData("CurrentDatabaseCommand", "string", "", true)]
+    [InlineData("CurrentDatabaseCommandType", "int", "2147483648", false)]
+    public async Task DatabaseSettingsRequireUniqueTypedScalars(string name, string type, string value, bool duplicate)
+    {
+        var item = Item(name, type, value);
+        using var input = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(input, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
+    [Fact]
+    public async Task UnboundDatabaseSettingsDoNotSuppressTheLiveFieldWarning()
+    {
+        using var input = TextDocumentConversionTests.Package(
+            "<text:p><text:database-display text:database-name=\"Fixture source\" text:table-name=\"Fixture table\" text:column-name=\"Fixture column\">cached field</text:database-display></text:p>", "", "");
+        AddSettings(input, Group("configuration-settings", UnboundDatabaseSettings));
+        var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(input, UnsupportedContentHandling.Strict, new()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("content.xml", error.Diagnostic.Part);
+        input.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(input, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(sink.Diagnostics).Message);
+        Assert.Contains("database-display", error.Diagnostic.Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+        Assert.Equal("cached field", Assert.Single(document.Descendants(W + "t")).Value);
+        Assert.Empty(document.Descendants(W + "instrText"));
     }
 
     [Theory]
@@ -415,6 +482,9 @@ public sealed class DocumentSettingsTests
     private static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
     private static string ViewArea(string value) => Item("ViewAreaTop", "long", value) + Item("ViewAreaLeft", "long", value)
         + Item("ViewAreaWidth", "long", value) + Item("ViewAreaHeight", "long", value);
+    private static string UnboundDatabaseSettings => Item("EmbeddedDatabaseName", "string", "")
+        + Item("CurrentDatabaseDataSource", "string", "") + Item("CurrentDatabaseCommand", "string", "")
+        + Item("CurrentDatabaseCommandType", "int", " +000 ");
 
     private static async Task AssertSettingsFailureUnderBothPolicies(MemoryStream input, ConversionFailure failure, string part)
     {

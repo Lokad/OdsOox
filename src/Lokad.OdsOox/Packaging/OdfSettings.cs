@@ -30,9 +30,13 @@ internal static class OdfSettings
         { context.Invalid("A print setting has the wrong scalar type."); }
         xml.CheckAttributes((Config, "name"), (Config, "type"));
         bool active;
-        if (setting is PrintSetting.Name or PrintSetting.Setup)
+        if (setting == PrintSetting.Name)
         {
-            active = await ReadPrinterDataAsync(xml, context, setting == PrintSetting.Setup).ConfigureAwait(false);
+            active = await HasScalarTextAsync(xml, context).ConfigureAwait(false);
+        }
+        else if (setting == PrintSetting.Setup)
+        {
+            active = await HasPrinterSetupAsync(xml, context).ConfigureAwait(false);
         }
         else
         {
@@ -45,17 +49,16 @@ internal static class OdfSettings
         { context.Unsupported("The explicit print setting \"" + name + "\" has no native mapping and is omitted."); }
     }
 
-    private static async Task<bool> ReadPrinterDataAsync(XmlPart xml, ConversionContext context, bool binary)
+    private static async Task<bool> HasPrinterSetupAsync(XmlPart xml, ConversionContext context)
     {
         // Printer data is opaque. Check the base64 syntax in place without decoding it
-        // or retaining the printer name or driver settings.
-        var quartet = binary ? new char[4] : null;
+        // or retaining the driver settings.
+        var quartet = new char[4];
         var length = 0;
         var present = false;
         var padded = false;
         await ScanScalarAsync(xml, context, count =>
         {
-            if (quartet is null) { present = true; return; }
             foreach (var c in xml.TextChunk(count))
             {
                 if (c is ' ' or '\t' or '\r' or '\n') { continue; }
@@ -97,6 +100,13 @@ internal static class OdfSettings
             return new(text.ToString(), scratch);
         }
         catch { scratch.Dispose(); throw; }
+    }
+
+    public static async Task<bool> HasScalarTextAsync(XmlPart xml, ConversionContext context)
+    {
+        var present = false;
+        await ScanScalarAsync(xml, context, _ => present = true).ConfigureAwait(false);
+        return present;
     }
 
     private static async Task ScanScalarAsync(XmlPart xml, ConversionContext context, Action<int> visit)
