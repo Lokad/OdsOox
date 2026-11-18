@@ -473,7 +473,7 @@ stored dependencies do not guarantee consumer enforcement.
 
 `is-true-formula(expression)` supports scalar custom predicates through the same compiler and
 reference/name binding. Zero is false, nonzero numbers are true, and errors reject the value;
-text truth conversion follows the consumer. Blank acceptance is encoded explicitly in the
+text truth conversion follows the consumer. Blank acceptance or rejection is encoded explicitly in the
 predicate, with native `allowBlank` disabled because Excel can skip named criteria when it is on.
 No existing value or cache is replaced. Array and early-calendar restrictions still apply.
 Caller-sheet references in defined names use native `!` markers; local validation aliases retain

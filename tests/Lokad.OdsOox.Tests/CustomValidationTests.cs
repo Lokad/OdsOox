@@ -74,13 +74,13 @@ public sealed class CustomValidationTests
 
     [Theory]
     [InlineData(61, true)] [InlineData(62, true)]
-    [InlineData(62, false)] [InlineData(63, false)]
+    [InlineData(61, false)] [InlineData(62, false)]
     public async Task LogicalNormalizationSharesNativeNestingBounds(int functions, bool allowEmpty)
     {
         var expression = string.Concat(Enumerable.Repeat("ABS(", functions)) + "1" + new string(')', functions);
         using var input = Source("is-true-formula(" + expression + ")", allowEmpty); using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
         var operation = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
-        if (functions == (allowEmpty ? 62 : 63))
+        if (functions == 62)
         { Assert.Equal(ConversionFailure.UnsupportedInput, (await Assert.ThrowsAsync<ConversionException>(() => operation)).Failure); }
         else { await operation; }
         Assert.Equal(0, budget.Current);
@@ -123,27 +123,28 @@ public sealed class CustomValidationIntentTests(CustomValidationFixture fixture)
     [InlineData("missing-sheet")]
     [InlineData("native-blank")]
     [InlineData("blank-guard")]
+    [InlineData("nonblank-guard")]
     public Task SchemaValidPolicyAndDependencyChangesFailWithoutReadingCellCaches(string mutation) => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
             var s = SpreadsheetPrintTests.S; var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
             var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
-            var rule = sheet.Descendants(s + "dataValidation").Single(n => (string?)n.Attribute("sqref") == (mutation == "blank-guard" ? "A1" : "A2"));
+            var rule = sheet.Descendants(s + "dataValidation").Single(n => (string?)n.Attribute("sqref") == (mutation == "blank-guard" ? "A1" : mutation == "nonblank-guard" ? "A8" : "A2"));
             var helper = book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == rule.Element(s + "formula1")?.Value);
             switch (mutation)
             {
                 case "comparison": helper.Value = helper.Value.Replace(">0", "<0", StringComparison.Ordinal); break;
                 case "truth": helper.Value = helper.Value.Replace(",TRUE(),FALSE())", ",FALSE(),TRUE())", StringComparison.Ordinal); break;
-                case "error": helper.Value = helper.Value[..^8] + "TRUE())"; break;
-                case "unguarded": helper.Value = "IF(" + Body(helper.Value) + ",TRUE(),FALSE())"; break;
-                case "snapshot": helper.Value = "IFERROR(IF(999>0,TRUE(),FALSE()),FALSE())"; break;
+                case "error": helper.Value = WithCast(helper.Value, Cast(helper.Value)[..^8] + "TRUE())"); break;
+                case "unguarded": helper.Value = WithCast(helper.Value, "IF(" + Body(helper.Value) + ",TRUE(),FALSE())"); break;
+                case "snapshot": helper.Value = WithCast(helper.Value, "IFERROR(IF(999>0,TRUE(),FALSE()),FALSE())"); break;
                 case "axis": helper.Value = helper.Value.Replace("COLUMN(!A$1)", "COLUMN(!B$1)", StringComparison.Ordinal); break;
                 case "missing-sheet": helper.Value = helper.Value.Replace("!", "", StringComparison.Ordinal); break;
                 case "scope": book.Descendants(s + "definedName").Single(n => n.Value == "'Other'!Limit" && (string?)n.Attribute("localSheetId") == "1").SetAttributeValue("localSheetId", "0"); break;
                 case "kind": rule.SetAttributeValue("type", "whole"); break;
                 case "native-blank": rule.SetAttributeValue("allowBlank", "1"); break;
-                case "blank-guard": helper.Value = helper.Value[helper.Value.IndexOf("IFERROR(IF(", StringComparison.Ordinal)..^1]; break;
+                case "blank-guard": case "nonblank-guard": helper.Value = Cast(helper.Value); break;
                 case "live-sheet": rule.Element(s + "formula1")?.SetValue("TRUE()"); break;
             }
             Replace("xl/workbook.xml", book);
@@ -175,10 +176,10 @@ public sealed class CustomValidationIntentTests(CustomValidationFixture fixture)
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
             const string part = "xl/workbook.xml"; var s = SpreadsheetPrintTests.S; var book = SpreadsheetConversionTests.ReadXml(zip, part);
-            foreach (var helper in book.Descendants(s + "definedName").Where(n => n.Value.StartsWith("IFERROR(IF(", StringComparison.Ordinal)))
+            foreach (var helper in book.Descendants(s + "definedName").Where(n => n.Value.Contains("IFERROR(IF(", StringComparison.Ordinal)))
             {
                 var body = Body(helper.Value);
-                helper.Value = numeric ? "IFERROR(IF(" + body + ",1,0),0)" : "IFERROR(NOT(NOT(" + body + ")),FALSE())";
+                helper.Value = WithCast(helper.Value, numeric ? "IFERROR(IF(" + body + ",1,0),0)" : "IFERROR(NOT(NOT(" + body + ")),FALSE())");
             }
             zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); book.Save(stream);
         }
@@ -188,8 +189,12 @@ public sealed class CustomValidationIntentTests(CustomValidationFixture fixture)
 
     private static string Body(string expression)
     {
+        expression = Cast(expression);
         const string prefix = "IFERROR(IF("; const string suffix = ",TRUE(),FALSE()),FALSE())";
         Assert.StartsWith(prefix, expression, StringComparison.Ordinal); Assert.EndsWith(suffix, expression, StringComparison.Ordinal);
         return expression[prefix.Length..^suffix.Length];
     }
+
+    private static string Cast(string expression) => expression[expression.IndexOf("IFERROR(IF(", StringComparison.Ordinal)..^1];
+    private static string WithCast(string expression, string cast) => expression[..expression.IndexOf("IFERROR(IF(", StringComparison.Ordinal)] + cast + ")";
 }

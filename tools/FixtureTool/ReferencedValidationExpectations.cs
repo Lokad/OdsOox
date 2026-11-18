@@ -213,18 +213,15 @@ public static class ReferencedValidationExpectations
 
     private static bool PredicateMatches(NameValue value, JsonElement expected, bool allowEmpty, NameArea self)
     {
-        if (allowEmpty)
-        {
-            NameArea area; NameValue guarded;
-            if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } blankArea }] } }, { Boolean: true }, var body] })
-            { area = blankArea; guarded = body; }
-            else if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "NOT", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } nonblankArea }] } }] } }, var nonblankBody, { Boolean: true }] })
-            { area = nonblankArea; guarded = nonblankBody; }
-            else { return false; }
-            if (!string.Equals(area.Sheet, self.Sheet, StringComparison.OrdinalIgnoreCase)
-                || area.Top != self.Top || area.Bottom != self.Bottom || area.Left != self.Left || area.Right != self.Right) { return false; }
-            value = guarded;
-        }
+        NameArea area; NameValue guarded;
+        if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } blankArea }] } }, var blank, var body] } && blank.Boolean == allowEmpty)
+        { area = blankArea; guarded = body; }
+        else if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "NOT", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } nonblankArea }] } }] } }, var nonblankBody, var empty] } && empty.Boolean == allowEmpty)
+        { area = nonblankArea; guarded = nonblankBody; }
+        else { return false; }
+        if (!string.Equals(area.Sheet, self.Sheet, StringComparison.OrdinalIgnoreCase)
+            || area.Top != self.Top || area.Bottom != self.Bottom || area.Left != self.Left || area.Right != self.Right) { return false; }
+        value = guarded;
         if (Predicate(value) is not { } scalar) { return false; }
         // The reference reader folds IF over integral constants. Compare their
         // truth value rather than requiring a particular constant representation.

@@ -78,16 +78,12 @@ internal sealed partial class SpreadsheetValidations
         if (reference.PredicateAllowEmpty is { } allowEmpty)
         {
             // Excel's IgnoreBlank can skip named scalar criteria even for nonblank
-            // input. Encode blank acceptance explicitly, with lazy IF evaluation.
+            // input. Encode both blank policies explicitly, with lazy IF evaluation.
             var predicate = "IFERROR(IF(" + source + ";TRUE();FALSE());FALSE())";
-            if (allowEmpty)
-            {
-                var self = formulas.ValidationSelfReference(basis);
-                if (self is null)
-                { reference.PendingExpression = null; characters = checked(characters - sourceLength); return; }
-                predicate = "IF(ISBLANK(" + self + ");TRUE();" + predicate + ")";
-            }
-            source = predicate;
+            var self = formulas.ValidationSelfReference(basis);
+            if (self is null)
+            { reference.PendingExpression = null; characters = checked(characters - sourceLength); return; }
+            source = "IF(ISBLANK(" + self + ");" + (allowEmpty ? "TRUE()" : "FALSE()") + ";" + predicate + ")";
         }
         Dictionary<string, ReferencedValidationSource>? aliases = null;
         var expression = formulas.CompileValidationFormula(source, basis, reference.Kind, identifier =>
