@@ -16,6 +16,7 @@ public sealed class ValidationExpressionTests
     [InlineData("AVEDEV(1;[.A1:.A3])", "decimal", "AVEDEV(")]
     [InlineData("DEVSQ(1;[.A1:.A3])", "decimal", "DEVSQ(")]
     [InlineData("SKEWP(1;[.A1:.A3])", "decimal", "_xlfn.SKEW.P(")]
+    [InlineData("COVAR([.A1:.A3];[.B1:.B3])", "decimal", "COVAR(")]
     [InlineData("VAR(1;[.A1:.A3])", "decimal", "VAR(")]
     [InlineData("VARP(1;[.A1:.A3])", "decimal", "VARP(")]
     [InlineData("SMALL([.A1:.A3];1.9)", "decimal", "SMALL(")]

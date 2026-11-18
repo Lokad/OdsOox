@@ -50,6 +50,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "paired-statistics",
+    "family": "ods",
+    "source": "tests/fixtures/features/paired-statistics.ods.xml",
+    "expectations": "tests/fixtures/features/paired-statistics-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "partial-ellipses",
     "family": "ods",
     "source": "tests/fixtures/features/partial-ellipses.ods.xml",

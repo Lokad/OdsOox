@@ -140,6 +140,7 @@ internal sealed partial class OpenFormula
 
     private string CompileAggregate(MappedCall call)
     {
+        if (IsPairedStatistic(call.Name)) { return CompilePairedStatistic(call); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (call.Name == "SUMPRODUCT")
         {
@@ -175,6 +176,29 @@ internal sealed partial class OpenFormula
         }
         var function = call.Name == "SKEWP" ? "_xlfn.SKEW.P" : call.Name;
         return function + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
+    }
+
+    private string CompilePairedStatistic(MappedCall call)
+    {
+        RequireArguments(call, 2);
+        // OpenFormula pairs positions in equally shaped arrays. Equal element counts
+        // alone do not establish that correspondence. Keep both operands live.
+        var prefix = "_xlpm.pair" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
+        var left = prefix + "left";
+        var right = prefix + "right";
+        var first = TokenText(call.Arguments[0]);
+        var second = TokenText(call.Arguments[1]);
+        // Some consumers reject scalar values in ROWS/COLUMNS. A scalar has
+        // one row and column; its original value still goes to the statistic.
+        var rows = SameDimension("ROWS");
+        var columns = SameDimension("COLUMNS");
+        var expression = $"_xlfn.LET({left},{first},{right},{second},IF(AND({rows},{columns}),{call.Name}({left},{right}),NA()))";
+        CheckNesting(expression, call.Name);
+        arrayFormula = true;
+        return expression;
+
+        string SameDimension(string dimension)
+            => $"IFERROR({dimension}({left}),1)=IFERROR({dimension}({right}),1)";
     }
 
     private string CompileTime(MappedCall call)

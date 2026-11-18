@@ -234,7 +234,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -268,6 +268,12 @@ Calc can include referenced logicals, reject direct numeric text, return zero fo
 without numbers, and report `#VALUE!` for invalid SMALL/LARGE ranks. It reports an invalid
 argument for zero-spread skewness and can lose precision on closely spaced large values.
 Calc's error-cell imports and cache precision also differ. The converter retains the stored values and caches.
+
+`CORREL` and `PEARSON` calculate correlation, and `COVAR` calculates population covariance.
+Both operands remain live. A LET-capable consumer checks both dimensions and returns `#N/A`
+for mismatched shapes. Native Excel skips pairs containing text, logicals or blanks.
+Calc can include referenced logicals and uses different errors for empty numeric pairs.
+Explicit unions and three-dimensional operands require diagnosed omission.
 
 ### Calendar and duration formulas
 

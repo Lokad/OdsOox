@@ -29,6 +29,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size, Binding? Parent);
     private static bool IsSequenceStatistic(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "_XLFN.SKEW.P" or "KURT";
+    private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR";
     private int position;
     private int depth;
     public List<Area> References { get; } = [];
@@ -81,8 +82,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Variable variable) { return Resolve(variable.Name).Size; }
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
-            if (IsSequenceStatistic(call.Name) || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "N") { return (1, 1); }
+            if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
+                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -208,6 +209,29 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (IsPairedStatistic(call.Name) && call.Arguments.Length == 2)
+            {
+                var left = call.Arguments[0]; var right = call.Arguments[1];
+                if (Shape(left) is not { } size || Shape(right) != size) { return FormulaScalar.Failure("#N/A"); }
+                List<double> x = [], y = [];
+                for (var rowIndex = 0; rowIndex < size.Rows; rowIndex++)
+                {
+                    for (var columnIndex = 0; columnIndex < size.Columns; columnIndex++)
+                    {
+                        var first = Evaluate(left, rowIndex, columnIndex);
+                        var second = Evaluate(right, rowIndex, columnIndex);
+                        if (first.Error is not null) { return first; }
+                        if (second.Error is not null) { return second; }
+                        if (first.Number is { } a && second.Number is { } b) { x.Add(a); y.Add(b); }
+                    }
+                }
+                return PairedStatistic(call.Name, x, y);
+            }
+            if (call.Name is "ROWS" or "COLUMNS" && call.Arguments.Length == 1)
+            {
+                if (Shape(call.Arguments[0]) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
+                return FormulaScalar.Numeric(call.Name == "ROWS" ? extent.Rows : extent.Columns);
+            }
             if (call.Name == "SUMPRODUCT" || call.Name == "AVERAGE" && call.Arguments.Length == 1)
             { return AggregateArray(call.Arguments, call.Name == "AVERAGE"); }
             if (call.Name == "SUM")
@@ -503,15 +527,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         // Use one binary scale and integer-centered moments. Kurtosis subtracts nearly
         // equal quantities, so doing the subtraction after rounding can erase the result.
-        var parts = numbers.Select(BinaryParts).ToArray();
-        var exponent = parts.Where(part => part.Coefficient != 0).Select(part => part.Exponent).DefaultIfEmpty(0).Min();
-        var values = parts.Select(part => (BigInteger)part.Coefficient << Math.Max(0, part.Exponent - exponent)).ToArray();
-        var sum = values.Aggregate(BigInteger.Zero, (total, value) => total + value);
+        var values = IntegerCenters(numbers, out _);
         BigInteger count = values.Length;
         BigInteger squares = 0, higher = 0;
-        foreach (var value in values)
+        foreach (var centered in values)
         {
-            var centered = count * value - sum;
             var square = centered * centered;
             squares += square;
             higher += kurtosis ? square * square : square * centered;
@@ -523,7 +543,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             var numerator = (count - 1) * ((count + 1) * count * higher - 3 * (count - 1) * squaresSquared);
             var denominator = (count - 2) * (count - 3) * squaresSquared;
-            return FormulaScalar.Numeric(ScaledRatio(numerator, denominator, false));
+            return FormulaScalar.Numeric(ScaledRatio(numerator, denominator, false, 0));
         }
 
         var top = count * higher * higher;
@@ -533,7 +553,41 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             top *= count * (count - 1);
             bottom *= (count - 2) * (count - 2);
         }
-        return FormulaScalar.Numeric(higher.Sign * ScaledRatio(top, bottom, true));
+        return FormulaScalar.Numeric(higher.Sign * ScaledRatio(top, bottom, true, 0));
+    }
+
+    private static FormulaScalar PairedStatistic(string function, IReadOnlyList<double> x, IReadOnlyList<double> y)
+    {
+        if (x.Count == 0) { return FormulaScalar.Failure(function == "PEARSON" ? "#N/A" : "#DIV/0!"); }
+        if (x.Any(value => !double.IsFinite(value)) || y.Any(value => !double.IsFinite(value))) { return FormulaScalar.Failure("#NUM!"); }
+        var left = IntegerCenters(x, out var leftExponent);
+        var right = IntegerCenters(y, out var rightExponent);
+        BigInteger cross = 0, leftSquares = 0, rightSquares = 0;
+        for (var index = 0; index < left.Length; index++)
+        {
+            var a = left[index]; var b = right[index];
+            cross += a * b;
+            leftSquares += a * a;
+            rightSquares += b * b;
+        }
+        if (function == "COVAR")
+        {
+            var covariance = ScaledRatio(cross, BigInteger.Pow(left.Length, 3), false, leftExponent + rightExponent);
+            return double.IsFinite(covariance) ? FormulaScalar.Numeric(covariance) : FormulaScalar.Failure("#NUM!");
+        }
+        if (leftSquares.IsZero || rightSquares.IsZero) { return FormulaScalar.Failure("#DIV/0!"); }
+        return FormulaScalar.Numeric(cross.Sign * ScaledRatio(cross * cross, leftSquares * rightSquares, true, 0));
+    }
+
+    private static BigInteger[] IntegerCenters(IReadOnlyList<double> numbers, out int exponent)
+    {
+        var parts = numbers.Select(BinaryParts).ToArray();
+        var common = parts.Where(part => part.Coefficient != 0).Select(part => part.Exponent).DefaultIfEmpty(0).Min();
+        exponent = common - 1075;
+        var values = parts.Select(part => (BigInteger)part.Coefficient << Math.Max(0, part.Exponent - common)).ToArray();
+        var sum = values.Aggregate(BigInteger.Zero, (total, value) => total + value);
+        for (var index = 0; index < values.Length; index++) { values[index] = values.Length * values[index] - sum; }
+        return values;
 
         static (long Coefficient, int Exponent) BinaryParts(double number)
         {
@@ -543,16 +597,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (biasedExponent != 0) { coefficient |= 1L << 52; }
             return (bits < 0 ? -coefficient : coefficient, Math.Max(1, biasedExponent));
         }
+    }
 
-        static double ScaledRatio(BigInteger numerator, BigInteger denominator, bool squareRoot)
-        {
-            if (numerator.IsZero) { return 0; }
-            var magnitude = BigInteger.Abs(numerator);
-            var shift = (int)(64 + denominator.GetBitLength() - magnitude.GetBitLength());
-            if (squareRoot) { shift &= ~1; }
-            var scaled = (double)((magnitude << shift) / denominator);
-            return numerator.Sign * (squareRoot ? Math.ScaleB(Math.Sqrt(scaled), -shift / 2) : Math.ScaleB(scaled, -shift));
-        }
+    private static double ScaledRatio(BigInteger numerator, BigInteger denominator, bool squareRoot, int exponent)
+    {
+        if (numerator.IsZero) { return 0; }
+        var magnitude = BigInteger.Abs(numerator);
+        var shift = (int)(64 + denominator.GetBitLength() - magnitude.GetBitLength());
+        if (squareRoot) { shift &= ~1; }
+        // Covariance may have a large unscaled integer quotient. Scale either
+        // side before division to keep the leading 64 bits for binary rounding.
+        var quotient = shift >= 0 ? (magnitude << shift) / denominator : magnitude / (denominator << -shift);
+        var scaled = (double)quotient;
+        return numerator.Sign * (squareRoot ? Math.ScaleB(Math.Sqrt(scaled), exponent - shift / 2) : Math.ScaleB(scaled, exponent - shift));
     }
 
     private static IEnumerable<Area> Areas(Node node)

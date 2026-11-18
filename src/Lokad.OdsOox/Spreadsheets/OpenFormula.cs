@@ -118,6 +118,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 }
                 if (c == '~')
                 {
+                    if (InPairedStatisticOperand()) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
                     if ((validationScalar || InOrderStatisticRank()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
                 }
@@ -275,6 +276,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         if (last.Value.Sheet is { } lastSheet) { sheets.Reference(lastSheet); }
         var inheritedEnd = split >= 0 && last.Value.Sheet is null
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
+        if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
+            && InPairedStatisticOperand())
+        { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
         if (InOrderStatisticRank() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
@@ -407,8 +411,15 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
+    private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR";
+    private bool InPairedStatisticOperand()
+    {
+        if (mappedFunctions == 0) { return false; }
+        var function = frames.FindLastIndex(static frame => frame.Function);
+        return function >= 0 && frames[function].Mapped is { } call && IsPairedStatistic(call.Name);
+    }
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
-    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || name == "SUMPRODUCT";
+    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM";

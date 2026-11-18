@@ -1,0 +1,460 @@
+{
+  "license": "MIT. Independent paired means and covariance use fractions and correlation uses a 100-digit square root.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Pairs",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "string", "value": "nonlinear pairs"},
+        "B1": {"type": "number", "value": "1"},
+        "C1": {"type": "number", "value": "3"},
+        "D1": {"type": "number", "value": "8"},
+        "E1": {"type": "number", "value": "2"},
+        "F1": {"type": "number", "value": "11"},
+        "H1": {"type": "number", "value": "7"},
+        "I1": {"type": "number", "value": "1"},
+        "J1": {"type": "number", "value": "3"},
+        "K1": {"type": "number", "value": "10"},
+        "L1": {"type": "number", "value": "6"},
+        "N1": {"type": "number", "value": "987.125"},
+        "O1": {"type": "number", "value": "986.25"},
+        "P1": {"type": "number", "value": "985.5"},
+        "A2": {"type": "string", "value": "text, logical, and blank"},
+        "B2": {"type": "number", "value": "1"},
+        "C2": {"type": "blank", "value": ""},
+        "D2": {"type": "string", "value": "500"},
+        "E2": {"type": "number", "value": "4"},
+        "F2": {"type": "boolean", "value": "0"},
+        "H2": {"type": "number", "value": "2"},
+        "I2": {"type": "number", "value": "9"},
+        "J2": {"type": "number", "value": "8"},
+        "K2": {"type": "number", "value": "10"},
+        "L2": {"type": "number", "value": "-7"},
+        "N2": {"type": "number", "value": "987.125"},
+        "O2": {"type": "number", "value": "986.25"},
+        "P2": {"type": "number", "value": "985.5"},
+        "A3": {"type": "string", "value": "complementary blanks"},
+        "B3": {"type": "number", "value": "5"},
+        "C3": {"type": "number", "value": "9"},
+        "D3": {"type": "number", "value": "7"},
+        "E3": {"type": "blank", "value": ""},
+        "F3": {"type": "blank", "value": ""},
+        "H3": {"type": "blank", "value": ""},
+        "I3": {"type": "number", "value": "10"},
+        "J3": {"type": "number", "value": "3"},
+        "K3": {"type": "number", "value": "14"},
+        "L3": {"type": "number", "value": "3"},
+        "N3": {"type": "number", "value": "987.125"},
+        "O3": {"type": "number", "value": "986.25"},
+        "P3": {"type": "number", "value": "985.5"},
+        "A4": {"type": "string", "value": "array calculation"},
+        "B4": {"type": "number", "value": "5"},
+        "C4": {"type": "number", "value": "9"},
+        "D4": {"type": "number", "value": "7"},
+        "E4": {"type": "blank", "value": ""},
+        "F4": {"type": "number", "value": "5"},
+        "H4": {"type": "number", "value": "9"},
+        "I4": {"type": "number", "value": "10"},
+        "J4": {"type": "number", "value": "3"},
+        "K4": {"type": "number", "value": "2"},
+        "L4": {"type": "number", "value": "3"},
+        "N4": {"type": "number", "value": "987.125"},
+        "O4": {"type": "number", "value": "986.25"},
+        "P4": {"type": "number", "value": "985.5"},
+        "A5": {"type": "string", "value": "equal counts, different shapes"},
+        "B5": {"type": "number", "value": "2"},
+        "C5": {"type": "number", "value": "5"},
+        "D5": {"type": "number", "value": "30"},
+        "E5": {"type": "blank", "value": ""},
+        "F5": {"type": "blank", "value": ""},
+        "H5": {"type": "number", "value": "1"},
+        "I5": {"type": "number", "value": "4"},
+        "J5": {"type": "number", "value": "9"},
+        "K5": {"type": "blank", "value": ""},
+        "L5": {"type": "blank", "value": ""},
+        "Q5": {"type": "number", "value": "1"},
+        "N5": {"type": "number", "value": "987.125"},
+        "O5": {"type": "number", "value": "986.25"},
+        "P5": {"type": "number", "value": "985.5"},
+        "A6": {"type": "string", "value": "constant left"},
+        "B6": {"type": "number", "value": "3"},
+        "C6": {"type": "number", "value": "3"},
+        "D6": {"type": "number", "value": "3"},
+        "E6": {"type": "number", "value": "3"},
+        "F6": {"type": "number", "value": "3"},
+        "H6": {"type": "number", "value": "1"},
+        "I6": {"type": "number", "value": "3"},
+        "J6": {"type": "number", "value": "2"},
+        "K6": {"type": "number", "value": "6"},
+        "L6": {"type": "number", "value": "7"},
+        "Q6": {"type": "number", "value": "9"},
+        "N6": {"type": "number", "value": "987.125"},
+        "O6": {"type": "number", "value": "986.25"},
+        "P6": {"type": "number", "value": "985.5"},
+        "A7": {"type": "string", "value": "referenced error"},
+        "B7": {"type": "number", "value": "1"},
+        "C7": {"type": "number", "value": "2"},
+        "D7": {"type": "error", "value": "#N/A"},
+        "E7": {"type": "number", "value": "7"},
+        "F7": {"type": "number", "value": "13"},
+        "H7": {"type": "number", "value": "2"},
+        "I7": {"type": "number", "value": "9"},
+        "J7": {"type": "number", "value": "8"},
+        "K7": {"type": "number", "value": "10"},
+        "L7": {"type": "number", "value": "6"},
+        "Q7": {"type": "number", "value": "4"},
+        "N7": {"type": "number", "value": "987.125"},
+        "O7": {"type": "number", "value": "986.25"},
+        "P7": {"type": "number", "value": "985.5"},
+        "A8": {"type": "string", "value": "no numeric pair"},
+        "B8": {"type": "number", "value": "8"},
+        "C8": {"type": "number", "value": "12"},
+        "D8": {"type": "number", "value": "4"},
+        "E8": {"type": "number", "value": "6"},
+        "F8": {"type": "number", "value": "9"},
+        "H8": {"type": "string", "value": "label"},
+        "I8": {"type": "blank", "value": ""},
+        "J8": {"type": "string", "value": "200"},
+        "K8": {"type": "blank", "value": ""},
+        "L8": {"type": "blank", "value": ""},
+        "N8": {"type": "number", "value": "987.125"},
+        "O8": {"type": "number", "value": "986.25"},
+        "P8": {"type": "number", "value": "985.5"},
+        "A9": {"type": "string", "value": "two-dimensional arrays"},
+        "B9": {"type": "blank", "value": ""},
+        "C9": {"type": "blank", "value": ""},
+        "D9": {"type": "blank", "value": ""},
+        "E9": {"type": "blank", "value": ""},
+        "F9": {"type": "blank", "value": ""},
+        "H9": {"type": "blank", "value": ""},
+        "I9": {"type": "blank", "value": ""},
+        "J9": {"type": "blank", "value": ""},
+        "K9": {"type": "blank", "value": ""},
+        "L9": {"type": "blank", "value": ""},
+        "Q9": {"type": "number", "value": "2"},
+        "R9": {"type": "number", "value": "5"},
+        "S9": {"type": "number", "value": "7"},
+        "T9": {"type": "number", "value": "1"},
+        "N9": {"type": "number", "value": "987.125"},
+        "O9": {"type": "number", "value": "986.25"},
+        "P9": {"type": "number", "value": "985.5"},
+        "A10": {"type": "string", "value": "closely spaced large values"},
+        "B10": {"type": "number", "value": "1000000001"},
+        "C10": {"type": "number", "value": "1000000002"},
+        "D10": {"type": "number", "value": "1000000005"},
+        "E10": {"type": "number", "value": "1000000010"},
+        "F10": {"type": "number", "value": "1000000017"},
+        "H10": {"type": "number", "value": "1000000008"},
+        "I10": {"type": "number", "value": "1000000006"},
+        "J10": {"type": "number", "value": "1000000003"},
+        "K10": {"type": "number", "value": "1000000002"},
+        "L10": {"type": "number", "value": "999999997"},
+        "Q10": {"type": "number", "value": "11"},
+        "R10": {"type": "number", "value": "8"},
+        "S10": {"type": "number", "value": "10"},
+        "T10": {"type": "number", "value": "3"},
+        "N10": {"type": "number", "value": "987.125"},
+        "O10": {"type": "number", "value": "986.25"},
+        "P10": {"type": "number", "value": "985.5"},
+        "A11": {"type": "string", "value": "scalar arguments"},
+        "B11": {"type": "blank", "value": ""},
+        "C11": {"type": "blank", "value": ""},
+        "D11": {"type": "blank", "value": ""},
+        "E11": {"type": "blank", "value": ""},
+        "F11": {"type": "blank", "value": ""},
+        "H11": {"type": "blank", "value": ""},
+        "I11": {"type": "blank", "value": ""},
+        "J11": {"type": "blank", "value": ""},
+        "K11": {"type": "blank", "value": ""},
+        "L11": {"type": "blank", "value": ""},
+        "N11": {"type": "number", "value": "987.125"},
+        "O11": {"type": "number", "value": "986.25"},
+        "P11": {"type": "number", "value": "985.5"}
+      }
+    },
+    "calculations": {
+      "sheet": "Pairs",
+      "calculations": {
+        "array": true,
+        "maxUlps": 4,
+        "data": [
+          {
+            "sheet": "Pairs",
+            "bounds": [
+              1,
+              2,
+              11,
+              20
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "N1", "ranges": [{"sheet": "Pairs", "bounds": [1, 2, 1, 6]}, {"sheet": "Pairs", "bounds": [1, 8, 1, 12]}],
+            "type": "number", "value": "-0.24859526238955423",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B1", "type": "number", "value": "-7"}], "type": "number", "value": "-0.2881387571071547"},
+              {"changes": [{"sheet": "Pairs", "cell": "B1", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H1", "type": "string", "value": "retired"}], "type": "number", "value": "-0.1404501619333974"}
+            ]
+          },
+          {
+            "cell": "O1", "ranges": [{"sheet": "Pairs", "bounds": [1, 2, 1, 6]}, {"sheet": "Pairs", "bounds": [1, 8, 1, 12]}],
+            "type": "number", "value": "-0.24859526238955423",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B1", "type": "number", "value": "-7"}], "type": "number", "value": "-0.2881387571071547"},
+              {"changes": [{"sheet": "Pairs", "cell": "B1", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H1", "type": "string", "value": "retired"}], "type": "number", "value": "-0.1404501619333974"}
+            ]
+          },
+          {
+            "cell": "P1", "ranges": [{"sheet": "Pairs", "bounds": [1, 2, 1, 6]}, {"sheet": "Pairs", "bounds": [1, 8, 1, 12]}],
+            "type": "number", "value": "-3.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B1", "type": "number", "value": "-7"}], "type": "number", "value": "-5.56"},
+              {"changes": [{"sheet": "Pairs", "cell": "B1", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H1", "type": "string", "value": "retired"}], "type": "number", "value": "-1.75"}
+            ]
+          },
+          {
+            "cell": "N2", "ranges": [{"sheet": "Pairs", "bounds": [2, 2, 2, 6]}, {"sheet": "Pairs", "bounds": [2, 8, 2, 12]}],
+            "type": "number", "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B2", "type": "number", "value": "-7"}], "type": "number", "value": "1.0"},
+              {"changes": [{"sheet": "Pairs", "cell": "B2", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H2", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "O2", "ranges": [{"sheet": "Pairs", "bounds": [2, 2, 2, 6]}, {"sheet": "Pairs", "bounds": [2, 8, 2, 12]}],
+            "type": "number", "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B2", "type": "number", "value": "-7"}], "type": "number", "value": "1.0"},
+              {"changes": [{"sheet": "Pairs", "cell": "B2", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H2", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "P2", "ranges": [{"sheet": "Pairs", "bounds": [2, 2, 2, 6]}, {"sheet": "Pairs", "bounds": [2, 8, 2, 12]}],
+            "type": "number", "value": "6.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B2", "type": "number", "value": "-7"}], "type": "number", "value": "22.0"},
+              {"changes": [{"sheet": "Pairs", "cell": "B2", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H2", "type": "string", "value": "retired"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "N3", "ranges": [{"sheet": "Pairs", "bounds": [3, 2, 3, 6]}, {"sheet": "Pairs", "bounds": [3, 8, 3, 12]}],
+            "type": "number", "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B3", "type": "number", "value": "-7"}], "type": "number", "value": "1.0"},
+              {"changes": [{"sheet": "Pairs", "cell": "B3", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H3", "type": "string", "value": "retired"}], "type": "number", "value": "1.0"}
+            ]
+          },
+          {
+            "cell": "O3", "ranges": [{"sheet": "Pairs", "bounds": [3, 2, 3, 6]}, {"sheet": "Pairs", "bounds": [3, 8, 3, 12]}],
+            "type": "number", "value": "1.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B3", "type": "number", "value": "-7"}], "type": "number", "value": "1.0"},
+              {"changes": [{"sheet": "Pairs", "cell": "B3", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H3", "type": "string", "value": "retired"}], "type": "number", "value": "1.0"}
+            ]
+          },
+          {
+            "cell": "P3", "ranges": [{"sheet": "Pairs", "bounds": [3, 2, 3, 6]}, {"sheet": "Pairs", "bounds": [3, 8, 3, 12]}],
+            "type": "number", "value": "3.5",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B3", "type": "number", "value": "-7"}], "type": "number", "value": "3.5"},
+              {"changes": [{"sheet": "Pairs", "cell": "B3", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H3", "type": "string", "value": "retired"}], "type": "number", "value": "3.5"}
+            ]
+          },
+          {
+            "cell": "N4", "ranges": [{"sheet": "Pairs", "bounds": [4, 2, 4, 6]}, {"sheet": "Pairs", "bounds": [4, 8, 4, 12]}],
+            "type": "number", "value": "0.6044834363117196",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B4", "type": "number", "value": "-7"}], "type": "number", "value": "-0.12977586343432373"},
+              {"changes": [{"sheet": "Pairs", "cell": "B4", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H4", "type": "string", "value": "retired"}], "type": "number", "value": "0.7353974262765628"}
+            ]
+          },
+          {
+            "cell": "O4", "ranges": [{"sheet": "Pairs", "bounds": [4, 2, 4, 6]}, {"sheet": "Pairs", "bounds": [4, 8, 4, 12]}],
+            "type": "number", "value": "0.6044834363117196",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B4", "type": "number", "value": "-7"}], "type": "number", "value": "-0.12977586343432373"},
+              {"changes": [{"sheet": "Pairs", "cell": "B4", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H4", "type": "string", "value": "retired"}], "type": "number", "value": "0.7353974262765628"}
+            ]
+          },
+          {
+            "cell": "P4", "ranges": [{"sheet": "Pairs", "bounds": [4, 2, 4, 6]}, {"sheet": "Pairs", "bounds": [4, 8, 4, 12]}],
+            "type": "number", "value": "12.24",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B4", "type": "number", "value": "-7"}], "type": "number", "value": "-5.04"},
+              {"changes": [{"sheet": "Pairs", "cell": "B4", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H4", "type": "string", "value": "retired"}], "type": "number", "value": "15.75"}
+            ]
+          },
+          {
+            "cell": "N5", "ranges": [{"sheet": "Pairs", "bounds": [5, 2, 5, 4]}, {"sheet": "Pairs", "bounds": [5, 17, 7, 17]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B5", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B5", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "Q5", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "O5", "ranges": [{"sheet": "Pairs", "bounds": [5, 2, 5, 4]}, {"sheet": "Pairs", "bounds": [5, 17, 7, 17]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B5", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B5", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "Q5", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "P5", "ranges": [{"sheet": "Pairs", "bounds": [5, 2, 5, 4]}, {"sheet": "Pairs", "bounds": [5, 17, 7, 17]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B5", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B5", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "Q5", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "N6", "ranges": [{"sheet": "Pairs", "bounds": [6, 2, 6, 6]}, {"sheet": "Pairs", "bounds": [6, 8, 6, 12]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B6", "type": "number", "value": "-7"}], "type": "number", "value": "0.6047078979069521"},
+              {"changes": [{"sheet": "Pairs", "cell": "B6", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H6", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "O6", "ranges": [{"sheet": "Pairs", "bounds": [6, 2, 6, 6]}, {"sheet": "Pairs", "bounds": [6, 8, 6, 12]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B6", "type": "number", "value": "-7"}], "type": "number", "value": "0.6047078979069521"},
+              {"changes": [{"sheet": "Pairs", "cell": "B6", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H6", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "P6", "ranges": [{"sheet": "Pairs", "bounds": [6, 2, 6, 6]}, {"sheet": "Pairs", "bounds": [6, 8, 6, 12]}],
+            "type": "number", "value": "0.0",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B6", "type": "number", "value": "-7"}], "type": "number", "value": "5.6"},
+              {"changes": [{"sheet": "Pairs", "cell": "B6", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H6", "type": "string", "value": "retired"}], "type": "number", "value": "0.0"}
+            ]
+          },
+          {
+            "cell": "N7", "ranges": [{"sheet": "Pairs", "bounds": [7, 2, 7, 6]}, {"sheet": "Pairs", "bounds": [7, 8, 7, 12]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B7", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B7", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H7", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "O7", "ranges": [{"sheet": "Pairs", "bounds": [7, 2, 7, 6]}, {"sheet": "Pairs", "bounds": [7, 8, 7, 12]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B7", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B7", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H7", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "P7", "ranges": [{"sheet": "Pairs", "bounds": [7, 2, 7, 6]}, {"sheet": "Pairs", "bounds": [7, 8, 7, 12]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B7", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B7", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H7", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "N8", "ranges": [{"sheet": "Pairs", "bounds": [8, 2, 8, 6]}, {"sheet": "Pairs", "bounds": [8, 8, 8, 12]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B8", "type": "number", "value": "-7"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Pairs", "cell": "B8", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H8", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "O8", "ranges": [{"sheet": "Pairs", "bounds": [8, 2, 8, 6]}, {"sheet": "Pairs", "bounds": [8, 8, 8, 12]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B8", "type": "number", "value": "-7"}], "type": "error", "value": "#N/A"},
+              {"changes": [{"sheet": "Pairs", "cell": "B8", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H8", "type": "string", "value": "retired"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "P8", "ranges": [{"sheet": "Pairs", "bounds": [8, 2, 8, 6]}, {"sheet": "Pairs", "bounds": [8, 8, 8, 12]}],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B8", "type": "number", "value": "-7"}], "type": "error", "value": "#DIV/0!"},
+              {"changes": [{"sheet": "Pairs", "cell": "B8", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "H8", "type": "string", "value": "retired"}], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "N9", "ranges": [{"sheet": "Pairs", "bounds": [9, 17, 10, 18]}, {"sheet": "Pairs", "bounds": [9, 19, 10, 20]}],
+            "type": "number", "value": "0.3522819383711917",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "Q9", "type": "number", "value": "-7"}], "type": "number", "value": "0.007860381921654867"},
+              {"changes": [{"sheet": "Pairs", "cell": "Q9", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "S9", "type": "string", "value": "retired"}], "type": "number", "value": "0.9522165814091077"}
+            ]
+          },
+          {
+            "cell": "O9", "ranges": [{"sheet": "Pairs", "bounds": [9, 17, 10, 18]}, {"sheet": "Pairs", "bounds": [9, 19, 10, 20]}],
+            "type": "number", "value": "0.3522819383711917",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "Q9", "type": "number", "value": "-7"}], "type": "number", "value": "0.007860381921654867"},
+              {"changes": [{"sheet": "Pairs", "cell": "Q9", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "S9", "type": "string", "value": "retired"}], "type": "number", "value": "0.9522165814091077"}
+            ]
+          },
+          {
+            "cell": "P9", "ranges": [{"sheet": "Pairs", "bounds": [9, 17, 10, 18]}, {"sheet": "Pairs", "bounds": [9, 19, 10, 20]}],
+            "type": "number", "value": "4.125",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "Q9", "type": "number", "value": "-7"}], "type": "number", "value": "0.1875"},
+              {"changes": [{"sheet": "Pairs", "cell": "Q9", "type": "number", "value": "-7"}, {"sheet": "Pairs", "cell": "S9", "type": "string", "value": "retired"}], "type": "number", "value": "9.0"}
+            ]
+          },
+          {
+            "cell": "N10", "ranges": [{"sheet": "Pairs", "bounds": [10, 2, 10, 6]}, {"sheet": "Pairs", "bounds": [10, 8, 10, 12]}],
+            "type": "number", "value": "-0.9730440525634519",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B10", "type": "number", "value": "1000000019"}], "type": "number", "value": "-0.17418357978901167"},
+              {"changes": [{"sheet": "Pairs", "cell": "B10", "type": "number", "value": "1000000019"}, {"sheet": "Pairs", "cell": "H10", "type": "string", "value": "retired"}], "type": "number", "value": "-0.9781669751270669"}
+            ]
+          },
+          {
+            "cell": "O10", "ranges": [{"sheet": "Pairs", "bounds": [10, 2, 10, 6]}, {"sheet": "Pairs", "bounds": [10, 8, 10, 12]}],
+            "type": "number", "value": "-0.9730440525634519",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B10", "type": "number", "value": "1000000019"}], "type": "number", "value": "-0.17418357978901167"},
+              {"changes": [{"sheet": "Pairs", "cell": "B10", "type": "number", "value": "1000000019"}, {"sheet": "Pairs", "cell": "H10", "type": "string", "value": "retired"}], "type": "number", "value": "-0.9781669751270669"}
+            ]
+          },
+          {
+            "cell": "P10", "ranges": [{"sheet": "Pairs", "bounds": [10, 2, 10, 6]}, {"sheet": "Pairs", "bounds": [10, 8, 10, 12]}],
+            "type": "number", "value": "-21.6",
+            "probes": [
+              {"changes": [{"sheet": "Pairs", "cell": "B10", "type": "number", "value": "1000000019"}], "type": "number", "value": "-4.32"},
+              {"changes": [{"sheet": "Pairs", "cell": "B10", "type": "number", "value": "1000000019"}, {"sheet": "Pairs", "cell": "H10", "type": "string", "value": "retired"}], "type": "number", "value": "-18.0"}
+            ]
+          },
+          {
+            "cell": "N11", "ranges": [],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [], "type": "error", "value": "#DIV/0!"},
+              {"changes": [], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "O11", "ranges": [],
+            "type": "error", "value": "#DIV/0!",
+            "probes": [
+              {"changes": [], "type": "error", "value": "#DIV/0!"},
+              {"changes": [], "type": "error", "value": "#DIV/0!"}
+            ]
+          },
+          {
+            "cell": "P11", "ranges": [],
+            "type": "number", "value": "0.0",
+            "probes": [
+              {"changes": [], "type": "number", "value": "0.0"},
+              {"changes": [], "type": "number", "value": "0.0"}
+            ]
+          }
+        ]
+      }
+    }
+  }
+}
