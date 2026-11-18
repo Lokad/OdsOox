@@ -21,11 +21,15 @@ internal sealed partial class OpenFormula
         var (start, end) = Unwrap(argument);
         if (end != start + 1 || tokens[start].Area is not { } area)
         { Unsupported("Matching functions currently require one explicit static worksheet reference per range argument."); return null; }
-        var first = area.First.Sheet ?? context.Sheet;
-        var last = area.Last.Sheet ?? first;
-        if (!string.Equals(first, last, StringComparison.OrdinalIgnoreCase))
+        if (!SameWorksheet(area))
         { Unsupported("Matching functions do not support three-dimensional worksheet ranges."); return null; }
         return (tokens[start].Text, area);
+    }
+
+    private bool SameWorksheet(FormulaArea area)
+    {
+        var first = area.First.Sheet ?? context.Sheet;
+        return string.Equals(first, area.Last.Sheet ?? first, StringComparison.OrdinalIgnoreCase);
     }
 
     private string? RegexLiteral(string source)
@@ -98,7 +102,7 @@ internal sealed partial class OpenFormula
     private static bool FiniteNumber(string source)
         => TryFiniteNumber(source, out _);
 
-    private static bool TryFiniteNumber(string source, out double number)
+    private static bool TryFiniteNumber(ReadOnlySpan<char> source, out double number)
         => double.TryParse(source, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
             CultureInfo.InvariantCulture, out number) && double.IsFinite(number);
 
@@ -255,10 +259,16 @@ internal sealed partial class OpenFormula
     {
         foreach (var argument in call.Arguments)
         {
-            var (start, end) = Unwrap(argument);
-            if (end == start + 1 && tokens[start].Area is { } area && !IsSingleCell(area))
-            { UnsupportedReference(call.Name + " arguments require scalar values; explicit area arguments have no qualified mapping."); return false; }
+            if (!ScalarArgument(call, argument)) { return false; }
         }
+        return true;
+    }
+
+    private bool ScalarArgument(MappedCall call, (int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        if (end == start + 1 && tokens[start].Area is { } area && !IsSingleCell(area))
+        { UnsupportedReference(call.Name + " arguments require scalar values; explicit area arguments have no qualified mapping."); return false; }
         return true;
     }
 

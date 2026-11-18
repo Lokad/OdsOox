@@ -37,6 +37,34 @@ internal static class NativeCalendarValues
         catch (ArgumentOutOfRangeException) { return FormulaScalar.Failure("#NUM!"); }
     }
 
+    public static FormulaScalar CountWorkdays(double start, double end, FormulaScalar weekend, IReadOnlyList<double> holidays, bool date1904)
+    {
+        var mask = weekend.Number == 1 ? "0000011" : weekend.Text;
+        if (mask is not { Length: 7 } || mask.Any(c => c is not ('0' or '1')))
+        { return FormulaScalar.Failure("#VALUE!"); }
+        start = Math.Floor(start);
+        end = Math.Floor(end);
+        var low = Math.Min(start, end);
+        var high = Math.Max(start, end);
+        if (low < 0 || high > (date1904 ? 2957003 : 2958465)) { return FormulaScalar.Failure("#NUM!"); }
+        if (!date1904 && low < 61) { throw new FormatException("Native workday probes require real dates on or after March 1, 1900."); }
+        var epoch = date1904 ? new DateOnly(1904, 1, 1) : new DateOnly(1899, 12, 30);
+        var startDate = epoch.AddDays((int)low);
+        var count = (int)(high - low) + 1;
+        var workdays = count / 7 * mask.Count(c => c == '0');
+        for (var day = 0; day < count % 7; day++)
+        {
+            if (Works(startDate.AddDays(day))) { workdays++; }
+        }
+        foreach (var holiday in holidays.Select(Math.Floor).Distinct())
+        {
+            if (holiday >= low && holiday <= high && Works(epoch.AddDays((int)holiday))) { workdays--; }
+        }
+        return FormulaScalar.Numeric(start <= end ? workdays : -workdays);
+
+        bool Works(DateOnly date) => mask[((int)date.DayOfWeek + 6) % 7] == '0';
+    }
+
     public static FormulaScalar Parse(string text, bool date1904)
     {
         // Pin the probe's two-digit window; never use the machine's current year.

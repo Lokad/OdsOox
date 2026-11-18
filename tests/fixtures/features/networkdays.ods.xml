@@ -1,0 +1,160 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Schedule">
+        <table:table-column table:number-columns-repeated="14"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Modern interval"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B1];[.C1])" office:value-type="float" office:value="987.125"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Reversed interval"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45351.25"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B2];[.C2];)" office:value-type="float" office:value="987.25"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Duplicate dates and numeric text"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="string" office:string-value="45352"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B3];[.C3];[.$D$1:.$D$5])" office:value-type="float" office:value="987.375"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Both sides of March 1900"/>
+          <table:table-cell office:value-type="float" office:value="59"/>
+          <table:table-cell office:value-type="float" office:value="63"/>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B4];[.C4];[.$D$6:.$D$9])" office:value-type="float" office:value="987.5"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Start and end on the same day"/>
+          <table:table-cell office:value-type="float" office:value="45351.8"/>
+          <table:table-cell office:value-type="float" office:value="45351.2"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B5];[.C5];;{0|0|0|0|0|0|0})" office:value-type="float" office:value="987.625"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Live horizontal week"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="float" office:value="59.5"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B6];[.C6];;[.$H$1:.$N$1])" office:value-type="float" office:value="987.75"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Live vertical week and holidays"/>
+          <table:table-cell office:value-type="float" office:value="45347"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="float" office:value="62"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B7];[.C7];[.$D$1:.$D$3];[.$H$2:.$H$8])" office:value-type="float" office:value="987.875"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Nonzero flags and case"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell office:value-type="float" office:value="61"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B8];[.C8];;{FALSE();0;0;0;0;-2;0.5})" office:value-type="float" office:value="988.0"/>
+          <table:table-cell table:number-columns-repeated="2"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Error holiday in all-off week"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B9];[.C9];[.$D$12];{1;1;1;1;1;1;1})" office:value-type="float" office:value="988.125"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Negative fractional holiday dates"/>
+          <table:table-cell office:value-type="float" office:value="-2"/>
+          <table:table-cell office:value-type="float" office:value="-1"/>
+          <table:table-cell office:value-type="float" office:value="-1.8"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B10];[.C10];[.$D$10:.$D$11];{0;0;0;0;0;0;0})" office:value-type="float" office:value="988.25"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Entire Gregorian domain"/>
+          <table:table-cell office:value-type="float" office:value="-693593"/>
+          <table:table-cell office:value-type="float" office:value="2958465"/>
+          <table:table-cell office:value-type="float" office:value="-1.2"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B11];[.C11];[.$D$6:.$D$11])" office:value-type="float" office:value="988.375"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Computed dates"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell table:formula="of:=NETWORKDAYS(DATE(2024;2;29);EOMONTH(45351;0)+4)" office:value-type="float" office:value="988.5"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ISO date-time text"/>
+          <table:table-cell office:value-type="string" office:string-value="1900-02-27T07:00:00"/>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-05"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B13];[.C13])" office:value-type="float" office:value="988.625"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Matrix literal holidays"/>
+          <table:table-cell office:value-type="float" office:value="59"/>
+          <table:table-cell office:value-type="float" office:value="63"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B14];[.C14];{59.25;62|59.75;61})" office:value-type="float" office:value="988.75"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Early logical holiday"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="3"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B15];[.C15];[.$D$4];{0;0;0;0;0;0;0})" office:value-type="float" office:value="988.875"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="All days off"/>
+          <table:table-cell office:value-type="float" office:value="45351"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B16];[.C16];;{1|1|1|1|1|1|1})" office:value-type="float" office:value="989.0"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Numeric string and a date"/>
+          <table:table-cell office:value-type="string" office:string-value="45351.5"/>
+          <table:table-cell office:value-type="string" office:string-value="2024-03-04"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B17];[.C17])" office:value-type="float" office:value="989.125"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="Error endpoint"/>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell office:value-type="float" office:value="45355"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=NETWORKDAYS([.B18];[.C18])" office:value-type="float" office:value="989.25"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

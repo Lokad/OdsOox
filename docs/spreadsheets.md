@@ -309,6 +309,7 @@ Locale-dependent text parsing can differ between consumers.
 | `DATE(year;month;day)` | Truncate fields toward zero and roll months/days across years; result range 1582-10-15–9999-12-31, otherwise `#VALUE!`; years 0–99 use the default 1930–2029 window or an explicit positive null year ≤9999 |
 | `DAYS(end;start)` | Subtract two scalar serials, preserving numeric fractions. Date text contributes its Gregorian date under DATEVALUE rules, including when mixed with a numeric operand. |
 | `DAYS360(start;end;method)` | Truncate dates toward zero and count days on a 30-day-month calendar. Omitted or false selects the directional U.S. method, including its starting February month-end rule. True selects the European method, which caps both days at 30. Uses Gregorian years 1–9999. |
+| `NETWORKDAYS(start;end;holidays;workdays)` | Count workdays inclusively and negate reversed intervals. Floor Gregorian serials across years 1–9999. The default excludes Saturdays and Sundays. Custom weeks accept seven numeric or logical flags in a constant array, row or column, in Sunday-first order. Holidays accept a numeric scalar, constant array or explicit worksheet range. |
 | `EDATE(start;months)`, `EOMONTH(start;months)` | Truncate both arguments toward zero. EDATE keeps the day where possible and clips to month end. EOMONTH returns month end. Start and result use Gregorian years 1–9999. |
 | `YEAR`, `MONTH`, `DAY` | Gregorian components of the floored serial, in DATE's result range; negative serials survive without a fictitious 1900 leap day |
 | `WEEKDAY(date;type)` | Types 1–3, 11–17; omitted type 1 (Sunday = 1); empty/invalid type gives `#VALUE!` |
@@ -318,7 +319,7 @@ Locale-dependent text parsing can differ between consumers.
 `MINUTE`/`SECOND` choose ODF's shared rounded-second algorithm; its contradictory floor-minute
 and unwrapped-second alternatives are not used. Calendar functions use the ODF epoch
 1899-12-30. Non-default epochs require omission. DAYS and calendar extraction require the default
-null year. DAYS360 and month shifts require it when date operands can be text. Calc can retain
+null year. DAYS360, NETWORKDAYS and month shifts require it when date operands can be text. Calc can retain
 time fractions in DAYS text operands, while this translation uses the OpenFormula date from text.
 The early typed-calendar dependency guard still applies; general date-system translation is unsupported.
 

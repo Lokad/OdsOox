@@ -21,6 +21,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     internal sealed record Area(string Sheet, int Top, int Left, int Bottom, int Right);
     internal abstract record Node;
     private sealed record Constant(FormulaScalar Value) : Node;
+    private sealed record Matrix(Node[][] Rows) : Node;
     private sealed record Reference(Area Bounds) : Node;
     private sealed record ReferenceUnion(Reference[] Members) : Node;
     private sealed record Binary(string Operator, Node Left, Node Right) : Node;
@@ -78,13 +79,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         (int Rows, int Columns)? Shape(Node expression)
         {
             if (expression is Constant) { return (1, 1); }
+            if (expression is Matrix matrix) { return (matrix.Rows.Length, matrix.Rows[0].Length); }
             if (expression is Reference reference) { return Extent(reference.Bounds); }
             if (expression is ReferenceUnion) { return null; }
             if (expression is Variable variable) { return Resolve(variable.Name).Size; }
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N") { return (1, 1); }
+                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N" or "NETWORKDAYS.INTL") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -188,6 +190,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         FormulaScalar Evaluate(Node value, int row, int column)
         {
             if (value is Constant constant) { return constant.Value; }
+            if (value is Matrix matrix)
+            { return Evaluate(matrix.Rows[matrix.Rows.Length == 1 ? 0 : row][matrix.Rows[0].Length == 1 ? 0 : column], 0, 0); }
             if (value is Variable variable)
             { return Resolve(variable.Name).Evaluate(row, column); }
             if (value is Reference reference)
@@ -210,6 +214,32 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name == "NETWORKDAYS.INTL")
+            {
+                if (call.Arguments.Length is < 3 or > 4) { throw new FormatException("Unexpected workday count arity."); }
+                var start = Evaluate(call.Arguments[0], 0, 0);
+                var end = Evaluate(call.Arguments[1], 0, 0);
+                var weekend = Evaluate(call.Arguments[2], 0, 0);
+                if (start.Error is not null) { return start; }
+                if (end.Error is not null) { return end; }
+                if (weekend.Error is not null) { return weekend; }
+                if (!Number(start, out var startDay) || !Number(end, out var endDay)) { return FormulaScalar.Failure("#VALUE!"); }
+                List<double> holidays = [];
+                if (call.Arguments.Length == 4)
+                {
+                    if (Shape(call.Arguments[3]) is not { } size) { return FormulaScalar.Failure("#VALUE!"); }
+                    for (var y = 0; y < size.Rows; y++)
+                    {
+                        for (var x = 0; x < size.Columns; x++)
+                        {
+                            var holiday = Evaluate(call.Arguments[3], y, x);
+                            if (holiday.Error is not null) { return holiday; }
+                            if (holiday.Number is { } day) { holidays.Add(day); }
+                        }
+                    }
+                }
+                return NativeCalendarValues.CountWorkdays(startDay, endDay, weekend, holidays, date1904);
+            }
             if (IsPairedStatistic(call.Name))
             {
                 var offset = call.Name == "FORECAST" ? 1 : 0;
@@ -719,6 +749,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             Space();
             if (Take("+")) { return Primary(); }
             if (Take("-")) { return new Binary("-", new Constant(FormulaScalar.Numeric(0)), Primary()); }
+            if (Take("{"))
+            {
+                List<Node[]> rows = [];
+                do
+                {
+                    List<Node> cells = [];
+                    do { cells.Add(Primary()); } while (Take(","));
+                    if (rows.Count != 0 && rows[0].Length != cells.Count) { throw new FormatException("A literal matrix is ragged."); }
+                    rows.Add(cells.ToArray());
+                } while (Take(";"));
+                Need("}");
+                return new Matrix(rows.ToArray());
+            }
             if (Take("("))
             {
                 var result = Expression();

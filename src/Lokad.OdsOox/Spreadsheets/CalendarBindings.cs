@@ -17,10 +17,10 @@ internal sealed partial class OpenFormula
         public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
     }
 
-    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped?.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH");
+    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped?.Name is "DATE" or "DAYS360" or "NETWORKDAYS" or "EDATE" or "EOMONTH");
 
     private bool CompactCalendarBindings(MappedCall call)
-        => call.Name == "DAYS360" || frames.Exists(frame => frame.Mapped?.Name == "DAYS360");
+        => call.Name is "DAYS360" or "NETWORKDAYS" || frames.Exists(frame => frame.Mapped?.Name is "DAYS360" or "NETWORKDAYS");
 
     private static string CalendarPrefix(MappedCall call, string prefix, bool nested)
     {
@@ -41,6 +41,44 @@ internal sealed partial class OpenFormula
 
     private void BindCalendarOperand(CalendarLet scope, string name, (int Start, int End) argument)
         => scope.Bind(name, Argument(argument), GeneratedCalendarOperand(argument));
+
+    private string BindDateSerial(CalendarLet scope, string stem, (int Start, int End) argument, bool numeric, CalendarOperand? arithmetic)
+    {
+        var prefix = scope.Prefix + stem;
+        if (numeric)
+        {
+            scope.Bind(stem + "number", Argument(argument), arithmetic ?? GeneratedCalendarOperand(argument));
+            return prefix + "number";
+        }
+        BindCalendarOperand(scope, stem + "raw", argument);
+        BindDateParameter(prefix, (name, expression) => scope.Bind(stem + name, expression));
+        scope.Bind(stem + "serial", $"IF({prefix}iso,IF({prefix}year=0,#VALUE!,{prefix}number),{prefix}number)");
+        return prefix + "serial";
+    }
+
+    private CalendarOperand? GeneratedCalendarArithmetic((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        if (last - first < 2) { return null; }
+        List<CalendarDeclaration> declarations = [];
+        var expression = new StringBuilder();
+        for (var index = first; index < last; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var token = tokens[index];
+            if (token.Before || token.After) { return null; }
+            if (token.Numeric && token.Calendar is { } operand)
+            {
+                declarations.AddRange(operand.Declarations);
+                expression.Append('(').Append(operand.Result).Append(')');
+            }
+            else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.Numeric && FiniteNumber(token.Text)
+                || IsError(token.Text) || token.Area is { } area && IsSingleCell(area))
+            { expression.Append(token.Text); }
+            else { return null; }
+        }
+        return declarations.Count == 0 ? null : new(new(declarations, expression.ToString()), false);
+    }
 
     private CalendarOperand? GeneratedCalendarOperand((int Start, int End) argument)
     {

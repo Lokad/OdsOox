@@ -1455,6 +1455,16 @@
     ]
   },
   {
+    "name": "networkdays",
+    "family": "ods",
+    "source": "tests/fixtures/features/networkdays.ods.xml",
+    "expectations": "tests/fixtures/features/networkdays-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "month-offsets",
     "family": "ods",
     "source": "tests/fixtures/features/month-offsets.ods.xml",

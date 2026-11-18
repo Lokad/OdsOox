@@ -19,8 +19,8 @@ internal sealed partial class OpenFormula
         var start = scope.Prefix + startStem;
         var end = scope.Prefix + endStem;
         var method = scope.Prefix + "method";
-        var startSerial = BindSerial(startStem, call.Arguments[0], startNumeric);
-        var endSerial = BindSerial(endStem, call.Arguments[1], endNumeric);
+        var startSerial = BindDateSerial(scope, startStem, call.Arguments[0], startNumeric, null);
+        var endSerial = BindDateSerial(scope, endStem, call.Arguments[1], endNumeric, null);
         if (call.Arguments.Count == 2 || call.Arguments[2].Start == call.Arguments[2].End)
         { scope.Bind("method", "0"); }
         else
@@ -46,20 +46,6 @@ internal sealed partial class OpenFormula
         var formula = scope.Finish(call, output);
         CheckNesting(formula, call.Name);
         return formula;
-
-        string BindSerial(string stem, (int Start, int End) argument, bool numeric)
-        {
-            var prefix = scope.Prefix + stem;
-            if (numeric)
-            {
-                BindCalendarOperand(scope, stem + "number", argument);
-                return prefix + "number";
-            }
-            BindCalendarOperand(scope, stem + "raw", argument);
-            BindDateParameter(prefix, (name, expression) => scope.Bind(stem + name, expression));
-            scope.Bind(stem + "serial", $"IF({prefix}iso,IF({prefix}year=0,#VALUE!,{prefix}number),{prefix}number)");
-            return prefix + "serial";
-        }
 
         void BindParts(string stem, string serial)
         {

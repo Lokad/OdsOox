@@ -75,6 +75,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
                         "DAYS360" => CompileDays360(call),
+                        "NETWORKDAYS" => CompileNetworkdays(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileCalendarIf(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
@@ -121,6 +122,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     var consumer = InnermostMappedCall();
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
+                    if (consumer is { Name: "NETWORKDAYS" }) { return Unsupported("NETWORKDAYS has no qualified mapping for reference unions; this formula is omitted."); }
                     if (consumer is not null && IsPairedStatistic(consumer.Name)) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
                     if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
                     if ((validationScalar || InOrderStatisticRank()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
@@ -130,6 +132,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 Add(op); operand = true; continue;
             }
             if (!operand) { Invalid(); }
+            if (c == '{' && InnermostMappedCall() is { Name: "NETWORKDAYS", Arguments.Count: 2 or 3 } businessDays)
+            {
+                var weekend = businessDays.Arguments.Count == 3;
+                var array = ReadBusinessDayArray(source, ref position, weekend);
+                if (array is null) { return null; }
+                Add(array);
+                if (weekend) { tokens[^1] = tokens[^1] with { WeekendMask = true }; }
+                operand = false;
+                continue;
+            }
             if (c == '"')
             {
                 var start = position++;
@@ -414,6 +426,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
     private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
     {
+        public bool WeekendMask { get; init; }
         public CalendarProgram? Calendar { get; init; }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
@@ -435,7 +448,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsForecastPoint(MappedCall? call) => call is { Name: "FORECAST", Arguments.Count: 0 };
     private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
-        => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
+        => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "NETWORKDAYS" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM";
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
