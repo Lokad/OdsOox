@@ -1465,6 +1465,16 @@
     ]
   },
   {
+    "name": "workday",
+    "family": "ods",
+    "source": "tests/fixtures/features/workday.ods.xml",
+    "expectations": "tests/fixtures/features/workday-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "month-offsets",
     "family": "ods",
     "source": "tests/fixtures/features/month-offsets.ods.xml",

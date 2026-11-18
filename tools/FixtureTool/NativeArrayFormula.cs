@@ -86,7 +86,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N" or "NETWORKDAYS.INTL") { return (1, 1); }
+                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -214,16 +214,16 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
-            if (call.Name == "NETWORKDAYS.INTL")
+            if (call.Name is "NETWORKDAYS.INTL" or "WORKDAY.INTL")
             {
                 if (call.Arguments.Length is < 3 or > 4) { throw new FormatException("Unexpected workday count arity."); }
                 var start = Evaluate(call.Arguments[0], 0, 0);
-                var end = Evaluate(call.Arguments[1], 0, 0);
+                var second = Evaluate(call.Arguments[1], 0, 0);
                 var weekend = Evaluate(call.Arguments[2], 0, 0);
                 if (start.Error is not null) { return start; }
-                if (end.Error is not null) { return end; }
+                if (second.Error is not null) { return second; }
                 if (weekend.Error is not null) { return weekend; }
-                if (!Number(start, out var startDay) || !Number(end, out var endDay)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (!Number(start, out var startDay) || !Number(second, out var endOrOffset)) { return FormulaScalar.Failure("#VALUE!"); }
                 List<double> holidays = [];
                 if (call.Arguments.Length == 4)
                 {
@@ -238,7 +238,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         }
                     }
                 }
-                return NativeCalendarValues.CountWorkdays(startDay, endDay, weekend, holidays, date1904);
+                return call.Name == "WORKDAY.INTL"
+                    ? NativeCalendarValues.MoveWorkdays(startDay, endOrOffset, weekend, holidays, date1904)
+                    : NativeCalendarValues.CountWorkdays(startDay, endOrOffset, weekend, holidays, date1904);
             }
             if (IsPairedStatistic(call.Name))
             {

@@ -17,10 +17,13 @@ internal sealed partial class OpenFormula
         public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
     }
 
-    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped?.Name is "DATE" or "DAYS360" or "NETWORKDAYS" or "EDATE" or "EOMONTH");
+    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped is { } call
+        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)));
 
     private bool CompactCalendarBindings(MappedCall call)
-        => call.Name is "DAYS360" or "NETWORKDAYS" || frames.Exists(frame => frame.Mapped?.Name is "DAYS360" or "NETWORKDAYS");
+        => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
+
+    private static bool UsesCompactBindings(string name) => name == "DAYS360" || IsBusinessDayFunction(name);
 
     private static string CalendarPrefix(MappedCall call, string prefix, bool nested)
     {

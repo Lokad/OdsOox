@@ -39,9 +39,7 @@ internal static class NativeCalendarValues
 
     public static FormulaScalar CountWorkdays(double start, double end, FormulaScalar weekend, IReadOnlyList<double> holidays, bool date1904)
     {
-        var mask = weekend.Number == 1 ? "0000011" : weekend.Text;
-        if (mask is not { Length: 7 } || mask.Any(c => c is not ('0' or '1')))
-        { return FormulaScalar.Failure("#VALUE!"); }
+        if (WeekMask(weekend) is not { } mask) { return FormulaScalar.Failure("#VALUE!"); }
         start = Math.Floor(start);
         end = Math.Floor(end);
         var low = Math.Min(start, end);
@@ -54,16 +52,47 @@ internal static class NativeCalendarValues
         var workdays = count / 7 * mask.Count(c => c == '0');
         for (var day = 0; day < count % 7; day++)
         {
-            if (Works(startDate.AddDays(day))) { workdays++; }
+            if (Works(mask, startDate.AddDays(day))) { workdays++; }
         }
         foreach (var holiday in holidays.Select(Math.Floor).Distinct())
         {
-            if (holiday >= low && holiday <= high && Works(epoch.AddDays((int)holiday))) { workdays--; }
+            if (holiday >= low && holiday <= high && Works(mask, epoch.AddDays((int)holiday))) { workdays--; }
         }
         return FormulaScalar.Numeric(start <= end ? workdays : -workdays);
-
-        bool Works(DateOnly date) => mask[((int)date.DayOfWeek + 6) % 7] == '0';
     }
+
+    public static FormulaScalar MoveWorkdays(double start, double offset, FormulaScalar weekend, IReadOnlyList<double> holidays, bool date1904)
+    {
+        if (WeekMask(weekend) is not { } mask || mask == "1111111") { return FormulaScalar.Failure("#VALUE!"); }
+        var last = date1904 ? 2957003 : 2958465;
+        start = Math.Truncate(start);
+        offset = Math.Truncate(offset);
+        if (start < 0 || start > last || Math.Abs(offset) > last) { return FormulaScalar.Failure("#NUM!"); }
+        // The one pre-March native origin exercised is the boundary just before
+        // day 61. Its weekday is immaterial because the origin is excluded.
+        if (!date1904 && start < 61 && !(start == 60 && offset > 0))
+        { throw new FormatException("Native offset probes need a real origin or a forward crossing from serial 60."); }
+        var epoch = date1904 ? new DateOnly(1904, 1, 1) : new DateOnly(1899, 12, 30);
+        var direction = Math.Sign(offset);
+        var remaining = (int)Math.Abs(offset);
+        var serial = (int)start;
+        var excluded = holidays.Select(value => (int)Math.Truncate(value)).ToHashSet();
+        while (remaining > 0)
+        {
+            serial += direction;
+            if (serial < (date1904 ? 0 : 61) || serial > last) { return FormulaScalar.Failure("#NUM!"); }
+            if (Works(mask, epoch.AddDays(serial)) && !excluded.Contains(serial)) { remaining--; }
+        }
+        return FormulaScalar.Numeric(serial);
+    }
+
+    private static string? WeekMask(FormulaScalar value)
+    {
+        var mask = value.Number == 1 ? "0000011" : value.Text;
+        return mask is { Length: 7 } && mask.All(c => c is '0' or '1') ? mask : null;
+    }
+
+    private static bool Works(string mask, DateOnly date) => mask[((int)date.DayOfWeek + 6) % 7] == '0';
 
     public static FormulaScalar Parse(string text, bool date1904)
     {
