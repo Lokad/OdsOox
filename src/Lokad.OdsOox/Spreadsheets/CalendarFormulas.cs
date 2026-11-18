@@ -158,7 +158,11 @@ internal sealed partial class OpenFormula
         var scope = CalendarScope(call, "MonthShift");
         var prefix = scope.Prefix;
         if (numeric) { BindCalendarOperand(scope, "number", start); }
-        else { BindDateParameter(prefix, Argument(start), scope.Bind); }
+        else
+        {
+            BindCalendarOperand(scope, "raw", start);
+            BindDateParameter(prefix, scope.Bind);
+        }
         scope.Bind("startDay", "TRUNC(" + prefix + "number)");
         BindCalendarOperand(scope, "rawMonths", call.Arguments[1]);
         scope.Bind("months", TruncateCalendarInteger(prefix + "rawMonths"));
@@ -189,16 +193,21 @@ internal sealed partial class OpenFormula
 
     private bool IsNumericOperand((int Start, int End) argument)
     {
-        var (first, last, _) = UnwrapSignedOperand(argument);
-        return last == first + 1 && tokens[first].Numeric;
+        var (first, last, _, _) = UnwrapSignedOperand(argument);
+        // A known error also bypasses DateParam. The consuming operation still
+        // receives the same error at the authored operand position.
+        return last == first + 1 && (tokens[first].Numeric || IsError(tokens[first].Text))
+            || last == first + 2 && tokens[first].Text == "NA(" && tokens[first + 1].Text == ")";
     }
 
     private static void AppendDateParamBindings(StringBuilder output, string prefix, string argument)
-        => BindDateParameter(prefix, argument, (name, expression) => output.Append(prefix).Append(name).Append(',').Append(expression).Append(','));
-
-    private static void BindDateParameter(string prefix, string argument, Action<string, string> bind)
     {
-        bind("raw", argument);
+        output.Append(prefix).Append("raw,").Append(argument).Append(',');
+        BindDateParameter(prefix, (name, expression) => output.Append(prefix).Append(name).Append(',').Append(expression).Append(','));
+    }
+
+    private static void BindDateParameter(string prefix, Action<string, string> bind)
+    {
         bind("clean", "IF(ISTEXT(" + prefix + "raw),TRIM(" + prefix + "raw)," + prefix + "raw)");
         var iso = new StringBuilder("AND(LEN(" + prefix + "clean)>=10,OR(LEN(" + prefix + "clean)=10,MID(" + prefix + "clean,11,1)=\" \",MID(" + prefix + "clean,11,1)=\"T\"),MID(" + prefix + "clean,5,1)=\"-\",MID(" + prefix + "clean,8,1)=\"-\"");
         foreach (var position in new[] { "1", "2", "3", "4", "6", "7", "9", "10" })

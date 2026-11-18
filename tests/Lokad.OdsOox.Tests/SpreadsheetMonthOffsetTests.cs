@@ -62,12 +62,34 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
     [InlineData("EDATE(DATE(2024;1;31);-(EDATE(1;0)))", "number", "45291", 1)]
     [InlineData("DATE(EDATE(32;1);1;1)", "number", "21916", 1)]
     [InlineData("DATE(DATE(1900;2;28);1;1)", "number", "21916", 1)]
-    [InlineData("EDATE(61;IF(FALSE();DATE(1/0;1;1);1))", "number", "92", 2)]
+    [InlineData("EDATE(61;IF(FALSE();DATE(1/0;1;1);1))", "number", "92", 1)]
     [InlineData("EDATE(DATE(NA();1;1);EDATE(1/0;0))", "error", "#N/A", 1)]
     public async Task GeneratedCalendarArgumentsKeepTheirScopesAndErrorOrder(string formula, string type, string value, int letCalls)
     {
         using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
         await CheckCalculationAsync(source, type, value, letCalls);
+    }
+
+    [Theory]
+    [InlineData("EDATE(61;IF(TRUE();DATE(1/0;1;1);1))", "error", "#DIV/0!")]
+    [InlineData("EDATE(61;IF(NA();DATE(1/0;1;1);EDATE(1/0;0)))", "error", "#N/A")]
+    [InlineData("EDATE(1/0;IF(NA();DATE(1900;1;1);1))", "error", "#DIV/0!")]
+    [InlineData("EDATE(IF(FALSE();DATE(1/0;1;1);\"2024-01-31\");1)", "number", "45351")]
+    [InlineData("EDATE(61;IF(FALSE();IF(1/0;DATE(1/0;1;1);EDATE(1/0;0));1))", "number", "92")]
+    public async Task ComposedBranchesKeepErrorsAndCoercionLocal(string formula, string type, string value)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
+        await CheckCalculationAsync(source, type, value, 1);
+    }
+
+    [Fact]
+    public async Task ARangePredicateRetainsItsOriginalConditionalScope()
+    {
+        using var source = SpreadsheetFormulaTests.Input(
+            SpreadsheetFormulaTests.Cell("of:=EDATE(61;IF([.B1:.B2];DATE(1900;1;1);1))", "float", "987.125"), "");
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true);
+        Assert.Equal(2, LetCount(zip));
     }
 
     [Fact]
@@ -142,7 +164,8 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
     [Fact]
     public async Task AdmissionFailuresRefundMonthOffsetBindings()
     {
-        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=EDATE(DATE([.B1];1;31);EDATE([.C1];0))", "float", "987.125"), "");
+        using var source = SpreadsheetFormulaTests.Input(
+            SpreadsheetFormulaTests.Cell("of:=EDATE(DATE([.B1];1;31);IF([.C1]>0;EDATE(1;0);1))", "float", "987.125"), "");
         await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
@@ -150,11 +173,7 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
     {
         using var output = await SpreadsheetFormulaTests.Convert(source);
         using (var zip = new ZipArchive(output, ZipArchiveMode.Read, leaveOpen: true))
-        {
-            var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
-            var formula = (string?)cell.Element(SpreadsheetPrintTests.S + "f") ?? throw new InvalidDataException("Missing calendar formula.");
-            Assert.Equal(letCalls, formula.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1);
-        }
+        { Assert.Equal(letCalls, LetCount(zip)); }
         var intent = JsonSerializer.SerializeToElement(new { sheet = "Formulas" });
         var expectations = JsonSerializer.SerializeToElement(new
         {
@@ -166,5 +185,12 @@ public sealed class SpreadsheetMonthOffsetBoundaryTests
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ArrayCalculationExpectations.Check(path, intent, expectations));
         });
+    }
+
+    private static int LetCount(ZipArchive zip)
+    {
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        var formula = (string?)cell.Element(SpreadsheetPrintTests.S + "f") ?? throw new InvalidDataException("Missing calendar formula.");
+        return formula.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1;
     }
 }

@@ -6,12 +6,13 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private sealed record FormulaArea(ReferenceEnd First, ReferenceEnd Last);
-    private sealed class MappedCall(string name, int opening, int sequence)
+    private sealed class MappedCall(string name, int opening, int sequence, int prefixLength)
     {
         public string Name { get; } = name;
         public int Opening { get; } = opening;
         public int Sequence { get; } = sequence;
-        public LetLayout Let { get; set; }
+        public int PrefixLength { get; } = prefixLength;
+        public CalendarProgram? Calendar { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -117,7 +118,7 @@ internal sealed partial class OpenFormula
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
         Add(expression, null, IsDateTimeFunction(call.Name));
-        if (call.Let.Count != 0) { tokens[^1] = tokens[^1] with { Let = call.Let }; }
+        if (call.Calendar is not null) { tokens[^1] = tokens[^1] with { Calendar = call.Calendar }; }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
@@ -199,12 +200,15 @@ internal sealed partial class OpenFormula
         foreach (var argument in call.Arguments)
         {
             var (start, end) = Unwrap(argument);
-            if (end == start + 1 && tokens[start].Area is { } area && (area.First.Shape != 0 || area.Last.Shape != 0
-                || area.First.Row != area.Last.Row || area.First.Column != area.Last.Column || !string.Equals(area.First.Sheet, area.Last.Sheet, StringComparison.OrdinalIgnoreCase)))
+            if (end == start + 1 && tokens[start].Area is { } area && !IsSingleCell(area))
             { UnsupportedReference(call.Name + " arguments require scalar values; explicit area arguments have no qualified mapping."); return false; }
         }
         return true;
     }
+
+    private static bool IsSingleCell(FormulaArea area)
+        => area.First.Shape == 0 && area.Last.Shape == 0 && area.First.Row == area.Last.Row && area.First.Column == area.Last.Column
+            && string.Equals(area.First.Sheet, area.Last.Sheet, StringComparison.OrdinalIgnoreCase);
 
     private void CheckNesting(string expression, string name)
     {

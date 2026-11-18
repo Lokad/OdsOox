@@ -6,74 +6,157 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string LetOpen = "_xlfn.LET(";
-    private readonly record struct LetLayout(int Count, int ResultStart);
+    private const int MaxLetBindings = 126;
+
+    private sealed record CalendarProgram(IReadOnlyList<CalendarDeclaration> Declarations, string Result);
+    private readonly record struct CalendarDeclaration(string Name, string Value);
+    private readonly record struct CalendarOperand(CalendarProgram Program, bool Negative)
+    {
+        public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
+    }
+
+    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped?.Name is "DATE" or "EDATE" or "EOMONTH");
+
+    private static string CalendarPrefix(MappedCall call, string name, bool nested)
+    {
+        // Invocation order survives collapsed tokens and ignores authored trivia.
+        var number = nested ? call.Sequence.ToString(CultureInfo.InvariantCulture) + "." : "";
+        return "_xlpm.OdsOox." + name + number;
+    }
 
     private CalendarLet CalendarScope(MappedCall call, string name)
     {
-        // Nested scopes can be joined later. The parser's invocation order is
-        // unique even when earlier mapped tokens collapse, and ignores trivia.
-        var suffix = frames.Any(frame => frame.Mapped?.Name is "DATE" or "EDATE" or "EOMONTH")
-            ? call.Sequence.ToString(CultureInfo.InvariantCulture) + "." : "";
-        return new("_xlpm.OdsOox." + name + "." + suffix);
+        var nested = InCalendarComposition();
+        // Guarded branches repeat their names in each declaration. Use their
+        // invocation number alone to leave room for both branches.
+        var stem = frames.Exists(frame => frame.Mapped?.Name == "IF") ? "" : name + ".";
+        return new(CalendarPrefix(call, stem, nested), nested);
     }
 
     private void BindCalendarOperand(CalendarLet scope, string name, (int Start, int End) argument)
+        => scope.Bind(name, Argument(argument), GeneratedCalendarOperand(argument));
+
+    private CalendarOperand? GeneratedCalendarOperand((int Start, int End) argument)
     {
-        var (first, last, negative) = UnwrapSignedOperand(argument);
-        // A complete generated operand is evaluated by this binding anyway.
-        // Never pull a call out of a larger expression or a conditional branch.
-        if (last == first + 1 && tokens[first] is { Let.Count: > 0 } token)
-        { scope.Bind(name, token.Text, token.Let, negative); }
-        else { scope.Bind(name, Argument(argument)); }
+        var (first, last, signed, negative) = UnwrapSignedOperand(argument);
+        // A signed conditional may return text. Keep its native unary coercion.
+        if (last == first + 1 && tokens[first] is { Calendar: { } program } token && (!signed || token.Numeric))
+        { return new(program, negative); }
+        return null;
     }
 
-    private (int First, int Last, bool Negative) UnwrapSignedOperand((int Start, int End) argument)
+    private string CompileCalendarIf(MappedCall call)
+    {
+        var original = TokenText((call.Opening, tokens.Count)) + ")";
+        if (call.Arguments.Count != 3 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
+        var whenTrue = GeneratedCalendarOperand(call.Arguments[1]);
+        var whenFalse = GeneratedCalendarOperand(call.Arguments[2]);
+        if (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0])) { return original; }
+        if (1 + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings) { return original; }
+
+        var prefix = CalendarPrefix(call, "", true);
+        var selection = prefix + "selected";
+        List<CalendarDeclaration> declarations = [new(selection, "IF(" + Argument(call.Arguments[0]) + ",1,0)")];
+        var chosen = Branch(whenTrue, call.Arguments[1], "1");
+        var alternate = Branch(whenFalse, call.Arguments[2], "0");
+        // The original IF remains available if the surrounding scope cannot join it.
+        var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
+        if (LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength)
+        { call.Calendar = new(declarations, result); }
+        return original;
+
+        static int BranchBindings(CalendarOperand? branch) => branch is { } value ? value.Program.Declarations.Count + 1 : 0;
+
+        string Branch(CalendarOperand? operand, (int Start, int End) argument, string selected)
+        {
+            if (operand is not { } branch) { return Argument(argument); }
+            var guard = prefix + "branch" + selected;
+            // An invalid predicate selects neither branch and still reaches the
+            // final IF as its original error.
+            declarations.Add(new(guard, "IFERROR(" + selection + "=" + selected + ",FALSE())"));
+            foreach (var declaration in branch.Program.Declarations)
+            { declarations.Add(new(declaration.Name, "IF(" + guard + "," + declaration.Value + ",0)")); }
+            return branch.Result;
+        }
+    }
+
+    private bool IsScalarTest((int Start, int End) argument)
     {
         var (first, last) = Unwrap(argument);
+        for (var i = first; i < last; i++)
+        {
+            var token = tokens[i];
+            if (token.Area is { } area)
+            {
+                if (IsSingleCell(area)) { continue; }
+                return false;
+            }
+            var text = token.Text;
+            if (text is "(" or ")" or "%" or "+" or "-" or "*" or "/" or "^" or "&" or "=" or "<" or ">" or "<=" or ">=" or "<>"
+                or "TRUE(" or "FALSE(" or "NA(" || text.StartsWith('"') || IsError(text) || token.Numeric && FiniteNumber(text))
+            { continue; }
+            // Unresolved name geometry, reference operators and functions with
+            // unqualified return shape keep the original array/lazy semantics.
+            return false;
+        }
+        return true;
+    }
+
+    private (int First, int Last, bool Signed, bool Negative) UnwrapSignedOperand((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        var signed = false;
         var negative = false;
         while (first < last && tokens[first].Text is "+" or "-")
         {
+            signed = true;
             negative ^= tokens[first].Text == "-";
             (first, last) = Unwrap((first + 1, last));
         }
-        return (first, last, negative);
+        return (first, last, signed, negative);
     }
 
-    private sealed class CalendarLet(string prefix)
+    private sealed class CalendarLet(string prefix, bool nested)
     {
-        private const int MaxBindings = 126;
         private readonly List<Binding> bindings = [];
         public string Prefix { get; } = prefix;
 
-        public void Bind(string name, string expression) => Bind(name, expression, default, false);
-        public void Bind(string name, string expression, LetLayout nested, bool negative)
-            => bindings.Add(new(name, expression, nested, negative));
+        public void Bind(string name, string expression) => Bind(name, expression, null);
+        public void Bind(string name, string expression, CalendarOperand? operand)
+            => bindings.Add(new(name, expression, operand));
 
         public string Finish(MappedCall call, string result)
         {
-            var output = new StringBuilder(LetOpen);
-            var count = bindings.Count;
-            foreach (var binding in bindings)
+            var formula = Render(true);
+            return formula.Length + call.PrefixLength <= MaxFormulaLength ? formula : Render(false);
+
+            string Render(bool compose)
             {
-                var expression = binding.Expression.AsSpan();
-                var nested = binding.Nested;
-                if (nested.Count > 0 && nested.Count <= MaxBindings - count)
+                var output = new StringBuilder(LetOpen);
+                List<CalendarDeclaration>? declarations = nested ? [] : null;
+                var count = bindings.Count;
+                foreach (var binding in bindings)
                 {
-                    // The compiler recorded these slices. No authored formula or
-                    // quoted content takes part in a name rewrite or second parse.
-                    output.Append(expression[LetOpen.Length..nested.ResultStart]);
-                    expression = expression[nested.ResultStart..^1];
-                    count += nested.Count;
+                    var value = binding.Expression;
+                    if (compose && binding.Operand is { } operand && operand.Program.Declarations.Count <= MaxLetBindings - count)
+                    {
+                        foreach (var declaration in operand.Program.Declarations) { Append(declaration); }
+                        value = operand.Result;
+                        count += operand.Program.Declarations.Count;
+                    }
+                    Append(new(Prefix + binding.Name, value));
                 }
-                output.Append(Prefix).Append(binding.Name).Append(',');
-                if (binding.Negative) { output.Append("-(").Append(expression).Append(')'); }
-                else { output.Append(expression); }
-                output.Append(',');
+                call.Calendar = declarations is null ? null : new(declarations, result);
+                return output.Append(result).Append(')').ToString();
+
+                void Append(CalendarDeclaration declaration)
+                {
+                    output.Append(declaration.Name).Append(',').Append(declaration.Value).Append(',');
+                    declarations?.Add(declaration);
+                }
             }
-            call.Let = new(count, output.Length);
-            return output.Append(result).Append(')').ToString();
         }
 
-        private readonly record struct Binding(string Name, string Expression, LetLayout Nested, bool Negative);
+        private readonly record struct Binding(string Name, string Expression, CalendarOperand? Operand);
     }
 }

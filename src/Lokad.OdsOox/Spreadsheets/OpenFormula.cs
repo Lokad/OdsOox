@@ -11,6 +11,7 @@ internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext context)
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
+    private const int MaxFormulaLength = 8192;
     private readonly List<Token> tokens = [];
     private readonly List<Frame> frames = [];
     private int characters;
@@ -73,6 +74,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
+                        "IF" => CompileCalendarIf(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
                         _ => CompileLookup(call)
@@ -216,7 +218,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
-                var call = matching || aggregate || dateTime ? new MappedCall(function, tokens.Count, callSequence++) : null;
+                var calendarIf = function == "IF" && InCalendarComposition();
+                var call = matching || aggregate || dateTime || calendarIf ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -372,7 +375,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Name is not ("SUMPRODUCT" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
+            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
@@ -387,7 +390,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
         CheckLength();
         tokens.Add(new(text, false, false, numeric, 0, area));
     }
-    private void CheckLength() { if (characters > 8192) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
+    private void CheckLength() { if (characters > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); } }
     private CellFormula? Unsupported(string message) { context.Unsupported(message); return null; }
     private string? UnsupportedReference(string message) { context.Unsupported(message); return null; }
     private ReferenceEnd? UnsupportedEndpoint(string message) { context.Unsupported(message); return null; }
@@ -395,7 +398,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private void Limit(string message) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, message);
     private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
     {
-        public LetLayout Let { get; init; }
+        public CalendarProgram? Calendar { get; init; }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }

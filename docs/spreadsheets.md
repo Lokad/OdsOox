@@ -296,9 +296,10 @@ fractional precision and whole-hour rollover. Numeric text retains its serial. W
 numeric serials and truncate modes toward zero, including negative/large serials beyond native date
 ranges; ISO years 0001–9999 retain Gregorian rules. Source importers can disagree on year ends,
 mode 150 and extreme serials.
-Direct generated `DATE`, `EDATE` and `EOMONTH` operands share a `LET` scope when they fit its
-argument limit. Larger expressions retain their own scopes. Pinned Calc can import empty
-text as blank and may fail to recalculate a nested `LET` in a larger expression.
+Direct generated `DATE`, `EDATE` and `EOMONTH` operands share a `LET` scope within its
+argument limit. Direct `IF` operands with scalar predicates can compose calendar branches
+while evaluating only the selected branch. Larger expressions retain their scopes.
+Pinned Calc can import empty text as blank and may fail on a retained nested `LET`.
 
 ### Criteria and lookup formulas
 
