@@ -198,6 +198,7 @@ internal sealed partial class OpenFormula
 
     private bool ReducesArea()
     {
+        if (frames.Any(static frame => frame.Mapped?.Name == "SUMPRODUCT")) { return true; }
         var consumer = frames.FindLastIndex(static frame => frame.Function);
         return consumer >= 0 && (frames[consumer].Mapped is { } aggregate
             && (IsSequenceAggregate(aggregate.Name) || IsOrderStatistic(aggregate.Name) && aggregate.Arguments.Count == 0)

@@ -1,0 +1,2906 @@
+{
+  "license": "MIT; original typed matrices and stale caches. Independent exact Fraction products, shapes and operand edits; no converter/reference output is read.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Products",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "1"
+        },
+        "B1": {
+          "type": "number",
+          "value": "2"
+        },
+        "C1": {
+          "type": "blank",
+          "value": ""
+        },
+        "D1": {
+          "type": "number",
+          "value": "3"
+        },
+        "E1": {
+          "type": "number",
+          "value": "4"
+        },
+        "F1": {
+          "type": "blank",
+          "value": ""
+        },
+        "G1": {
+          "type": "number",
+          "value": "2"
+        },
+        "H1": {
+          "type": "number",
+          "value": "3"
+        },
+        "I1": {
+          "type": "blank",
+          "value": ""
+        },
+        "J1": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A2": {
+          "type": "number",
+          "value": "3"
+        },
+        "B2": {
+          "type": "number",
+          "value": "4"
+        },
+        "C2": {
+          "type": "blank",
+          "value": ""
+        },
+        "D2": {
+          "type": "number",
+          "value": "5"
+        },
+        "E2": {
+          "type": "number",
+          "value": "6"
+        },
+        "F2": {
+          "type": "blank",
+          "value": ""
+        },
+        "G2": {
+          "type": "boolean",
+          "value": "1"
+        },
+        "H2": {
+          "type": "number",
+          "value": "4"
+        },
+        "I2": {
+          "type": "blank",
+          "value": ""
+        },
+        "J2": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A3": {
+          "type": "number",
+          "value": "5"
+        },
+        "B3": {
+          "type": "number",
+          "value": "6"
+        },
+        "C3": {
+          "type": "blank",
+          "value": ""
+        },
+        "D3": {
+          "type": "number",
+          "value": "7"
+        },
+        "E3": {
+          "type": "number",
+          "value": "8"
+        },
+        "F3": {
+          "type": "blank",
+          "value": ""
+        },
+        "G3": {
+          "type": "boolean",
+          "value": "0"
+        },
+        "H3": {
+          "type": "number",
+          "value": "5"
+        },
+        "I3": {
+          "type": "blank",
+          "value": ""
+        },
+        "J3": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A4": {
+          "type": "blank",
+          "value": ""
+        },
+        "B4": {
+          "type": "blank",
+          "value": ""
+        },
+        "C4": {
+          "type": "blank",
+          "value": ""
+        },
+        "D4": {
+          "type": "blank",
+          "value": ""
+        },
+        "E4": {
+          "type": "blank",
+          "value": ""
+        },
+        "F4": {
+          "type": "blank",
+          "value": ""
+        },
+        "G4": {
+          "type": "string",
+          "value": "7"
+        },
+        "H4": {
+          "type": "number",
+          "value": "6"
+        },
+        "I4": {
+          "type": "blank",
+          "value": ""
+        },
+        "J4": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A5": {
+          "type": "blank",
+          "value": ""
+        },
+        "B5": {
+          "type": "blank",
+          "value": ""
+        },
+        "C5": {
+          "type": "blank",
+          "value": ""
+        },
+        "D5": {
+          "type": "blank",
+          "value": ""
+        },
+        "E5": {
+          "type": "blank",
+          "value": ""
+        },
+        "F5": {
+          "type": "blank",
+          "value": ""
+        },
+        "G5": {
+          "type": "string",
+          "value": "cat"
+        },
+        "H5": {
+          "type": "number",
+          "value": "7"
+        },
+        "I5": {
+          "type": "blank",
+          "value": ""
+        },
+        "J5": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A6": {
+          "type": "blank",
+          "value": ""
+        },
+        "B6": {
+          "type": "blank",
+          "value": ""
+        },
+        "C6": {
+          "type": "blank",
+          "value": ""
+        },
+        "D6": {
+          "type": "blank",
+          "value": ""
+        },
+        "E6": {
+          "type": "blank",
+          "value": ""
+        },
+        "F6": {
+          "type": "blank",
+          "value": ""
+        },
+        "G6": {
+          "type": "blank",
+          "value": ""
+        },
+        "H6": {
+          "type": "number",
+          "value": "8"
+        },
+        "I6": {
+          "type": "blank",
+          "value": ""
+        },
+        "J6": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A7": {
+          "type": "blank",
+          "value": ""
+        },
+        "B7": {
+          "type": "blank",
+          "value": ""
+        },
+        "C7": {
+          "type": "blank",
+          "value": ""
+        },
+        "D7": {
+          "type": "blank",
+          "value": ""
+        },
+        "E7": {
+          "type": "blank",
+          "value": ""
+        },
+        "F7": {
+          "type": "blank",
+          "value": ""
+        },
+        "G7": {
+          "type": "string",
+          "value": ""
+        },
+        "H7": {
+          "type": "number",
+          "value": "9"
+        },
+        "I7": {
+          "type": "blank",
+          "value": ""
+        },
+        "J7": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A8": {
+          "type": "blank",
+          "value": ""
+        },
+        "B8": {
+          "type": "blank",
+          "value": ""
+        },
+        "C8": {
+          "type": "blank",
+          "value": ""
+        },
+        "D8": {
+          "type": "blank",
+          "value": ""
+        },
+        "E8": {
+          "type": "blank",
+          "value": ""
+        },
+        "F8": {
+          "type": "blank",
+          "value": ""
+        },
+        "H8": {
+          "type": "number",
+          "value": "0"
+        },
+        "I8": {
+          "type": "blank",
+          "value": ""
+        },
+        "J8": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A9": {
+          "type": "blank",
+          "value": ""
+        },
+        "B9": {
+          "type": "blank",
+          "value": ""
+        },
+        "C9": {
+          "type": "blank",
+          "value": ""
+        },
+        "D9": {
+          "type": "blank",
+          "value": ""
+        },
+        "E9": {
+          "type": "blank",
+          "value": ""
+        },
+        "F9": {
+          "type": "blank",
+          "value": ""
+        },
+        "G9": {
+          "type": "blank",
+          "value": ""
+        },
+        "H9": {
+          "type": "blank",
+          "value": ""
+        },
+        "I9": {
+          "type": "blank",
+          "value": ""
+        },
+        "J9": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A10": {
+          "type": "blank",
+          "value": ""
+        },
+        "B10": {
+          "type": "blank",
+          "value": ""
+        },
+        "C10": {
+          "type": "blank",
+          "value": ""
+        },
+        "D10": {
+          "type": "blank",
+          "value": ""
+        },
+        "E10": {
+          "type": "blank",
+          "value": ""
+        },
+        "F10": {
+          "type": "blank",
+          "value": ""
+        },
+        "G10": {
+          "type": "blank",
+          "value": ""
+        },
+        "H10": {
+          "type": "blank",
+          "value": ""
+        },
+        "I10": {
+          "type": "blank",
+          "value": ""
+        },
+        "J10": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A11": {
+          "type": "blank",
+          "value": ""
+        },
+        "B11": {
+          "type": "blank",
+          "value": ""
+        },
+        "C11": {
+          "type": "blank",
+          "value": ""
+        },
+        "D11": {
+          "type": "blank",
+          "value": ""
+        },
+        "E11": {
+          "type": "blank",
+          "value": ""
+        },
+        "F11": {
+          "type": "blank",
+          "value": ""
+        },
+        "G11": {
+          "type": "blank",
+          "value": ""
+        },
+        "H11": {
+          "type": "blank",
+          "value": ""
+        },
+        "I11": {
+          "type": "blank",
+          "value": ""
+        },
+        "J11": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A12": {
+          "type": "blank",
+          "value": ""
+        },
+        "B12": {
+          "type": "blank",
+          "value": ""
+        },
+        "C12": {
+          "type": "blank",
+          "value": ""
+        },
+        "D12": {
+          "type": "blank",
+          "value": ""
+        },
+        "E12": {
+          "type": "blank",
+          "value": ""
+        },
+        "F12": {
+          "type": "blank",
+          "value": ""
+        },
+        "G12": {
+          "type": "blank",
+          "value": ""
+        },
+        "H12": {
+          "type": "blank",
+          "value": ""
+        },
+        "I12": {
+          "type": "blank",
+          "value": ""
+        },
+        "J12": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A13": {
+          "type": "blank",
+          "value": ""
+        },
+        "B13": {
+          "type": "blank",
+          "value": ""
+        },
+        "C13": {
+          "type": "blank",
+          "value": ""
+        },
+        "D13": {
+          "type": "blank",
+          "value": ""
+        },
+        "E13": {
+          "type": "blank",
+          "value": ""
+        },
+        "F13": {
+          "type": "blank",
+          "value": ""
+        },
+        "G13": {
+          "type": "blank",
+          "value": ""
+        },
+        "H13": {
+          "type": "blank",
+          "value": ""
+        },
+        "I13": {
+          "type": "blank",
+          "value": ""
+        },
+        "J13": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A14": {
+          "type": "blank",
+          "value": ""
+        },
+        "B14": {
+          "type": "blank",
+          "value": ""
+        },
+        "C14": {
+          "type": "blank",
+          "value": ""
+        },
+        "D14": {
+          "type": "blank",
+          "value": ""
+        },
+        "E14": {
+          "type": "blank",
+          "value": ""
+        },
+        "F14": {
+          "type": "blank",
+          "value": ""
+        },
+        "G14": {
+          "type": "blank",
+          "value": ""
+        },
+        "H14": {
+          "type": "blank",
+          "value": ""
+        },
+        "I14": {
+          "type": "blank",
+          "value": ""
+        },
+        "J14": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A15": {
+          "type": "blank",
+          "value": ""
+        },
+        "B15": {
+          "type": "blank",
+          "value": ""
+        },
+        "C15": {
+          "type": "blank",
+          "value": ""
+        },
+        "D15": {
+          "type": "blank",
+          "value": ""
+        },
+        "E15": {
+          "type": "blank",
+          "value": ""
+        },
+        "F15": {
+          "type": "blank",
+          "value": ""
+        },
+        "G15": {
+          "type": "blank",
+          "value": ""
+        },
+        "H15": {
+          "type": "blank",
+          "value": ""
+        },
+        "I15": {
+          "type": "blank",
+          "value": ""
+        },
+        "J15": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A16": {
+          "type": "blank",
+          "value": ""
+        },
+        "B16": {
+          "type": "blank",
+          "value": ""
+        },
+        "C16": {
+          "type": "blank",
+          "value": ""
+        },
+        "D16": {
+          "type": "blank",
+          "value": ""
+        },
+        "E16": {
+          "type": "blank",
+          "value": ""
+        },
+        "F16": {
+          "type": "blank",
+          "value": ""
+        },
+        "G16": {
+          "type": "blank",
+          "value": ""
+        },
+        "H16": {
+          "type": "blank",
+          "value": ""
+        },
+        "I16": {
+          "type": "blank",
+          "value": ""
+        },
+        "J16": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A17": {
+          "type": "blank",
+          "value": ""
+        },
+        "B17": {
+          "type": "blank",
+          "value": ""
+        },
+        "C17": {
+          "type": "blank",
+          "value": ""
+        },
+        "D17": {
+          "type": "blank",
+          "value": ""
+        },
+        "E17": {
+          "type": "blank",
+          "value": ""
+        },
+        "F17": {
+          "type": "blank",
+          "value": ""
+        },
+        "G17": {
+          "type": "blank",
+          "value": ""
+        },
+        "H17": {
+          "type": "blank",
+          "value": ""
+        },
+        "I17": {
+          "type": "blank",
+          "value": ""
+        },
+        "J17": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A18": {
+          "type": "blank",
+          "value": ""
+        },
+        "B18": {
+          "type": "blank",
+          "value": ""
+        },
+        "C18": {
+          "type": "blank",
+          "value": ""
+        },
+        "D18": {
+          "type": "blank",
+          "value": ""
+        },
+        "E18": {
+          "type": "blank",
+          "value": ""
+        },
+        "F18": {
+          "type": "blank",
+          "value": ""
+        },
+        "G18": {
+          "type": "blank",
+          "value": ""
+        },
+        "H18": {
+          "type": "blank",
+          "value": ""
+        },
+        "I18": {
+          "type": "blank",
+          "value": ""
+        },
+        "J18": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A19": {
+          "type": "blank",
+          "value": ""
+        },
+        "B19": {
+          "type": "blank",
+          "value": ""
+        },
+        "C19": {
+          "type": "blank",
+          "value": ""
+        },
+        "D19": {
+          "type": "blank",
+          "value": ""
+        },
+        "E19": {
+          "type": "blank",
+          "value": ""
+        },
+        "F19": {
+          "type": "blank",
+          "value": ""
+        },
+        "G19": {
+          "type": "blank",
+          "value": ""
+        },
+        "H19": {
+          "type": "blank",
+          "value": ""
+        },
+        "I19": {
+          "type": "blank",
+          "value": ""
+        },
+        "J19": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A20": {
+          "type": "blank",
+          "value": ""
+        },
+        "B20": {
+          "type": "blank",
+          "value": ""
+        },
+        "C20": {
+          "type": "blank",
+          "value": ""
+        },
+        "D20": {
+          "type": "blank",
+          "value": ""
+        },
+        "E20": {
+          "type": "blank",
+          "value": ""
+        },
+        "F20": {
+          "type": "blank",
+          "value": ""
+        },
+        "G20": {
+          "type": "blank",
+          "value": ""
+        },
+        "H20": {
+          "type": "blank",
+          "value": ""
+        },
+        "I20": {
+          "type": "blank",
+          "value": ""
+        },
+        "J20": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A21": {
+          "type": "blank",
+          "value": ""
+        },
+        "B21": {
+          "type": "blank",
+          "value": ""
+        },
+        "C21": {
+          "type": "blank",
+          "value": ""
+        },
+        "D21": {
+          "type": "blank",
+          "value": ""
+        },
+        "E21": {
+          "type": "blank",
+          "value": ""
+        },
+        "F21": {
+          "type": "blank",
+          "value": ""
+        },
+        "G21": {
+          "type": "blank",
+          "value": ""
+        },
+        "H21": {
+          "type": "blank",
+          "value": ""
+        },
+        "I21": {
+          "type": "blank",
+          "value": ""
+        },
+        "J21": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A22": {
+          "type": "blank",
+          "value": ""
+        },
+        "B22": {
+          "type": "blank",
+          "value": ""
+        },
+        "C22": {
+          "type": "blank",
+          "value": ""
+        },
+        "D22": {
+          "type": "blank",
+          "value": ""
+        },
+        "E22": {
+          "type": "blank",
+          "value": ""
+        },
+        "F22": {
+          "type": "blank",
+          "value": ""
+        },
+        "G22": {
+          "type": "blank",
+          "value": ""
+        },
+        "H22": {
+          "type": "blank",
+          "value": ""
+        },
+        "I22": {
+          "type": "blank",
+          "value": ""
+        },
+        "J22": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A23": {
+          "type": "blank",
+          "value": ""
+        },
+        "B23": {
+          "type": "blank",
+          "value": ""
+        },
+        "C23": {
+          "type": "blank",
+          "value": ""
+        },
+        "D23": {
+          "type": "blank",
+          "value": ""
+        },
+        "E23": {
+          "type": "blank",
+          "value": ""
+        },
+        "F23": {
+          "type": "blank",
+          "value": ""
+        },
+        "G23": {
+          "type": "blank",
+          "value": ""
+        },
+        "H23": {
+          "type": "blank",
+          "value": ""
+        },
+        "I23": {
+          "type": "blank",
+          "value": ""
+        },
+        "J23": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A24": {
+          "type": "blank",
+          "value": ""
+        },
+        "B24": {
+          "type": "blank",
+          "value": ""
+        },
+        "C24": {
+          "type": "blank",
+          "value": ""
+        },
+        "D24": {
+          "type": "blank",
+          "value": ""
+        },
+        "E24": {
+          "type": "blank",
+          "value": ""
+        },
+        "F24": {
+          "type": "blank",
+          "value": ""
+        },
+        "G24": {
+          "type": "blank",
+          "value": ""
+        },
+        "H24": {
+          "type": "blank",
+          "value": ""
+        },
+        "I24": {
+          "type": "blank",
+          "value": ""
+        },
+        "J24": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A25": {
+          "type": "blank",
+          "value": ""
+        },
+        "B25": {
+          "type": "blank",
+          "value": ""
+        },
+        "C25": {
+          "type": "blank",
+          "value": ""
+        },
+        "D25": {
+          "type": "blank",
+          "value": ""
+        },
+        "E25": {
+          "type": "blank",
+          "value": ""
+        },
+        "F25": {
+          "type": "blank",
+          "value": ""
+        },
+        "G25": {
+          "type": "blank",
+          "value": ""
+        },
+        "H25": {
+          "type": "blank",
+          "value": ""
+        },
+        "I25": {
+          "type": "blank",
+          "value": ""
+        },
+        "J25": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A26": {
+          "type": "blank",
+          "value": ""
+        },
+        "B26": {
+          "type": "blank",
+          "value": ""
+        },
+        "C26": {
+          "type": "blank",
+          "value": ""
+        },
+        "D26": {
+          "type": "blank",
+          "value": ""
+        },
+        "E26": {
+          "type": "blank",
+          "value": ""
+        },
+        "F26": {
+          "type": "blank",
+          "value": ""
+        },
+        "G26": {
+          "type": "blank",
+          "value": ""
+        },
+        "H26": {
+          "type": "blank",
+          "value": ""
+        },
+        "I26": {
+          "type": "blank",
+          "value": ""
+        },
+        "J26": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A27": {
+          "type": "blank",
+          "value": ""
+        },
+        "B27": {
+          "type": "blank",
+          "value": ""
+        },
+        "C27": {
+          "type": "blank",
+          "value": ""
+        },
+        "D27": {
+          "type": "blank",
+          "value": ""
+        },
+        "E27": {
+          "type": "blank",
+          "value": ""
+        },
+        "F27": {
+          "type": "blank",
+          "value": ""
+        },
+        "G27": {
+          "type": "blank",
+          "value": ""
+        },
+        "H27": {
+          "type": "blank",
+          "value": ""
+        },
+        "I27": {
+          "type": "blank",
+          "value": ""
+        },
+        "J27": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A28": {
+          "type": "blank",
+          "value": ""
+        },
+        "B28": {
+          "type": "blank",
+          "value": ""
+        },
+        "C28": {
+          "type": "blank",
+          "value": ""
+        },
+        "D28": {
+          "type": "blank",
+          "value": ""
+        },
+        "E28": {
+          "type": "blank",
+          "value": ""
+        },
+        "F28": {
+          "type": "blank",
+          "value": ""
+        },
+        "G28": {
+          "type": "blank",
+          "value": ""
+        },
+        "H28": {
+          "type": "blank",
+          "value": ""
+        },
+        "I28": {
+          "type": "blank",
+          "value": ""
+        },
+        "J28": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A29": {
+          "type": "blank",
+          "value": ""
+        },
+        "B29": {
+          "type": "blank",
+          "value": ""
+        },
+        "C29": {
+          "type": "blank",
+          "value": ""
+        },
+        "D29": {
+          "type": "blank",
+          "value": ""
+        },
+        "E29": {
+          "type": "blank",
+          "value": ""
+        },
+        "F29": {
+          "type": "blank",
+          "value": ""
+        },
+        "G29": {
+          "type": "blank",
+          "value": ""
+        },
+        "H29": {
+          "type": "blank",
+          "value": ""
+        },
+        "I29": {
+          "type": "blank",
+          "value": ""
+        },
+        "J29": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "A30": {
+          "type": "blank",
+          "value": ""
+        },
+        "B30": {
+          "type": "blank",
+          "value": ""
+        },
+        "C30": {
+          "type": "blank",
+          "value": ""
+        },
+        "D30": {
+          "type": "blank",
+          "value": ""
+        },
+        "E30": {
+          "type": "blank",
+          "value": ""
+        },
+        "F30": {
+          "type": "blank",
+          "value": ""
+        },
+        "G30": {
+          "type": "blank",
+          "value": ""
+        },
+        "H30": {
+          "type": "blank",
+          "value": ""
+        },
+        "I30": {
+          "type": "blank",
+          "value": ""
+        },
+        "J30": {
+          "type": "number",
+          "value": "987.125"
+        },
+        "G8": {
+          "type": "missing-cache",
+          "value": "",
+          "formula": "NA()"
+        }
+      }
+    },
+    "calculations": {
+      "sheet": "Products",
+      "calculations": {
+        "array": true,
+        "data": [
+          {
+            "sheet": "Products",
+            "bounds": [
+              1,
+              1,
+              8,
+              8
+            ]
+          }
+        ],
+        "cases": [
+          {
+            "cell": "J1",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "21.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "29.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "21.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "21.0"
+              }
+            ]
+          },
+          {
+            "cell": "J2",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  5
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "133.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "173.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "133.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "133.0"
+              }
+            ]
+          },
+          {
+            "cell": "J3",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  7,
+                  7,
+                  7
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  8,
+                  7,
+                  8
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "10.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "42.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "52.0"
+              }
+            ]
+          },
+          {
+            "cell": "J4",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  7,
+                  8,
+                  7
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  8,
+                  8,
+                  8
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "J5",
+            "ranges": [],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              }
+            ]
+          },
+          {
+            "cell": "J6",
+            "ranges": [],
+            "type": "number",
+            "value": "0.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "0.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "0.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "0.0"
+              }
+            ]
+          },
+          {
+            "cell": "J7",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  7,
+                  7,
+                  7
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  8,
+                  7,
+                  8
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              }
+            ]
+          },
+          {
+            "cell": "J8",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  7,
+                  4,
+                  7
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  8,
+                  4,
+                  8
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "52.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "52.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "84.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "52.0"
+              }
+            ]
+          },
+          {
+            "cell": "J9",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  5
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "21.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "26.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "21.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "21.0"
+              }
+            ]
+          },
+          {
+            "cell": "J10",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  5
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "21.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "26.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "21.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "21.0"
+              }
+            ]
+          },
+          {
+            "cell": "J11",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  5
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              }
+            ]
+          },
+          {
+            "cell": "J12",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              }
+            ]
+          },
+          {
+            "cell": "J13",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "18.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "34.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "18.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "18.0"
+              }
+            ]
+          },
+          {
+            "cell": "J14",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  4
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "83.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "123.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "83.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "83.0"
+              }
+            ]
+          },
+          {
+            "cell": "J15",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  1,
+                  5
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "39.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "55.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "39.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "39.0"
+              }
+            ]
+          },
+          {
+            "cell": "J16",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  4
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "12.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "12.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "12.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "12.0"
+              }
+            ]
+          },
+          {
+            "cell": "J17",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  1,
+                  1
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  2,
+                  1,
+                  2,
+                  1
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  3,
+                  1,
+                  3,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "24.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "56.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "24.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "24.0"
+              }
+            ]
+          },
+          {
+            "cell": "J18",
+            "ranges": [],
+            "type": "number",
+            "value": "720.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "720.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "720.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "720.0"
+              }
+            ]
+          },
+          {
+            "cell": "J19",
+            "ranges": [],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "J20",
+            "ranges": [],
+            "type": "number",
+            "value": "2.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "2.0"
+              }
+            ]
+          },
+          {
+            "cell": "J21",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  2,
+                  7,
+                  2,
+                  7
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "1.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "9.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "1.0"
+              }
+            ]
+          },
+          {
+            "cell": "J22",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "4.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "3.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "3.0"
+              }
+            ]
+          },
+          {
+            "cell": "J23",
+            "ranges": [],
+            "type": "number",
+            "value": "1.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "1.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "1.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "1.0"
+              }
+            ]
+          },
+          {
+            "cell": "J24",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  1
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "18.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "34.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "18.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "18.0"
+              }
+            ]
+          },
+          {
+            "cell": "J25",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  7,
+                  7,
+                  7
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "3.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "3.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "11.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "10.0"
+              }
+            ]
+          },
+          {
+            "cell": "J26",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  2,
+                  6
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#VALUE!",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#VALUE!"
+              }
+            ]
+          },
+          {
+            "cell": "J27",
+            "ranges": [],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "J28",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  1,
+                  3,
+                  2
+                ]
+              },
+              {
+                "sheet": "Products",
+                "bounds": [
+                  1,
+                  4,
+                  3,
+                  5
+                ]
+              }
+            ],
+            "type": "number",
+            "value": "45.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "75.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "45.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "45.0"
+              }
+            ]
+          },
+          {
+            "cell": "J29",
+            "ranges": [
+              {
+                "sheet": "Products",
+                "bounds": [
+                  8,
+                  7,
+                  8,
+                  7
+                ]
+              }
+            ],
+            "type": "error",
+            "value": "#N/A",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "error",
+                "value": "#N/A"
+              }
+            ]
+          },
+          {
+            "cell": "J30",
+            "ranges": [],
+            "type": "number",
+            "value": "24.0",
+            "probes": [
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "A2",
+                    "type": "number",
+                    "value": "11"
+                  }
+                ],
+                "type": "number",
+                "value": "24.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G2",
+                    "type": "number",
+                    "value": "9"
+                  }
+                ],
+                "type": "number",
+                "value": "24.0"
+              },
+              {
+                "changes": [
+                  {
+                    "sheet": "Products",
+                    "cell": "G4",
+                    "type": "number",
+                    "value": "7"
+                  }
+                ],
+                "type": "number",
+                "value": "24.0"
+              }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

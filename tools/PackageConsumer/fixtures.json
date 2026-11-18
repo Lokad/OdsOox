@@ -1301,5 +1301,15 @@
       "geometry",
       "labels"
     ]
+  },
+  {
+    "name": "sumproduct",
+    "family": "ods",
+    "source": "tests/fixtures/features/sumproduct.ods.xml",
+    "expectations": "tests/fixtures/features/sumproduct-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
   }
 ]

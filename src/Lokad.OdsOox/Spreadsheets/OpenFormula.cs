@@ -367,7 +367,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Name is not ("COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
+            if (!IsSequenceAggregate(call.Name) && call.Name is not ("SUMPRODUCT" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }
@@ -390,7 +390,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
-    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name);
+    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || name == "SUMPRODUCT";
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",

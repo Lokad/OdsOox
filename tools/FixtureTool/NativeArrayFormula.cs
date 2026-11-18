@@ -24,7 +24,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Binary(string Operator, Node Left, Node Right) : Node;
     private sealed record Call(string Name, Node[] Arguments) : Node;
     private sealed record Variable(string Name) : Node;
-    private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, Binding? Parent);
+    private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size, Binding? Parent);
     private int position;
     private int depth;
     public List<Area> References { get; } = [];
@@ -41,23 +41,26 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         Binding? bindings = null;
         return Evaluate(node, 0, 0);
 
-        FormulaScalar AggregateArray(Node expression, bool average)
+        FormulaScalar AggregateArray(Node[] expressions, bool average)
         {
-            var areas = BoundAreas(expression).Distinct().ToArray();
-            if (areas.Length == 0) { throw new FormatException("The array calculation lost its data references."); }
-            var first = areas[0];
-            var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
-            if (areas.Any(a => a.Bottom - a.Top + 1 != rows || a.Right - a.Left + 1 != columns))
+            if (expressions.Length == 0) { throw new FormatException("An array aggregate needs at least one argument."); }
+            var dimensions = expressions.Select(Shape).ToArray();
+            if (dimensions[0] is not { } size || dimensions.Any(d => d != size))
             { return FormulaScalar.Failure("#VALUE!"); }
             double sum = 0; List<double> numbers = [];
-            for (var row = 0; row < rows; row++)
+            for (var row = 0; row < size.Rows; row++)
             {
-                for (var column = 0; column < columns; column++)
+                for (var column = 0; column < size.Columns; column++)
                 {
-                    var value = Evaluate(expression, row, column);
-                    if (value.Error is not null) { return value; }
-                    if (value.Number is { } number)
-                    { if (average) { numbers.Add(number); } else { sum += number; } }
+                    var product = 1d;
+                    foreach (var expression in expressions)
+                    {
+                        var value = Evaluate(expression, row, column);
+                        if (value.Error is not null) { return value; }
+                        if (average) { if (value.Number is { } number) { numbers.Add(number); } }
+                        else { product *= value.Number ?? 0; }
+                    }
+                    if (!average) { sum += product; if (!double.IsFinite(product) || !double.IsFinite(sum)) { return FormulaScalar.Failure("#NUM!"); } }
                 }
             }
             if (!average) { return FormulaScalar.Numeric(sum); }
@@ -66,11 +69,63 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             return FormulaScalar.Numeric(scale == 0 ? 0 : numbers.Sum(number => number / scale) / numbers.Count * scale);
         }
 
+        (int Rows, int Columns)? Shape(Node expression)
+        {
+            if (expression is Constant) { return (1, 1); }
+            if (expression is Reference reference) { return Extent(reference.Bounds); }
+            if (expression is Variable variable) { return Resolve(variable.Name).Size; }
+            if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
+            var call = (Call)expression;
+            if (call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX" or "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP" or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "N") { return (1, 1); }
+            if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
+            return Merge(call.Arguments.Select(Shape));
+
+            static (int Rows, int Columns)? Extent(Area area) => (area.Bottom - area.Top + 1, area.Right - area.Left + 1);
+            static (int Rows, int Columns)? Merge(IEnumerable<(int Rows, int Columns)?> values)
+            {
+                var rows = 1; var columns = 1;
+                foreach (var value in values)
+                {
+                    if (value is not { } size || rows != 1 && size.Rows != 1 && rows != size.Rows
+                        || columns != 1 && size.Columns != 1 && columns != size.Columns) { return null; }
+                    rows = Math.Max(rows, size.Rows); columns = Math.Max(columns, size.Columns);
+                }
+                return (rows, columns);
+            }
+        }
+
         Binding Resolve(string name)
         {
             for (var bound = bindings; bound is not null; bound = bound.Parent)
             { if (bound.Name.Equals(name, StringComparison.OrdinalIgnoreCase)) { return bound; } }
             throw new FormatException("An identifier is not bound by the native LET expression.");
+        }
+
+        T InBindings<T>(Call call, Func<Node, T> body)
+        {
+            if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
+            var caller = bindings; HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
+            try
+            {
+                for (var index = 0; index < call.Arguments.Length - 1; index += 2)
+                {
+                    if (call.Arguments[index] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
+                    var expression = call.Arguments[index + 1]; var areas = BoundAreas(expression).Distinct().ToArray();
+                    var size = Shape(expression); var environment = bindings;
+                    Dictionary<(int Row, int Column), FormulaScalar> values = [];
+                    if (!names.Add(parameter.Name)) { throw new FormatException("A LET parameter is duplicated."); }
+                    bindings = new Binding(parameter.Name, (r, c) =>
+                    {
+                        if (size is { } extent) { r = extent.Rows == 1 ? 0 : r; c = extent.Columns == 1 ? 0 : c; }
+                        if (values.TryGetValue((r, c), out var cached)) { return cached; }
+                        var saved = bindings; bindings = environment;
+                        try { var result = Evaluate(expression, r, c); values.Add((r, c), result); return result; }
+                        finally { bindings = saved; }
+                    }, areas, size, environment);
+                }
+                return body(call.Arguments[^1]);
+            }
+            finally { bindings = caller; }
         }
 
         IEnumerable<Area> BoundAreas(Node expression)
@@ -122,7 +177,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (value is Constant constant) { return constant.Value; }
             if (value is Variable variable)
             { return Resolve(variable.Name).Evaluate(row, column); }
-            if (value is Reference reference) { return cell(reference.Bounds, row, column); }
+            if (value is Reference reference)
+            { return cell(reference.Bounds, reference.Bounds.Top == reference.Bounds.Bottom ? 0 : row, reference.Bounds.Left == reference.Bounds.Right ? 0 : column); }
             if (value is Binary binary)
             {
                 var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
@@ -140,36 +196,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
-            if (call.Name is "SUMPRODUCT" or "AVERAGE" && call.Arguments.Length == 1)
-            { return AggregateArray(call.Arguments[0], call.Name == "AVERAGE"); }
+            if (call.Name == "SUMPRODUCT" || call.Name == "AVERAGE" && call.Arguments.Length == 1)
+            { return AggregateArray(call.Arguments, call.Name == "AVERAGE"); }
+            if (call.Name == "SUM")
+            {
+                List<double> numbers = [];
+                if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
+                var total = numbers.Sum();
+                return double.IsFinite(total) ? FormulaScalar.Numeric(total) : FormulaScalar.Failure("#NUM!");
+            }
             if (call.Name is "TRUE" or "FALSE" && call.Arguments.Length == 0)
             { return FormulaScalar.Boolean(call.Name == "TRUE"); }
             if (call.Name == "_XLFN.LET")
-            {
-                if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
-                var caller = bindings; HashSet<string> names = new(StringComparer.OrdinalIgnoreCase);
-                try
-                {
-                    for (var index = 0; index < call.Arguments.Length - 1; index += 2)
-                    {
-                        if (call.Arguments[index] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
-                        // Geometry tracks identities, not operand multiplicity through earlier bindings.
-                        var expression = call.Arguments[index + 1]; var areas = BoundAreas(expression).Distinct().ToArray();
-                        var environment = bindings;
-                        Dictionary<(int Row, int Column), FormulaScalar> values = [];
-                        if (!names.Add(parameter.Name)) { throw new FormatException("A LET parameter is duplicated."); }
-                        bindings = new Binding(parameter.Name, (r, c) =>
-                        {
-                            if (values.TryGetValue((r, c), out var cached)) { return cached; }
-                            var saved = bindings; bindings = environment;
-                            try { var result = Evaluate(expression, r, c); values.Add((r, c), result); return result; }
-                            finally { bindings = saved; }
-                        }, areas, environment);
-                    }
-                    return Evaluate(call.Arguments[^1], row, column);
-                }
-                finally { bindings = caller; }
-            }
+            { return InBindings(call, result => Evaluate(result, row, column)); }
             if (call.Name == "DATE" && call.Arguments.Length == 3)
             {
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
@@ -239,16 +278,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var lower = numbers[middle - 1]; var upper = numbers[middle];
                 return FormulaScalar.Numeric(lower == upper ? lower : lower / 2 + upper / 2);
             }
-            if (call.Name == "MIN")
+            if (call.Name is "MIN" or "MAX")
             {
-                var minimum = double.PositiveInfinity;
-                foreach (var item in call.Arguments)
-                {
-                    var operandValue = Evaluate(item, row, column); if (operandValue.Error is not null) { return operandValue; }
-                    if (!Number(operandValue, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
-                    minimum = Math.Min(minimum, number);
-                }
-                return FormulaScalar.Numeric(minimum);
+                List<double> numbers = [];
+                if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
+                return FormulaScalar.Numeric(numbers.Count == 0 ? 0 : call.Name == "MIN" ? numbers.Min() : numbers.Max());
             }
             if (call.Name is "AND" or "OR")
             {
@@ -378,6 +412,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return FormulaScalar.Numeric(number < 0 ? Math.Floor(number) : Math.Ceiling(number));
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
+            if (call.Name == "N")
+            {
+                var first = Evaluate(call.Arguments[0], 0, 0);
+                return first.Error is not null ? first : FormulaScalar.Numeric(first.Number ?? (first.Logical == true ? 1 : 0));
+            }
             var argument = Evaluate(call.Arguments[0], row, column);
             if (call.Name is "SIGN" or "ABS")
             {

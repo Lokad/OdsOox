@@ -136,6 +136,27 @@ internal sealed partial class OpenFormula
     private string CompileAggregate(MappedCall call)
     {
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (call.Name == "SUMPRODUCT")
+        {
+            // ODF arrays count logical values and ignore text, including numeric text.
+            // Bind each argument once; native N can scalarize an entire input array.
+            // Dots prevent collisions with source names and native cell references;
+            // the opening index keeps nested source calls in separate binding namespaces.
+            var prefix = "_xlpm.p" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
+            var names = Enumerable.Range(1, call.Arguments.Count).Select(index => prefix + index.ToString(CultureInfo.InvariantCulture)).ToArray();
+            var expression = "SUMPRODUCT(" + string.Join(',', names.Select(name => "IF(ISTEXT(" + name + "),0," + name + "*1)")) + ")";
+            // LET permits 126 bindings. Nested scopes retain the source 255-argument
+            // limit without exceeding the native argument count in any generated call.
+            for (var end = names.Length; end > 0;)
+            {
+                var start = Math.Max(0, end - 126); var bindings = new StringBuilder("_xlfn.LET(");
+                for (var index = start; index < end; index++)
+                { bindings.Append(names[index]).Append(',').Append(TokenText(call.Arguments[index])).Append(','); }
+                expression = bindings.Append(expression).Append(')').ToString(); end = start;
+            }
+            CheckNesting(expression, call.Name); arrayFormula = true;
+            return expression;
+        }
         if (IsOrderStatistic(call.Name))
         {
             if (call.Arguments.Count != 2) { Invalid(); }
