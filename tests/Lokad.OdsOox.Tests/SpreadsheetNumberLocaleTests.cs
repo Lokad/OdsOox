@@ -21,6 +21,10 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
     [InlineData("swedish")]
     [InlineData("chinese")]
     [InlineData("korean")]
+    [InlineData("austrian")]
+    [InlineData("canadian-french")]
+    [InlineData("swiss-italian")]
+    [InlineData("belgian-dutch")]
     [InlineData("fractions")]
     [InlineData("content")]
     public Task RegionalFormatAndValueChecksAreIndependent(string intent) => fixture.WithCopyAsync((path, expected) =>
@@ -44,6 +48,10 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
                     "swedish" => ("[$-81D]", "[$-41D]"),
                     "chinese" => ("[$-804]", "[$-404]"),
                     "korean" => ("[$-412]", "[$-411]"),
+                    "austrian" => ("[$-C07]", "[$-407]"),
+                    "canadian-french" => ("[$-C0C]", "[$-40C]"),
+                    "swiss-italian" => ("[$-810]", "[$-410]"),
+                    "belgian-dutch" => ("[$-813]", "[$-413]"),
                     _ => ("[$-416]", "[$-816]")
                 };
                 var code = document.Descendants(S + "numFmt").Single(node => Code(node).StartsWith(source, StringComparison.Ordinal) && Code(node).EndsWith("/16", StringComparison.Ordinal));
@@ -152,8 +160,8 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     });
 
     [Theory]
-    [InlineData("fr", null)] [InlineData(null, "FR")] [InlineData("fr", "CA")]
-    [InlineData("de", "AT")] [InlineData("en", "FR")]
+    [InlineData("fr", null)] [InlineData(null, "FR")] [InlineData("fr", "DZ")]
+    [InlineData("de", "BE")] [InlineData("en", "FR")]
     [InlineData("nb", "SE")] [InlineData("sv", null)] [InlineData("nn", null)]
     [InlineData("zh", null)] [InlineData("ko", "CN")] [InlineData("en", "HK")]
     public async Task UnknownAndIncompleteNewLocalesStillRequireDiagnosedLoss(string? language, string? country)

@@ -486,6 +486,405 @@
         "D23": {
           "type": "number",
           "value": "1.3125"
+        },
+        "A24": {
+          "type": "string",
+          "value": "de-AT"
+        },
+        "B24": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C24": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D24": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A25": {
+          "type": "string",
+          "value": "de-CH"
+        },
+        "B25": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C25": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CHF"
+        },
+        "D25": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A26": {
+          "type": "string",
+          "value": "de-LI"
+        },
+        "B26": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C26": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CHF"
+        },
+        "D26": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A27": {
+          "type": "string",
+          "value": "de-LU"
+        },
+        "B27": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C27": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D27": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A28": {
+          "type": "string",
+          "value": "fr-BE"
+        },
+        "B28": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C28": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D28": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A29": {
+          "type": "string",
+          "value": "fr-CA"
+        },
+        "B29": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C29": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CAD"
+        },
+        "D29": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A30": {
+          "type": "string",
+          "value": "fr-CD"
+        },
+        "B30": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C30": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CDF"
+        },
+        "D30": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A31": {
+          "type": "string",
+          "value": "fr-CH"
+        },
+        "B31": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C31": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CHF"
+        },
+        "D31": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A32": {
+          "type": "string",
+          "value": "fr-CI"
+        },
+        "B32": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C32": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "XOF"
+        },
+        "D32": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A33": {
+          "type": "string",
+          "value": "fr-CM"
+        },
+        "B33": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C33": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "XAF"
+        },
+        "D33": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A34": {
+          "type": "string",
+          "value": "fr-HT"
+        },
+        "B34": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C34": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "HTG"
+        },
+        "D34": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A35": {
+          "type": "string",
+          "value": "fr-LU"
+        },
+        "B35": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C35": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D35": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A36": {
+          "type": "string",
+          "value": "fr-MA"
+        },
+        "B36": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C36": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "MAD"
+        },
+        "D36": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A37": {
+          "type": "string",
+          "value": "fr-MC"
+        },
+        "B37": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C37": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D37": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A38": {
+          "type": "string",
+          "value": "fr-ML"
+        },
+        "B38": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C38": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "XOF"
+        },
+        "D38": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A39": {
+          "type": "string",
+          "value": "fr-RE"
+        },
+        "B39": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C39": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D39": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A40": {
+          "type": "string",
+          "value": "fr-SN"
+        },
+        "B40": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C40": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "XOF"
+        },
+        "D40": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A41": {
+          "type": "string",
+          "value": "it-CH"
+        },
+        "B41": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C41": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CHF"
+        },
+        "D41": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A42": {
+          "type": "string",
+          "value": "nl-BE"
+        },
+        "B42": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C42": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D42": {
+          "type": "number",
+          "value": "1.3125"
         }
       }
     },
@@ -560,7 +959,64 @@
         "D22": 1028,
         "B23": 1042,
         "C23": 1042,
-        "D23": 1042
+        "D23": 1042,
+        "B24": 3079,
+        "C24": 3079,
+        "D24": 3079,
+        "B25": 2055,
+        "C25": 2055,
+        "D25": 2055,
+        "B26": 5127,
+        "C26": 5127,
+        "D26": 5127,
+        "B27": 4103,
+        "C27": 4103,
+        "D27": 4103,
+        "B28": 2060,
+        "C28": 2060,
+        "D28": 2060,
+        "B29": 3084,
+        "C29": 3084,
+        "D29": 3084,
+        "B30": 9228,
+        "C30": 9228,
+        "D30": 9228,
+        "B31": 4108,
+        "C31": 4108,
+        "D31": 4108,
+        "B32": 12300,
+        "C32": 12300,
+        "D32": 12300,
+        "B33": 11276,
+        "C33": 11276,
+        "D33": 11276,
+        "B34": 15372,
+        "C34": 15372,
+        "D34": 15372,
+        "B35": 5132,
+        "C35": 5132,
+        "D35": 5132,
+        "B36": 14348,
+        "C36": 14348,
+        "D36": 14348,
+        "B37": 6156,
+        "C37": 6156,
+        "D37": 6156,
+        "B38": 13324,
+        "C38": 13324,
+        "D38": 13324,
+        "B39": 8204,
+        "C39": 8204,
+        "D39": 8204,
+        "B40": 10252,
+        "C40": 10252,
+        "D40": 10252,
+        "B41": 2064,
+        "C41": 2064,
+        "D41": 2064,
+        "B42": 2067,
+        "C42": 2067,
+        "D42": 2067
       }
     },
     "fractions": {
@@ -699,6 +1155,120 @@
           "denominator": 16
         },
         "D23": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D24": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D25": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D26": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D27": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D28": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D29": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D30": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D31": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D32": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D33": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D34": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D35": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D36": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D37": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D38": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D39": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D40": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D41": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D42": {
           "integerDigits": 0,
           "grouping": false,
           "numeratorDigits": 1,

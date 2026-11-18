@@ -78,14 +78,18 @@ the stored number with a rounded display value.
 
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
 quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
-percentage scaling and text placeholders. Native locale tags support da-DK, de-DE, en-AU, en-CA,
-en-GB, en-US, es-ES, es-MX, fi-FI, fo-FO, fr-FR, is-IS, it-IT, ja-JP, ko-KR, nb-NO, nl-NL, nn-NO,
-pt-BR, pt-PT, sv-FI, sv-SE, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW.
+percentage scaling and text placeholders. Native locale tags support da-DK, de-AT, de-CH, de-DE,
+de-LI, de-LU, en-AU, en-CA, en-GB, en-US, es-ES, es-MX, fi-FI, fo-FO, fr-BE, fr-CA, fr-CD,
+fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA, fr-MC, fr-ML, fr-RE, fr-SN, is-IS, it-CH,
+it-IT, ja-JP, ko-KR, nb-NO, nl-BE, nl-NL, nn-NO, pt-BR, pt-PT, sv-FI, sv-SE, zh-CN, zh-HK, zh-MO,
+zh-SG and zh-TW.
 Regional mappings require both language and country. A lone `en` or `US` selects en-US.
 In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
 numeric era years, including padding and mixed Gregorian years. Other calendars require diagnosed loss.
-Date names follow the tag; decimal/group separators and AM/PM captions can still follow the
-editor's regional settings. Omitted decimal precision uses native General, whose display can
+Editors use recognized tags for date names. Calc displays fr-CD, fr-CM, fr-HT, fr-MA and fr-RE
+using its profile locale when opening XLSX and retains their tags on save. Decimal/group
+separators and AM/PM captions can follow the editor's regional settings.
+Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,
 conditional/colored formats and implicit currency symbols require diagnosed fallback.
 Limits: 30 digit/decimal positions, seven fractional

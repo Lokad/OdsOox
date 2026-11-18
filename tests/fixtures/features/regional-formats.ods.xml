@@ -393,6 +393,348 @@
     <style:style style:family="table-cell" style:name="ko-KR-date-cell" style:data-style-name="ko-KR-date" />
     <style:style style:family="table-cell" style:name="ko-KR-currency-cell" style:data-style-name="ko-KR-currency" />
     <style:style style:family="table-cell" style:name="ko-KR-fraction-cell" style:data-style-name="ko-KR-fraction" />
+    <number:date-style number:language="de" number:country="AT" style:name="de-AT-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="de" number:country="AT" style:name="de-AT-currency">
+      <number:currency-symbol number:language="de" number:country="AT">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="de" number:country="AT" style:name="de-AT-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="de-AT-date-cell" style:data-style-name="de-AT-date" />
+    <style:style style:family="table-cell" style:name="de-AT-currency-cell" style:data-style-name="de-AT-currency" />
+    <style:style style:family="table-cell" style:name="de-AT-fraction-cell" style:data-style-name="de-AT-fraction" />
+    <number:date-style number:language="de" number:country="CH" style:name="de-CH-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="de" number:country="CH" style:name="de-CH-currency">
+      <number:currency-symbol number:language="de" number:country="CH">CHF</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="de" number:country="CH" style:name="de-CH-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="de-CH-date-cell" style:data-style-name="de-CH-date" />
+    <style:style style:family="table-cell" style:name="de-CH-currency-cell" style:data-style-name="de-CH-currency" />
+    <style:style style:family="table-cell" style:name="de-CH-fraction-cell" style:data-style-name="de-CH-fraction" />
+    <number:date-style number:language="de" number:country="LI" style:name="de-LI-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="de" number:country="LI" style:name="de-LI-currency">
+      <number:currency-symbol number:language="de" number:country="LI">CHF</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="de" number:country="LI" style:name="de-LI-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="de-LI-date-cell" style:data-style-name="de-LI-date" />
+    <style:style style:family="table-cell" style:name="de-LI-currency-cell" style:data-style-name="de-LI-currency" />
+    <style:style style:family="table-cell" style:name="de-LI-fraction-cell" style:data-style-name="de-LI-fraction" />
+    <number:date-style number:language="de" number:country="LU" style:name="de-LU-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="de" number:country="LU" style:name="de-LU-currency">
+      <number:currency-symbol number:language="de" number:country="LU">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="de" number:country="LU" style:name="de-LU-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="de-LU-date-cell" style:data-style-name="de-LU-date" />
+    <style:style style:family="table-cell" style:name="de-LU-currency-cell" style:data-style-name="de-LU-currency" />
+    <style:style style:family="table-cell" style:name="de-LU-fraction-cell" style:data-style-name="de-LU-fraction" />
+    <number:date-style number:language="fr" number:country="BE" style:name="fr-BE-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="BE" style:name="fr-BE-currency">
+      <number:currency-symbol number:language="fr" number:country="BE">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="BE" style:name="fr-BE-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-BE-date-cell" style:data-style-name="fr-BE-date" />
+    <style:style style:family="table-cell" style:name="fr-BE-currency-cell" style:data-style-name="fr-BE-currency" />
+    <style:style style:family="table-cell" style:name="fr-BE-fraction-cell" style:data-style-name="fr-BE-fraction" />
+    <number:date-style number:language="fr" number:country="CA" style:name="fr-CA-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="CA" style:name="fr-CA-currency">
+      <number:currency-symbol number:language="fr" number:country="CA">CA$</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="CA" style:name="fr-CA-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-CA-date-cell" style:data-style-name="fr-CA-date" />
+    <style:style style:family="table-cell" style:name="fr-CA-currency-cell" style:data-style-name="fr-CA-currency" />
+    <style:style style:family="table-cell" style:name="fr-CA-fraction-cell" style:data-style-name="fr-CA-fraction" />
+    <number:date-style number:language="fr" number:country="CD" style:name="fr-CD-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="CD" style:name="fr-CD-currency">
+      <number:currency-symbol number:language="fr" number:country="CD">FC</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="CD" style:name="fr-CD-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-CD-date-cell" style:data-style-name="fr-CD-date" />
+    <style:style style:family="table-cell" style:name="fr-CD-currency-cell" style:data-style-name="fr-CD-currency" />
+    <style:style style:family="table-cell" style:name="fr-CD-fraction-cell" style:data-style-name="fr-CD-fraction" />
+    <number:date-style number:language="fr" number:country="CH" style:name="fr-CH-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="CH" style:name="fr-CH-currency">
+      <number:currency-symbol number:language="fr" number:country="CH">CHF</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="CH" style:name="fr-CH-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-CH-date-cell" style:data-style-name="fr-CH-date" />
+    <style:style style:family="table-cell" style:name="fr-CH-currency-cell" style:data-style-name="fr-CH-currency" />
+    <style:style style:family="table-cell" style:name="fr-CH-fraction-cell" style:data-style-name="fr-CH-fraction" />
+    <number:date-style number:language="fr" number:country="CI" style:name="fr-CI-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="CI" style:name="fr-CI-currency">
+      <number:currency-symbol number:language="fr" number:country="CI">CFA</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="CI" style:name="fr-CI-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-CI-date-cell" style:data-style-name="fr-CI-date" />
+    <style:style style:family="table-cell" style:name="fr-CI-currency-cell" style:data-style-name="fr-CI-currency" />
+    <style:style style:family="table-cell" style:name="fr-CI-fraction-cell" style:data-style-name="fr-CI-fraction" />
+    <number:date-style number:language="fr" number:country="CM" style:name="fr-CM-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="CM" style:name="fr-CM-currency">
+      <number:currency-symbol number:language="fr" number:country="CM">FCFA</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="CM" style:name="fr-CM-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-CM-date-cell" style:data-style-name="fr-CM-date" />
+    <style:style style:family="table-cell" style:name="fr-CM-currency-cell" style:data-style-name="fr-CM-currency" />
+    <style:style style:family="table-cell" style:name="fr-CM-fraction-cell" style:data-style-name="fr-CM-fraction" />
+    <number:date-style number:language="fr" number:country="HT" style:name="fr-HT-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="HT" style:name="fr-HT-currency">
+      <number:currency-symbol number:language="fr" number:country="HT">G</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="HT" style:name="fr-HT-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-HT-date-cell" style:data-style-name="fr-HT-date" />
+    <style:style style:family="table-cell" style:name="fr-HT-currency-cell" style:data-style-name="fr-HT-currency" />
+    <style:style style:family="table-cell" style:name="fr-HT-fraction-cell" style:data-style-name="fr-HT-fraction" />
+    <number:date-style number:language="fr" number:country="LU" style:name="fr-LU-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="LU" style:name="fr-LU-currency">
+      <number:currency-symbol number:language="fr" number:country="LU">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="LU" style:name="fr-LU-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-LU-date-cell" style:data-style-name="fr-LU-date" />
+    <style:style style:family="table-cell" style:name="fr-LU-currency-cell" style:data-style-name="fr-LU-currency" />
+    <style:style style:family="table-cell" style:name="fr-LU-fraction-cell" style:data-style-name="fr-LU-fraction" />
+    <number:date-style number:language="fr" number:country="MA" style:name="fr-MA-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="MA" style:name="fr-MA-currency">
+      <number:currency-symbol number:language="fr" number:country="MA">DH</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="MA" style:name="fr-MA-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-MA-date-cell" style:data-style-name="fr-MA-date" />
+    <style:style style:family="table-cell" style:name="fr-MA-currency-cell" style:data-style-name="fr-MA-currency" />
+    <style:style style:family="table-cell" style:name="fr-MA-fraction-cell" style:data-style-name="fr-MA-fraction" />
+    <number:date-style number:language="fr" number:country="MC" style:name="fr-MC-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="MC" style:name="fr-MC-currency">
+      <number:currency-symbol number:language="fr" number:country="MC">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="MC" style:name="fr-MC-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-MC-date-cell" style:data-style-name="fr-MC-date" />
+    <style:style style:family="table-cell" style:name="fr-MC-currency-cell" style:data-style-name="fr-MC-currency" />
+    <style:style style:family="table-cell" style:name="fr-MC-fraction-cell" style:data-style-name="fr-MC-fraction" />
+    <number:date-style number:language="fr" number:country="ML" style:name="fr-ML-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="ML" style:name="fr-ML-currency">
+      <number:currency-symbol number:language="fr" number:country="ML">CFA</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="ML" style:name="fr-ML-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-ML-date-cell" style:data-style-name="fr-ML-date" />
+    <style:style style:family="table-cell" style:name="fr-ML-currency-cell" style:data-style-name="fr-ML-currency" />
+    <style:style style:family="table-cell" style:name="fr-ML-fraction-cell" style:data-style-name="fr-ML-fraction" />
+    <number:date-style number:language="fr" number:country="RE" style:name="fr-RE-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="RE" style:name="fr-RE-currency">
+      <number:currency-symbol number:language="fr" number:country="RE">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="RE" style:name="fr-RE-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-RE-date-cell" style:data-style-name="fr-RE-date" />
+    <style:style style:family="table-cell" style:name="fr-RE-currency-cell" style:data-style-name="fr-RE-currency" />
+    <style:style style:family="table-cell" style:name="fr-RE-fraction-cell" style:data-style-name="fr-RE-fraction" />
+    <number:date-style number:language="fr" number:country="SN" style:name="fr-SN-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="fr" number:country="SN" style:name="fr-SN-currency">
+      <number:currency-symbol number:language="fr" number:country="SN">CFA</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="fr" number:country="SN" style:name="fr-SN-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="fr-SN-date-cell" style:data-style-name="fr-SN-date" />
+    <style:style style:family="table-cell" style:name="fr-SN-currency-cell" style:data-style-name="fr-SN-currency" />
+    <style:style style:family="table-cell" style:name="fr-SN-fraction-cell" style:data-style-name="fr-SN-fraction" />
+    <number:date-style number:language="it" number:country="CH" style:name="it-CH-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="it" number:country="CH" style:name="it-CH-currency">
+      <number:currency-symbol number:language="it" number:country="CH">CHF</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="it" number:country="CH" style:name="it-CH-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="it-CH-date-cell" style:data-style-name="it-CH-date" />
+    <style:style style:family="table-cell" style:name="it-CH-currency-cell" style:data-style-name="it-CH-currency" />
+    <style:style style:family="table-cell" style:name="it-CH-fraction-cell" style:data-style-name="it-CH-fraction" />
+    <number:date-style number:language="nl" number:country="BE" style:name="nl-BE-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="nl" number:country="BE" style:name="nl-BE-currency">
+      <number:currency-symbol number:language="nl" number:country="BE">€</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="nl" number:country="BE" style:name="nl-BE-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="nl-BE-date-cell" style:data-style-name="nl-BE-date" />
+    <style:style style:family="table-cell" style:name="nl-BE-currency-cell" style:data-style-name="nl-BE-currency" />
+    <style:style style:family="table-cell" style:name="nl-BE-fraction-cell" style:data-style-name="nl-BE-fraction" />
   </office:automatic-styles>
   <office:body>
     <office:spreadsheet>
@@ -538,6 +880,120 @@
           <table:table-cell table:style-name="ko-KR-date-cell" office:value-type="date" office:date-value="2024-02-29" />
           <table:table-cell table:style-name="ko-KR-currency-cell" office:value-type="currency" office:currency="KRW" office:value="1234.5678" />
           <table:table-cell table:style-name="ko-KR-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="de-AT" />
+          <table:table-cell table:style-name="de-AT-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="de-AT-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="de-AT-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="de-CH" />
+          <table:table-cell table:style-name="de-CH-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="de-CH-currency-cell" office:value-type="currency" office:currency="CHF" office:value="1234.5678" />
+          <table:table-cell table:style-name="de-CH-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="de-LI" />
+          <table:table-cell table:style-name="de-LI-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="de-LI-currency-cell" office:value-type="currency" office:currency="CHF" office:value="1234.5678" />
+          <table:table-cell table:style-name="de-LI-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="de-LU" />
+          <table:table-cell table:style-name="de-LU-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="de-LU-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="de-LU-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-BE" />
+          <table:table-cell table:style-name="fr-BE-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-BE-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-BE-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-CA" />
+          <table:table-cell table:style-name="fr-CA-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-CA-currency-cell" office:value-type="currency" office:currency="CAD" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-CA-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-CD" />
+          <table:table-cell table:style-name="fr-CD-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-CD-currency-cell" office:value-type="currency" office:currency="CDF" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-CD-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-CH" />
+          <table:table-cell table:style-name="fr-CH-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-CH-currency-cell" office:value-type="currency" office:currency="CHF" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-CH-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-CI" />
+          <table:table-cell table:style-name="fr-CI-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-CI-currency-cell" office:value-type="currency" office:currency="XOF" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-CI-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-CM" />
+          <table:table-cell table:style-name="fr-CM-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-CM-currency-cell" office:value-type="currency" office:currency="XAF" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-CM-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-HT" />
+          <table:table-cell table:style-name="fr-HT-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-HT-currency-cell" office:value-type="currency" office:currency="HTG" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-HT-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-LU" />
+          <table:table-cell table:style-name="fr-LU-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-LU-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-LU-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-MA" />
+          <table:table-cell table:style-name="fr-MA-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-MA-currency-cell" office:value-type="currency" office:currency="MAD" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-MA-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-MC" />
+          <table:table-cell table:style-name="fr-MC-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-MC-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-MC-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-ML" />
+          <table:table-cell table:style-name="fr-ML-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-ML-currency-cell" office:value-type="currency" office:currency="XOF" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-ML-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-RE" />
+          <table:table-cell table:style-name="fr-RE-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-RE-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-RE-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="fr-SN" />
+          <table:table-cell table:style-name="fr-SN-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="fr-SN-currency-cell" office:value-type="currency" office:currency="XOF" office:value="1234.5678" />
+          <table:table-cell table:style-name="fr-SN-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="it-CH" />
+          <table:table-cell table:style-name="it-CH-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="it-CH-currency-cell" office:value-type="currency" office:currency="CHF" office:value="1234.5678" />
+          <table:table-cell table:style-name="it-CH-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="nl-BE" />
+          <table:table-cell table:style-name="nl-BE-date-cell" office:value-type="date" office:date-value="2024-01-25" />
+          <table:table-cell table:style-name="nl-BE-currency-cell" office:value-type="currency" office:currency="EUR" office:value="1234.5678" />
+          <table:table-cell table:style-name="nl-BE-fraction-cell" office:value-type="float" office:value="1.3125" />
         </table:table-row>
       </table:table>
     </office:spreadsheet>
