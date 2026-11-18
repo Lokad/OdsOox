@@ -3,6 +3,7 @@ using System.Globalization;
 namespace Lokad.OdsOox.FixtureTool;
 
 internal readonly record struct NameArea(string Sheet, int Top, int Left, int Bottom, int Right);
+internal readonly record struct NameCell(int Row, int Column);
 internal sealed record NameComputation(string Operator, IReadOnlyList<NameValue> Arguments, string? Literal);
 internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea? Area, string? Error, NameComputation? Computation)
 {
@@ -17,7 +18,7 @@ internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea?
 // Development-only symbolic reader for the fixture's native reference expressions.
 // It never reads cell values or calculates the workbook. Reference bounds, caller
 // coordinates and native guard predicates are checked independently of the writer.
-internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column, bool inDefinition,
+internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column, bool inDefinition, NameCell origin,
     Func<string, string?, NameValue> name, List<string> errors)
 {
     private int position;
@@ -107,7 +108,13 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         {
             Space();
             if (Take("+")) { return Primary(); }
-            if (Take("-")) { var value = Primary(); return value.Error is not null ? value : value.Number is { } n ? NameValue.Numeric(checked(-n)) : NameValue.Expression("-", [NameValue.Numeric(0), value]); }
+            if (Take("-"))
+            {
+                var value = Primary();
+                return value.Error is not null ? value : value.Number is { } n ? NameValue.Numeric(checked(-n))
+                    : value.Computation is { Operator: "number", Literal: { } number } ? NameValue.Literal("number", number.StartsWith('-') ? number[1..] : "-" + number)
+                    : NameValue.Expression("-", [NameValue.Numeric(0), value]);
+            }
             if (Take("(")) { var value = Expression(); Need(")"); return value; }
             if (Take("\""))
             {
@@ -126,7 +133,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             if (TryReference(out var reference)) { return reference; }
             var start = position;
             while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
-            if (position > start)
+            if (position > start || position + 1 < text.Length && text[position] == '.' && char.IsAsciiDigit(text[position + 1]))
             {
                 if (position < text.Length && text[position] == '.') { position++; while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; } }
                 if (position < text.Length && text[position] is 'e' or 'E')
@@ -141,9 +148,9 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             // anchor. Read only their unambiguous zero-offset axis here; arbitrary
             // relative A1 references remain outside this independent grammar.
             if (identifier.Equals("ROW", StringComparison.OrdinalIgnoreCase) && (Take("!$A1") || !inDefinition && Take("$A1")))
-            { Need(")"); return NameValue.Numeric(row); }
+            { Need(")"); return NameValue.Numeric(inDefinition ? row : row + 1 - origin.Row); }
             if (identifier.Equals("COLUMN", StringComparison.OrdinalIgnoreCase) && (Take("!A$1") || !inDefinition && Take("A$1")))
-            { Need(")"); return NameValue.Numeric(column); }
+            { Need(")"); return NameValue.Numeric(inDefinition ? column : column + 1 - origin.Column); }
             var arguments = new List<NameValue>();
             if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
             switch (identifier.ToUpperInvariant())
@@ -210,15 +217,24 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         if (first.Shape != 0) { position = saved; return false; }
         value = Area(first, first); return true;
 
-        NameValue Area((int Row, int Column, int Shape, bool Fixed) a, (int Row, int Column, int Shape, bool Fixed) b)
+        NameValue Area((int Row, int Column, int Shape, bool FixedRow, bool FixedColumn) a, (int Row, int Column, int Shape, bool FixedRow, bool FixedColumn) b)
         {
             if (inDefinition && !qualified) { throw new FormatException(); }
             // Relative A1 names have wrapping/anchor ambiguities. This profile accepts
             // proven absolute areas and reference-form INDEX representations instead.
-            if (!a.Fixed || !b.Fixed) { throw new FormatException(); }
-            if (a.Row > 1048576 || b.Row > 1048576 || a.Column > 16384 || b.Column > 16384) { return NameValue.Failure("#REF!"); }
+            if (inDefinition && (!a.FixedRow || !a.FixedColumn || !b.FixedRow || !b.FixedColumn)) { throw new FormatException(); }
+            if (!inDefinition)
+            {
+                a = Rebase(a); b = Rebase(b);
+            }
+            if (a.Row > 1048576 || b.Row > 1048576 || a.Column > 16384 || b.Column > 16384
+                || a.Shape != 1 && (a.Row < 1 || b.Row < 1) || a.Shape != 2 && (a.Column < 1 || b.Column < 1)) { return NameValue.Failure("#REF!"); }
             return NameValue.Reference(new(targetSheet, a.Shape == 1 ? 1 : Math.Min(a.Row, b.Row), a.Shape == 2 ? 1 : Math.Min(a.Column, b.Column),
                 a.Shape == 1 ? 1048576 : Math.Max(a.Row, b.Row), a.Shape == 2 ? 16384 : Math.Max(a.Column, b.Column)));
+
+            (int Row, int Column, int Shape, bool FixedRow, bool FixedColumn) Rebase((int Row, int Column, int Shape, bool FixedRow, bool FixedColumn) point)
+                => (point.Row == 0 || point.FixedRow ? point.Row : checked(row + point.Row - origin.Row),
+                    point.Column == 0 || point.FixedColumn ? point.Column : checked(column + point.Column - origin.Column), point.Shape, point.FixedRow, point.FixedColumn);
         }
     }
 
@@ -228,7 +244,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         return i > 0 && i < text.Length && text.AsSpan(i).IndexOfAnyExceptInRange('0', '9') < 0;
     }
 
-    private bool Coordinate(out (int Row, int Column, int Shape, bool Fixed) coordinate)
+    private bool Coordinate(out (int Row, int Column, int Shape, bool FixedRow, bool FixedColumn) coordinate)
     {
         Space(); var saved = position; coordinate = default; var fixedColumn = Take("$"); var c = 0; var count = 0;
         while (position < text.Length && char.IsAsciiLetter(text[position]))
@@ -239,7 +255,7 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         if (count == 0 && !hasRow) { position = saved; return false; }
         var r = hasRow ? int.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture) : 0;
         if (hasRow && r == 0 && fixedRow) { throw new FormatException(); }
-        coordinate = (r, c, hasRow ? count > 0 ? 0 : 2 : 1, (count == 0 || fixedColumn) && (!hasRow || fixedRow)); return true;
+        coordinate = (r, c, hasRow ? count > 0 ? 0 : 2 : 1, !hasRow || fixedRow, count == 0 || fixedColumn); return true;
     }
 
     private string Word()

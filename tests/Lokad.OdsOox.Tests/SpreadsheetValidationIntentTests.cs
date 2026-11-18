@@ -82,11 +82,13 @@ public sealed class SpreadsheetValidationIntentTests(SpreadsheetValidationIntent
                 var container = doc.Descendants(s + "dataValidations").Single();
                 var region = container.Elements().Single(e => (string?)e.Attribute("sqref") == "A2:B4");
                 var copy = new XElement(region); region.SetAttributeValue("sqref", "$A$2:$B$3"); copy.SetAttributeValue("sqref", "B4 A4"); region.AddAfterSelf(copy);
+                var rebased = Assert.Single(copy.Elements(s + "formula1")); rebased.Value = rebased.Value.Replace("ISBLANK(A2)", "ISBLANK(B4)", StringComparison.Ordinal);
                 foreach (var rule in container.Elements())
                 {
                     foreach (var attribute in rule.Attributes().Where(a => a.Name.LocalName is "allowBlank" or "showInputMessage" or "showErrorMessage"))
                     { attribute.Value = attribute.Value == "1" ? "true" : "false"; }
-                    if (rule.Element(s + "formula1")?.Value == "1") { rule.Element(s + "formula1")?.SetValue("+1.000"); rule.Element(s + "formula2")?.SetValue("1E1"); }
+                    if (rule.Element(s + "formula1") is { } first && ValidationTestFormula.Body(first.Value) == "1")
+                    { first.Value = ValidationTestFormula.WithBody(first.Value, "+1.000"); rule.Element(s + "formula2")?.SetValue("1E1"); }
                 }
                 var reversed = container.Elements().Reverse().ToArray(); container.ReplaceNodes(reversed); container.SetAttributeValue("count", reversed.Length);
                 zip.GetEntry("xl/worksheets/sheet1.xml")?.Delete(); using var stream = zip.CreateEntry("xl/worksheets/sheet1.xml").Open(); doc.Save(stream);

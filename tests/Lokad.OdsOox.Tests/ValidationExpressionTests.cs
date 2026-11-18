@@ -28,7 +28,7 @@ public sealed class ValidationExpressionTests
         {
             var s = SpreadsheetPrintTests.S; var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
             Assert.Equal(kind, (string?)rule.Attribute("type"));
-            var name = rule.Element(s + "formula1")?.Value;
+            var name = ValidationTestFormula.Name(rule.Element(s + "formula1")?.Value ?? "");
             var helper = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"), n => (string?)n.Attribute("name") == name);
             Assert.Equal(name, (string?)helper.Attribute("name")); Assert.Contains(native, helper.Value, StringComparison.Ordinal);
             Assert.Equal("999", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "v")).Value);
@@ -162,7 +162,7 @@ public sealed class ValidationExpressionTests
         output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var s = SpreadsheetPrintTests.S;
         var binding = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation")).Element(s + "formula1")?.Value;
         var definition = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
-        Assert.Equal(definition.Attribute("name")?.Value, binding);
+        Assert.Equal(definition.Attribute("name")?.Value, ValidationTestFormula.Name(binding ?? ""));
         Assert.Contains("SUMPRODUCT", definition.Value, StringComparison.Ordinal);
         Assert.Equal("1+2", Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "f")).Value);
     }
@@ -232,7 +232,7 @@ public sealed class ValidationExpressionIntentTests(ValidationExpressionIntentFi
                 }
                 Replace("xl/workbook.xml", book); Replace("xl/worksheets/sheet1.xml", sheet);
                 XElement Bound(string range, string operand) => sheet.Descendants(s + "dataValidation").Single(n => (string?)n.Attribute("sqref") == range).Element(s + operand) ?? throw new InvalidDataException();
-                XElement Helper(string range, string operand) => book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == Bound(range, operand).Value);
+                XElement Helper(string range, string operand) => book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == ValidationTestFormula.Name(Bound(range, operand).Value));
                 void Replace(string part, XDocument xml) { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); xml.Save(stream); }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expected, "validation-expressions"));

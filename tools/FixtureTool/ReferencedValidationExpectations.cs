@@ -40,10 +40,11 @@ public static class ReferencedValidationExpectations
                 foreach (var rule in rules)
                 {
                     if (!comparison) { Require((string?)rule.Attribute("type") == "list", "A live-list rule changed validation type."); }
-                    var formula = rule.Elements(s + "formula1").ToArray(); Require(formula.Length == 1, "Live-list source formula differs.");
-                    if (formula.Length != 1) { continue; }
+                    var formula = rule.Elements(s + "formula1").ToArray(); Require(formula.Length <= 1, "Live-list source formula differs.");
+                    if (formula.Length > 1) { continue; }
                     var addresses = ((string?)rule.Attribute("sqref") ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
                     Require(addresses.Length != 0, "A live-list rule lacks target cells.");
+                    if (addresses.Length == 0 || !Address(addresses[0].Split(':')[0], out var originRow, out var originColumn)) { continue; }
                     foreach (var address in addresses)
                     {
                         var endpoints = address.Split(':');
@@ -60,9 +61,16 @@ public static class ReferencedValidationExpectations
                                 if (matches.Length != 1) { Require(false, "An unexpected cell acquired list validation."); continue; }
                                 var spec = matches[0]; covered.Add((sheetName, cell));
                                 var custom = comparison && spec.GetProperty("type").GetString() == "custom";
-                                Require(Boolean(rule, "allowBlank", false) == (!custom && spec.GetProperty("allowBlank").GetBoolean()), "Live-list native empty-cell policy differs.");
+                                var typed = comparison && spec.GetProperty("type").GetString() is not ("none" or "list" or "custom");
+                                var nativeBlank = Boolean(rule, "allowBlank", false);
+                                Require(typed ? !nativeBlank || spec.GetProperty("allowBlank").GetBoolean() : nativeBlank == (!custom && spec.GetProperty("allowBlank").GetBoolean()), "Live-list native empty-cell policy differs.");
                                 if (!comparison) { Require(!Boolean(rule, "showDropDown", false) == spec.GetProperty("showList").GetBoolean(), "Live-list dropdown suppression differs."); }
                                 Message(rule, spec.GetProperty("help"), false); Message(rule, spec.GetProperty("error"), true);
+                                if (comparison && spec.GetProperty("type").GetString() == "none")
+                                { Require((string?)rule.Attribute("type") == "none" && formula.Length == 0 && !rule.Elements(s + "formula2").Any(), "An unconstrained validation acquired criteria."); continue; }
+                                Require(formula.Length == 1, "Live-list source formula differs."); if (formula.Length != 1) { continue; }
+                                NameValue? blankFirst = null; NameValue? blankSecond = null;
+                                var namedOperand = false;
                                 if (comparison)
                                 {
                                     Require((string?)rule.Attribute("type") == spec.GetProperty("type").GetString(), "Comparison validation type differs.");
@@ -73,18 +81,25 @@ public static class ReferencedValidationExpectations
                                     if (spec.TryGetProperty("second", out var upper))
                                     { Require(second.Length == 1, "A comparison upper bound differs."); if (second.Length == 1) { Operand(second[0], upper); } }
                                     else { Require(second.Length == 0, "A comparison acquired an upper bound."); }
+                                    if (typed) { Require(nativeBlank ? !namedOperand : BlankAccepted(spec.GetProperty("operator").GetString() ?? "between", blankFirst, blankSecond) == spec.GetProperty("allowBlank").GetBoolean(), "Native empty-cell acceptance differs or named criteria can be bypassed."); }
                                 }
                                 else { Operand(formula[0], spec); }
 
                                 void Operand(XElement node, JsonElement wanted)
                                 {
-                                    if (wanted.TryGetProperty("literal", out var literal))
-                                    {
-                                        Require(NumericLiterals.Canonical(node.Value, true) is { } actual && actual == NumericLiterals.Canonical(literal.GetString() ?? "", true), "A comparison literal differs."); return;
-                                    }
                                     var dependencies = new HashSet<XElement>(); var missing = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                                    var value = Evaluate(ContentExpectations.DecodeXstring(node.Value), sheetName, sheetName, row, column, false, [], dependencies, missing);
-                                    if (wanted.TryGetProperty("predicate", out var predicate))
+                                    var value = Evaluate(ContentExpectations.DecodeXstring(node.Value), sheetName, sheetName, row, column, new(originRow, originColumn), false, [], dependencies, missing);
+                                    namedOperand |= dependencies.Count != 0 || missing.Count != 0;
+                                    if (typed)
+                                    {
+                                        var bound = SplitBound(value, new(sheetName, row, column, row, column)); value = bound.Body;
+                                        if (node.Name.LocalName == "formula1") { blankFirst = bound.Blank; } else { blankSecond = bound.Blank; }
+                                    }
+                                    if (wanted.TryGetProperty("literal", out var literal))
+                                    { Require(LiteralMatches(value, literal.GetString() ?? ""), "A comparison literal differs."); return; }
+                                    if (wanted.TryGetProperty("blankOnly", out var blankOnly) && blankOnly.GetBoolean())
+                                    { Require(BlankOnlyMatches(value, new(sheetName, row, column, row, column)), "An empty-only constraint lost its current-cell binding."); }
+                                    else if (wanted.TryGetProperty("predicate", out var predicate))
                                     {
                                         Require(PredicateMatches(value, predicate, spec.GetProperty("allowBlank").GetBoolean(), new(sheetName, row, column, row, column)), sheetName + "!" + cell + ": validation predicate logical/error/blank policy or live expression differs.");
                                     }
@@ -124,10 +139,11 @@ public static class ReferencedValidationExpectations
         errors.AddRange(RelativeNameExpectations.Check(path, intent, auxiliary));
         return errors;
 
-        NameValue Evaluate(string formula, string caller, string lookup, int row, int column, bool inDefinition, HashSet<XElement> active, HashSet<XElement> dependencies, HashSet<string> missing)
+        NameValue Evaluate(string formula, string caller, string lookup, int row, int column, NameCell origin, bool inDefinition,
+            HashSet<XElement> active, HashSet<XElement> dependencies, HashSet<string> missing)
         {
             if (active.Count > 64) { Require(false, "Live-list name indirection exceeds the reader bound."); return NameValue.Failure("#NAME?"); }
-            return new NamedReferenceFormula(formula, caller, row, column, inDefinition, (identifier, qualifier) =>
+            var reader = new NamedReferenceFormula(formula, caller, row, column, inDefinition, origin, (identifier, qualifier) =>
             {
                 var id = SheetIndex(qualifier ?? lookup); var local = Select(identifier, id >= 0 ? id : -1);
                 var found = local.Length == 0 && qualifier is null ? Select(identifier, null) : local;
@@ -141,10 +157,12 @@ public static class ReferencedValidationExpectations
                     // Definition scope governs identifier lookup; caller coordinates and
                     // unqualified reference areas remain those of the validated cell.
                     var scope = Scope(definition); var lexical = scope is { } index && index >= 0 ? Name(sheets[index]) : Name(sheets[0]);
-                    return Evaluate(ContentExpectations.DecodeXstring(definition.Value), caller, lexical, row, column, true, active, dependencies, missing);
+                    return Evaluate(ContentExpectations.DecodeXstring(definition.Value), caller, lexical, row, column, origin, true, active, dependencies, missing);
                 }
                 finally { active.Remove(definition); }
-            }, errors).Read();
+            }, errors);
+            var result = reader.Read();
+            return result;
         }
         bool IsOriginal(XElement name) => originals.Any(n => string.Equals(n.GetProperty("name").GetString(), Name(name), StringComparison.OrdinalIgnoreCase)
             && ((n.TryGetProperty("scopeSheet", out var scope) ? SheetIndex(scope.GetString() ?? "") : (int?)null) == Scope(name)
@@ -196,6 +214,47 @@ public static class ReferencedValidationExpectations
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }
     }
 
+    internal static (NameValue Body, NameValue Blank) SplitBound(NameValue value, NameArea self)
+    {
+        NameArea area; NameValue bound; NameValue failure;
+        if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } blank }] } }, var yes, var no] })
+        { area = blank; failure = yes; bound = no; }
+        else if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "NOT", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } nonblank }] } }] } }, var nonblankBound, var blankFailure] })
+        { area = nonblank; bound = nonblankBound; failure = blankFailure; }
+        else { return (value, value); }
+        return string.Equals(area.Sheet, self.Sheet, StringComparison.OrdinalIgnoreCase) && area.Top == self.Top && area.Bottom == self.Bottom && area.Left == self.Left && area.Right == self.Right
+            ? (bound, failure) : (value, value);
+    }
+
+    internal static bool? BlankAccepted(string op, NameValue? first, NameValue? second)
+    {
+        if (Error(first) || (op is "between" or "notBetween") && Error(second)) { return false; }
+        if (Number(first) is not { } a) { return null; }
+        if (op is "between" or "notBetween")
+        { return Number(second) is { } b ? op == "between" ? a <= 0 && 0 <= b : !(a <= 0 && 0 <= b) : null; }
+        return op switch { "equal" => 0 == a, "notEqual" => 0 != a, "lessThan" => 0 < a, "lessThanOrEqual" => 0 <= a, "greaterThan" => 0 > a, "greaterThanOrEqual" => 0 >= a, _ => null };
+
+        static bool Error(NameValue? value) => value is { Error: not null } or { Computation: { Operator: "NA", Arguments.Count: 0 } };
+        static double? Number(NameValue? value) => value?.Number is { } integer ? integer
+            : value?.Computation is { Operator: "number", Literal: { } literal } && double.TryParse(literal, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) ? number : null;
+    }
+
+    internal static bool BlankOnlyMatches(NameValue value, NameArea self)
+    {
+        NameArea area;
+        if (value.Computation is { Operator: "NOT", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } negative }] } }] }) { area = negative; }
+        else if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } conditional }] } }, { Boolean: false }, { Boolean: true }] }) { area = conditional; }
+        else { return false; }
+        return string.Equals(area.Sheet, self.Sheet, StringComparison.OrdinalIgnoreCase) && area.Top == self.Top && area.Bottom == self.Bottom && area.Left == self.Left && area.Right == self.Right;
+    }
+
+    internal static bool LiteralMatches(NameValue value, string expected)
+    {
+        var actual = value.Number is { } integer ? NumericLiterals.Canonical(integer.ToString(CultureInfo.InvariantCulture), true)
+            : value.Computation is { Operator: "number" } literal ? literal.Literal : null;
+        return actual is not null && actual == NumericLiterals.Canonical(expected, true);
+    }
+
     private static NameValue? Predicate(NameValue value)
     {
         // A predicate must reject evaluation errors and convert a scalar to truth.
@@ -239,9 +298,7 @@ public static class ReferencedValidationExpectations
         if (expected.TryGetProperty("number", out var number))
         {
             var raw = number.ValueKind == JsonValueKind.String ? number.GetString() : number.GetRawText();
-            var actual = value.Number is { } integer ? NumericLiterals.Canonical(integer.ToString(CultureInfo.InvariantCulture), true)
-                : value.Computation is { Operator: "number" } literal ? literal.Literal : null;
-            return actual is not null && actual == NumericLiterals.Canonical(raw ?? "", true);
+            return LiteralMatches(value, raw ?? "");
         }
         if (expected.TryGetProperty("text", out var text)) { return value.Computation is { Operator: "text" } literal && literal.Literal == text.GetString(); }
         if (expected.TryGetProperty("boolean", out var logical)) { return value.Boolean == logical.GetBoolean(); }

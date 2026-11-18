@@ -84,7 +84,7 @@ public static class RelativeNameExpectations
             if (!active.Add(definition)) { return NameValue.Failure("#NAME?"); }
             try
             {
-                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(definition.Value), caller, row, column, true, (identifier, qualifier) =>
+                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(definition.Value), caller, row, column, true, new(1, 1), (identifier, qualifier) =>
                 {
                     var id = Array.FindIndex(sheets, n => string.Equals(Name(n), qualifier ?? caller, StringComparison.OrdinalIgnoreCase));
                     var local = Select(identifier, id >= 0 ? id : null); var found = local.Length == 0 ? Select(identifier, null) : local;

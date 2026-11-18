@@ -20,7 +20,7 @@ public sealed class TemporalValidationTests
             var s = SpreadsheetPrintTests.S; var sheet = SpreadsheetPrintTests.Sheet(zip);
             var rule = Assert.Single(sheet.Descendants(s + "dataValidation"));
             Assert.Equal(kind, (string?)rule.Attribute("type")); Assert.Equal("between", (string?)rule.Attribute("operator"));
-            Assert.Equal(lower, rule.Element(s + "formula1")?.Value); Assert.Equal(upper, rule.Element(s + "formula2")?.Value);
+            Assert.Equal(lower, ValidationTestFormula.Body(rule.Element(s + "formula1")?.Value ?? "")); Assert.Equal(upper, ValidationTestFormula.Body(rule.Element(s + "formula2")?.Value ?? ""));
             Assert.Equal("999999", Assert.Single(sheet.Descendants(s + "v")).Value);
         });
     }
@@ -35,7 +35,7 @@ public sealed class TemporalValidationTests
         {
             var s = SpreadsheetPrintTests.S; var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
             Assert.Equal("time", (string?)rule.Attribute("type")); Assert.Equal("lessThan", (string?)rule.Attribute("operator"));
-            Assert.Equal("1", rule.Element(s + "formula1")?.Value);
+            Assert.Equal("1", ValidationTestFormula.Body(rule.Element(s + "formula1")?.Value ?? ""));
         });
     }
 

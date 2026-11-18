@@ -57,7 +57,7 @@ public static class ValidationExpectations
                 {
                     var overlap = wanted.Area.Intersection(found.Area);
                     if (overlap == 0) { continue; }
-                    covered += overlap; CheckRule(found.Rule, wanted.Rule, sheetIndex);
+                    covered += overlap; CheckRule(found.Rule, wanted.Rule, sheetIndex, found.Area);
                 }
                 Require(covered == wanted.Area.Size, "Validation coverage differs.");
             }
@@ -71,11 +71,14 @@ public static class ValidationExpectations
         listSources?.Complete();
         return errors;
 
-        void CheckRule(XElement node, JsonElement wanted, int sheetIndex)
+        void CheckRule(XElement node, JsonElement wanted, int sheetIndex, Rectangle area)
         {
             var type = (string?)node.Attribute("type") ?? "none";
             var expectedType = wanted.GetProperty("type").GetString();
-            Require(type == expectedType, "Validation type differs.");
+            var blankOnly = expectedType == "none" && !wanted.GetProperty("allowEmpty").GetBoolean();
+            var typed = expectedType is not ("none" or "list" or "custom");
+            var blankValues = new Dictionary<(NameCell Cell, string Operand), NameValue>();
+            Require(type == (blankOnly ? "custom" : expectedType), "Validation type differs.");
             if (expectedType is not ("none" or "list" or "custom"))
             {
                 Require(((string?)node.Attribute("operator") ?? "between") == wanted.GetProperty("operator").GetString(), "Validation operator differs.");
@@ -85,7 +88,26 @@ public static class ValidationExpectations
                 if (listSources is null) { throw new InvalidDataException("Literal-list intent requires the complete validationData profile."); }
                 listSources.CheckList(node, wanted, sheetIndex);
             }
+            else if (blankOnly)
+            {
+                var formulas = node.Elements(s + "formula1").ToArray(); Require(formulas.Length == 1 && !node.Elements(s + "formula2").Any(), "Blank-only validation operands differ.");
+                if (formulas.Length == 1)
+                {
+                    foreach (var point in Corners())
+                    { Require(ReferencedValidationExpectations.BlankOnlyMatches(Parse(formulas[0], point), Self(point)), "Blank-only validation binding differs."); }
+                }
+            }
             else { Operand("formula1", "first"); Operand("formula2", "second"); }
+            if (typed)
+            {
+                foreach (var point in Corners())
+                {
+                    NameValue? first = blankValues.TryGetValue((point, "formula1"), out var lower) ? lower : null;
+                    NameValue? second = blankValues.TryGetValue((point, "formula2"), out var upper) ? upper : null;
+                    Require(BooleanBlank() || ReferencedValidationExpectations.BlankAccepted(wanted.GetProperty("operator").GetString() ?? "between", first, second)
+                        == wanted.GetProperty("allowEmpty").GetBoolean(), "Validation empty-cell acceptance differs.");
+                }
+            }
             Flag("allowBlank", "allowEmpty"); Flag("showInputMessage", "showInput"); Flag("showErrorMessage", "showError");
             Require(((string?)node.Attribute("errorStyle") ?? "stop") == wanted.GetProperty("errorStyle").GetString(), "Validation error action differs.");
             foreach (var name in new[] { "promptTitle", "prompt", "errorTitle", "error" })
@@ -96,13 +118,33 @@ public static class ValidationExpectations
             {
                 var value = (string?)node.Attribute(name) ?? "false";
                 Require(value is "true" or "false" or "1" or "0", "A validation flag is invalid.");
-                Require((value is "true" or "1") == wanted.GetProperty(property).GetBoolean(), "Validation " + name + " differs.");
+                var expected = wanted.GetProperty(property).GetBoolean();
+                if (name == "allowBlank" && typed)
+                { Require(value is "false" or "0" || expected, "Validation blank bypass differs."); return; }
+                Require((value is "true" or "1") == expected, "Validation " + name + " differs.");
             }
             void Operand(string name, string property)
             {
                 var values = node.Elements(s + name).ToArray();
                 if (!wanted.TryGetProperty(property, out var value)) { Require(values.Length == 0, "Unexpected validation operand."); return; }
-                Require(values.Length == 1 && NumericLiterals.Canonical(values[0].Value, true) is { } number && number == NumericLiterals.Canonical(value.GetString() ?? "", true), "Validation literal operand differs.");
+                Require(values.Length == 1, "Validation literal operand differs."); if (values.Length != 1) { return; }
+                foreach (var point in Corners())
+                {
+                    var parsed = Parse(values[0], point);
+                    var bound = typed ? ReferencedValidationExpectations.SplitBound(parsed, Self(point)) : (Body: parsed, Blank: parsed);
+                    blankValues.Add((point, name), bound.Blank);
+                    Require(ReferencedValidationExpectations.LiteralMatches(bound.Body, value.GetString() ?? ""), "Validation literal operand or blank policy differs.");
+                }
+            }
+            IEnumerable<NameCell> Corners() => new[] { new NameCell(area.Top, area.Left), new(area.Bottom, area.Right) }.Distinct();
+            bool BooleanBlank() => (string?)node.Attribute("allowBlank") is "1" or "true";
+            NameArea Self(NameCell point) => new((string?)sheets[sheetIndex].Attribute("name") ?? "", point.Row, point.Column, point.Row, point.Column);
+            NameValue Parse(XElement formula, NameCell point)
+            {
+                var first = ((string?)node.Attribute("sqref") ?? "").Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries).FirstOrDefault() ?? "";
+                if (!Rectangle.TryParse(first, out var anchor)) { return NameValue.Failure("#REF!"); }
+                return new NamedReferenceFormula(ContentExpectations.DecodeXstring(formula.Value), Self(point).Sheet, point.Row, point.Column, false,
+                    new(anchor.Top, anchor.Left), static (_, _) => NameValue.Failure("#NAME?"), errors).Read();
             }
         }
         void Require(bool condition, string message) { if (!condition) { errors.Add(message); } }

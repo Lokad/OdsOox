@@ -479,6 +479,11 @@ No existing value or cache is replaced. Array and early-calendar restrictions st
 Caller-sheet references in defined names use native `!` markers; local validation aliases retain
 explicit name scope. Pinned Calc cannot evaluate some caller-sheet names that Excel accepts.
 
+Typed rules encode blank acceptance or rejection explicitly while retaining their native types;
+a blank-only constraint uses a native custom rule. Pinned Calc rejects some permitted blanks under
+this encoding. In Excel, named lists containing blank cells can bypass nonblank membership checks;
+that consumer limitation remains unresolved.
+
 Sorted dropdown presentation needs diagnosed unsorted fallback. Other unsupported conditions omit
 the rule with warnings at bound records; rich messages/macros require diagnosed loss. Limits are
 32 UTF-16 units for titles, 255 for prompts/numeric operands and 224 for errors; no truncation.

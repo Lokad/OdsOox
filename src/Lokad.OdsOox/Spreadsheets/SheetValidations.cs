@@ -41,11 +41,19 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             context.CancellationToken.ThrowIfCancellationRequested();
             var rule = range.Rule;
             if (rule.Condition is not { } condition) { continue; }
+            var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
+            var type = blankOnly ? "custom" : condition.Type;
+            var typed = type is not ("none" or "list" or "custom");
+            var namedBound = condition.First is ReferencedValidationOperand || condition.Second is ReferencedValidationOperand;
+            var explicitBlank = typed && (!rule.AllowEmpty || namedBound);
+            var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
+            { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
+            var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
             await writer.WriteStartElementAsync(null, "dataValidation", Main).ConfigureAwait(false);
-            await Attribute("type", condition.Type).ConfigureAwait(false);
+            await Attribute("type", type).ConfigureAwait(false);
             if (condition.Type is not ("none" or "list" or "custom")) { await Attribute("operator", condition.Operator).ConfigureAwait(false); }
             if (condition.Type == "list") { await Attribute("showDropDown", rule.ShowList ? "0" : "1").ConfigureAwait(false); }
-            await Attribute("allowBlank", rule.AllowEmpty && condition.Type != "custom" ? "1" : "0").ConfigureAwait(false);
+            await Attribute("allowBlank", rule.AllowEmpty && !explicitBlank && type != "custom" ? "1" : "0").ConfigureAwait(false);
             await Attribute("showInputMessage", rule.Help?.Display == true ? "1" : "0").ConfigureAwait(false);
             await Attribute("showErrorMessage", rule.Error?.Display == true ? "1" : "0").ConfigureAwait(false);
             if (rule.Help is { } help)
@@ -56,20 +64,26 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
                 await Attribute("errorTitle", error.Title).ConfigureAwait(false);
                 await Attribute("error", error.Text).ConfigureAwait(false);
             }
-            var address = XlsxWriter.Address(range.FirstColumn, range.FirstRow);
+            var address = cell;
             if (range.FirstColumn != range.LastColumn || range.FirstRow != range.LastRow)
             { address += ":" + XlsxWriter.Address(range.LastColumn, range.LastRow); }
             await Attribute("sqref", address).ConfigureAwait(false);
-            if (condition.First is { } first)
+            var formula = condition.First is { } first ? definitions.OperandFormula(first) : blankOnly ? "NOT(ISBLANK(" + cell + "))" : null;
+            if (formula is not null)
             {
                 await writer.WriteStartElementAsync(null, "formula1", Main).ConfigureAwait(false);
-                await XlsxWriter.WriteTextAsync(writer, definitions.OperandFormula(first)).ConfigureAwait(false);
+                // Disable native blank bypass; encode acceptance through bounds that
+                // accept the blank's numeric/length zero, or reject it with an error.
+                if (explicitBlank) { formula = "IF(ISBLANK(" + cell + ")," + blankBound + "," + formula + ")"; }
+                await XlsxWriter.WriteTextAsync(writer, formula).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             if (condition.Second is { } second)
             {
                 await writer.WriteStartElementAsync(null, "formula2", Main).ConfigureAwait(false);
-                await XlsxWriter.WriteTextAsync(writer, definitions.OperandFormula(second)).ConfigureAwait(false);
+                var upper = definitions.OperandFormula(second);
+                if (explicitBlank && rule.AllowEmpty) { upper = "IF(ISBLANK(" + cell + ")," + blankBound + "," + upper + ")"; }
+                await XlsxWriter.WriteTextAsync(writer, upper).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
             await writer.WriteEndElementAsync().ConfigureAwait(false);

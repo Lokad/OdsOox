@@ -16,7 +16,7 @@ public sealed class ValidationOperandTests
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var s = SpreadsheetPrintTests.S; var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
-            Assert.Equal(kind, (string?)rule.Attribute("type")); var operand = rule.Element(s + "formula1")?.Value;
+            Assert.Equal(kind, (string?)rule.Attribute("type")); var operand = ValidationTestFormula.Name(rule.Element(s + "formula1")?.Value ?? "");
             Assert.False(string.IsNullOrEmpty(operand)); Assert.Equal(operand, (string?)Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName")).Attribute("name"));
         });
     }
@@ -34,8 +34,8 @@ public sealed class ValidationOperandTests
             Assert.Equal(["decimal", "list"], rules.Select(n => (string?)n.Attribute("type")));
             var sources = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").ToDictionary(n => (string?)n.Attribute("name") ?? "");
             Assert.Equal(2, sources.Count);
-            Assert.Equal("!$B$2", sources[rules[0].Element(s + "formula1")?.Value ?? ""].Value);
-            Assert.Equal("!$C$2:$C$3", sources[rules[1].Element(s + "formula1")?.Value ?? ""].Value);
+            Assert.Equal("!$B$2", sources[ValidationTestFormula.Name(rules[0].Element(s + "formula1")?.Value ?? "")].Value);
+            Assert.Equal("!$C$2:$C$3", sources[ValidationTestFormula.Name(rules[1].Element(s + "formula1")?.Value ?? "")].Value);
         });
     }
 
@@ -218,7 +218,7 @@ public sealed class ValidationOperandIntentTests(ValidationOperandIntentFixture 
                     case "snapshot": pair.Element(s + "formula1")?.SetValue("10"); break;
                     case "second-snapshot": pair.Element(s + "formula2")?.SetValue("20"); break;
                     case "caller-offset":
-                        var operand = Rule("H16:H17").Element(s + "formula1")?.Value;
+                        var operand = ValidationTestFormula.Name(Rule("H16:H17").Element(s + "formula1")?.Value ?? "");
                         book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == operand).Value = "$B$2"; break;
                     case "name-scope": Rule("H23").Element(s + "formula1")?.SetValue("Shadow"); break;
                     case "literal": Rule("H10").Element(s + "formula1")?.SetValue("1"); break;

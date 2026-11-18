@@ -25,7 +25,7 @@ public sealed class SpreadsheetValidationTests
         {
             var validation = Single(zip);
             Assert.Equal(native, (string?)validation.Attribute("type")); Assert.Equal("between", (string?)validation.Attribute("operator"));
-            Assert.Equal("-.5", validation.Element(S + "formula1")?.Value); Assert.Equal("+12.50", validation.Element(S + "formula2")?.Value);
+            Assert.Equal("-.5", ValidationTestFormula.Body(validation.Element(S + "formula1")?.Value ?? "")); Assert.Equal("+12.50", ValidationTestFormula.Body(validation.Element(S + "formula2")?.Value ?? ""));
             Assert.Equal("99", SpreadsheetPrintTests.Sheet(zip).Descendants(S + "v").Single().Value);
             Assert.Equal("1", (string?)validation.Attribute("allowBlank")); Assert.Equal("0", (string?)validation.Attribute("showErrorMessage"));
         });
@@ -44,7 +44,7 @@ public sealed class SpreadsheetValidationTests
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var validation = Single(zip); Assert.Equal("textLength", (string?)validation.Attribute("type"));
-            Assert.Equal(native, (string?)validation.Attribute("operator")); Assert.Equal("8", validation.Element(S + "formula1")?.Value);
+            Assert.Equal(native, (string?)validation.Attribute("operator")); Assert.Equal("8", ValidationTestFormula.Body(validation.Element(S + "formula1")?.Value ?? ""));
             Assert.Equal("0", (string?)validation.Attribute("allowBlank")); Assert.Empty(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c"));
         });
     }
@@ -66,7 +66,7 @@ public sealed class SpreadsheetValidationTests
     {
         var rule = Rule("calc:cell-content-is-whole-number() and cell-content() > 0",
             "xmlns:calc=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\" table:base-cell-address=\"$Entry.$D$4\"", "");
-        using var input = Source(rule, Row(Cell)); await SpreadsheetCommentTests.Check(input, zip => Assert.Equal("0", Single(zip).Element(S + "formula1")?.Value));
+        using var input = Source(rule, Row(Cell)); await SpreadsheetCommentTests.Check(input, zip => Assert.Equal("0", ValidationTestFormula.Body(Single(zip).Element(S + "formula1")?.Value ?? "")));
     }
 
     [Theory]

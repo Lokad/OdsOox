@@ -1,0 +1,1405 @@
+{
+  "license": "MIT; original project-authored validation blank-policy controls.",
+  "spreadsheets": {
+    "entry-content": {
+      "sheet": "Entry",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "999"
+        },
+        "A2": {
+          "type": "number",
+          "value": "999"
+        },
+        "A3": {
+          "type": "number",
+          "value": "999"
+        },
+        "A4": {
+          "type": "number",
+          "value": "999"
+        },
+        "A5": {
+          "type": "number",
+          "value": "999"
+        },
+        "A6": {
+          "type": "number",
+          "value": "999"
+        },
+        "A7": {
+          "type": "number",
+          "value": "999"
+        },
+        "A8": {
+          "type": "number",
+          "value": "999"
+        },
+        "A9": {
+          "type": "number",
+          "value": "999"
+        },
+        "A10": {
+          "type": "number",
+          "value": "999"
+        },
+        "A11": {
+          "type": "number",
+          "value": "999"
+        },
+        "A12": {
+          "type": "number",
+          "value": "999"
+        },
+        "A13": {
+          "type": "number",
+          "value": "999"
+        },
+        "A14": {
+          "type": "number",
+          "value": "999"
+        },
+        "A15": {
+          "type": "number",
+          "value": "999"
+        },
+        "A16": {
+          "type": "number",
+          "value": "999"
+        },
+        "A17": {
+          "type": "number",
+          "value": "999"
+        },
+        "A18": {
+          "type": "number",
+          "value": "999"
+        },
+        "A19": {
+          "type": "number",
+          "value": "999"
+        },
+        "A20": {
+          "type": "number",
+          "value": "999"
+        },
+        "A21": {
+          "type": "number",
+          "value": "999"
+        },
+        "A22": {
+          "type": "number",
+          "value": "999"
+        },
+        "A23": {
+          "type": "number",
+          "value": "999"
+        },
+        "A24": {
+          "type": "number",
+          "value": "999"
+        },
+        "A25": {
+          "type": "number",
+          "value": "999"
+        },
+        "A26": {
+          "type": "number",
+          "value": "999"
+        },
+        "A27": {
+          "type": "number",
+          "value": "999"
+        },
+        "A28": {
+          "type": "number",
+          "value": "999"
+        },
+        "A29": {
+          "type": "number",
+          "value": "999"
+        },
+        "A30": {
+          "type": "number",
+          "value": "999"
+        },
+        "A31": {
+          "type": "number",
+          "value": "999"
+        },
+        "A32": {
+          "type": "number",
+          "value": "999"
+        },
+        "A33": {
+          "type": "number",
+          "value": "999"
+        },
+        "B33": {
+          "type": "number",
+          "value": "999"
+        },
+        "C33": {
+          "type": "number",
+          "value": "999"
+        },
+        "A34": {
+          "type": "number",
+          "value": "999"
+        },
+        "B34": {
+          "type": "number",
+          "value": "999"
+        },
+        "C34": {
+          "type": "number",
+          "value": "999"
+        },
+        "A35": {
+          "type": "number",
+          "value": "999"
+        },
+        "A36": {
+          "type": "number",
+          "value": "999"
+        },
+        "A38": {
+          "type": "number",
+          "value": "999"
+        },
+        "B38": {
+          "type": "number",
+          "value": "999"
+        },
+        "C38": {
+          "type": "number",
+          "value": "999"
+        },
+        "A39": {
+          "type": "number",
+          "value": "999"
+        },
+        "B39": {
+          "type": "number",
+          "value": "999"
+        },
+        "C39": {
+          "type": "number",
+          "value": "999"
+        },
+        "A40": {
+          "type": "number",
+          "value": "999"
+        },
+        "A41": {
+          "type": "number",
+          "value": "999"
+        },
+        "A42": {
+          "type": "number",
+          "value": "999"
+        },
+        "A43": {
+          "type": "number",
+          "value": "999"
+        },
+        "A44": {
+          "type": "number",
+          "value": "999"
+        },
+        "A45": {
+          "type": "number",
+          "value": "999"
+        },
+        "A46": {
+          "type": "number",
+          "value": "999"
+        },
+        "A47": {
+          "type": "number",
+          "value": "999"
+        },
+        "A48": {
+          "type": "number",
+          "value": "999"
+        },
+        "A49": {
+          "type": "number",
+          "value": "999"
+        },
+        "B1": {
+          "type": "number",
+          "value": "100"
+        },
+        "B2": {
+          "type": "number",
+          "value": "10"
+        },
+        "B4": {
+          "type": "string",
+          "value": "yes"
+        },
+        "E33": {
+          "type": "number",
+          "value": "38"
+        },
+        "F33": {
+          "type": "number",
+          "value": "39"
+        },
+        "G33": {
+          "type": "number",
+          "value": "40"
+        },
+        "E34": {
+          "type": "number",
+          "value": "39"
+        },
+        "F34": {
+          "type": "number",
+          "value": "40"
+        },
+        "G34": {
+          "type": "number",
+          "value": "41"
+        },
+        "E35": {
+          "type": "number",
+          "value": "40"
+        },
+        "F35": {
+          "type": "number",
+          "value": "41"
+        },
+        "G35": {
+          "type": "number",
+          "value": "42"
+        }
+      }
+    },
+    "other-content": {
+      "sheet": "Other \"O'Brien\"",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "999"
+        },
+        "A33": {
+          "type": "number",
+          "value": "999"
+        },
+        "A34": {
+          "type": "number",
+          "value": "999"
+        },
+        "B2": {
+          "type": "number",
+          "value": "20"
+        },
+        "B4": {
+          "type": "string",
+          "value": "other"
+        },
+        "E33": {
+          "type": "number",
+          "value": "48"
+        },
+        "E34": {
+          "type": "number",
+          "value": "49"
+        },
+        "E35": {
+          "type": "number",
+          "value": "50"
+        }
+      }
+    },
+    "policies": {
+      "date1904": false,
+      "namedReferences": {
+        "calculateOnLoad": false,
+        "sheets": [
+          {
+            "name": "Entry"
+          },
+          {
+            "name": "Other \"O'Brien\""
+          }
+        ],
+        "names": [
+          {
+            "name": "Limit",
+            "scopeSheet": "Entry",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "targetSheet": "Entry",
+            "firstRow": {
+              "fixed": 2
+            },
+            "lastRow": {
+              "fixed": 2
+            },
+            "firstColumn": {
+              "fixed": 2
+            },
+            "lastColumn": {
+              "fixed": 2
+            }
+          },
+          {
+            "name": "Limit",
+            "scopeSheet": "Other \"O'Brien\"",
+            "kind": "reference",
+            "sheetMode": "fixed",
+            "targetSheet": "Other \"O'Brien\"",
+            "firstRow": {
+              "fixed": 2
+            },
+            "lastRow": {
+              "fixed": 2
+            },
+            "firstColumn": {
+              "fixed": 2
+            },
+            "lastColumn": {
+              "fixed": 2
+            }
+          }
+        ],
+        "cases": [
+          "A1",
+          "A34"
+        ]
+      },
+      "liveBounds": [
+        {
+          "sheet": "Entry",
+          "address": "A1",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A2",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A3",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A4",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A5",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A6",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A7",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A8",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A9",
+          "type": "date",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "100"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A10",
+          "type": "date",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "100"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A11",
+          "type": "date",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                1,
+                2,
+                1,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A12",
+          "type": "date",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                1,
+                2,
+                1,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A13",
+          "type": "time",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "1"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A14",
+          "type": "time",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "1"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A15",
+          "type": "time",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A16",
+          "type": "time",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A17",
+          "type": "textLength",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "5"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A18",
+          "type": "textLength",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "5"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A19",
+          "type": "textLength",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A20",
+          "type": "textLength",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A21",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "expression": {
+              "operator": "SUM",
+              "arguments": [
+                {
+                  "area": {
+                    "sheet": "Entry",
+                    "bounds": [
+                      2,
+                      2,
+                      2,
+                      2
+                    ]
+                  }
+                },
+                {
+                  "number": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A22",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "expression": {
+              "operator": "SUM",
+              "arguments": [
+                {
+                  "area": {
+                    "sheet": "Entry",
+                    "bounds": [
+                      2,
+                      2,
+                      2,
+                      2
+                    ]
+                  }
+                },
+                {
+                  "number": 1
+                }
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A23",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "equal",
+          "first": {
+            "literal": "0"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A24",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "notEqual",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A25",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "0"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A26",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThanOrEqual",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A27",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "greaterThan",
+          "first": {
+            "literal": "0"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A28",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "greaterThanOrEqual",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A29",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "between",
+          "first": {
+            "literal": "0"
+          },
+          "second": {
+            "literal": "20"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A30",
+          "type": "decimal",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "notBetween",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          },
+          "second": {
+            "literal": "20"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A31",
+          "type": "custom",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "blankOnly": true
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A32",
+          "type": "none",
+          "allowBlank": true,
+          "help": null,
+          "error": null
+        },
+        {
+          "sheet": "Entry",
+          "address": "A33",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                33,
+                5,
+                33,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "B33",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                33,
+                6,
+                33,
+                6
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "C33",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                33,
+                7,
+                33,
+                7
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A34",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                34,
+                5,
+                34,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "B34",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                34,
+                6,
+                34,
+                6
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "C34",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                34,
+                7,
+                34,
+                7
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A35",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "expression": {
+              "area": {
+                "sheet": "Entry",
+                "bounds": [
+                  2,
+                  2,
+                  2,
+                  2
+                ]
+              }
+            },
+            "dependency": {
+              "name": "Limit",
+              "scopeSheet": "Entry"
+            }
+          }
+        },
+        {
+          "sheet": "Other \"O'Brien\"",
+          "address": "A1",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "expression": {
+              "area": {
+                "sheet": "Entry",
+                "bounds": [
+                  2,
+                  2,
+                  2,
+                  2
+                ]
+              }
+            },
+            "dependency": {
+              "name": "Limit",
+              "scopeSheet": "Entry"
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A36",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "expression": {
+              "area": {
+                "sheet": "Other \"O'Brien\"",
+                "bounds": [
+                  2,
+                  2,
+                  2,
+                  2
+                ]
+              }
+            },
+            "dependency": {
+              "name": "Limit",
+              "scopeSheet": "Other \"O'Brien\""
+            }
+          }
+        },
+        {
+          "sheet": "Other \"O'Brien\"",
+          "address": "A33",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Other \"O'Brien\"",
+              "bounds": [
+                33,
+                5,
+                33,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Other \"O'Brien\"",
+          "address": "A34",
+          "type": "whole",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "area": {
+              "sheet": "Other \"O'Brien\"",
+              "bounds": [
+                34,
+                5,
+                34,
+                5
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A38",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "B38",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "C38",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A39",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "B39",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "C39",
+          "type": "whole",
+          "allowBlank": false,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "10"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A40",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "between",
+          "first": {
+            "literal": "0"
+          },
+          "second": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A41",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "notBetween",
+          "first": {
+            "literal": "0"
+          },
+          "second": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A42",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "equal",
+          "first": {
+            "literal": "0"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A43",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "notEqual",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A44",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThan",
+          "first": {
+            "literal": "0"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A45",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "lessThanOrEqual",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A46",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "greaterThan",
+          "first": {
+            "literal": "0"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A47",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "greaterThanOrEqual",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A48",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "between",
+          "first": {
+            "literal": "0"
+          },
+          "second": {
+            "literal": "20"
+          }
+        },
+        {
+          "sheet": "Entry",
+          "address": "A49",
+          "type": "decimal",
+          "allowBlank": true,
+          "help": null,
+          "error": null,
+          "operator": "notBetween",
+          "first": {
+            "area": {
+              "sheet": "Entry",
+              "bounds": [
+                2,
+                2,
+                2,
+                2
+              ]
+            }
+          },
+          "second": {
+            "literal": "20"
+          }
+        }
+      ]
+    }
+  }
+}

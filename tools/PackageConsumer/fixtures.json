@@ -1259,5 +1259,16 @@
       "other-content",
       "predicates"
     ]
+  },
+  {
+    "name": "validation-blanks",
+    "family": "ods",
+    "source": "tests/fixtures/features/validation-blanks.ods.xml",
+    "expectations": "tests/fixtures/features/validation-blanks-expectations.json",
+    "intents": [
+      "entry-content",
+      "other-content",
+      "policies"
+    ]
   }
 ]
