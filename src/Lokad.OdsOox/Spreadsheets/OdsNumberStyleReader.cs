@@ -308,6 +308,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             ("es", "MX") => "80A",
             ("it", "IT") => "410",
             ("ja", "JP") => "411",
+            ("ko", "KR") => "412",
             ("nl", "NL") => "413",
             ("pt", "BR") => "416",
             ("pt", "PT") => "816",
@@ -319,6 +320,11 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             ("nn", "NO") => "814",
             ("sv", "FI") => "81D",
             ("sv", "SE") => "41D",
+            ("zh", "CN") => "804",
+            ("zh", "HK") => "C04",
+            ("zh", "MO") => "1404",
+            ("zh", "SG") => "1004",
+            ("zh", "TW") => "404",
             _ => null
         };
         if (tag is not null) { return tag; }

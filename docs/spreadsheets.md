@@ -79,8 +79,8 @@ the stored number with a rounded display value.
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
 quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
 percentage scaling and text placeholders. Native locale tags support da-DK, de-DE, en-AU, en-CA,
-en-GB, en-US, es-ES, es-MX, fi-FI, fo-FO, fr-FR, is-IS, it-IT, ja-JP, nb-NO, nl-NL, nn-NO,
-pt-BR, pt-PT, sv-FI and sv-SE.
+en-GB, en-US, es-ES, es-MX, fi-FI, fo-FO, fr-FR, is-IS, it-IT, ja-JP, ko-KR, nb-NO, nl-NL, nn-NO,
+pt-BR, pt-PT, sv-FI, sv-SE, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW.
 Regional mappings require both language and country. A lone `en` or `US` selects en-US.
 Date names follow the tag; decimal/group separators and AM/PM captions can still follow the
 editor's regional settings. Omitted decimal precision uses native General, whose display can

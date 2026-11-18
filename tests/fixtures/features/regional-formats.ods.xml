@@ -285,6 +285,114 @@
     <style:style style:family="table-cell" style:name="sv-SE-date-cell" style:data-style-name="sv-SE-date" />
     <style:style style:family="table-cell" style:name="sv-SE-currency-cell" style:data-style-name="sv-SE-currency" />
     <style:style style:family="table-cell" style:name="sv-SE-fraction-cell" style:data-style-name="sv-SE-fraction" />
+    <number:date-style number:language="zh" number:country="CN" style:name="zh-CN-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="zh" number:country="CN" style:name="zh-CN-currency">
+      <number:currency-symbol number:language="zh" number:country="CN">￥</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="zh" number:country="CN" style:name="zh-CN-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="zh-CN-date-cell" style:data-style-name="zh-CN-date" />
+    <style:style style:family="table-cell" style:name="zh-CN-currency-cell" style:data-style-name="zh-CN-currency" />
+    <style:style style:family="table-cell" style:name="zh-CN-fraction-cell" style:data-style-name="zh-CN-fraction" />
+    <number:date-style number:language="zh" number:country="HK" style:name="zh-HK-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="zh" number:country="HK" style:name="zh-HK-currency">
+      <number:currency-symbol number:language="zh" number:country="HK">HK$</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="zh" number:country="HK" style:name="zh-HK-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="zh-HK-date-cell" style:data-style-name="zh-HK-date" />
+    <style:style style:family="table-cell" style:name="zh-HK-currency-cell" style:data-style-name="zh-HK-currency" />
+    <style:style style:family="table-cell" style:name="zh-HK-fraction-cell" style:data-style-name="zh-HK-fraction" />
+    <number:date-style number:language="zh" number:country="MO" style:name="zh-MO-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="zh" number:country="MO" style:name="zh-MO-currency">
+      <number:currency-symbol number:language="zh" number:country="MO">MOP$</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="zh" number:country="MO" style:name="zh-MO-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="zh-MO-date-cell" style:data-style-name="zh-MO-date" />
+    <style:style style:family="table-cell" style:name="zh-MO-currency-cell" style:data-style-name="zh-MO-currency" />
+    <style:style style:family="table-cell" style:name="zh-MO-fraction-cell" style:data-style-name="zh-MO-fraction" />
+    <number:date-style number:language="zh" number:country="SG" style:name="zh-SG-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="zh" number:country="SG" style:name="zh-SG-currency">
+      <number:currency-symbol number:language="zh" number:country="SG">S$</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="zh" number:country="SG" style:name="zh-SG-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="zh-SG-date-cell" style:data-style-name="zh-SG-date" />
+    <style:style style:family="table-cell" style:name="zh-SG-currency-cell" style:data-style-name="zh-SG-currency" />
+    <style:style style:family="table-cell" style:name="zh-SG-fraction-cell" style:data-style-name="zh-SG-fraction" />
+    <number:date-style number:language="zh" number:country="TW" style:name="zh-TW-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="zh" number:country="TW" style:name="zh-TW-currency">
+      <number:currency-symbol number:language="zh" number:country="TW">NT$</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="zh" number:country="TW" style:name="zh-TW-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="zh-TW-date-cell" style:data-style-name="zh-TW-date" />
+    <style:style style:family="table-cell" style:name="zh-TW-currency-cell" style:data-style-name="zh-TW-currency" />
+    <style:style style:family="table-cell" style:name="zh-TW-fraction-cell" style:data-style-name="zh-TW-fraction" />
+    <number:date-style number:language="ko" number:country="KR" style:name="ko-KR-date">
+      <number:year number:style="long" number:calendar="gregorian" />
+      <number:text> | </number:text>
+      <number:day-of-week number:style="long" number:calendar="gregorian" />
+      <number:text> / </number:text>
+      <number:month number:style="long" number:calendar="gregorian" number:textual="true" />
+    </number:date-style>
+    <number:currency-style number:language="ko" number:country="KR" style:name="ko-KR-currency">
+      <number:currency-symbol number:language="ko" number:country="KR">₩</number:currency-symbol>
+      <number:text> </number:text>
+      <number:number number:decimal-places="2" number:grouping="true" />
+    </number:currency-style>
+    <number:number-style number:language="ko" number:country="KR" style:name="ko-KR-fraction">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16" />
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="ko-KR-date-cell" style:data-style-name="ko-KR-date" />
+    <style:style style:family="table-cell" style:name="ko-KR-currency-cell" style:data-style-name="ko-KR-currency" />
+    <style:style style:family="table-cell" style:name="ko-KR-fraction-cell" style:data-style-name="ko-KR-fraction" />
   </office:automatic-styles>
   <office:body>
     <office:spreadsheet>
@@ -394,6 +502,42 @@
           <table:table-cell table:style-name="sv-SE-date-cell" office:value-type="date" office:date-value="2024-02-29" />
           <table:table-cell table:style-name="sv-SE-currency-cell" office:value-type="currency" office:currency="SEK" office:value="1234.5678" />
           <table:table-cell table:style-name="sv-SE-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-CN" />
+          <table:table-cell table:style-name="zh-CN-date-cell" office:value-type="date" office:date-value="2024-02-29" />
+          <table:table-cell table:style-name="zh-CN-currency-cell" office:value-type="currency" office:currency="CNY" office:value="1234.5678" />
+          <table:table-cell table:style-name="zh-CN-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-HK" />
+          <table:table-cell table:style-name="zh-HK-date-cell" office:value-type="date" office:date-value="2024-02-29" />
+          <table:table-cell table:style-name="zh-HK-currency-cell" office:value-type="currency" office:currency="HKD" office:value="1234.5678" />
+          <table:table-cell table:style-name="zh-HK-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-MO" />
+          <table:table-cell table:style-name="zh-MO-date-cell" office:value-type="date" office:date-value="2024-02-29" />
+          <table:table-cell table:style-name="zh-MO-currency-cell" office:value-type="currency" office:currency="MOP" office:value="1234.5678" />
+          <table:table-cell table:style-name="zh-MO-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-SG" />
+          <table:table-cell table:style-name="zh-SG-date-cell" office:value-type="date" office:date-value="2024-02-29" />
+          <table:table-cell table:style-name="zh-SG-currency-cell" office:value-type="currency" office:currency="SGD" office:value="1234.5678" />
+          <table:table-cell table:style-name="zh-SG-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="zh-TW" />
+          <table:table-cell table:style-name="zh-TW-date-cell" office:value-type="date" office:date-value="2024-02-29" />
+          <table:table-cell table:style-name="zh-TW-currency-cell" office:value-type="currency" office:currency="TWD" office:value="1234.5678" />
+          <table:table-cell table:style-name="zh-TW-fraction-cell" office:value-type="float" office:value="1.3125" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ko-KR" />
+          <table:table-cell table:style-name="ko-KR-date-cell" office:value-type="date" office:date-value="2024-02-29" />
+          <table:table-cell table:style-name="ko-KR-currency-cell" office:value-type="currency" office:currency="KRW" office:value="1234.5678" />
+          <table:table-cell table:style-name="ko-KR-fraction-cell" office:value-type="float" office:value="1.3125" />
         </table:table-row>
       </table:table>
     </office:spreadsheet>

@@ -360,6 +360,132 @@
         "D17": {
           "type": "number",
           "value": "1.3125"
+        },
+        "A18": {
+          "type": "string",
+          "value": "zh-CN"
+        },
+        "B18": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C18": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CNY"
+        },
+        "D18": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A19": {
+          "type": "string",
+          "value": "zh-HK"
+        },
+        "B19": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C19": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "HKD"
+        },
+        "D19": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A20": {
+          "type": "string",
+          "value": "zh-MO"
+        },
+        "B20": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C20": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "MOP"
+        },
+        "D20": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A21": {
+          "type": "string",
+          "value": "zh-SG"
+        },
+        "B21": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C21": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "SGD"
+        },
+        "D21": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A22": {
+          "type": "string",
+          "value": "zh-TW"
+        },
+        "B22": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C22": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "TWD"
+        },
+        "D22": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A23": {
+          "type": "string",
+          "value": "ko-KR"
+        },
+        "B23": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C23": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "KRW"
+        },
+        "D23": {
+          "type": "number",
+          "value": "1.3125"
         }
       }
     },
@@ -416,7 +542,25 @@
         "D16": 2077,
         "B17": 1053,
         "C17": 1053,
-        "D17": 1053
+        "D17": 1053,
+        "B18": 2052,
+        "C18": 2052,
+        "D18": 2052,
+        "B19": 3076,
+        "C19": 3076,
+        "D19": 3076,
+        "B20": 5124,
+        "C20": 5124,
+        "D20": 5124,
+        "B21": 4100,
+        "C21": 4100,
+        "D21": 4100,
+        "B22": 1028,
+        "C22": 1028,
+        "D22": 1028,
+        "B23": 1042,
+        "C23": 1042,
+        "D23": 1042
       }
     },
     "fractions": {
@@ -519,6 +663,42 @@
           "denominator": 16
         },
         "D17": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D18": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D19": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D20": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D21": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D22": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D23": {
           "integerDigits": 0,
           "grouping": false,
           "numeratorDigits": 1,

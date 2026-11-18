@@ -19,6 +19,8 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
     [InlineData("locales")]
     [InlineData("norwegian")]
     [InlineData("swedish")]
+    [InlineData("chinese")]
+    [InlineData("korean")]
     [InlineData("fractions")]
     [InlineData("content")]
     public Task RegionalFormatAndValueChecksAreIndependent(string intent) => fixture.WithCopyAsync((path, expected) =>
@@ -40,6 +42,8 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
                 {
                     "norwegian" => ("[$-414]", "[$-814]"),
                     "swedish" => ("[$-81D]", "[$-41D]"),
+                    "chinese" => ("[$-804]", "[$-404]"),
+                    "korean" => ("[$-412]", "[$-411]"),
                     _ => ("[$-416]", "[$-816]")
                 };
                 var code = document.Descendants(S + "numFmt").Single(node => Code(node).StartsWith(source, StringComparison.Ordinal) && Code(node).EndsWith("/16", StringComparison.Ordinal));
@@ -52,7 +56,7 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
             document.Save(stream);
         }
         Assert.Empty(TargetValidation.Validate(path));
-        var affected = intent is "norwegian" or "swedish" ? "locales" : intent;
+        var affected = intent is "content" or "fractions" ? intent : "locales";
         foreach (var name in new[] { "content", "locales", "fractions" })
         {
             var differences = ContentExpectations.Check(path, expected, name);
@@ -151,6 +155,7 @@ public sealed class SpreadsheetNumberLocaleTests(SpreadsheetNumberLocaleFixture 
     [InlineData("fr", null)] [InlineData(null, "FR")] [InlineData("fr", "CA")]
     [InlineData("de", "AT")] [InlineData("en", "FR")]
     [InlineData("nb", "SE")] [InlineData("sv", null)] [InlineData("nn", null)]
+    [InlineData("zh", null)] [InlineData("ko", "CN")] [InlineData("en", "HK")]
     public async Task UnknownAndIncompleteNewLocalesStillRequireDiagnosedLoss(string? language, string? country)
     {
         var locale = (language is null ? "" : " number:language=\"" + language + "\"") + (country is null ? "" : " number:country=\"" + country + "\"");

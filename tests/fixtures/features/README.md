@@ -57,7 +57,7 @@ Names below use the suffix `.ods.xml`.
 | multiple-criteria | COUNTIFS/SUMIFS conjunctions, typed operands, selected sum errors and operand edits; separate content/cached-value and calculation intents in `multiple-criteria-expectations.json` |
 | regular-polygons | Signed star sharpness and convex/concave contours; independent high-precision vertices, cell content and label expectations in `regular-polygons-expectations.json` |
 | sumproduct | Typed matrix products, shape checks, broadcasting, nested reductions and operand edits; separate caches/calculations in `sumproduct-expectations.json` |
-| regional-formats | Seventeen explicit locales with independent date and currency values, locale tags and fixed-denominator fractions |
+| regional-formats | Regional Gregorian dates, literal currencies and fixed-denominator fractions with independent locale and value checks |
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
 | live-line-charts | Line charts with worksheet or implicit categories, unequal vector lengths, and separate layout and binding checks |
 | live-scatter-charts | Numeric XY scatter chart with shared and independent X ranges, unequal vector lengths, and separate layout and binding checks |
