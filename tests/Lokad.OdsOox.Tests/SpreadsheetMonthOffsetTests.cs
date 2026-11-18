@@ -1,0 +1,141 @@
+using System.IO.Compression;
+using System.Text.Json;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class MonthOffsetFixture() : SemanticFeatureFixture(
+    "month-offsets.ods.xml", "features/month-offsets-expectations.json", ["content", "calculations"]);
+
+public sealed class SpreadsheetMonthOffsetTests(MonthOffsetFixture fixture) : IClassFixture<MonthOffsetFixture>
+{
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public Task MonthEndCalculationAndStoredResultFailIndependently(bool editFormula) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/worksheets/sheet1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var s = SpreadsheetPrintTests.S;
+            var xml = SpreadsheetFormulaTests.Read(zip, part);
+            var cell = xml.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == "E10");
+            var changed = cell.Element(s + (editFormula ? "f" : "v")) ?? throw new InvalidDataException("Missing month-end formula or cache.");
+            if (editFormula)
+            {
+                Assert.Contains("EOMONTH(", changed.Value);
+                changed.Value = changed.Value.Replace("EOMONTH(", "EDATE(", StringComparison.Ordinal);
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/active.xml", "worksheet", xml);
+            }
+            else
+            {
+                changed.Value = "0";
+                zip.GetEntry(part)?.Delete();
+                using var stream = zip.CreateEntry(part).Open();
+                xml.Save(stream);
+            }
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.Empty(ContentExpectations.Check(path, expected, editFormula ? "content" : "calculations"));
+        Assert.NotEmpty(ContentExpectations.Check(path, expected, editFormula ? "calculations" : "content"));
+    });
+}
+
+public sealed class SpreadsheetMonthOffsetBoundaryTests
+{
+    [Theory]
+    [InlineData("EDATE(DATE(1900;1;31);1)", "number", "60")]
+    [InlineData("EOMONTH(EDATE(DATE(2024;1;31);1);1)", "number", "45382")]
+    [InlineData("EDATE((-1.75);0.9)", "number", "-1")]
+    [InlineData("EDATE(60;NA())", "error", "#N/A")]
+    [InlineData("EOMONTH(1/0;NA())", "error", "#DIV/0!")]
+    [InlineData("EDATE(\"0000-12-31\";0)", "error", "#VALUE!")]
+    [InlineData("EOMONTH(60;\"\")", "error", "#VALUE!")]
+    public async Task ScalarOffsetsComposeAndRespectTheirErrorOrder(string formula, string type, string value)
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
+        await CheckCalculationAsync(source, type, value);
+    }
+
+    [Fact]
+    public async Task ProvenNumericDateDoesNotUseAnExplicitTextYearWindow()
+    {
+        using var source = SpreadsheetStyleTests.Package("", "", """
+            <table:calculation-settings table:null-year="1950"/>
+            <table:table table:name="Formulas"><table:table-row>
+              <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE(DATE(45;1;31);1)"/>
+            </table:table-row></table:table>
+            """);
+        await CheckCalculationAsync(source, "number", "53021"); // 2045-02-28
+    }
+
+    [Theory]
+    [InlineData("EDATE()")]
+    [InlineData("EDATE(1;)")]
+    [InlineData("EOMONTH(;1)")]
+    [InlineData("EOMONTH(1;2;3)")]
+    public async Task InvalidArityFailsUnderBothPolicies(string formula)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "987.125"), "");
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(
+                source, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("EDATE([.B1:.B2];1)", "")]
+    [InlineData("EOMONTH(60;[.B1:.B2])", "")]
+    [InlineData("EDATE(60;1)", "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>")]
+    [InlineData("EOMONTH([.B1];1)", "<table:calculation-settings table:null-year=\"1950\"/>")]
+    public async Task UnsupportedOffsetsRequireLossPermissionAndRetainCache(string formula, string settings)
+    {
+        using var source = SpreadsheetStyleTests.Package("", "", settings + """
+            <table:table table:name="Formulas"><table:table-row>
+              <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=
+            """ + formula + "\"/></table:table-row></table:table>");
+        using var strict = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, strict, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.NotEmpty(sink.Diagnostics);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(cell.Element(SpreadsheetPrintTests.S + "f"));
+        Assert.Equal("987.125", cell.Element(SpreadsheetPrintTests.S + "v")?.Value);
+    }
+
+    [Fact]
+    public async Task AdmissionFailuresRefundMonthOffsetBindings()
+    {
+        using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=EDATE([.B1];[.C1])", "float", "987.125"), "");
+        await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+    }
+
+    private static async Task CheckCalculationAsync(MemoryStream source, string type, string value)
+    {
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        var intent = JsonSerializer.SerializeToElement(new { sheet = "Formulas" });
+        var expectations = JsonSerializer.SerializeToElement(new
+        {
+            data = new[] { new { sheet = "Formulas", bounds = new[] { 1, 1, 1, 1 } } },
+            cases = new[] { new { cell = "A1", type, value, ranges = Array.Empty<object>() } }
+        });
+        await SpreadsheetOutputAssertions.Inspect(output.ToArray(), path =>
+        {
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Empty(ArrayCalculationExpectations.Check(path, intent, expectations));
+        });
+    }
+}

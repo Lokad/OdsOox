@@ -43,11 +43,10 @@ internal sealed partial class OpenFormula
         return result;
 
         void Bind(string name, string value) => output.Append(prefix).Append(name).Append(',').Append(value).Append(',');
-        void Coerce(string name, string raw)
-        {
-            var value = prefix + raw;
-            // Unlike a blank cell, an empty text value is not an integer.
-            Bind(name, "IF(ISTEXT(" + value + "),IF(" + value + "=\"\",#VALUE!,TRUNC(" + value + ")),TRUNC(" + value + "))");
-        }
+        void Coerce(string name, string raw) => Bind(name, TruncateCalendarInteger(prefix + raw));
     }
+
+    // Unlike a blank cell, an empty text value is not an integer.
+    private static string TruncateCalendarInteger(string raw)
+        => "IF(ISTEXT(" + raw + "),IF(" + raw + "=\"\",#VALUE!,TRUNC(" + raw + ")),TRUNC(" + raw + "))";
 }

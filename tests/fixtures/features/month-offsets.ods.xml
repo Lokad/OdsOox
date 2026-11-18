@@ -1,0 +1,94 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Month offsets">
+        <table:table-column table:number-columns-repeated="5"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="leap February"/>
+          <table:table-cell office:value-type="float" office:value="45322.75"/>
+          <table:table-cell office:value-type="float" office:value="1.9"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B1];[.C1])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B1];[.C1])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="ordinary February"/>
+          <table:table-cell office:value-type="string" office:string-value="2023-01-31"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B2];[.C2])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B2];[.C2])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="backward to February"/>
+          <table:table-cell office:value-type="string" office:string-value="1900-03-31T08:30:00"/>
+          <table:table-cell office:value-type="float" office:value="-1.9"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B3];[.C3])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B3];[.C3])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="forward from January 1900"/>
+          <table:table-cell office:value-type="float" office:value="32.5"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B4];[.C4])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B4];[.C4])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="truncate negative serial"/>
+          <table:table-cell office:value-type="float" office:value="-0.75"/>
+          <table:table-cell office:value-type="float" office:value="0.9"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B5];[.C5])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B5];[.C5])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="negative Gregorian date"/>
+          <table:table-cell office:value-type="string" office:string-value="1899-12-31"/>
+          <table:table-cell office:value-type="string" office:string-value="-1.2"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B6];[.C6])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B6];[.C6])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="complete cycles"/>
+          <table:table-cell office:value-type="string" office:string-value="2000-02-29"/>
+          <table:table-cell office:value-type="float" office:value="-9600"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B7];[.C7])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B7];[.C7])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="lower boundary"/>
+          <table:table-cell office:value-type="string" office:string-value="0001-01-15"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B8];[.C8])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B8];[.C8])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="upper boundary"/>
+          <table:table-cell office:value-type="string" office:string-value="9999-12-20"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B9];[.C9])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B9];[.C9])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="month end versus preserved day"/>
+          <table:table-cell office:value-type="string" office:string-value="2024-04-03"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B10];[.C10])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B10];[.C10])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="invalid month count"/>
+          <table:table-cell office:value-type="string" office:string-value="2024-01-31"/>
+          <table:table-cell office:value-type="string" office:string-value="bad"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B11];[.C11])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B11];[.C11])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="empty date text"/>
+          <table:table-cell office:value-type="string" office:string-value=""/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EDATE([.B12];[.C12])"/>
+          <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=EOMONTH([.B12];[.C12])"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

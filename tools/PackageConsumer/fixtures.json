@@ -1343,5 +1343,15 @@
       "content",
       "calculations"
     ]
+  },
+  {
+    "name": "month-offsets",
+    "family": "ods",
+    "source": "tests/fixtures/features/month-offsets.ods.xml",
+    "expectations": "tests/fixtures/features/month-offsets-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
   }
 ]

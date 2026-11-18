@@ -18,6 +18,25 @@ internal static class NativeCalendarValues
         return FormulaScalar.Numeric(component == "YEAR" ? date.Year : component == "MONTH" ? date.Month : date.Day);
     }
 
+    public static FormulaScalar MonthOffset(double serial, double months, bool monthEnd, bool date1904)
+    {
+        var day = Math.Truncate(serial);
+        months = Math.Truncate(months);
+        if (day < 0 || day > (date1904 ? 2957003 : 2958465) || months is < -120000 or > 120000)
+        { return FormulaScalar.Failure("#NUM!"); }
+        if (!date1904 && day < 61) { throw new FormatException("Native month-offset probes require the Gregorian serial range."); }
+        var epoch = date1904 ? new DateTime(1904, 1, 1) : new DateTime(1899, 12, 30);
+        try
+        {
+            var result = epoch.AddDays(day).AddMonths((int)months);
+            if (monthEnd) { result = new DateTime(result.Year, result.Month, DateTime.DaysInMonth(result.Year, result.Month)); }
+            if (!date1904 && result < new DateTime(1900, 3, 1))
+            { throw new FormatException("Native month-offset probes require the Gregorian serial range."); }
+            return result < epoch ? FormulaScalar.Failure("#NUM!") : FormulaScalar.Numeric((result - epoch).Days);
+        }
+        catch (ArgumentOutOfRangeException) { return FormulaScalar.Failure("#NUM!"); }
+    }
+
     public static FormulaScalar Parse(string text, bool date1904)
     {
         // Pin the probe's two-digit window; never use the machine's current year.

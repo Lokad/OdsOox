@@ -39,6 +39,7 @@ Names below use the suffix `.ods.xml`.
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |
 | calendar-parts | Gregorian YEAR/MONTH/DAY, negative and fractional serials, ISO dates/date-times, typed operands/errors and separate stale caches/live edits in `calendar-parts-expectations.json` |
 | day-differences | Live DAYS operands, numeric fractions, Gregorian and mixed inputs, errors and independent cache checks |
+| month-offsets | Live EDATE and EOMONTH operands, Gregorian month ends, negative offsets, date bounds and independent caches |
 | weekday | All ten weekday modes, early/negative/large serials, binary boundaries, typed operands/errors and independent stale caches/date and mode edits in `weekday-expectations.json` |
 | shape-shadow | Inherited/reset shadows on two sheets, signed physical vectors, opacity, hidden/transparent and mirrored-line controls; geometry/text and original cells have independent intent |
 | image-shadow | JPEG, encoded-alpha PNG and SVG picture shadows; image/shadow opacity, mirrors, original bytes, geometry and cells have independent checks |

@@ -129,13 +129,6 @@ internal sealed partial class OpenFormula
         CheckNesting(formula, call.Name);
         return formula;
 
-        bool IsNumericOperand((int Start, int End) argument)
-        {
-            var (first, last) = Unwrap(argument);
-            while (first < last && tokens[first].Text is "+" or "-") { (first, last) = Unwrap((first + 1, last)); }
-            return last == first + 1 && tokens[first].Numeric;
-        }
-
         static string Coerce(string prefix, string argument)
         {
             var output = new StringBuilder("_xlfn.LET(");
@@ -150,6 +143,56 @@ internal sealed partial class OpenFormula
                 .Append(prefix).Append("iso,IF(").Append(prefix).Append("year=0,#VALUE!,").Append(prefix)
                 .Append("number),").Append(prefix).Append("number),").Append(prefix).Append("number),");
         }
+    }
+
+    private string? CompileMonthOffset(MappedCall call)
+    {
+        if (call.Arguments.Count != 2 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        var start = call.Arguments[0];
+        var numeric = IsNumericOperand(start);
+        if (!DateCalendarSupported || !numeric && NullYear != 1930)
+        { return UnsupportedReference("Month offsets require the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
+        if (!ScalarArguments(call)) { return null; }
+
+        const string prefix = "_xlpm.OdsOox.MonthShift.";
+        const string minSerial = "-693593"; // 0001-01-01
+        var output = new StringBuilder("_xlfn.LET(");
+        if (numeric) { Bind("number", Argument(start)); }
+        else { AppendDateParamBindings(output, prefix, Argument(start)); }
+        Bind("startDay", "TRUNC(" + prefix + "number)");
+        Bind("rawMonths", Argument(call.Arguments[1]));
+        Bind("months", TruncateCalendarInteger(prefix + "rawMonths"));
+        var day = prefix + "startDay";
+        var months = prefix + "months";
+
+        // Move the start into 2000-03..2400-02 and use only the remaining
+        // months of the offset there. Gregorian cycles preserve end-of-month
+        // clipping, including February, and avoid Excel's fictitious leap day.
+        Bind("startCycles", "INT((" + day + "-36586)/" + GregorianCycleDays + ")");
+        Bind("offsetCycles", "INT(" + months + "/4800)");
+        var startCycles = prefix + "startCycles";
+        var offsetCycles = prefix + "offsetCycles";
+        Bind("serial", call.Name + "(" + day + "-" + GregorianCycleDays + "*" + startCycles
+            + "," + months + "-4800*" + offsetCycles + ")+" + GregorianCycleDays + "*(" + startCycles + "+" + offsetCycles + ")");
+        var serial = prefix + "serial";
+        var formula = output.Append("IF(ISERROR(").Append(day).Append("),").Append(day)
+            .Append(",IF(ISERROR(").Append(months).Append("),").Append(months)
+            .Append(",IFERROR(IF(AND(").Append(day).Append(">=").Append(minSerial)
+            .Append(',').Append(day).Append("<=").Append(MaxDateSerial)
+            .Append(',').Append(serial).Append(">=").Append(minSerial).Append(',')
+            .Append(serial).Append("<=").Append(MaxDateSerial).Append("),").Append(serial)
+            .Append(",#VALUE!),#VALUE!))))").ToString();
+        CheckNesting(formula, call.Name);
+        return formula;
+
+        void Bind(string name, string value) => output.Append(prefix).Append(name).Append(',').Append(value).Append(',');
+    }
+
+    private bool IsNumericOperand((int Start, int End) argument)
+    {
+        var (first, last) = Unwrap(argument);
+        while (first < last && tokens[first].Text is "+" or "-") { (first, last) = Unwrap((first + 1, last)); }
+        return last == first + 1 && tokens[first].Numeric;
     }
 
     private static void AppendDateParamBindings(StringBuilder output, string prefix, string argument)

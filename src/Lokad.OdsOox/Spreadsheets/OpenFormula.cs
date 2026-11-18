@@ -71,6 +71,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
                         "DATE" => CompileDate(call),
                         "DAYS" => CompileDays(call),
+                        "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
                         _ => CompileLookup(call)
@@ -400,7 +401,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, ConversionContext c
     private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
     private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
-        => name is "TIME" or "DATE" or "DAYS" or "HOUR" or "MINUTE" or "SECOND" or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM";
+        => name is "TIME" or "DATE" or "DAYS" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
+            or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM";
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",

@@ -238,6 +238,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (operandValue.Error is not null) { return operandValue; }
                 return Number(operandValue, out var serial) ? NativeCalendarValues.Part(serial, call.Name, date1904) : FormulaScalar.Failure("#VALUE!");
             }
+            if (call.Name is "EDATE" or "EOMONTH" && call.Arguments.Length == 2)
+            {
+                var start = Evaluate(call.Arguments[0], row, column);
+                if (start.Error is not null) { return start; }
+                var offset = Evaluate(call.Arguments[1], row, column);
+                if (offset.Error is not null) { return offset; }
+                return Number(start, out var day) && Number(offset, out var months)
+                    ? NativeCalendarValues.MonthOffset(day, months, call.Name == "EOMONTH", date1904) : FormulaScalar.Failure("#VALUE!");
+            }
             if (call.Name is "SMALL" or "LARGE")
             {
                 if (call.Arguments.Length != 2) { throw new FormatException("An order statistic requires data and one rank."); }
