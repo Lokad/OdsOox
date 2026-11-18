@@ -104,6 +104,9 @@ public static class ContentExpectations
             Feature("properties", _ => PropertyExpectations.Check(packagePath, intent));
             Feature("images", _ => DocumentPictures.Check(packagePath, intent));
             Feature("pictureShadows", _ => DocumentPictures.CheckShadows(packagePath, intent));
+            Feature("bodyParagraphs", value => DocumentShapes.CheckBody(zip, value));
+            Feature("drawingGeometry", value => DocumentShapes.CheckGeometry(zip, value));
+            Feature("drawingLabels", value => DocumentShapes.CheckLabels(zip, value));
             Feature("themePalette", value => ThemePaletteExpectations.Check(packagePath, value));
             Feature("labels", value => DocumentNumbering.Labels(packagePath).SequenceEqual(value.EnumerateArray().Select(l => l.GetString()))
                 ? [] : ["Native list labels/counters/levels differ."]);

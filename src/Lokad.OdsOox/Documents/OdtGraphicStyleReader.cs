@@ -9,7 +9,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
     public const string Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
     public const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 
-    public async Task ReadAsync(XmlPart xml, TextStyleScope scope)
+    public async Task ReadAsync(XmlPart xml, TextStyleScope scope, bool document)
     {
         var isDefault = xml.Is(Style, "default-style");
         var name = isDefault ? "" : xml.Reader.GetAttribute("name", Style);
@@ -19,6 +19,10 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
         else { xml.CheckAttributes((Style, "family"), (Style, "name"), (Style, "display-name"), (Style, "parent-style-name")); }
         var format = new GraphicFormat();
         var seen = false;
+        var paragraphSeen = false;
+        var textSeen = false;
+        var label = WordStyleFormat.Empty;
+        var textHyphenation = default(WordHyphenation);
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -32,17 +36,34 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                     format = ReadProperties(xml);
                     await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
+                else if (xml.Is(Style, "paragraph-properties"))
+                {
+                    if (paragraphSeen) { context.Invalid("Graphic paragraph properties are duplicated."); }
+                    paragraphSeen = true;
+                    label = label with { Paragraph = await properties.ReadParagraphAsync(xml, ParagraphPropertyScope.Style).ConfigureAwait(false) };
+                }
+                else if (xml.Is(Style, "text-properties"))
+                {
+                    if (textSeen) { context.Invalid("Graphic text properties are duplicated."); }
+                    textSeen = true;
+                    var (run, aliases, hyphenation) = properties.ReadText(xml, document, false, true);
+                    textHyphenation = hyphenation;
+                    label = label with { Run = properties.ResolveFonts(run, aliases, document) };
+                    await properties.ReadEmptyAsync(xml).ConfigureAwait(false);
+                }
                 else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { xml.Unsupported("This graphic style group and its content have no image mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("Unexpected character data in a graphic style."); }
             }
         }
-        styles.Add(scope, name, parent, format, isDefault);
+        label = label with { Paragraph = label.Paragraph with { Hyphenation = label.Paragraph.Hyphenation.Overlay(textHyphenation) } };
+        styles.Add(scope, name, parent, format with { LabelStyle = label }, isDefault);
     }
 
     private GraphicFormat ReadProperties(XmlPart xml)
     {
         var value = new GraphicFormat();
+        long? padding = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return value; }
         do
         {
@@ -82,6 +103,56 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             else if (ns == Draw && name == "image-opacity") { value = value with { ImageOpacity = OdfOpacity.Read(reader.Value, context) }; }
             else if (ns == Draw && value.Shadow.TryRead(name, reader.Value, context, out var shadow))
             { value = value with { Shadow = shadow }; }
+            else if (ns == Draw && name is "fill" or "stroke")
+            {
+                if (text is not ("none" or "solid")) { Unsupported(); }
+                value = value with { Shape = name == "fill" ? value.Shape with { Fill = text } : value.Shape with { Stroke = text } };
+            }
+            else if (ns == Draw && name == "fill-color" || ns == Svg && name == "stroke-color")
+            {
+                if (!OdfLexical.TryRgbColor(text, out var rgb)) { context.Invalid("A graphic RGB color is invalid."); }
+                value = value with { Shape = name == "fill-color" ? value.Shape with { FillColor = rgb } : value.Shape with { StrokeColor = rgb } };
+            }
+            else if (ns == Draw && name == "opacity")
+            { value = value with { Shape = value.Shape with { FillOpacity = OdfOpacity.Read(text, context) } }; }
+            else if (ns == Svg && name == "stroke-width")
+            {
+                var width = OdfDrawingLength.Read(text, false, context);
+                if (width > 20116800) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The shape line exceeds the native width bound."); }
+                value = value with { Shape = value.Shape with { StrokeWidth = width } };
+            }
+            else if (ns == Draw && name == "stroke-linejoin")
+            {
+                var join = Choice(text, "miter", "round", "bevel", "middle", "none");
+                if (join is "middle" or "none") { Unsupported(); }
+                value = value with { Shape = value.Shape with { StrokeJoin = join } };
+            }
+            else if (ns == Svg && name == "stroke-linecap")
+            { value = value with { Shape = value.Shape with { StrokeCap = Choice(text, "butt", "round", "square") } }; }
+            else if (ns == Draw && name == "textarea-vertical-align")
+            { value = value with { Shape = value.Shape with { Vertical = Choice(text, "top", "middle", "bottom", "justify") } }; }
+            else if (ns == Draw && name == "textarea-horizontal-align")
+            {
+                var alignment = Choice(text, "left", "center", "right", "justify");
+                if (alignment is "right" or "justify") { Unsupported(); }
+                value = value with { CenterLabel = alignment == "center" };
+            }
+            else if (ns == Fo && name == "wrap-option")
+            { value = value with { Shape = value.Shape with { Wrap = Choice(text, "wrap", "no-wrap") == "wrap" } }; }
+            else if (ns == Fo && name is "padding" or "padding-left" or "padding-right" or "padding-top" or "padding-bottom")
+            {
+                var length = properties.Length(text, 12700, false);
+                if (name == "padding") { padding = length; }
+                else
+                {
+                    var shape = value.Shape;
+                    value = value with { Shape = name switch
+                    {
+                        "padding-left" => shape with { Left = length }, "padding-right" => shape with { Right = length },
+                        "padding-top" => shape with { Top = length }, _ => shape with { Bottom = length }
+                    } };
+                }
+            }
             else if (ns == Fo && name is "margin-left" or "margin-right" or "margin-top" or "margin-bottom")
             {
                 var length = properties.Length(text, 12700, false);
@@ -91,13 +162,17 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                     "margin-top" => value with { Top = length }, _ => value with { Bottom = length }
                 };
             }
-            else if (ns == Draw && name is "fill" or "stroke" && text == "none" || ns == Draw && name == "opacity" && text == "100%"
-                || ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && text == "none"
+            else if (ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && text == "none"
                 || ns == Style && name == "wrap-contour" && text is "false" or "0"
                 || ns == Style && name == "print-content" && text is "true" or "1") { }
             else { Unsupported(); }
         } while (xml.Reader.MoveToNextAttribute());
         xml.Reader.MoveToElement();
+        if (padding is { } size)
+        {
+            var shape = value.Shape;
+            value = value with { Shape = shape with { Left = shape.Left ?? size, Right = shape.Right ?? size, Top = shape.Top ?? size, Bottom = shape.Bottom ?? size } };
+        }
         return value;
         void Unsupported() => xml.Unsupported("This graphic effect or layout property has no native preservation mapping and is omitted.");
         string Choice(string candidate, params ReadOnlySpan<string> choices)

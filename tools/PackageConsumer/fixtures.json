@@ -320,6 +320,13 @@
     "intents": ["content", "groups"]
   },
   {
+    "name": "document-shapes",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-shapes.odt.xml",
+    "expectations": "tests/fixtures/features/document-shapes-expectations.json",
+    "intents": ["body", "geometry", "shape-label"]
+  },
+  {
     "name": "mirrored-pages",
     "family": "odt",
     "source": "tests/fixtures/features/mirrored-pages.odt.xml",

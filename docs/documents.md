@@ -419,6 +419,15 @@ fallback using PNG/JFIF density or 96 dpi; SVG-only frames require explicit dime
 diagnosed and omitted. EXIF orientation/color management and layout equivalence
 are unqualified. Missing package members and malformed containers fail.
 
+Rectangles, circular rounded corners, full circles and ellipses, and straight lines remain editable
+in Word 2010 and later. Nested groups retain member order, geometry, names, alternative text and
+embedded pictures. Shapes share picture anchors and wrapping. Labels retain editable paragraphs,
+supported styles, spans, links, spaces, tabs and line breaks. Solid fills and strokes, opacity,
+line width, and supported shadows and text insets survive.
+
+Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
+and other contours require loss permission.
+
 Page sections map explicit dimensions/margins/orientation, vertical alignment and supported page
 counter formats. An explicit default-page-layout supplies defaults; defining a master alone does
 not select it. Paragraph/table master assignments start pages, even for the same master; assignments

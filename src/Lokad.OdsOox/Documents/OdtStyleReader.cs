@@ -12,6 +12,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
     private const string Loext = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
     private readonly OdtParagraphTabsReader tabs = new(styles, context);
     public OdtPageStyleReader Pages() => new(pages, this, new(this, numbering, context), context);
+    public WordRunFormat ResolveFonts(WordRunFormat run, TextFontAliases aliases, bool document) => styles.ResolveFonts(run, aliases, document);
 
     public async Task ReadContainerAsync(XmlPart xml, bool document, DocumentFonts fonts, Func<XmlPart, Task> readNotes, Func<XmlPart, TextStyleScope, Task> readTemporal)
     {
@@ -80,7 +81,7 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
         if (family == "section") { await Pages().ReadSectionAsync(xml, scope).ConfigureAwait(false); return; }
         if (family == "graphic")
         {
-            await new OdtGraphicStyleReader(graphics, this, context).ReadAsync(xml, scope).ConfigureAwait(false);
+            await new OdtGraphicStyleReader(graphics, this, context).ReadAsync(xml, scope, document).ConfigureAwait(false);
             return;
         }
         if (OdtTableStyleReader.Family(family) is { } tableFamily)

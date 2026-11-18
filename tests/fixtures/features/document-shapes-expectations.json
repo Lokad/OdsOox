@@ -1,0 +1,52 @@
+{
+  "license": "MIT; authored document shape geometry, labels and media intent.",
+  "documents": {
+    "body": {
+      "bodyParagraphs": ["Independent paragraph.", "Group carrier."]
+    },
+    "geometry": {
+      "drawingGeometry": [
+        {
+          "kind": "rect", "name": "Page mark", "anchor": "anchor", "zOrder": 4,
+          "horizontal": ["page", 1080000], "vertical": ["page", 720000],
+          "offset": [0, 0], "extent": [360000, 180000], "fill": "447AC9"
+        },
+        {
+          "kind": "ellipse", "name": "Inline dot", "anchor": "inline",
+          "offset": [0, 0], "extent": [216000, 216000], "fill": "447AC9"
+        },
+        {
+          "kind": "group", "name": "Diagram", "title": "Diagram title", "description": "Editable members in source order",
+          "anchor": "anchor", "zOrder": 2, "horizontal": ["column", 360000], "vertical": ["paragraph", 360000],
+          "offset": [0, 0], "extent": [1440000, 1080000],
+          "members": [
+            {
+              "kind": "rect", "name": "Labelled rectangle", "title": "Shape title", "offset": [0, 0], "extent": [720000, 576000],
+              "radius": 72000, "fill": "E9A23B", "alpha": 75000
+            },
+            {
+              "kind": "group", "name": "Details", "offset": [720000, 108000], "extent": [720000, 972000],
+              "members": [
+                { "kind": "ellipse", "name": "Oval", "offset": [0, 432000], "extent": [360000, 360000], "fill": "447AC9" },
+                {
+                  "kind": "line", "name": "Reverse line", "offset": [0, 612000], "extent": [720000, 360000],
+                  "stroke": ["28435D", 25400, "rnd"], "flipH": true, "flipV": true
+                },
+                {
+                  "kind": "picture", "name": "Swatch", "offset": [540000, 0], "extent": [180000, 180000],
+                  "sha256": "EA13B607828CB5AE163AA76B2EA67D354758477BE99E7F16AFBCCEB2D3934C08"
+                }
+              ]
+            }
+          ]
+        }
+      ]
+    },
+    "shape-label": {
+      "drawingLabels": {
+        "name": "Labelled rectangle", "text": "Editable label\nNext line", "boldText": "label",
+        "color": "223344", "size": 22, "inset": 36000
+      }
+    }
+  }
+}

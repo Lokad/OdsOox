@@ -49,7 +49,7 @@ internal sealed record StylePatch
     public bool? PictureFlipHorizontal { get; init; }
     public bool? PictureFlipVertical { get; init; }
     public int? PictureOpacity { get; init; }
-    public SpreadsheetShapeFormat Shape { get; init; } = SpreadsheetShapeFormat.Empty;
+    public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
 
     public StylePatch Overlay(StylePatch child) => new()
     {

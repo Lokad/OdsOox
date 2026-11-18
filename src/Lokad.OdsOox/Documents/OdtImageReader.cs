@@ -4,33 +4,14 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class ImageFrame(IMemoryReservation memory) : IDisposable
-{
-    public required ImageContent Image { get; init; }
-    public required uint Id { get; init; }
-    public required string Name { get; init; }
-    public required GraphicFormat Format { get; init; }
-    public DrawingShadow? Shadow { get; init; }
-    public required string Anchor { get; init; }
-    public required int Width { get; init; }
-    public required int Height { get; init; }
-    public required string HorizontalRelative { get; init; }
-    public required string VerticalRelative { get; init; }
-    public required int X { get; init; }
-    public required int Y { get; init; }
-    public required int Baseline { get; init; }
-    public required uint ZOrder { get; init; }
-    public string? Title { get; init; }
-    public string? Description { get; init; }
-    public bool Inline => Anchor == "as-char";
-    public void Dispose() => memory.Dispose();
-}
-
 internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
-    public async Task<ImageFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body)
+    public Task<ImageFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body) => ReadAsync(xml, paragraph, body, false);
+    public Task<ImageFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), false, true);
+
+    private async Task<ImageFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body, bool grouped)
     {
         var memory = context.Reserve(budget, 64 * 1024);
         try
@@ -67,6 +48,9 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
             if (!body && page is not null)
             { context.Unsupported("An explicit physical page number inside a paragraph has no mapping; the frame is omitted."); supported = false; }
             if (body) { format = format with { FlowWithText = false }; }
+            if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
+                || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0)
+            { context.Unsupported("Unmapped image frame paint or padding is omitted."); }
             long owned = (name?.Length ?? 0) * 8L;
             Admit(0);
             var representations = new ImageRepresentations();
@@ -137,57 +121,18 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
             var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
             var resolvedWidth = width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX);
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
-            var baseline = 0;
-            var horizontalRelative = "margin";
-            var verticalRelative = "paragraph";
-            if (anchor == "as-char")
-            {
-                if ((format.Left ?? 0) != 0 || (format.Right ?? 0) != 0 || (format.Top ?? 0) != 0 || (format.Bottom ?? 0) != 0)
-                { context.Unsupported("Inline image margins have no qualified advance mapping and are omitted."); }
-                if (format.VerticalRelative is not (null or "baseline"))
-                { context.Unsupported("This inline image vertical reference has no qualified mapping; the baseline is used."); }
-                var shift = format.Vertical switch
-                {
-                    null or "bottom" => 0L, "top" or "below" => -(long)resolvedHeight,
-                    "middle" => -(long)resolvedHeight / 2, "from-top" => -(long)y - resolvedHeight,
-                    _ => UnsupportedShift()
-                };
-                baseline = (int)decimal.Round(shift / 6350m, 0, MidpointRounding.AwayFromZero);
-                baseline = DocxWriter.ValidateBaseline(baseline, context);
-            }
-            else
-            {
-                horizontalRelative = format.HorizontalRelative switch
-                {
-                    null => anchor == "page" ? "page" : anchor == "char" ? "character" : "margin",
-                    "page" => "page", "page-content" => "margin", "paragraph" => "column", "char" => "character",
-                    "paragraph-content" when (paragraph.Left ?? 0) == 0 && (paragraph.Right ?? 0) == 0 => "column",
-                    _ => UnsupportedReference("horizontal", "margin")
-                };
-                verticalRelative = format.VerticalRelative switch
-                {
-                    null => anchor == "page" ? "page" : "paragraph", "page" => "page", "page-content" => "margin",
-                    "paragraph" => "paragraph", _ => UnsupportedReference("vertical", "paragraph")
-                };
-                if (format.Horizontal is not (null or "from-left" or "left" or "right" or "center" or "inside" or "outside"))
-                { context.Unsupported("This horizontal image alignment uses its physical offset in lossy mode."); format = format with { Horizontal = "from-left" }; }
-                if (format.Vertical is not (null or "from-top" or "top" or "bottom" or "middle"))
-                { context.Unsupported("This vertical image alignment uses its physical offset in lossy mode."); format = format with { Vertical = "from-top" }; }
-                if (format.Wrap is not (null or "none" or "parallel" or "left" or "right" or "biggest" or "run-through"))
-                { context.Unsupported("This image wrapping behavior uses square wrapping in lossy mode."); format = format with { Wrap = "parallel" }; }
-            }
+            var layout = grouped ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
+                : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
             return new(memory)
             {
                 Image = image, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
-                Format = format, Anchor = anchor, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
+                Format = layout.Format, Anchor = anchor, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
-                HorizontalRelative = horizontalRelative, VerticalRelative = verticalRelative, Baseline = baseline, ZOrder = zOrder
+                HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
             };
 
             int? Length(string attribute, bool negative) => reader.GetAttribute(attribute, Svg) is { } value ? properties.Length(value, 12700, negative) : null;
             int Coordinate(decimal value) { if (value < 0 || value > int.MaxValue) { Limit(); } return (int)decimal.Round(value, 0, MidpointRounding.AwayFromZero); }
-            long UnsupportedShift() { context.Unsupported("This inline image vertical alignment uses the baseline in lossy mode."); return 0; }
-            string UnsupportedReference(string axis, string fallback) { context.Unsupported("This image " + axis + " reference area has no qualified mapping; a native default is used."); return fallback; }
             void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The image geometry exceeds the implemented native coordinate range.");
             void Admit(long characters) => context.Grow(memory, checked(65536 + owned + characters));
             async Task<string> MetadataAsync()

@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Group" style:family="graphic">
+      <style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="paragraph"
+        style:vertical-pos="from-top" style:vertical-rel="paragraph" style:wrap="run-through" style:run-through="foreground"/>
+    </style:style>
+    <style:style style:name="Amber" style:family="graphic">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#e9a23b" draw:opacity="75%" draw:stroke="none"
+        draw:textarea-vertical-align="middle" draw:textarea-horizontal-align="center" fo:padding="0.1cm" fo:wrap-option="no-wrap"/>
+      <style:text-properties fo:color="#223344" fo:font-size="11pt"/>
+    </style:style>
+    <style:style style:name="Blue" style:family="graphic">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#447ac9" draw:stroke="none"/>
+    </style:style>
+    <style:style style:name="Ink" style:family="graphic">
+      <style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-color="#28435d" svg:stroke-width="2pt" svg:stroke-linecap="round"/>
+    </style:style>
+    <style:style style:name="Center" style:family="paragraph"><style:paragraph-properties fo:text-align="center"/></style:style>
+    <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <draw:rect draw:name="Page mark" draw:style-name="Blue" text:anchor-type="page" text:anchor-page-number="1"
+      draw:z-index="4" svg:x="3cm" svg:y="2cm" svg:width="1cm" svg:height="0.5cm"/>
+    <text:p>Independent<draw:circle draw:name="Inline dot" draw:style-name="Blue" text:anchor-type="as-char"
+      svg:cx="0.3cm" svg:cy="0.3cm" svg:r="0.3cm"/> paragraph.</text:p>
+    <text:p>Group carrier.<draw:g draw:name="Diagram" draw:style-name="Group" text:anchor-type="paragraph" draw:z-index="2">
+      <svg:title>Diagram title</svg:title>
+      <svg:desc>Editable members in source order</svg:desc>
+      <draw:rect draw:name="Labelled rectangle" draw:style-name="Amber" draw:text-style-name="Center"
+        svg:x="1cm" svg:y="1cm" svg:width="2cm" svg:height="1.6cm" draw:corner-radius="0.2cm">
+        <svg:title>Shape title</svg:title>
+        <text:p>Editable<text:s/><text:span text:style-name="Strong">label</text:span><text:line-break/>Next line</text:p>
+      </draw:rect>
+      <draw:g draw:name="Details">
+        <draw:ellipse draw:name="Oval" draw:style-name="Blue" svg:cx="3.5cm" svg:cy="3cm" svg:rx="0.5cm" svg:ry="0.5cm"/>
+        <draw:line draw:name="Reverse line" draw:style-name="Ink" svg:x1="5cm" svg:y1="4cm" svg:x2="3cm" svg:y2="3cm"/>
+        <draw:frame draw:name="Swatch" svg:x="4.5cm" svg:y="1.3cm" svg:width="0.5cm" svg:height="0.5cm">
+          <draw:image xlink:href="Pictures/document-swatch.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+      </draw:g>
+    </draw:g></text:p>
+  </office:text></office:body>
+</office:document-content>

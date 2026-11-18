@@ -13,7 +13,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private readonly DocumentPlanningNeeds contentNeeds = new();
     private readonly DocumentPlanningNeeds storyNeeds = new();
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
-    private readonly List<ImageFrame> pendingImages = [];
+    private readonly List<WordDrawingFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
     private bool suppressIdentities;
     private bool lastBlockIsParagraph;
@@ -284,7 +284,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             else if (xml.Is(OdfPackage.Text, "table-of-content")) { await WriteIndexAsync(xml, writer).ConfigureAwait(false); }
             else if (xml.Is(OdfPackage.Text, "index-title")) { await WriteSectionAsync(xml, writer).ConfigureAwait(false); }
             else if (DocumentVariables.IsContainer(xml)) { await xml.SkipElementAsync().ConfigureAwait(false); }
-            else if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
+            else if (xml.Is(OdtGraphicStyleReader.Draw, "frame") || OdtShapeReader.IsShape(xml.Reader))
             {
                 if (cellDepth != 0 || bodyBlockSeen)
                 {
@@ -292,7 +292,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
-                var image = await ImageReader().ReadAsync(xml, styles.Default.Paragraph, true).ConfigureAwait(false);
+                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, true).ConfigureAwait(false);
                 if (image is not null) { pendingImages.Add(image); }
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
@@ -416,7 +416,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
         await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
-        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list), continuation).ConfigureAwait(false);
+        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
@@ -476,7 +476,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         return (format, list);
     }
 
-    private async Task WriteParagraphContentAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent, ParagraphContinuation? continuation)
+    private async Task WriteParagraphContentAsync(XmlPart xml, XmlWriter writer, WordParagraph paragraph, WordParagraphFormat format, int leadingIndent, ParagraphContinuation? continuation, bool shapeLabel)
     {
         var depth = xml.Reader.Depth;
         var checkedTabGrid = false;
@@ -495,6 +495,12 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                         anchorDepth = null;
                     }
                     paragraph.Exit(reader.Depth);
+                }
+                else if (shapeLabel && reader.NodeType == XmlNodeType.Element && (reader.NamespaceURI != OdfPackage.Text
+                    || reader.LocalName is not ("span" or "s" or "a" or "tab" or "line-break")))
+                {
+                    xml.Unsupported("This shape label element and its content have no qualified native mapping and are omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
                 }
                 else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation).ConfigureAwait(false); }
                 else if (xml.Is(OdfPackage.Text, "span"))
@@ -573,9 +579,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
-                else if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
+                else if (xml.Is(OdtGraphicStyleReader.Draw, "frame") || OdtShapeReader.IsShape(reader))
                 {
-                    var image = await ImageReader().ReadAsync(xml, format, false).ConfigureAwait(false);
+                    var image = await ReadDrawingAsync(xml, format, false).ConfigureAwait(false);
                     if (image is not null) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
@@ -685,7 +691,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                         { context.Unsupported("Historical paragraph formatting across this deletion has no qualified revision mapping; current formatting is retained."); }
                     }
                     xml.CheckAttributes((OdfPackage.Text, "style-name"), (OdfPackage.Text, "outline-level"), (OdfPackage.Text, "restart-numbering"), (OdfPackage.Text, "start-value"), (OdfPackage.Text, "is-list-header"));
-                    await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, current.Format.Paragraph.LeadingIndent(current.List), null).ConfigureAwait(false);
+                    await WriteParagraphContentAsync(xml, writer, history, current.Format.Paragraph, current.Format.Paragraph.LeadingIndent(current.List), null, false).ConfigureAwait(false);
                     index++;
                     if (index != body.Count)
                     {
@@ -748,7 +754,32 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     }
 
     private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
-    private OdtImageReader ImageReader() => new(images, graphics, StyleReader(), stylesDocument, budget, context);
+    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, bool body)
+    {
+        var pictures = new OdtImageReader(images, graphics, StyleReader(), stylesDocument, budget, context);
+        if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
+        { return await pictures.ReadAsync(xml, format, body).ConfigureAwait(false); }
+        return await new OdtShapeReader(images, graphics, pictures, stylesDocument, budget, context)
+            .ReadAsync(xml, format, body, WriteShapeLabelAsync).ConfigureAwait(false);
+    }
+
+    private async Task WriteShapeLabelAsync(XmlPart xml, XmlWriter writer, WordStyleFormat inheritedLabel, string? defaultStyle)
+    {
+        var sourceStyle = xml.Reader.GetAttribute("style-name", OdfPackage.Text) ?? defaultStyle;
+        xml.CheckAttributes((OdfPackage.Text, "style-name"));
+        var definition = styles.Find(true, sourceStyle, stylesDocument);
+        var format = styles.ParagraphFormat(definition, inheritedLabel);
+        if (format.ControlsLayout || format.ListStyle is not null)
+        { context.Unsupported("A drawing label paragraph has layout or numbering that has no qualified native mapping."); }
+        format.ValidateTabDelimiters(context);
+        await DocxWriter.Start(writer, "p").ConfigureAwait(false);
+        await DocxWriter.WriteParagraphPropertiesAsync(writer, definition?.Id, format.Paragraph, null, null, styles.RelativeTabs, format.Run, context).ConfigureAwait(false);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inheritedLabel.Run), styles.Default.Run,
+            styles.TextDefault, styles.NeedsScriptTracking, !commentBody, null, null, links, budget, context);
+        await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(null), null, true).ConfigureAwait(false);
+        await paragraph.FinishAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
     private async Task WritePendingImagesAsync(WordParagraph paragraph)
     {
         foreach (var image in pendingImages) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }

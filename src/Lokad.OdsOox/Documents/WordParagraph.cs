@@ -12,7 +12,7 @@ internal sealed class WordParagraph : IDisposable
     private readonly IMemoryReservation reservation;
     private readonly StringBuilder buffer;
     private readonly List<(int Depth, WordRunFormat Font, string? Style, WordHyperlink? Link)> frames = [];
-    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, ImageFrame? Image, DocumentComment? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
+    private readonly List<(DocumentBookmark? Bookmark, bool End, WordHyperlink? Link, WordDrawingFrame? Drawing, DocumentComment? Comment, RevisionSource? Revision, Func<RawSpaceState, Task>? History)> markers = [];
     private readonly IMemoryBudget budget;
     private readonly DocumentRevisions? revisions;
     private readonly RevisionSource? deletion;
@@ -140,7 +140,7 @@ internal sealed class WordParagraph : IDisposable
         Admit(frames.Capacity, capacity); markers.Capacity = capacity;
     }
 
-    public async Task DrawingAsync(ImageFrame frame)
+    public async Task DrawingAsync(WordDrawingFrame frame)
     {
         if (frame.Inline)
         {
@@ -168,13 +168,18 @@ internal sealed class WordParagraph : IDisposable
         }
     }
 
-    private async Task DrawAsync(ImageFrame frame, WordHyperlink? hyperlink)
+    private async Task DrawAsync(WordDrawingFrame frame, WordHyperlink? hyperlink)
     {
         await SwitchLinkAsync(hyperlink).ConfigureAwait(false);
         await StartRunAsync().ConfigureAwait(false);
         await WritePropertiesAsync(EffectiveFont, style, frame.Baseline, false).ConfigureAwait(false);
-        links.UseImage(frame.Image);
-        await WordImageWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink, context).ConfigureAwait(false);
+        if (frame is ImageFrame picture) { links.UseImage(picture.Image); }
+        else if (frame is WordShapeFrame shape)
+        {
+            foreach (var image in shape.Pictures)
+            { context.CancellationToken.ThrowIfCancellationRequested(); links.UseImage(image.Image); }
+        }
+        await WordDrawingWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink, context).ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);
     }
 
@@ -411,7 +416,7 @@ internal sealed class WordParagraph : IDisposable
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (marker.History is { } history) { await history(precedingRawSpace).ConfigureAwait(false); precedingRawSpace = RawSpaceState.None; }
-            else if (marker.Image is { } image)
+            else if (marker.Drawing is { } image)
             {
                 try { await DrawAsync(image, marker.Link).ConfigureAwait(false); }
                 finally { image.Dispose(); }
@@ -518,7 +523,7 @@ internal sealed class WordParagraph : IDisposable
 
     public void Dispose()
     {
-        foreach (var marker in markers) { marker.Image?.Dispose(); }
+        foreach (var marker in markers) { marker.Drawing?.Dispose(); }
         reservation.Dispose();
     }
     private Task WritePropertiesAsync(WordRunFormat value, string? id, int baseline, bool superscript)

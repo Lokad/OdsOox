@@ -18,6 +18,9 @@ internal sealed record GraphicFormat
     public int? Right { get; init; }
     public int? Top { get; init; }
     public int? Bottom { get; init; }
+    public bool? CenterLabel { get; init; }
+    public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
+    public WordStyleFormat LabelStyle { get; init; } = WordStyleFormat.Empty;
     public GraphicFormat Overlay(GraphicFormat child) => new()
     {
         Anchor = child.Anchor ?? Anchor, Horizontal = child.Horizontal ?? Horizontal, HorizontalRelative = child.HorizontalRelative ?? HorizontalRelative,
@@ -26,7 +29,8 @@ internal sealed record GraphicFormat
         FlipHorizontal = child.FlipHorizontal ?? FlipHorizontal, FlipVertical = child.FlipVertical ?? FlipVertical,
         ImageOpacity = child.ImageOpacity ?? ImageOpacity,
         Shadow = Shadow.Overlay(child.Shadow),
-        Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom
+        Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
+        CenterLabel = child.CenterLabel ?? CenterLabel, Shape = Shape.Overlay(child.Shape), LabelStyle = LabelStyle.Overlay(child.LabelStyle)
     };
 }
 
