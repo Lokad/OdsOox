@@ -66,8 +66,27 @@ public sealed class WeekdayIntentTests(WeekdayFixture fixture) : IClassFixture<W
     [Fact]
     public async Task EveryAdmissionAndCancellationRefundsWeekdayCompilationStorage()
     {
-        var source = await FeatureFixtureSource.CreateAsync("weekday.ods.xml");
-        await ConversionAdmissionAssertions.SweepAsync(source.Input, SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
+        const long limit = 32 * 1024 * 1024;
+        using var compact = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Weekdays">
+              <table:table-column table:number-columns-repeated="3"/>
+              <table:table-row>
+                <table:table-cell office:value-type="string" office:string-value=" 2024-02-29 ">
+                  <text:p><text:s/>2024-02-29<text:s/></text:p>
+                </table:table-cell>
+                <table:table-cell office:value-type="float" office:value="2"/>
+                <table:table-cell table:formula="of:=WEEKDAY([.A1];[.B1])" office:value-type="float" office:value="987.125"/>
+              </table:table-row>
+              <table:table-row>
+                <table:table-cell office:value-type="float" office:value="60"/>
+                <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+                <table:table-cell table:formula="of:=WEEKDAY([.A2];[.B2])" office:value-type="float" office:value="987.125"/>
+              </table:table-row>
+            </table:table>
+            """);
+        await ConversionAdmissionAssertions.SweepAsync(compact.ToArray(), SpreadsheetConversionTests.Convert, limit);
+        var composed = await FeatureFixtureSource.ReadInputAsync("weekday.ods.xml");
+        await ConversionAdmissionAssertions.CheckLastWriteAdmissionAsync(composed, SpreadsheetConversionTests.Convert, limit);
     }
 
     private static void Write(ZipArchive zip, XDocument xml)

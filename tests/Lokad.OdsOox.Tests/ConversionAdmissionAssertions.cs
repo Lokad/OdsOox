@@ -5,16 +5,21 @@ internal static class ConversionAdmissionAssertions
     public static Task<int> SweepAsync(byte[] source,
         Func<Stream, Stream, IMemoryBudget, IConversionDiagnosticSink, CancellationToken, Task> convert,
         bool cancel, long limit)
-        => SweepAsync(source, convert, [cancel], limit);
+        => SweepAsync(source, convert, [cancel], limit, lastOnly: false);
 
     public static Task<int> SweepAsync(byte[] source,
         Func<Stream, Stream, IMemoryBudget, IConversionDiagnosticSink, CancellationToken, Task> convert,
         long limit)
-        => SweepAsync(source, convert, [false, true], limit);
+        => SweepAsync(source, convert, [false, true], limit, lastOnly: false);
+
+    public static Task CheckLastWriteAdmissionAsync(byte[] source,
+        Func<Stream, Stream, IMemoryBudget, IConversionDiagnosticSink, CancellationToken, Task> convert,
+        long limit)
+        => SweepAsync(source, convert, [false, true], limit, lastOnly: true);
 
     private static async Task<int> SweepAsync(byte[] source,
         Func<Stream, Stream, IMemoryBudget, IConversionDiagnosticSink, CancellationToken, Task> convert,
-        IReadOnlyList<bool> modes, long limit)
+        IReadOnlyList<bool> modes, long limit, bool lastOnly)
     {
         using var original = new MemoryStream(source, false);
         using var expected = new MemoryStream();
@@ -27,7 +32,8 @@ internal static class ConversionAdmissionAssertions
         Assert.True(baseline.Admissions > 0, "The sweep must exercise actual admissions.");
         Assert.DoesNotContain(baselineSink.Diagnostics, diagnostic => diagnostic.Severity == ConversionDiagnosticSeverity.Error);
 
-        for (var point = 1; point <= baseline.Admissions; point++)
+        var firstPoint = lastOnly ? baseline.Admissions : 1;
+        for (var point = firstPoint; point <= baseline.Admissions; point++)
         {
             using var budget = new TrackingBudget(limit);
             // Both-mode callers retain the same borrowed root across refusal, recovery,
@@ -56,6 +62,7 @@ internal static class ConversionAdmissionAssertions
                 Assert.Equal(0, budget.Current);
                 Assert.False(budget.Disposed);
                 Assert.True(input.CanRead && output.CanWrite);
+                if (lastOnly) { Assert.InRange(output.Length, 1, expected.Length - 1); }
                 budget.RefuseAt = int.MaxValue;
                 budget.BeforeAdmission = null;
                 input.Position = 0;
