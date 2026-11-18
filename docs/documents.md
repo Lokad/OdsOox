@@ -272,10 +272,10 @@ one-sided constraints require diagnosed loss. Mixed limits retain inherited nati
 lossy mode; arbitrary independent counts have no single DOCX flag.
 
 Contextual spacing ignores adjoining margins only when both paragraphs enable it and share a common
-paragraph style. Automatic styles compare by their named parent. Native style groups preserve this
-two-sided rule; automatic run and paragraph-mark formatting stays direct. Paragraph margins follow
-the linked Word style. Local margin overrides and explicit resets take precedence. Conditional
-styles remain unsupported, and general pagination remains unqualified.
+paragraph style. Automatic styles compare by their named parent. In Word, each enabled group has
+its own spacing identity and inherits its named style or document defaults. Local margin overrides,
+explicit resets and automatic run and paragraph-mark formatting take precedence. Conditional styles
+remain unsupported, and general pagination remains unqualified.
 
 Line height inherits as one property across normal, proportional, fixed and minimum modes. A local
 `fo:line-height` overrides minimum height and extra leading. Percentages round to 1/240 of a native

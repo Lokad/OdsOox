@@ -76,7 +76,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             if (styles.HasAsianFormatting) { await AsianStyleAsync(null, "Default (East Asian)", styles.Default.Run).ConfigureAwait(false); }
-            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, "Default (contextual spacing)", styles.Default.Paragraph, styles.Default.Run, null).ConfigureAwait(false); }
+            if (styles.HasContextualSpacing) { await ContextualStyleAsync(null, "Default (contextual spacing)", null).ConfigureAwait(false); }
             foreach (var definition in styles.Definitions)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -87,17 +87,18 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "name", definition.DisplayName).ConfigureAwait(false);
                 var format = definition.Key.Paragraph ? styles.ParagraphFormat(definition) : styles.Format(definition);
                 var paragraph = format.DefaultOutline is { } outline ? format.Paragraph with { OutlineLevel = outline == 0 ? 9 : outline - 1 } : format.Paragraph;
+                var next = definition.Key.Paragraph ? styles.NextParagraphStyle(definition) : null;
                 if (definition.Key.Paragraph)
                 {
                     format.ValidateTabDelimiters(context);
-                    await WriteNextStyleAsync(styles.NextParagraphStyle(definition)).ConfigureAwait(false);
+                    await WriteNextStyleAsync(next).ConfigureAwait(false);
                     await WriteParagraphPropertiesAsync(writer, null, paragraph, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
                 }
                 await WriteRunPropertiesAsync(writer, definition.Key.Paragraph ? format.Run : format.Run.ForStyle(), null, context).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
                 if (styles.HasAsianFormatting) { await AsianStyleAsync(definition.Id, definition.DisplayName + " (East Asian)", format.Run).ConfigureAwait(false); }
                 if (styles.HasContextualSpacing && definition.Key.Paragraph && definition.Key.Scope == TextStyleScope.Named)
-                { await ContextualStyleAsync(definition.Id, definition.DisplayName + " (contextual spacing)", paragraph, format.Run, styles.NextParagraphStyle(definition)).ConfigureAwait(false); }
+                { await ContextualStyleAsync(definition.Id, definition.DisplayName + " (contextual spacing)", next).ConfigureAwait(false); }
             }
             if (pages.LineNumbering?.Font is { } lineFont)
             {
@@ -128,15 +129,19 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await Value(writer, "next", id).ConfigureAwait(false);
             }
 
-            async Task ContextualStyleAsync(string? id, string name, WordParagraphFormat paragraph, WordRunFormat font, TextStyleDefinition? next)
+            async Task ContextualStyleAsync(string? id, string name, TextStyleDefinition? next)
             {
                 await Start(writer, "style").ConfigureAwait(false);
                 await Attribute(writer, "type", "paragraph").ConfigureAwait(false);
                 await Attribute(writer, "styleId", ContextualStyleId(id)).ConfigureAwait(false);
                 await Value(writer, "name", name).ConfigureAwait(false);
+                if (id is not null) { await Value(writer, "basedOn", id).ConfigureAwait(false); }
                 await WriteNextStyleAsync(next).ConfigureAwait(false);
-                await WriteParagraphPropertiesAsync(writer, null, paragraph with { ContextualSpacing = true }, null, styles.Default.Paragraph, styles.RelativeTabs, context).ConfigureAwait(false);
-                await WriteRunPropertiesAsync(writer, font, null, context).ConfigureAwait(false);
+                // The separate identity controls same-style spacing. Formatting
+                // comes from the named style or the document defaults.
+                await Start(writer, "pPr").ConfigureAwait(false);
+                await Value(writer, "contextualSpacing", "1").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
 

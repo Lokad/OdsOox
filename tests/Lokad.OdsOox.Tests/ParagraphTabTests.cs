@@ -370,7 +370,7 @@ public sealed class ParagraphTabIntentTests(ParagraphTabFixture fixture) : IClas
                 var xml = TextDocumentConversionTests.Read(zip, part);
                 if (mutation == "interval") { xml.Descendants(W + "defaultTabStop").Single().SetAttributeValue(W + "val", "600"); }
                 else if (mutation == "reset")
-                { xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Reset (contextual spacing)").Descendants(W + "tab").Single(t => (string?)t.Attribute(W + "val") == "clear").SetAttributeValue(W + "pos", "1000"); }
+                { xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Reset").Descendants(W + "tab").Single(t => (string?)t.Attribute(W + "val") == "clear").SetAttributeValue(W + "pos", "1000"); }
                 else
                 {
                     var tab = xml.Descendants(W + "p").ElementAt(1).Element(W + "pPr")?.Element(W + "tabs")?.Elements(W + "tab").First() ?? throw new InvalidDataException();
@@ -401,7 +401,7 @@ public sealed class ParagraphTabIntentTests(ParagraphTabFixture fixture) : IClas
         {
             var xml = TextDocumentConversionTests.Read(zip, "word/" + active);
             if (kind == "officeDocument") { xml.Descendants(W + "p").First().Element(W + "pPr")?.Element(W + "tabs")?.Element(W + "tab")?.SetAttributeValue(W + "pos", "1100"); }
-            else if (kind == "styles") { xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Base (contextual spacing)").Descendants(W + "tab").Single(t => (string?)t.Attribute(W + "pos") == "2880").SetAttributeValue(W + "pos", "2900"); }
+            else if (kind == "styles") { xml.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Base").Descendants(W + "tab").Single(t => (string?)t.Attribute(W + "pos") == "2880").SetAttributeValue(W + "pos", "2900"); }
             else { xml.Descendants(W + "defaultTabStop").Single().SetAttributeValue(W + "val", "700"); }
             Write(zip, "word/" + active, xml);
         }
@@ -415,7 +415,7 @@ public sealed class ParagraphTabIntentTests(ParagraphTabFixture fixture) : IClas
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml"); var current = styles.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Base (contextual spacing)");
+                var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml"); var current = styles.Descendants(W + "style").Single(s => (string?)s.Element(W + "name")?.Attribute(W + "val") == "Base");
                 var tabs = current.Element(W + "pPr")?.Element(W + "tabs") ?? throw new InvalidDataException(); tabs.Remove();
                 styles.Root?.Add(new XElement(W + "style", new XAttribute(W + "type", "paragraph"), new XAttribute(W + "styleId", "TabParent"), new XElement(W + "name", new XAttribute(W + "val", "Tab parent")), new XElement(W + "pPr", tabs)));
                 current.Element(W + "name")?.AddAfterSelf(new XElement(W + "basedOn", new XAttribute(W + "val", "TabParent"))); Write(zip, "word/styles.xml", styles);

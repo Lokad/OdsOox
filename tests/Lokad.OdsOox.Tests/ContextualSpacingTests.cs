@@ -1,4 +1,5 @@
 using System.IO.Compression;
+using System.Text.Json;
 using System.Xml.Linq;
 using Lokad.OdsOox.FixtureTool;
 
@@ -41,8 +42,23 @@ public sealed class ContextualSpacingTests
     [Fact]
     public async Task ParentlessAutomaticStylesAndUnstyledParagraphsShareTheEnabledDefaultGroup()
     {
-        using var input = TextDocumentConversionTests.Package("<text:p>First</text:p><text:p text:style-name=\"A\">Second</text:p>", "<style:style style:name=\"A\" style:family=\"paragraph\"><style:paragraph-properties style:contextual-spacing=\"true\"/></style:style>", "<office:styles><style:default-style style:family=\"paragraph\"><style:paragraph-properties style:contextual-spacing=\"true\"/></style:default-style></office:styles>");
-        var output = await TextDocumentConversionTests.ConvertBytes(input); await PairIntent(output, true, false);
+        using var input = TextDocumentConversionTests.Package("<text:p>First</text:p><text:p text:style-name=\"A\">Second</text:p>", """
+            <style:style style:name="A" style:family="paragraph">
+              <style:paragraph-properties style:contextual-spacing="true" fo:margin-top="0pt"/>
+            </style:style>
+            """, """
+            <office:styles><style:default-style style:family="paragraph">
+              <style:paragraph-properties style:contextual-spacing="true" fo:margin-top="6pt" fo:margin-bottom="12pt"/>
+            </style:default-style></office:styles>
+            """);
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await PairIntent(output, true, false);
+        var margins = JsonSerializer.SerializeToElement(new[] { new { index = 0, before = 120, after = 240 }, new { index = 1, before = 0, after = 240 } });
+        await Inspect(output, path => Assert.Empty(ParagraphFormattingExpectations.Check(path, margins)));
+        using var edited = Copy(output);
+        Change(edited, "word/styles.xml", xml => xml.Descendants(W + "pPrDefault").Single().Descendants(W + "spacing").Single()
+            .SetAttributeValue(W + "before", "300"));
+        await Inspect(edited.ToArray(), path => Assert.Equal("Paragraph spacing differs: before", Assert.Single(ParagraphFormattingExpectations.Check(path, margins))));
     }
 
     [Fact]
@@ -109,8 +125,10 @@ public sealed class ContextualSpacingTests
     {
         var fixture = await FeatureFixtureSource.CreateAsync("contextual-spacing.odt.xml"); using var output = Copy(fixture.Output);
         NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
-        Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "P (contextual spacing)").Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "after", "300"));
-        await Inspect(output.ToArray(), path => Assert.Contains("Paragraph spacing differs: after", ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
+        Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "P")
+            .Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "after", "300"));
+        await Inspect(output.ToArray(), path => Assert.Equal(Enumerable.Repeat("Paragraph spacing differs: after", 3),
+            ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
     }
 
     [Theory]
