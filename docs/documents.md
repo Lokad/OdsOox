@@ -437,9 +437,12 @@ one header or footer. Continuations may contain an empty paragraph as a placehol
 chains retain their frame stories independently in lossy mode. Repeated frames retain a link on
 the first expanded copy. Height caps, variable widths and nested text boxes require loss permission.
 
-Page sections map explicit dimensions/margins/orientation, vertical alignment and supported page
-counter formats. An explicit default-page-layout supplies defaults; defining a master alone does
-not select it. Paragraph/table master assignments start pages, even for the same master; assignments
+Page sections map dimensions, margins, orientation, vertical alignment and supported page
+counter formats. An explicit default page layout supplies default properties. Writer's built-in
+`Standard` master supplies the initial page layout and header/footer variants when present.
+The last definition with that effective name applies. A nonempty `style:display-name` takes
+precedence over `style:name` for this selection. Paragraph/table master assignments start pages,
+even for the same master, and an assignment on the first block takes precedence. Assignments
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.

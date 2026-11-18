@@ -20,14 +20,14 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     {
         using var scratch = context.Reserve(budget, 65536);
         var frames = new List<(int Depth, Kind Kind, DocumentColumns? Columns, XmlSourcePosition? Protection, bool RequiresRange, XmlSourcePosition Before)>();
-        var page = pages.DefaultPage;
-        var current = new NativeSection(page, page.Columns, "nextPage", null);
+        var activeMaster = pages.InitialMaster;
+        var page = activeMaster is null ? pages.DefaultPage : pages.Master(activeMaster);
+        var current = new NativeSection(page, page.Columns, "nextPage", null) { FirstPage = activeMaster is not null };
         var previous = default(XmlSourcePosition);
         var previousTable = false;
         var hasBlock = false;
         var enabled = pages.HasPageSettings;
         string? pending = null;
-        string? activeMaster = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             var r = xml.Reader;
@@ -87,7 +87,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         {
             HasProtectedSections |= protection is not null; enabled |= protection is not null;
             var master = format.MasterPage;
-            var firstPage = master is { Length: > 0 } && master != activeMaster;
+            var firstPage = master is { Length: > 0 } ? !hasBlock || master != activeMaster : !hasBlock && activeMaster is not null;
             var nextPage = master is { Length: > 0 } ? pages.Master(master) : page;
             pages.SelectPage(nextPage);
             var columns = region ?? nextPage.Columns;

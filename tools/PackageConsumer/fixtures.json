@@ -341,6 +341,13 @@
     "intents": ["body", "chains"]
   },
   {
+    "name": "initial-page-style",
+    "family": "odt",
+    "source": "tests/fixtures/features/initial-page-style.odt.xml",
+    "expectations": "tests/fixtures/features/initial-page-style-expectations.json",
+    "intents": ["content", "layout", "stories"]
+  },
+  {
     "name": "mirrored-pages",
     "family": "odt",
     "source": "tests/fixtures/features/mirrored-pages.odt.xml",

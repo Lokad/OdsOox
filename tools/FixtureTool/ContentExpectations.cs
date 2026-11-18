@@ -432,7 +432,8 @@ public static class ContentExpectations
                     : document.Descendants(w + "p").Select(ParagraphText).ToArray();
                 Require(paragraphs.SequenceEqual(wantedParagraphs.EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
             }
-            else if (!hasFeature && !intent.TryGetProperty("storedParagraphs", out _)) { throw new InvalidDataException("A document intent requires paragraph content or a recognized feature."); }
+            else if (!hasFeature && !intent.TryGetProperty("storedParagraphs", out _) && !intent.TryGetProperty("sections", out _))
+            { throw new InvalidDataException("A document intent requires paragraph content or a recognized feature."); }
             if (intent.TryGetProperty("sections", out var sectionIntent))
             {
                 var expected = JsonSerializer.Deserialize<SectionLayout[]>(sectionIntent.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });

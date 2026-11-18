@@ -74,7 +74,8 @@ internal sealed class DocumentPageStyles : IDisposable
     private bool mixedSeparators;
     public DocumentFootnoteSeparator? FootnoteSeparator { get; private set; }
     public bool MirrorMargins => selectedMirroring == true;
-    public bool HasPageSettings => standard is not null || Stories.Any || LineNumbering?.Enabled == true;
+    public bool HasPageSettings => standard is not null || InitialMaster is not null || Stories.Any || LineNumbering?.Enabled == true;
+    public string? InitialMaster { get; private set; }
     public DocumentStories Stories { get; }
     public DocumentLineNumbering? LineNumbering { get; private set; }
 
@@ -109,10 +110,13 @@ internal sealed class DocumentPageStyles : IDisposable
         ResetScratch();
     }
 
-    public void AddMaster(string name, string layout, string? next)
+    public void AddMaster(string name, string? displayName, string layout, string? next)
     {
         Admit(4096 + (name.Length + (long)layout.Length + (next?.Length ?? 0)) * 8);
         if (!masters.TryAdd(name, new(name, layout, next, context.Part))) { context.Invalid("A master page identity is duplicated."); }
+        // Writer loads this built-in page style by its effective name. A later definition
+        // of the same effective name replaces the implicit layout.
+        if ((string.IsNullOrEmpty(displayName) ? name : displayName) == "Standard") { InitialMaster = name; }
     }
 
     public void AddSection(TextStyleScope scope, string? name, string? parent, DocumentColumns? columns)

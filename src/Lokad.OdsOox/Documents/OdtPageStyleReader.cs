@@ -68,8 +68,9 @@ internal sealed class OdtPageStyleReader(DocumentPageStyles pages, OdtStyleReade
                 var name = Required(xml.Reader.GetAttribute("name", Style));
                 var layout = Required(xml.Reader.GetAttribute("page-layout-name", Style));
                 var next = xml.Reader.GetAttribute("next-style-name", Style);
+                var displayName = xml.Reader.GetAttribute("display-name", Style);
                 xml.CheckAttributes((Style, "name"), (Style, "display-name"), (Style, "page-layout-name"), (Style, "next-style-name"));
-                pages.AddMaster(name, layout, next);
+                pages.AddMaster(name, displayName, layout, next);
                 var masterDepth = xml.Reader.Depth;
                 if (!xml.Reader.IsEmptyElement)
                 {

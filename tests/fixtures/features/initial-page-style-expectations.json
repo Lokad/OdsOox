@@ -1,0 +1,39 @@
+{
+  "license": "MIT; original page geometry, story bindings, and body text.",
+  "documents": {
+    "content": {
+      "paragraphs": ["Initial body.", "Following page."]
+    },
+    "layout": {
+      "sections": [
+        {
+          "endParagraph": 1,
+          "final": true,
+          "width": 11880,
+          "height": 15480,
+          "left": 1200,
+          "right": 1320,
+          "top": 1280,
+          "bottom": 1360,
+          "numberFormat": "decimal"
+        }
+      ]
+    },
+    "stories": {
+      "evenAndOddHeaders": false,
+      "headerFooterParts": [
+        {"key": "regular", "footer": false, "paragraphs": ["Ordinary header."]},
+        {"key": "opening", "footer": false, "paragraphs": ["Opening header."]},
+        {"key": "footer", "footer": true, "paragraphs": ["Page footer."]}
+      ],
+      "headerFooterSections": [
+        {
+          "endParagraph": 1,
+          "firstPage": true,
+          "header": ["regular", "regular", "opening"],
+          "footer": ["footer", "footer", "footer"]
+        }
+      ]
+    }
+  }
+}
