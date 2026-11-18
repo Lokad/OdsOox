@@ -175,8 +175,7 @@ internal static class DocumentShapes
         if (frames.Length != stories.EnumerateObject().Count()) { errors.Add("Editable text frame story count differs."); }
         foreach (var placed in frames)
         {
-            var name = (string?)placed.Element(Wps + "cNvPr")?.Attribute("name")
-                ?? (string?)placed.Ancestors().FirstOrDefault(e => e.Name == Wp + "anchor" || e.Name == Wp + "inline")?.Element(Wp + "docPr")?.Attribute("name");
+            var name = FrameName(placed);
             if (name is null || !stories.TryGetProperty(name, out var wanted))
             { errors.Add("Unexpected text frame story."); continue; }
             var story = placed.Element(Wps + "txbx")?.Element(W + "txbxContent");
@@ -218,6 +217,70 @@ internal static class DocumentShapes
         }
         return errors;
     }
+
+    public static IReadOnlyList<string> CheckLinkedFrames(ZipArchive zip, JsonElement expected)
+    {
+        List<string> errors = [];
+        if (ReadBody(zip, errors) is not { } source) { return errors; }
+        var ids = new HashSet<ushort>();
+        foreach (var scope in expected.EnumerateObject())
+        {
+            var story = scope.Name == "body" ? source.Body : Header(scope.Name);
+            if (story is null) { continue; }
+            var actual = new Dictionary<string, XElement>(StringComparer.Ordinal);
+            foreach (var shape in story.Descendants(Wps + "wsp").Where(e => (string?)e.Element(Wps + "cNvSpPr")?.Attribute("txBox") is "1" or "true"))
+            {
+                if (FrameName(shape) is not { } name || !actual.TryAdd(name, shape))
+                { errors.Add("A text frame lacks a distinct name in " + scope.Name + "."); }
+            }
+            foreach (var chain in scope.Value.EnumerateArray())
+            {
+                var root = chain.GetProperty("root").GetString() ?? "";
+                if (!actual.Remove(root, out var shape)) { errors.Add("Missing text frame story " + root + "."); continue; }
+                var box = shape.Element(Wps + "txbx");
+                var paragraphs = box?.Element(W + "txbxContent")?.Elements(W + "p").Select(DocumentText.Read);
+                if (paragraphs is null || !paragraphs.SequenceEqual(chain.GetProperty("paragraphs").EnumerateArray().Select(p => p.GetString()))
+                    || shape.Element(Wps + "linkedTxbx") is not null)
+                { errors.Add("Text frame story payload differs for " + root + "."); }
+                var id = (int?)box?.Attribute("id");
+                if (!chain.TryGetProperty("continuations", out var continuations))
+                {
+                    if (id is > 0) { errors.Add("Unexpected native link on independent text frame " + root + "."); }
+                    continue;
+                }
+                if (id is not (> 0 and <= ushort.MaxValue) || !ids.Add((ushort)id.Value))
+                { errors.Add("A linked story ID is missing, out of range or duplicated."); }
+                var sequence = 0;
+                foreach (var expectedName in continuations.EnumerateArray())
+                {
+                    sequence++;
+                    var name = expectedName.GetString() ?? "";
+                    if (!actual.Remove(name, out var continuation)) { errors.Add("Missing text frame " + name + "."); continue; }
+                    var link = continuation.Element(Wps + "linkedTxbx");
+                    if (link is null || (int?)link.Attribute("id") != id || (int?)link.Attribute("seq") != sequence || continuation.Element(Wps + "txbx") is not null)
+                    { errors.Add("Text frame continuation binding differs for " + name + "."); }
+                }
+            }
+            if (actual.Count != 0) { errors.Add("Unexpected text frames in " + scope.Name + "."); }
+        }
+        return errors;
+
+        XElement? Header(string kind)
+        {
+            var matches = source.Body.Descendants(W + "sectPr").Elements(W + "headerReference")
+                .Where(e => (string?)e.Attribute(W + "type") == kind).Select(e => (string?)e.Attribute(R + "id")).Distinct().ToArray();
+            if (matches is not [string relationship])
+            { errors.Add("Missing or ambiguous active header of type " + kind + "."); return null; }
+            var part = DocumentPackage.RelatedPart(zip, source.Part, "header", relationship, errors, true);
+            if (part is null) { return null; }
+            using var stream = zip.GetEntry(part)!.Open();
+            return XDocument.Load(stream).Root;
+        }
+    }
+
+    private static string? FrameName(XElement shape)
+        => (string?)shape.Element(Wps + "cNvPr")?.Attribute("name")
+            ?? (string?)shape.Ancestors().FirstOrDefault(e => e.Name == Wp + "anchor" || e.Name == Wp + "inline")?.Element(Wp + "docPr")?.Attribute("name");
 
     private static (string Part, XElement Body)? ReadBody(ZipArchive zip, List<string> errors)
     {

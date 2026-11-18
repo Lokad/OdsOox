@@ -432,7 +432,10 @@ Editable text frames support fixed width, fixed or content-sized height, and inl
 placement. Frame stories retain supported paragraphs, lists, tables and hyperlinks. Solid
 backgrounds, uniform solid borders and padding survive. Fixed frames can be group members.
 Positive minimum heights become initial extents in lossy mode. Editors can resize below that extent.
-Height caps, variable widths, text-flow chains and nested text boxes require loss permission.
+Named floating frames with fixed dimensions can share an editable chain within the body or within
+one header or footer. Continuations may contain an empty paragraph as a placeholder. Unmapped
+chains retain their frame stories independently in lossy mode. Repeated frames retain a link on
+the first expanded copy. Height caps, variable widths and nested text boxes require loss permission.
 
 Page sections map explicit dimensions/margins/orientation, vertical alignment and supported page
 counter formats. An explicit default-page-layout supplies defaults; defining a master alone does

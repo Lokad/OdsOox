@@ -30,6 +30,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private DocumentNote? noteBody;
     private bool commentBody;
     private bool textBoxStory;
+    private LinkedTextFrames? linkedFrames;
+    private TextFrameBindings? frameBindings;
     private bool noteMarkerPending;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
@@ -50,6 +52,27 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         graphics.Prepare();
         pages.Prepare();
         links.Prepare();
+        if (contentNeeds.TextBoxChains || storyNeeds.TextBoxChains)
+        {
+            linkedFrames = new(budget, context);
+            if (contentNeeds.TextBoxChains)
+            {
+                context.Part = "content.xml";
+                await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
+                await using var xml = new XmlPart(stream, budget, context);
+                while (await xml.ReadAsync().ConfigureAwait(false))
+                {
+                    if (xml.Is(OdfPackage.Office, "body") && xml.Reader.Depth == 1)
+                    {
+                        await linkedFrames.PlanAsync(xml, "document", true, graphics).ConfigureAwait(false);
+                        break;
+                    }
+                    if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.Depth == 1) { await xml.SkipElementAsync().ConfigureAwait(false); }
+                }
+            }
+            if (storyNeeds.TextBoxChains)
+            { await VisitStoriesAsync((xml, story) => linkedFrames.PlanAsync(xml, story.Part, false, graphics)).ConfigureAwait(false); }
+        }
         if (links.HasIndexes)
         {
             context.Part = "content.xml";
@@ -154,6 +177,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     public async Task WriteBodyAsync(XmlWriter writer)
     {
+        frameBindings = linkedFrames?.At("document");
         await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
         await using var xml = new XmlPart(stream, budget, context);
         var textSeen = false;
@@ -182,6 +206,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             await WriteImageCarrierAsync(writer).ConfigureAwait(false);
         }
+        frameBindings?.Verify();
         if (layouts.Final is { } final) { await WordSectionWriter.WriteAsync(writer, final, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context).ConfigureAwait(false); }
         else if (Notes.Any || formModeDeclared)
         {
@@ -215,12 +240,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var previousBlock = lastBlockIsParagraph;
         var previousBody = bodyBlockSeen;
         var previousStylesDocument = stylesDocument;
+        var previousFrameBindings = frameBindings;
         var previousCellDepth = cellDepth;
         var storyLists = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
         using var storyHeadings = new DocumentHeadings(numbering, budget, context);
         try
         {
             stylesDocument = true;
+            frameBindings = linkedFrames?.At(story.Part);
             lists = storyLists;
             headings = storyHeadings;
             cellDepth = 1;
@@ -234,12 +261,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             // Word readers require a paragraph following a header/footer table. Admit an
             // explicit one-twip carrier instead of an implicit ordinary-height paragraph.
             await WriteCarrierAsync(writer, null).ConfigureAwait(false);
+            frameBindings?.Verify();
         }
         finally
         {
             headings = previousHeadings;
             lists = previousLists;
             stylesDocument = previousStylesDocument;
+            frameBindings = previousFrameBindings;
             cellDepth = previousCellDepth;
             lastBlockIsParagraph = previousBlock;
             bodyBlockSeen = previousBody;
@@ -779,7 +808,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, bool body)
     {
         var frames = new OdtFrameReader(images, graphics, StyleReader(), stylesDocument,
-            textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync, budget, context);
+            textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
+            commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
+            suppressIdentities, budget, context);
         if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
         { return await frames.ReadAsync(xml, format, body).ConfigureAwait(false); }
         return await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
@@ -1066,6 +1097,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     public void Dispose()
     {
         foreach (var image in pendingImages) { image.Dispose(); }
+        linkedFrames?.Dispose();
         indexes.Dispose();
         Variables.Dispose();
         Comments.Dispose();

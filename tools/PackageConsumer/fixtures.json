@@ -334,6 +334,13 @@
     "intents": ["body", "geometry", "stories"]
   },
   {
+    "name": "linked-text-frames",
+    "family": "odt",
+    "source": "tests/fixtures/features/linked-text-frames.odt.xml",
+    "expectations": "tests/fixtures/features/linked-text-frames-expectations.json",
+    "intents": ["body", "chains"]
+  },
+  {
     "name": "mirrored-pages",
     "family": "odt",
     "source": "tests/fixtures/features/mirrored-pages.odt.xml",

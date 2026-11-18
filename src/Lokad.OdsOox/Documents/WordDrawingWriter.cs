@@ -180,7 +180,15 @@ internal static class WordDrawingWriter
                     else { await DrawingShapeWriter.WritePresetAsync(writer, shape.Preset).ConfigureAwait(false); }
                     await DrawingShapeWriter.WritePaintAsync(writer, shape.Preset, shape.Format.Shape, shape.Shadow, context).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
-                    if (shape.Label is { } label) { await WriteLabelAsync(label).ConfigureAwait(false); }
+                    if (shape.TextBoxLink is { Sequence: > 0 } continuation)
+                    {
+                        await Shape("linkedTxbx").ConfigureAwait(false);
+                        await Number("id", continuation.Story).ConfigureAwait(false);
+                        await Number("seq", continuation.Sequence).ConfigureAwait(false);
+                        await End().ConfigureAwait(false);
+                    }
+                    else if (shape.Label is { } label)
+                    { await WriteLabelAsync(label, shape.TextBoxLink?.Story).ConfigureAwait(false); }
                     await WriteLabelPropertiesAsync(shape.Format, shape.TextBoxSizing == WordTextBoxSizing.FitHeight).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                     break;
@@ -192,9 +200,10 @@ internal static class WordDrawingWriter
             }
         }
 
-        async Task WriteLabelAsync(XmlSnapshotBuffer label)
+        async Task WriteLabelAsync(XmlSnapshotBuffer label, ushort? story)
         {
             await Shape("txbx").ConfigureAwait(false);
+            if (story is { } id) { await Number("id", id).ConfigureAwait(false); }
             await DocxWriter.Start(writer, "txbxContent").ConfigureAwait(false);
             using var stream = label.Open();
             using var reader = XmlReader.Create(stream, new XmlReaderSettings { Async = true, ConformanceLevel = ConformanceLevel.Fragment, DtdProcessing = DtdProcessing.Prohibit });

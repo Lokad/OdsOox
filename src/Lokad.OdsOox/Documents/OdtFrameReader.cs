@@ -5,7 +5,8 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
-    Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, IMemoryBudget budget, ConversionContext context)
+    Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, TextFrameBindings? bindings, bool suppressIdentities,
+    IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
@@ -105,8 +106,12 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                         }
                         else
                         {
+                            var binding = grouped ? null : bindings?.Find(name);
+                            var repeated = binding is not null && suppressIdentities;
+                            if (repeated)
+                            { xml.Unsupported("A repeated linked text frame retains its chain binding only on the first expanded copy."); }
                             textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, grouped, anchor == "as-char",
-                                writeTextBox, Admit, context).ConfigureAwait(false);
+                                repeated ? null : binding, repeated, writeTextBox, Admit, context).ConfigureAwait(false);
                             if (textBox?.Shape.Label is { } buffer) { owned = checked(owned + buffer.Capacity); }
                         }
                     }
@@ -124,6 +129,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             }
             if (textBox is { } text)
             {
+                if (text.Shape.TextBoxLink is not null && name is not null) { bindings?.Use(name); }
                 var id = images.NextDrawingId();
                 var textName = name ?? "Text Box";
                 var textLayout = grouped ? new OdtDrawingLayout(text.Shape.Format, "margin", "paragraph", 0)

@@ -1,0 +1,23 @@
+{
+  "license": "MIT; authored frame topology, retained content and header part binding.",
+  "documents": {
+    "body": {
+      "bodyParagraphs": ["Independent body.", "First carrier.", "Second carrier.", "Third carrier."]
+    },
+    "chains": {
+      "linkedTextFrames": {
+        "body": [
+          {
+            "root": "Opening", "continuations": ["Continuation", "Last"],
+            "paragraphs": ["Chain begins.", "Editable middle.", "Stored ending."]
+          },
+          { "root": "Parallel", "continuations": ["Parallel end"], "paragraphs": ["Parallel story."] },
+          { "root": "Independent", "paragraphs": ["Independent frame."] }
+        ],
+        "default": [
+          { "root": "Opening", "continuations": ["Continuation"], "paragraphs": ["Header flow."] }
+        ]
+      }
+    }
+  }
+}

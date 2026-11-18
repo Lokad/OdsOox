@@ -1,0 +1,40 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Main" style:family="paragraph" style:master-page-name="Standard"/>
+    <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p text:style-name="Main">Independent body.<draw:frame draw:name="Last" draw:style-name="Flow"
+      text:anchor-type="paragraph" svg:x="1cm" svg:y="8cm" svg:width="6cm" svg:height="1.5cm">
+      <draw:text-box/>
+    </draw:frame></text:p>
+    <text:p>First carrier.<draw:frame draw:name="Opening" draw:style-name="Flow"
+      text:anchor-type="paragraph" svg:x="1cm" svg:y="2cm" svg:width="6cm" svg:height="1.5cm">
+      <draw:text-box draw:chain-next-name="Continuation">
+        <text:p><text:span text:style-name="Strong">Chain begins.</text:span></text:p>
+        <text:p>Editable middle.</text:p><text:p>Stored ending.</text:p>
+      </draw:text-box>
+      <svg:title>Primary flow</svg:title>
+    </draw:frame></text:p>
+    <text:p>Second carrier.<draw:frame draw:name="Parallel" draw:style-name="Flow"
+      text:anchor-type="paragraph" svg:x="8cm" svg:y="2cm" svg:width="6cm" svg:height="1.5cm">
+      <draw:text-box draw:chain-next-name="Parallel end"><text:p>Parallel story.</text:p></draw:text-box>
+    </draw:frame>
+    <draw:frame draw:name="Independent" draw:style-name="Flow"
+      text:anchor-type="paragraph" svg:x="8cm" svg:y="8cm" svg:width="6cm" svg:height="1.5cm">
+      <draw:text-box><text:p>Independent frame.</text:p></draw:text-box>
+    </draw:frame></text:p>
+    <text:p>Third carrier.<draw:frame draw:name="Continuation" draw:style-name="Flow"
+      text:anchor-type="paragraph" svg:x="1cm" svg:y="5cm" svg:width="6cm" svg:height="1.5cm">
+      <draw:text-box draw:chain-next-name="Last"><text:p/></draw:text-box>
+    </draw:frame>
+    <draw:frame draw:name="Parallel end" draw:style-name="Flow"
+      text:anchor-type="paragraph" svg:x="8cm" svg:y="5cm" svg:width="6cm" svg:height="1.5cm">
+      <draw:text-box/>
+    </draw:frame></text:p>
+  </office:text></office:body>
+</office:document-content>

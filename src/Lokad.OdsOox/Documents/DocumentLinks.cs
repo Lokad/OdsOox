@@ -340,7 +340,7 @@ internal sealed class DocumentLinks : IDisposable
     private static bool NativeName(string name) => name.Length is > 0 and <= 40 && (char.IsAsciiLetter(name[0]) || name[0] == '_')
         && name.All(c => char.IsAsciiLetterOrDigit(c) || c == '_');
 
-    private static Grammar Child(Grammar parent, string ns, string name) => parent switch
+    internal static Grammar Child(Grammar parent, string ns, string name) => parent switch
     {
         Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Text && name == "note" => Grammar.Note,
         Grammar.Paragraph or Grammar.Inline when ns == OdfPackage.Office && name == "annotation" => Grammar.Comment,
@@ -369,7 +369,7 @@ internal sealed class DocumentLinks : IDisposable
     }
 
     public void Dispose() { scratch.Dispose(); retained.Dispose(); }
-    private enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Comment, Omitted }
+    internal enum Grammar { Body, Block, Index, List, Item, Table, Row, Cell, Paragraph, Inline, Note, Comment, Omitted }
     private sealed class NoteTarget(string noteClass, bool eligible)
     {
         public string Class { get; } = noteClass;

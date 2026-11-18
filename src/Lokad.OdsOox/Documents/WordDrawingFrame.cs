@@ -33,6 +33,7 @@ internal sealed record WordPrimitive(string Preset, long? CornerRadius, GraphicF
     bool FlipHorizontal, bool FlipVertical, XmlSnapshotBuffer? Label) : WordDrawingContent
 {
     public WordTextBoxSizing? TextBoxSizing { get; init; }
+    public WordTextBoxLink? TextBoxLink { get; init; }
 }
 internal enum WordTextBoxSizing { Fixed, FitHeight }
 internal sealed record WordPicture(ImageFrame Frame) : WordDrawingContent;
