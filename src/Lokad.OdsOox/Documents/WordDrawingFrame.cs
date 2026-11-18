@@ -30,17 +30,21 @@ internal readonly record struct WordDrawingBox(int X, int Y, int Width, int Heig
 internal sealed record WordDrawingMember(uint Id, string Name, string? Title, string? Description, WordDrawingBox Box, WordDrawingContent Content);
 internal abstract record WordDrawingContent;
 internal sealed record WordPrimitive(string Preset, long? CornerRadius, GraphicFormat Format, DrawingShadow? Shadow,
-    bool FlipHorizontal, bool FlipVertical, XmlSnapshotBuffer? Label) : WordDrawingContent;
+    bool FlipHorizontal, bool FlipVertical, XmlSnapshotBuffer? Label) : WordDrawingContent
+{
+    public WordTextBoxSizing? TextBoxSizing { get; init; }
+}
+internal enum WordTextBoxSizing { Fixed, FitHeight }
 internal sealed record WordPicture(ImageFrame Frame) : WordDrawingContent;
 internal sealed record WordGroup(IReadOnlyList<WordDrawingMember> Members) : WordDrawingContent;
 
-internal sealed class WordShapeFrame(IMemoryReservation memory, WordDrawingMember drawing, IReadOnlyList<ImageFrame> pictures) : WordDrawingFrame(memory)
+internal sealed class WordShapeFrame(IMemoryReservation memory, WordDrawingMember drawing, IReadOnlyList<WordDrawingFrame> embeddedFrames) : WordDrawingFrame(memory)
 {
     public WordDrawingMember Drawing => drawing;
-    public IReadOnlyList<ImageFrame> Pictures => pictures;
+    public IReadOnlyList<WordDrawingFrame> EmbeddedFrames => embeddedFrames;
     public override void Dispose()
     {
-        foreach (var picture in pictures) { picture.Dispose(); }
+        foreach (var frame in embeddedFrames) { frame.Dispose(); }
         base.Dispose();
     }
 }

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+ xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink"
+ xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Floating" style:family="graphic" style:parent-style-name="Box">
+      <style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="paragraph"
+        style:vertical-pos="from-top" style:vertical-rel="paragraph" style:wrap="run-through" style:run-through="foreground"/>
+    </style:style>
+    <style:style style:name="Ink" style:family="graphic">
+      <style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-color="#28435d" svg:stroke-width="1pt"/>
+    </style:style>
+    <style:style style:name="Strong" style:family="text"><style:text-properties fo:font-weight="bold"/></style:style>
+    <style:style style:name="NumberedText" style:family="paragraph" style:list-style-name="Steps"/>
+    <text:list-style style:name="Steps">
+      <text:list-level-style-number text:level="1" style:num-format="1" style:num-suffix="."/>
+    </text:list-style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <draw:frame draw:name="Page frame" draw:style-name="Box" text:anchor-type="page" text:anchor-page-number="1"
+      svg:x="2cm" svg:y="7cm" svg:width="2.8cm" svg:height="1cm">
+      <draw:text-box><text:p>Page note</text:p></draw:text-box>
+      <svg:title>Page note title</svg:title>
+    </draw:frame>
+    <text:p>Outside before.</text:p>
+    <text:list text:style-name="Steps"><text:list-item><text:p>Body step one</text:p></text:list-item></text:list>
+    <text:p>Inline carrier<draw:frame draw:name="Inline frame" draw:style-name="Box" text:anchor-type="as-char"
+        svg:width="4cm" svg:height="2cm">
+      <draw:text-box fo:min-height="0cm">
+        <text:p>Inline <text:span text:style-name="Strong">editable</text:span> <text:a xlink:type="simple" xlink:href="https://example.org/frame">link</text:a></text:p>
+      </draw:text-box>
+    </draw:frame> suffix.</text:p>
+    <text:p>Floating carrier.<draw:frame draw:name="Floating frame" draw:style-name="Floating" text:anchor-type="paragraph"
+        draw:z-index="3" svg:x="5cm" svg:y="1cm" svg:width="4.2cm">
+      <draw:text-box fo:min-height="0cm">
+        <text:p>Floating editable</text:p>
+        <text:list><text:list-item><text:p>Frame step one</text:p></text:list-item>
+          <text:list-item><text:p text:style-name="NumberedText">Frame step two</text:p></text:list-item></text:list>
+        <table:table table:name="FrameTable">
+          <table:table-column table:number-columns-repeated="2"/>
+          <table:table-row>
+            <table:table-cell office:value-type="string"><text:p>Left cell</text:p></table:table-cell>
+            <table:table-cell office:value-type="string"><text:p>Right cell</text:p></table:table-cell>
+          </table:table-row>
+        </table:table>
+        <text:p>Frame end</text:p>
+      </draw:text-box>
+      <svg:desc>Floating alternative description</svg:desc>
+    </draw:frame></text:p>
+    <text:p>Group carrier.<draw:g draw:name="Frame group">
+      <draw:frame draw:name="Grouped fixed frame" draw:style-name="Box"
+          svg:x="1cm" svg:y="1cm" svg:width="3cm" svg:height="2.5cm">
+        <draw:text-box fo:min-height="1.2cm" fo:max-height="1.2cm"><text:p>Grouped editable</text:p></draw:text-box>
+      </draw:frame>
+      <draw:line draw:name="Guide line" draw:style-name="Ink" svg:x1="1cm" svg:y1="2.3cm" svg:x2="4cm" svg:y2="2.3cm"/>
+    </draw:g></text:p>
+    <text:list text:style-name="Steps" text:continue-numbering="true"><text:list-item><text:p>Body step two</text:p></text:list-item></text:list>
+    <text:p>Outside after.</text:p>
+  </office:text></office:body>
+</office:document-content>

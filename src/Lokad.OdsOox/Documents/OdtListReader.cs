@@ -11,8 +11,7 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
 
     // Scan only the same block grammar that the conversion visits. An unstyled root list
     // can inherit a list style from a later paragraph, so discover those hints before output.
-    public Task ReadHintsAsync(XmlPart xml) => ReadHintsAsync(xml, false);
-    public async Task ReadHintsAsync(XmlPart xml, bool subtree)
+    public async Task ReadHintsAsync(XmlPart xml, bool subtree, bool scanFrames)
     {
         if (subtree && xml.Reader.IsEmptyElement) { return; }
         var depth = subtree ? xml.Reader.Depth : -1;
@@ -68,8 +67,12 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
                         foreach (var frame in active) { if (frame.Unstyled && frame.Cell == cell) { numbering.Hint(frame.Position, reference); } }
                     }
                 }
-                await xml.SkipElementAsync().ConfigureAwait(false);
+                if (scanFrames) { await ReadFrameHintsAsync(xml).ConfigureAwait(false); }
+                else { await xml.SkipElementAsync().ConfigureAwait(false); }
             }
+            else if (scanFrames && reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == OdtGraphicStyleReader.Draw
+                && reader.LocalName is "frame" or "g")
+            { await ReadFrameHintsAsync(xml).ConfigureAwait(false); }
             else if ((xml.Is(Text, "list-item") || xml.Is(Text, "list-header")) && active.Count != 0 && reader.Depth == active[^1].Depth + 1)
             {
                 active[^1] = active[^1] with { ItemDepth = reader.IsEmptyElement ? -1 : reader.Depth };
@@ -78,6 +81,22 @@ internal sealed class OdtListReader(TextStyles styles, TextNumbering numbering, 
             {
                 await xml.SkipElementAsync().ConfigureAwait(false);
             }
+        }
+    }
+
+    private async Task ReadFrameHintsAsync(XmlPart xml)
+    {
+        if (xml.Reader.IsEmptyElement) { return; }
+        var depth = xml.Reader.Depth;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            var reader = xml.Reader;
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (xml.Is(OdtGraphicStyleReader.Draw, "text-box")) { await ReadHintsAsync(xml, true, false).ConfigureAwait(false); }
+            else if (reader.NodeType == XmlNodeType.Element
+                && !(reader.NamespaceURI == OdtGraphicStyleReader.Draw && reader.LocalName is "frame" or "g" or "a")
+                && !(reader.NamespaceURI == Text && reader.LocalName is "span" or "a"))
+            { await xml.SkipElementAsync().ConfigureAwait(false); }
         }
     }
 

@@ -29,6 +29,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     public bool HasProtectedSections => layouts.HasProtectedSections;
     private DocumentNote? noteBody;
     private bool commentBody;
+    private bool textBoxStory;
     private bool noteMarkerPending;
     private RevisionSource? deletionBody;
     private ParagraphContinuation? previousParagraph;
@@ -89,12 +90,12 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             context.Part = "content.xml";
             await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
             await using var xml = new XmlPart(stream, budget, context);
-            await lists.ReadHintsAsync(xml).ConfigureAwait(false);
+            await lists.ReadHintsAsync(xml, false, contentNeeds.TextBoxes).ConfigureAwait(false);
         }
         if (styles.HasListReferences && storyNeeds.Lists)
         {
             var hints = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
-            await VisitStoriesAsync(async (xml, _) => await hints.ReadHintsAsync(xml, true).ConfigureAwait(false)).ConfigureAwait(false);
+            await VisitStoriesAsync(async (xml, _) => await hints.ReadHintsAsync(xml, true, storyNeeds.TextBoxes).ConfigureAwait(false)).ConfigureAwait(false);
         }
     }
 
@@ -252,7 +253,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         while (await xml.ReadAsync().ConfigureAwait(false))
         {
             if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { return; }
-            if (xml.Is(OdfPackage.Text, "tracked-changes"))
+            if (textBoxStory && xml.Reader.NodeType == XmlNodeType.Element
+                && !(xml.Reader.NamespaceURI == OdfPackage.Text && xml.Reader.LocalName is "p" or "h" or "list")
+                && !xml.Is(OdfPackage.Table, "table"))
+            {
+                xml.Unsupported("This text frame block and its content have no qualified textbox-story mapping and are omitted.");
+                await xml.SkipElementAsync().ConfigureAwait(false);
+            }
+            else if (xml.Is(OdfPackage.Text, "tracked-changes"))
             {
                 if (stylesDocument || commentBody || noteBody is not null)
                 { context.Unsupported("Tracked-change declarations in this secondary story have no qualified mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
@@ -276,7 +284,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             }
             else if (xml.Is(OdfPackage.Table, "table"))
             {
-                if (noteMarkerPending) { await WriteNoteCarrierAsync(writer).ConfigureAwait(false); }
+                if (!textBoxStory && noteMarkerPending) { await WriteNoteCarrierAsync(writer).ConfigureAwait(false); }
                 if (cellDepth == 0) { bodyBlockSeen = true; }
                 await WriteTableAsync(xml, writer).ConfigureAwait(false);
             }
@@ -306,15 +314,15 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private async Task WriteTableAsync(XmlPart xml, XmlWriter writer)
     {
-        var end = cellDepth == 0 ? layouts.EndAt(xml.Position, true) : null;
-        if (cellDepth != 0 || stylesDocument)
+        var end = cellDepth == 0 && !textBoxStory ? layouts.EndAt(xml.Position, true) : null;
+        if (cellDepth != 0 || stylesDocument || textBoxStory)
         {
             var nested = tables.Find(DocumentTableFamily.Table, xml.Reader.GetAttribute("style-name", OdfPackage.Table), stylesDocument).Text;
             if (nested.MasterPage is not null || nested.Paragraph.BreakBefore is "page" or "column" || nested.Paragraph.BreakAfter is "page" or "column")
             { context.Unsupported("Page/master controls on a nested table have no native cell mapping and are omitted."); }
         }
         // A first-page object must be anchored before a potentially paginated table.
-        if (pendingImages.Count != 0) { await WriteImageCarrierAsync(writer).ConfigureAwait(false); }
+        if (!textBoxStory && pendingImages.Count != 0) { await WriteImageCarrierAsync(writer).ConfigureAwait(false); }
         // Source tables can nest arbitrarily. Break synchronous continuation chains at
         // this structural boundary; memory admission, rather than a depth quota, governs it.
         await Task.CompletedTask.ConfigureAwait(ConfigureAwaitOptions.ForceYielding);
@@ -361,18 +369,21 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private async Task WriteParagraphAsync(XmlPart xml, XmlWriter writer, WordListParagraph? list, DeletedParagraphEnd? historicalEnd)
     {
-        var indexStart = deletionBody is null && !stylesDocument && noteBody is null && cellDepth == 0 ? indexes.Start(xml.Position) : null;
-        var indexEnd = deletionBody is null && !stylesDocument && noteBody is null && cellDepth == 0 ? indexes.End(xml.Position) : null;
+        var indexStart = deletionBody is null && !stylesDocument && !textBoxStory && noteBody is null && cellDepth == 0 ? indexes.Start(xml.Position) : null;
+        var indexEnd = deletionBody is null && !stylesDocument && !textBoxStory && noteBody is null && cellDepth == 0 ? indexes.End(xml.Position) : null;
         var sourceStyle = xml.Reader.GetAttribute("style-name", OdfPackage.Text);
         // A note's default-style-name is an insertion default, not formatting for
         // existing paragraphs (ODF 19.800). Resolve their own style normally.
         var definition = styles.Find(true, sourceStyle, stylesDocument);
         var format = styles.ParagraphFormat(definition, inherited);
-        if (!stylesDocument && !commentBody && Revisions.ActiveCount != 0 && format.ControlsLayout)
+        if (textBoxStory && format.ControlsLayout)
+        { context.Unsupported("Main-story page layout controls on text frame paragraphs have no qualified mapping and are omitted."); }
+        else if (!stylesDocument && !commentBody && Revisions.ActiveCount != 0 && format.ControlsLayout)
         { context.Unsupported("Layout changes belonging to an inserted paragraph have no qualified revision history; the current layout is retained."); }
-        var end = deletionBody is null && cellDepth == 0 && !stylesDocument ? layouts.EndAt(xml.Position, false) : null;
-        var columnBreak = deletionBody is null && cellDepth == 0 && !stylesDocument && layouts.ColumnBreakAt(xml.Position);
-        var pageBreak = deletionBody is null && cellDepth == 0 && !stylesDocument && layouts.PageBreakAt(xml.Position);
+        var plannedLayout = deletionBody is null && cellDepth == 0 && !stylesDocument && !textBoxStory;
+        var end = plannedLayout ? layouts.EndAt(xml.Position, false) : null;
+        var columnBreak = plannedLayout && layouts.ColumnBreakAt(xml.Position);
+        var pageBreak = plannedLayout && layouts.PageBreakAt(xml.Position);
         if (deletionBody is null) { (format, list) = ReadParagraphStructure(xml, definition, format, list); }
         else
         {
@@ -394,7 +405,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             pageBreak,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context),
             xml.Is(OdfPackage.Text, "h"));
-        var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody ? null : Revisions.ParagraphMark(continuation.Position);
+        var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody || textBoxStory ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
         {
             if (continuation.Format != current.Format || continuation.Style != current.Style || continuation.Margins != current.Margins
@@ -412,16 +423,19 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             await writer.WriteEndElementAsync().ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
-        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, budget, context);
-        if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
-        await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
+        using var paragraph = new WordParagraph(writer, styles.ParagraphSourceFont(definition, inherited.Run), styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody || textBoxStory ? null : Revisions, deletionBody, links, budget, context);
+        if (!textBoxStory)
+        {
+            if (noteMarkerPending) { await WriteNoteMarkerAsync(paragraph).ConfigureAwait(false); }
+            await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
+        }
         if (indexStart is not null) { await paragraph.BeginIndexAsync(indexStart).ConfigureAwait(false); }
         await WriteParagraphContentAsync(xml, writer, paragraph, format.Paragraph, format.Paragraph.LeadingIndent(list), continuation, false).ConfigureAwait(false);
         await paragraph.FinishAsync().ConfigureAwait(false);
         if (indexEnd is not null) { await paragraph.EndFieldAsync(indexEnd).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         lastBlockIsParagraph = true;
-        if (deletionBody is null && !stylesDocument && !commentBody)
+        if (deletionBody is null && !stylesDocument && !commentBody && !textBoxStory)
         { previousParagraph = Revisions.NeedsTerminalProperties(continuation.Position) ? continuation : null; }
     }
 
@@ -446,7 +460,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
 
     private (WordStyleFormat Format, WordListParagraph? List) ReadParagraphStructure(XmlPart xml, TextStyleDefinition? definition, WordStyleFormat format, WordListParagraph? list)
     {
-        if ((cellDepth != 0 || stylesDocument) && (format.Paragraph.BreakBefore is "page" or "column" || format.Paragraph.BreakAfter is "page" or "column"))
+        if (!textBoxStory && (cellDepth != 0 || stylesDocument) && (format.Paragraph.BreakBefore is "page" or "column" || format.Paragraph.BreakAfter is "page" or "column"))
         { context.Unsupported("Page/column breaks inside table cells or headers/footers have no qualified mapping and are omitted; text is retained."); }
         if (xml.Is(OdfPackage.Text, "h"))
         {
@@ -500,6 +514,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     || reader.LocalName is not ("span" or "s" or "a" or "tab" or "line-break")))
                 {
                     xml.Unsupported("This shape label element and its content have no qualified native mapping and are omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+                else if (textBoxStory && reader.NodeType == XmlNodeType.Element
+                    && (IsChangeMarker(xml) || reader.NamespaceURI == OdfPackage.Text && reader.LocalName is "bookmark" or "bookmark-start" or "bookmark-end" or "note" or "note-ref"
+                        || reader.NamespaceURI == OdfPackage.Office && reader.LocalName is "annotation" or "annotation-end"
+                        || DocumentVariables.IsField(xml) || OdtShapeReader.IsShape(reader)))
+                {
+                    xml.Unsupported("This text frame inline element and its content have no qualified textbox-story mapping and are omitted.");
                     await xml.SkipElementAsync().ConfigureAwait(false);
                 }
                 else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, paragraph, continuation).ConfigureAwait(false); }
@@ -756,11 +778,44 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
     private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, bool body)
     {
-        var pictures = new OdtImageReader(images, graphics, StyleReader(), stylesDocument, budget, context);
+        var frames = new OdtFrameReader(images, graphics, StyleReader(), stylesDocument,
+            textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync, budget, context);
         if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
-        { return await pictures.ReadAsync(xml, format, body).ConfigureAwait(false); }
-        return await new OdtShapeReader(images, graphics, pictures, stylesDocument, budget, context)
+        { return await frames.ReadAsync(xml, format, body).ConfigureAwait(false); }
+        return await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
             .ReadAsync(xml, format, body, WriteShapeLabelAsync).ConfigureAwait(false);
+    }
+
+    private async Task WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
+    {
+        var previousLists = lists;
+        var previousHeadings = headings;
+        var previousInherited = inherited;
+        var previousCellDepth = cellDepth;
+        var previousBlock = lastBlockIsParagraph;
+        var previousBody = bodyBlockSeen;
+        try
+        {
+            textBoxStory = true;
+            lists = new(styles, numbering, tables, graphics, pages, stylesDocument, context);
+            headings = new(numbering, budget, context);
+            inherited = textStyle;
+            cellDepth = 0;
+            lastBlockIsParagraph = false;
+            bodyBlockSeen = false;
+            await WriteTextAsync(xml, writer).ConfigureAwait(false);
+            if (!bodyBlockSeen) { await EmptyParagraphAsync(writer, textStyle).ConfigureAwait(false); }
+        }
+        finally
+        {
+            textBoxStory = false;
+            lists = previousLists;
+            headings = previousHeadings;
+            inherited = previousInherited;
+            cellDepth = previousCellDepth;
+            lastBlockIsParagraph = previousBlock;
+            bodyBlockSeen = previousBody;
+        }
     }
 
     private async Task WriteShapeLabelAsync(XmlPart xml, XmlWriter writer, WordStyleFormat inheritedLabel, string? defaultStyle)
@@ -990,7 +1045,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             lastBlockIsParagraph = previousBlock;
         }
     }
-    public Task ReadNoteHintsAsync(XmlPart xml) => lists.ReadHintsAsync(xml, true);
+    public Task ReadNoteHintsAsync(XmlPart xml) => lists.ReadHintsAsync(xml, true, contentNeeds.TextBoxes);
     public bool HasListHints => styles.HasListReferences;
     private async Task WriteNoteCarrierAsync(XmlWriter writer)
     {

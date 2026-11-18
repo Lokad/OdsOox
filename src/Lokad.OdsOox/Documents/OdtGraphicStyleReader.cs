@@ -64,6 +64,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
     {
         var value = new GraphicFormat();
         long? padding = null;
+        FrameBorder? uniformBorder = null;
         if (!xml.Reader.MoveToFirstAttribute()) { return value; }
         do
         {
@@ -162,8 +163,27 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                     "margin-top" => value with { Top = length }, _ => value with { Bottom = length }
                 };
             }
-            else if (ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom" && text == "none"
-                || ns == Style && name == "wrap-contour" && text is "false" or "0"
+            else if (ns == Fo && name == "background-color")
+            {
+                if (text == "transparent") { value = value with { Background = text }; }
+                else if (OdfLexical.TryRgbColor(text, out var rgb)) { value = value with { Background = rgb }; }
+                else { context.Invalid("A frame background color is invalid."); }
+            }
+            else if (ns == Fo && name is "border" or "border-left" or "border-right" or "border-top" or "border-bottom")
+            {
+                var border = ReadBorder(text);
+                if (name == "border") { uniformBorder = border; }
+                else
+                {
+                    var sides = value.Borders;
+                    value = value with { Borders = name switch
+                    {
+                        "border-left" => sides with { Left = border }, "border-right" => sides with { Right = border },
+                        "border-top" => sides with { Top = border }, _ => sides with { Bottom = border }
+                    } };
+                }
+            }
+            else if (ns == Style && name == "wrap-contour" && text is "false" or "0"
                 || ns == Style && name == "print-content" && text is "true" or "1") { }
             else { Unsupported(); }
         } while (xml.Reader.MoveToNextAttribute());
@@ -173,7 +193,20 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
             var shape = value.Shape;
             value = value with { Shape = shape with { Left = shape.Left ?? size, Right = shape.Right ?? size, Top = shape.Top ?? size, Bottom = shape.Bottom ?? size } };
         }
+        if (uniformBorder is { } borderDefault)
+        { value = value with { Borders = new FrameBorders(borderDefault, borderDefault, borderDefault, borderDefault).Overlay(value.Borders) }; }
         return value;
+        FrameBorder ReadBorder(string text)
+        {
+            if (text == "none") { return default; }
+            var words = text.Split((char[]?)null, 4, StringSplitOptions.RemoveEmptyEntries);
+            if (words.Length != 3) { context.Invalid("A text frame border is invalid."); }
+            if (!OdfLexical.TryRgbColor(words[2], out var color)) { context.Invalid("A text frame border color is invalid."); }
+            if (words[1] != "solid") { Unsupported(); return default; }
+            var width = OdfDrawingLength.Read(words[0], false, context);
+            if (width > 20116800) { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The frame border exceeds the native width bound."); }
+            return width is { } length ? new(length, color) : default;
+        }
         void Unsupported() => xml.Unsupported("This graphic effect or layout property has no native preservation mapping and is omitted.");
         string Choice(string candidate, params ReadOnlySpan<string> choices)
         {

@@ -22,6 +22,7 @@ Names below use the suffix `.ods.xml`.
 | basic-shapes | Native rectangle/ellipse/line geometry, physical rounded corners, paint, metadata and styled labels; independent cell and drawing intents in `basic-shapes-expectations.json` |
 | drawing-groups | Nested editable groups with shapes, a picture and a live chart. Covers sheet anchors, fixed and resizing cell anchors, and repeated placements. |
 | document-shapes | Native Word shapes, nested groups and a grouped picture. Covers page, inline and paragraph anchors, physical geometry and editable labels. |
+| document-text-frames | Editable inline, floating, first-page and grouped text frames with fixed or content-sized height. Checks frame stories, outer content and geometry independently. |
 | shape-wrapping | Inherited/default/reset wrap policies, empty-shape text insertion and hard breaks; exact geometry, labels and independent cells in `shape-wrapping-expectations.json` |
 | shape-direction | Horizontal, Asian vertical and sideways flow, paragraph base directions and page inheritance; exact labels, geometry and independent cells in `shape-direction-expectations.json` |
 | page-break-guides | Stored guide policy on both sheets, independent manual boundaries and original cells/caches in `page-break-guides-expectations.json` |

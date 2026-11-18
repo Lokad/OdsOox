@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+ xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+ xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:styles>
+    <style:style style:name="Box" style:family="graphic">
+      <style:graphic-properties fo:background-color="#f5e4bc" fo:border="1pt solid #28435d" fo:padding="0.1cm"/>
+      <style:text-properties fo:color="#28435d"/>
+    </style:style>
+  </office:styles>
+</office:document-styles>

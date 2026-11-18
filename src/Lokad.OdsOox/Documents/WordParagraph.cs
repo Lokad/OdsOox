@@ -176,8 +176,11 @@ internal sealed class WordParagraph : IDisposable
         if (frame is ImageFrame picture) { links.UseImage(picture.Image); }
         else if (frame is WordShapeFrame shape)
         {
-            foreach (var image in shape.Pictures)
-            { context.CancellationToken.ThrowIfCancellationRequested(); links.UseImage(image.Image); }
+            foreach (var member in shape.EmbeddedFrames)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (member is ImageFrame image) { links.UseImage(image.Image); }
+            }
         }
         await WordDrawingWriter.WriteAsync(writer, frame, links.DrawingRelationship(hyperlink), hyperlink, context).ConfigureAwait(false);
         await EndRunAsync().ConfigureAwait(false);

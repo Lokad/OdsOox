@@ -21,6 +21,8 @@ internal sealed record GraphicFormat
     public bool? CenterLabel { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
     public WordStyleFormat LabelStyle { get; init; } = WordStyleFormat.Empty;
+    public string? Background { get; init; }
+    public FrameBorders Borders { get; init; }
     public GraphicFormat Overlay(GraphicFormat child) => new()
     {
         Anchor = child.Anchor ?? Anchor, Horizontal = child.Horizontal ?? Horizontal, HorizontalRelative = child.HorizontalRelative ?? HorizontalRelative,
@@ -30,8 +32,16 @@ internal sealed record GraphicFormat
         ImageOpacity = child.ImageOpacity ?? ImageOpacity,
         Shadow = Shadow.Overlay(child.Shadow),
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
-        CenterLabel = child.CenterLabel ?? CenterLabel, Shape = Shape.Overlay(child.Shape), LabelStyle = LabelStyle.Overlay(child.LabelStyle)
+        CenterLabel = child.CenterLabel ?? CenterLabel, Shape = Shape.Overlay(child.Shape), LabelStyle = LabelStyle.Overlay(child.LabelStyle),
+        Background = child.Background ?? Background, Borders = Borders.Overlay(child.Borders)
     };
+}
+
+internal readonly record struct FrameBorder(long Width, string? Color);
+internal readonly record struct FrameBorders(FrameBorder? Left, FrameBorder? Right, FrameBorder? Top, FrameBorder? Bottom)
+{
+    public FrameBorders Overlay(FrameBorders child) => new(child.Left ?? Left, child.Right ?? Right, child.Top ?? Top, child.Bottom ?? Bottom);
+    public bool Visible => Left?.Color is not null || Right?.Color is not null || Top?.Color is not null || Bottom?.Color is not null;
 }
 
 internal sealed class DocumentGraphicStyles : IDisposable

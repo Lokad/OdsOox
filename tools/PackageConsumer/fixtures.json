@@ -327,6 +327,13 @@
     "intents": ["body", "geometry", "shape-label"]
   },
   {
+    "name": "document-text-frames",
+    "family": "odt",
+    "source": "tests/fixtures/features/document-text-frames.odt.xml",
+    "expectations": "tests/fixtures/features/document-text-frames-expectations.json",
+    "intents": ["body", "geometry", "stories"]
+  },
+  {
     "name": "mirrored-pages",
     "family": "odt",
     "source": "tests/fixtures/features/mirrored-pages.odt.xml",

@@ -4,14 +4,15 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument, IMemoryBudget budget, ConversionContext context)
+internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles styles, OdtStyleReader properties, bool stylesDocument,
+    Func<XmlPart, XmlWriter, WordStyleFormat, Task>? writeTextBox, IMemoryBudget budget, ConversionContext context)
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
-    public Task<ImageFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body) => ReadAsync(xml, paragraph, body, false);
-    public Task<ImageFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), false, true);
+    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body) => ReadAsync(xml, paragraph, body, false);
+    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), false, true);
 
-    private async Task<ImageFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body, bool grouped)
+    private async Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body, bool grouped)
     {
         var memory = context.Reserve(budget, 64 * 1024);
         try
@@ -48,12 +49,11 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
             if (!body && page is not null)
             { context.Unsupported("An explicit physical page number inside a paragraph has no mapping; the frame is omitted."); supported = false; }
             if (body) { format = format with { FlowWithText = false }; }
-            if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
-                || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0)
-            { context.Unsupported("Unmapped image frame paint or padding is omitted."); }
             long owned = (name?.Length ?? 0) * 8L;
             Admit(0);
             var representations = new ImageRepresentations();
+            TextBoxContent? textBox = null;
+            var sawTextBox = false;
             string? title = null;
             string? description = null;
             var depth = reader.Depth;
@@ -64,6 +64,7 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
                     if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
                     if (xml.Is(Draw, "image"))
                     {
+                        if (textBox is not null) { await xml.SkipElementAsync().ConfigureAwait(false); continue; }
                         var href = reader.GetAttribute("href", DocumentLinks.Xlink);
                         var declared = reader.GetAttribute("mime-type", Draw);
                         if (href is null)
@@ -92,23 +93,59 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
                             }
                         }
                     }
+                    else if (xml.Is(Draw, "text-box"))
+                    {
+                        sawTextBox = true;
+                        if (!supported || textBox is not null || representations.Selected is not null)
+                        { await xml.SkipElementAsync().ConfigureAwait(false); }
+                        else if (writeTextBox is null)
+                        {
+                            xml.Unsupported("A nested text box has no native textbox-story mapping and is omitted.");
+                            await xml.SkipElementAsync().ConfigureAwait(false);
+                        }
+                        else
+                        {
+                            textBox = await OdtTextBoxReader.ReadAsync(xml, format, width, height, grouped, anchor == "as-char",
+                                writeTextBox, Admit, context).ConfigureAwait(false);
+                            if (textBox?.Shape.Label is { } buffer) { owned = checked(owned + buffer.Capacity); }
+                        }
+                    }
                     else if (xml.Is(Svg, "title") || xml.Is(Svg, "desc"))
                     {
                         var isTitle = reader.LocalName == "title";
                         if (isTitle ? title is not null : description is not null) { context.Invalid("Image alternative text metadata is duplicated."); }
-                        var text = await MetadataAsync().ConfigureAwait(false);
-                        if (isTitle) { title = text; } else { description = text; }
+                        var metadata = await MetadataAsync().ConfigureAwait(false);
+                        if (isTitle) { title = metadata; } else { description = metadata; }
                     }
                     else if (reader.NodeType == XmlNodeType.Element)
                     { context.Unsupported("This frame child and its text/content have no image mapping and are omitted."); await xml.SkipElementAsync().ConfigureAwait(false); }
                     else if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA) { context.Invalid("An image frame contains unexpected character data."); }
                 }
             }
+            if (textBox is { } text)
+            {
+                var id = images.NextDrawingId();
+                var textName = name ?? "Text Box";
+                var textLayout = grouped ? new OdtDrawingLayout(text.Shape.Format, "margin", "paragraph", 0)
+                    : OdtDrawingLayout.Resolve(anchor, text.Shape.Format, paragraph, text.Height, y, "text frame", context);
+                var member = new WordDrawingMember(id, textName, title, description, new(x, y, text.Width, text.Height), text.Shape);
+                return new WordShapeFrame(memory, member, [])
+                {
+                    Id = id, Name = textName, Title = title, Description = description, Anchor = anchor,
+                    Width = text.Width, Height = text.Height, X = x, Y = y, Format = textLayout.Format,
+                    Shadow = text.Shape.Shadow, HorizontalRelative = textLayout.Horizontal, VerticalRelative = textLayout.Vertical,
+                    Baseline = textLayout.Baseline, ZOrder = zOrder
+                };
+            }
             if (!supported || representations.Selected is not { } image)
             {
-                if (supported) { context.Unsupported("The frame has no supported image payload and is omitted."); }
+                if (supported && !sawTextBox) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
+            if (format.Shape.Stroke is not (null or "none") || format.Shape.Fill is not (null or "none") || format.Shape.FillOpacity is not (null or 100000)
+                || format.Background is not (null or "transparent") || format.Borders.Visible
+                || (format.Shape.Left ?? 0) != 0 || (format.Shape.Right ?? 0) != 0 || (format.Shape.Top ?? 0) != 0 || (format.Shape.Bottom ?? 0) != 0)
+            { context.Unsupported("Unmapped image frame paint or padding is omitted."); }
             var metrics = image.Metrics;
             if ((width is null || height is null) && image.Raster is null)
             {
@@ -123,7 +160,7 @@ internal sealed class OdtImageReader(PackageImages images, DocumentGraphicStyles
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
             var layout = grouped ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
                 : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
-            return new(memory)
+            return new ImageFrame(memory)
             {
                 Image = image, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = layout.Format, Anchor = anchor, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,

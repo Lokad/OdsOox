@@ -1,0 +1,119 @@
+using System.Text;
+using System.Xml;
+
+namespace Lokad.OdsOox;
+
+internal sealed record TextBoxContent(int Width, int Height, WordPrimitive Shape);
+
+internal static class OdtTextBoxReader
+{
+    public static async Task<TextBoxContent?> ReadAsync(XmlPart xml, GraphicFormat format, int? width, int? height,
+        bool grouped, bool inline, Func<XmlPart, XmlWriter, WordStyleFormat, Task> writeStory, Action<long> admit, ConversionContext context)
+    {
+        const string Fo = OdtStyleReader.Fo;
+        const string Draw = OdtGraphicStyleReader.Draw;
+        var reader = xml.Reader;
+        var minHeight = Length("min-height");
+        var maxHeight = Length("max-height");
+        var minWidth = Length("min-width");
+        var maxWidth = Length("max-width");
+        var sizing = minHeight is not null || height is null ? WordTextBoxSizing.FitHeight : WordTextBoxSizing.Fixed;
+        var initialHeight = minHeight ?? height ?? 0;
+        if (minHeight is { } minimum && maxHeight is { } maximum)
+        {
+            if (maximum < minimum) { context.Invalid("A text frame maximum height is below its minimum height."); }
+            if (maximum == minimum) { sizing = WordTextBoxSizing.Fixed; }
+        }
+        if (maxHeight is not null && sizing == WordTextBoxSizing.FitHeight)
+        { xml.Unsupported("A text frame height cap has no native fit-to-content mapping and is omitted."); }
+        if (sizing == WordTextBoxSizing.FitHeight && minHeight > 0)
+        { xml.Unsupported("A positive minimum text frame height is retained as the initial height without a persistent lower bound."); }
+
+        if (minWidth is { } min && maxWidth is { } max && min > max)
+        { context.Invalid("A text frame maximum width is below its minimum width."); }
+        if (minWidth is not null || maxWidth is not null)
+        {
+            if (minWidth is { } lower && maxWidth == lower) { width = lower; }
+            else
+            {
+                xml.Unsupported("Variable or bounded text frame width has no qualified native mapping; an available physical width is retained.");
+                width = minWidth is > 0 ? minWidth : width;
+            }
+        }
+        if (width is not > 0)
+        {
+            xml.Unsupported("A text frame requires a positive physical width and is omitted.");
+            await xml.SkipElementAsync().ConfigureAwait(false);
+            return null;
+        }
+        if (grouped && sizing == WordTextBoxSizing.FitHeight)
+        {
+            xml.Unsupported("An automatically sized grouped text frame requires a fixed fallback height.");
+            if (initialHeight == 0) { await xml.SkipElementAsync().ConfigureAwait(false); return null; }
+            sizing = WordTextBoxSizing.Fixed;
+        }
+        if (inline && sizing == WordTextBoxSizing.FitHeight && format.Vertical is not (null or "bottom"))
+        {
+            xml.Unsupported("An inline text frame with dynamic height requires bottom baseline alignment in the native format.");
+            format = format with { Vertical = "bottom" };
+        }
+        if (sizing == WordTextBoxSizing.FitHeight && format.Shape.Wrap == false)
+        {
+            xml.Unsupported("A fixed-width growing text frame uses native wrapping to keep its width.");
+            format = format with { Shape = format.Shape with { Wrap = true } };
+        }
+        if (format.ImageOpacity is not (null or 100000) || format.FlipHorizontal == true || format.FlipVertical == true)
+        { xml.Unsupported("Image opacity or mirrors on a text frame have no qualified mapping and are omitted."); }
+        var radius = reader.GetAttribute("corner-radius", Draw) is { } rawRadius ? OdfDrawingLength.Read(rawRadius, false, context) : null;
+        xml.CheckAttributes((Fo, "min-height"), (Fo, "max-height"), (Fo, "min-width"), (Fo, "max-width"), (Draw, "corner-radius"));
+
+        format = ResolvePaint(format, xml);
+        var shadow = format.Shadow.Resolve(context);
+        var label = new XmlSnapshotBuffer(context, (capacity) => admit(checked(32768L + capacity * 2L)),
+            "An editable text frame story exceeds managed buffer capacity.");
+        admit(32768);
+        await using var writer = XmlWriter.Create(label, new XmlWriterSettings
+        {
+            Async = true, Encoding = new UTF8Encoding(false), CloseOutput = false, ConformanceLevel = ConformanceLevel.Fragment,
+            NewLineHandling = NewLineHandling.Entitize, OmitXmlDeclaration = true
+        });
+        try
+        {
+            await writeStory(xml, writer, format.LabelStyle).ConfigureAwait(false);
+            await writer.FlushAsync().ConfigureAwait(false);
+        }
+        catch { label.Abort(); throw; }
+        return new(width.Value, initialHeight, new WordPrimitive("rect", radius, format, shadow, false, false, label) { TextBoxSizing = sizing });
+
+        int? Length(string attribute)
+        {
+            if (reader.GetAttribute(attribute, Fo) is not { } value) { return null; }
+            if (OdfDrawingLength.Read(value, false, context) is not { } emu) { return null; }
+            if (emu > int.MaxValue)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Text frame geometry exceeds the native coordinate range."); }
+            return (int)emu;
+        }
+    }
+
+    private static GraphicFormat ResolvePaint(GraphicFormat format, XmlPart xml)
+    {
+        var paint = format.Shape;
+        if (paint.Fill is null && format.Background is { } background and not "transparent")
+        { paint = paint with { Fill = "solid", FillColor = background }; }
+        var borders = format.Borders;
+        if (borders.Visible)
+        {
+            if (borders.Left is { Color: not null } uniform && uniform == borders.Right && uniform == borders.Top && uniform == borders.Bottom)
+            {
+                if (paint.Stroke is not (null or "none"))
+                { xml.Unsupported("A simultaneous text frame border and drawing stroke have no qualified combined mapping; the frame border is retained."); }
+                paint = paint with { Stroke = "solid", StrokeWidth = uniform.Width, StrokeColor = uniform.Color };
+            }
+            else
+            { xml.Unsupported("Unequal text frame borders have no native rectangular outline mapping and are omitted."); }
+        }
+        if (paint.Fill == "solid" && paint.FillColor is null || paint.Stroke == "solid" && paint.StrokeColor is null)
+        { xml.Unsupported("A text frame uses an unspecified paint color; the unresolved paint is omitted."); }
+        return format with { Shape = paint };
+    }
+}

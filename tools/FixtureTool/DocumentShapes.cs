@@ -116,6 +116,17 @@ internal static class DocumentShapes
                 if (intent.TryGetProperty("radius", out var radius))
                 { Check(NativeRoundedRectangle.Check(props, extent[0].GetInt64(), extent[1].GetInt64(), radius.GetDecimal()), "The rounded shape radius differs."); }
                 else { Check((string?)props?.Element(A + "prstGeom")?.Attribute("prst") == kind, "Native primitive differs: " + name); }
+                if (intent.TryGetProperty("textBoxFit", out var fit))
+                {
+                    var native = node.Element(Wps + "bodyPr");
+                    Check((string?)node.Element(Wps + "cNvSpPr")?.Attribute("txBox") is "true" or "1"
+                        && native?.Element(A + (fit.GetString() ?? "")) is not null, "Text frame sizing differs: " + name);
+                    if (intent.TryGetProperty("inset", out var inset))
+                    {
+                        Check(new[] { "lIns", "rIns", "tIns", "bIns" }.All(side => (long?)native?.Attribute(side) == inset.GetInt64()),
+                            "Text frame insets differ: " + name);
+                    }
+                }
                 if (intent.TryGetProperty("stroke", out var stroke))
                 {
                     var line = props?.Element(A + "ln");
@@ -152,6 +163,59 @@ internal static class DocumentShapes
             || (string?)body?.Attribute("wrap") != "none"
             || new[] { "lIns", "rIns", "tIns", "bIns" }.Any(side => (long?)body?.Attribute(side) != intent.GetProperty("inset").GetInt64()))
         { errors.Add("Shape label alignment, wrap or margins differ."); }
+        return errors;
+    }
+
+    public static IReadOnlyList<string> CheckFrameStories(ZipArchive zip, string path, JsonElement expected)
+    {
+        List<string> errors = [];
+        if (ReadBody(zip, errors) is not { } source) { return errors; }
+        var frames = source.Body.Descendants(Wps + "wsp").Where(e => (string?)e.Element(Wps + "cNvSpPr")?.Attribute("txBox") is "true" or "1").ToArray();
+        var stories = expected.GetProperty("frames");
+        if (frames.Length != stories.EnumerateObject().Count()) { errors.Add("Editable text frame story count differs."); }
+        foreach (var placed in frames)
+        {
+            var name = (string?)placed.Element(Wps + "cNvPr")?.Attribute("name")
+                ?? (string?)placed.Ancestors().FirstOrDefault(e => e.Name == Wp + "anchor" || e.Name == Wp + "inline")?.Element(Wp + "docPr")?.Attribute("name");
+            if (name is null || !stories.TryGetProperty(name, out var wanted))
+            { errors.Add("Unexpected text frame story."); continue; }
+            var story = placed.Element(Wps + "txbx")?.Element(W + "txbxContent");
+            var actual = story?.Elements().ToArray() ?? [];
+            var blocks = wanted.GetProperty("blocks").EnumerateArray().ToArray();
+            if (actual.Length != blocks.Length) { errors.Add("Text frame block count differs: " + name); }
+            for (var index = 0; index < Math.Min(actual.Length, blocks.Length); index++)
+            {
+                var block = actual[index];
+                var expectation = blocks[index];
+                var match = expectation.ValueKind == JsonValueKind.String
+                    ? block.Name == W + "p" && DocumentText.Read(block) == expectation.GetString()
+                    : block.Name == W + "tbl" && block.Elements(W + "tr").SelectMany(r => r.Elements(W + "tc")).Select(DocumentText.Read)
+                        .SequenceEqual(expectation.GetProperty("cells").EnumerateArray().Select(e => e.GetString()));
+                if (!match) { errors.Add("Text frame story block differs: " + name); }
+            }
+            if (wanted.TryGetProperty("bold", out var bold))
+            {
+                var run = story?.Descendants(W + "r").SingleOrDefault(r => (string?)r.Element(W + "t") == bold.GetString());
+                if (run?.Element(W + "rPr")?.Element(W + "b") is not { } property || (string?)property.Attribute(W + "val") is "0" or "false" or "off")
+                { errors.Add("Text frame bold run differs: " + name); }
+            }
+            if (wanted.TryGetProperty("link", out var link))
+            {
+                var id = (string?)story?.Descendants(W + "hyperlink").SingleOrDefault()?.Attribute(R + "id");
+                using var stream = zip.GetEntry(DocumentPackage.RelationshipPart(source.Part))?.Open();
+                XNamespace relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+                var relationship = stream is null ? null : XDocument.Load(stream).Root?.Elements(relationships + "Relationship")
+                    .SingleOrDefault(e => id is not null && (string?)e.Attribute("Id") == id);
+                if ((string?)relationship?.Attribute("Target") != link.GetString() || (string?)relationship?.Attribute("TargetMode") != "External"
+                    || (string?)relationship?.Attribute("Type") != R.NamespaceName + "/hyperlink")
+                { errors.Add("Text frame hyperlink target differs: " + name); }
+            }
+        }
+        if (expected.TryGetProperty("listLabels", out var labels))
+        {
+            var actual = DocumentNumbering.Labels(path).OfType<string>();
+            if (!actual.SequenceEqual(labels.EnumerateArray().Select(e => e.GetString()))) { errors.Add("Body and frame list numbering differ."); }
+        }
         return errors;
     }
 

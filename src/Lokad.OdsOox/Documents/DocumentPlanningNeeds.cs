@@ -7,6 +7,7 @@ internal sealed class DocumentPlanningNeeds
     public bool Variables { get; private set; }
     public bool Regions { get; private set; }
     public bool Lists { get; private set; }
+    public bool TextBoxes { get; private set; }
 
     public void Observe(XmlPart xml)
     {
@@ -14,5 +15,6 @@ internal sealed class DocumentPlanningNeeds
         Regions |= xml.Reader.NamespaceURI == OdfPackage.Text
             && xml.Reader.LocalName is "section" or "table-of-content" or "index-title" or "index-body";
         Lists |= xml.Is(OdfPackage.Text, "list");
+        TextBoxes |= xml.Is(OdtGraphicStyleReader.Draw, "text-box");
     }
 }

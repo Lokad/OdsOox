@@ -428,6 +428,12 @@ line width, and supported shadows and text insets survive.
 Empty or collapsed groups, independent child anchors, group style effects, transformed shapes
 and other contours require loss permission.
 
+Editable text frames support fixed width, fixed or content-sized height, and inline or floating
+placement. Frame stories retain supported paragraphs, lists, tables and hyperlinks. Solid
+backgrounds, uniform solid borders and padding survive. Fixed frames can be group members.
+Positive minimum heights become initial extents in lossy mode. Editors can resize below that extent.
+Height caps, variable widths, text-flow chains and nested text boxes require loss permission.
+
 Page sections map explicit dimensions/margins/orientation, vertical alignment and supported page
 counter formats. An explicit default-page-layout supplies defaults; defining a master alone does
 not select it. Paragraph/table master assignments start pages, even for the same master; assignments

@@ -1,0 +1,56 @@
+{
+  "license": "MIT; authored editable frame stories, drawing geometry and source numbering.",
+  "documents": {
+    "body": {
+      "bodyParagraphs": [
+        "Outside before.", "Body step one", "Inline carrier suffix.", "Floating carrier.",
+        "Group carrier.", "Body step two", "Outside after."
+      ]
+    },
+    "geometry": {
+      "drawingGeometry": [
+        {
+          "kind": "rect", "name": "Page frame", "title": "Page note title", "anchor": "anchor", "zOrder": 0,
+          "horizontal": ["page", 720000], "vertical": ["page", 2520000], "offset": [0, 0], "extent": [1008000, 360000],
+          "textBoxFit": "noAutofit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
+        },
+        {
+          "kind": "rect", "name": "Inline frame", "anchor": "inline", "offset": [0, 0], "extent": [1440000, 0],
+          "textBoxFit": "spAutoFit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
+        },
+        {
+          "kind": "rect", "name": "Floating frame", "description": "Floating alternative description", "anchor": "anchor", "zOrder": 3,
+          "horizontal": ["column", 1800000], "vertical": ["paragraph", 360000], "offset": [0, 0], "extent": [1512000, 0],
+          "textBoxFit": "spAutoFit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
+        },
+        {
+          "kind": "group", "name": "Frame group", "anchor": "anchor", "zOrder": 0,
+          "horizontal": ["margin", 360000], "vertical": ["paragraph", 360000], "offset": [0, 0], "extent": [1080000, 468000],
+          "members": [
+            {
+              "kind": "rect", "name": "Grouped fixed frame", "offset": [0, 0], "extent": [1080000, 432000],
+              "textBoxFit": "noAutofit", "inset": 36000, "fill": "F5E4BC", "stroke": ["28435D", 12700, null]
+            },
+            {
+              "kind": "line", "name": "Guide line", "offset": [0, 468000], "extent": [1080000, 0],
+              "stroke": ["28435D", 12700, null]
+            }
+          ]
+        }
+      ]
+    },
+    "stories": {
+      "textFrameStories": {
+        "frames": {
+          "Page frame": { "blocks": ["Page note"] },
+          "Inline frame": { "blocks": ["Inline editable link"], "bold": "editable", "link": "https://example.org/frame" },
+          "Floating frame": {
+            "blocks": ["Floating editable", "Frame step one", "Frame step two", { "cells": ["Left cell", "Right cell"] }, "Frame end"]
+          },
+          "Grouped fixed frame": { "blocks": ["Grouped editable"] }
+        },
+        "listLabels": ["1.", "1.", "2.", "2."]
+      }
+    }
+  }
+}

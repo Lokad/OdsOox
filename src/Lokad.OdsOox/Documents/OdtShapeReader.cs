@@ -4,7 +4,7 @@ using System.Xml;
 
 namespace Lokad.OdsOox;
 
-internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles styles, OdtImageReader pictures,
+internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles styles, OdtFrameReader frames,
     bool stylesDocument, IMemoryBudget budget, ConversionContext context)
 {
     private const string Draw = OdtGraphicStyleReader.Draw;
@@ -19,7 +19,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         var memory = context.Reserve(budget, 65536);
         var retained = 65536L;
         var r = xml.Reader;
-        var ownedPictures = new List<ImageFrame>();
+        var ownedFrames = new List<WordDrawingFrame>();
         var returned = false;
         try
         {
@@ -45,7 +45,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             var box = root.Box;
             var format = body ? header.Format with { FlowWithText = false } : header.Format;
             var layout = OdtDrawingLayout.Resolve(anchor, format, paragraph, box.Height, box.Y, "shape", context);
-            var frame = new WordShapeFrame(memory, root, ownedPictures)
+            var frame = new WordShapeFrame(memory, root, ownedFrames)
             {
                 Id = root.Id, Name = root.Name, Title = root.Title, Description = root.Description,
                 Anchor = anchor, X = box.X, Y = box.Y, Width = box.Width, Height = box.Height,
@@ -59,7 +59,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         {
             if (!returned)
             {
-                foreach (var picture in ownedPictures) { picture.Dispose(); }
+                foreach (var frame in ownedFrames) { frame.Dispose(); }
                 memory.Dispose();
             }
         }
@@ -101,17 +101,23 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                     }
                     else if (xml.Is(Draw, "frame"))
                     {
-                        if (await pictures.ReadGroupedAsync(xml).ConfigureAwait(false) is not { } picture) { continue; }
-                        if (picture.Width == 0 || picture.Height == 0)
+                        if (await frames.ReadGroupedAsync(xml).ConfigureAwait(false) is not { } frame) { continue; }
+                        if (frame.Width == 0 || frame.Height == 0)
                         {
-                            picture.Dispose();
-                            context.Unsupported("A collapsed grouped picture has no qualified native geometry and is omitted.");
+                            frame.Dispose();
+                            context.Unsupported("A collapsed grouped frame has no qualified native geometry and is omitted.");
                             continue;
                         }
-                        try { Admit(1024); ownedPictures.Add(picture); }
-                        catch { picture.Dispose(); throw; }
-                        current.Add(new(picture.Id, picture.Name, picture.Title, picture.Description,
-                            new(picture.X, picture.Y, picture.Width, picture.Height), new WordPicture(picture)));
+                        try { Admit(1024); ownedFrames.Add(frame); }
+                        catch { frame.Dispose(); throw; }
+                        var member = frame switch
+                        {
+                            ImageFrame picture => new WordDrawingMember(picture.Id, picture.Name, picture.Title, picture.Description,
+                                new(picture.X, picture.Y, picture.Width, picture.Height), new WordPicture(picture)),
+                            WordShapeFrame shape => shape.Drawing,
+                            _ => throw new InvalidOperationException("Unknown document frame.")
+                        };
+                        current.Add(member);
                     }
                     else
                     {
@@ -128,7 +134,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         PendingGroup OpenGroup(ShapeHeader header, long startBytes)
         {
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Text, "anchor-type"), (Text, "anchor-page-number"));
-            if (header.Format.Shape != styles.Find(null, stylesDocument).Shape || header.Format.Shadow.Resolve(context) is not null)
+            if (header.Format.Shape != styles.Find(null, stylesDocument).Shape || header.Format.Shadow.Resolve(context) is not null
+                || header.Format.Borders.Visible || header.Format.Background is not (null or "transparent"))
             { xml.Unsupported("Unmapped style effects on the drawing group are omitted."); }
             return new(header, r.Depth, startBytes);
         }
@@ -198,6 +205,8 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             xml.CheckAttributes(attributes.ToArray());
 
             var format = shape.Format;
+            if (format.Borders.Visible || format.Background is not (null or "transparent"))
+            { xml.Unsupported("Frame borders or backgrounds on drawing primitives have no qualified mapping and are omitted."); }
             var paint = format.Shape;
             if ((!line && paint.Fill is not ("solid" or "none")) || paint.Stroke is not ("solid" or "none")
                 || !line && paint.Fill == "solid" && paint.FillColor is null || paint.Stroke == "solid" && paint.StrokeColor is null)

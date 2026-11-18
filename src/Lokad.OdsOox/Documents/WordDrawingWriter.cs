@@ -167,7 +167,9 @@ internal static class WordDrawingWriter
                 case WordPrimitive shape:
                     await Shape("wsp").ConfigureAwait(false);
                     if (grouped) { await IdentityAsync(member, Shape).ConfigureAwait(false); }
-                    await Shape("cNvSpPr").ConfigureAwait(false); await End().ConfigureAwait(false);
+                    await Shape("cNvSpPr").ConfigureAwait(false);
+                    if (shape.TextBoxSizing is not null) { await TextAttr("txBox", "1").ConfigureAwait(false); }
+                    await End().ConfigureAwait(false);
                     await Shape("spPr").ConfigureAwait(false);
                     await Drawing("xfrm").ConfigureAwait(false);
                     if (shape.FlipHorizontal) { await TextAttr("flipH", "1").ConfigureAwait(false); }
@@ -179,7 +181,7 @@ internal static class WordDrawingWriter
                     await DrawingShapeWriter.WritePaintAsync(writer, shape.Preset, shape.Format.Shape, shape.Shadow, context).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                     if (shape.Label is { } label) { await WriteLabelAsync(label).ConfigureAwait(false); }
-                    await WriteLabelPropertiesAsync(shape.Format).ConfigureAwait(false);
+                    await WriteLabelPropertiesAsync(shape.Format, shape.TextBoxSizing == WordTextBoxSizing.FitHeight).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                     break;
                 case WordPicture picture:
@@ -205,7 +207,7 @@ internal static class WordDrawingWriter
             await End().ConfigureAwait(false); await End().ConfigureAwait(false);
         }
 
-        async Task WriteLabelPropertiesAsync(GraphicFormat format)
+        async Task WriteLabelPropertiesAsync(GraphicFormat format, bool fitHeight)
         {
             var style = format.Shape;
             await Shape("bodyPr").ConfigureAwait(false);
@@ -214,7 +216,7 @@ internal static class WordDrawingWriter
             await TextAttr("wrap", style.Wrap == false ? "none" : "square").ConfigureAwait(false);
             await TextAttr("anchor", style.Vertical switch { "middle" => "ctr", "bottom" => "b", "justify" => "just", _ => "t" }).ConfigureAwait(false);
             if (format.CenterLabel is { } align) { await TextAttr("anchorCtr", align ? "1" : "0").ConfigureAwait(false); }
-            await Drawing("noAutofit").ConfigureAwait(false); await End().ConfigureAwait(false);
+            await Drawing(fitHeight ? "spAutoFit" : "noAutofit").ConfigureAwait(false); await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
 
