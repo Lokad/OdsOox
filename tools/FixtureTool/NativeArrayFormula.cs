@@ -43,7 +43,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         FormulaScalar AggregateArray(Node expression, bool average)
         {
-            var areas = BoundAreas(expression).ToArray();
+            var areas = BoundAreas(expression).Distinct().ToArray();
             if (areas.Length == 0) { throw new FormatException("The array calculation lost its data references."); }
             var first = areas[0];
             var rows = first.Bottom - first.Top + 1; var columns = first.Right - first.Left + 1;
@@ -153,7 +153,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     for (var index = 0; index < call.Arguments.Length - 1; index += 2)
                     {
                         if (call.Arguments[index] is not Variable parameter) { throw new FormatException("A LET parameter is not an identifier."); }
-                        var expression = call.Arguments[index + 1]; var areas = BoundAreas(expression).ToArray();
+                        // Geometry tracks identities, not operand multiplicity through earlier bindings.
+                        var expression = call.Arguments[index + 1]; var areas = BoundAreas(expression).Distinct().ToArray();
                         var environment = bindings;
                         Dictionary<(int Row, int Column), FormulaScalar> values = [];
                         if (!names.Add(parameter.Name)) { throw new FormatException("A LET parameter is duplicated."); }

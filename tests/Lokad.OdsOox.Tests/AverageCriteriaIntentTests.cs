@@ -26,18 +26,30 @@ public sealed class AverageCriteriaIntentTests(AverageCriteriaFixture fixture) :
     [InlineData("cache")]
     [InlineData("equivalent")]
     [InlineData("equivalent-average")]
+    [InlineData("equivalent-bindings")]
     public Task CriteriaValuesCachesAndBindingsHaveIndependentChecks(string mutation) => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
             const string part = "xl/worksheets/sheet1.xml"; var s = SpreadsheetPrintTests.S;
             var doc = SpreadsheetConversionTests.ReadXml(zip, part);
-            var address = mutation switch { "blank" or "blank-coercion" => "E13", "logical" => "D18", "text" => "E3", "selected-error" => "E8", "snapshot" or "unselected-error" or "cache" or "equivalent-average" => "D1", _ => "E1" };
+            var address = mutation switch { "blank" or "blank-coercion" => "E13", "logical" => "D18", "text" => "E3", "selected-error" => "E8", "snapshot" or "unselected-error" or "cache" or "equivalent-average" or "equivalent-bindings" => "D1", _ => "E1" };
             var cell = doc.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == address);
             var formula = cell.Element(s + "f") ?? throw new InvalidDataException(); var before = formula.ToString();
             if (mutation == "cache") { cell.Element(s + "v")?.SetValue("0"); }
             else if (mutation == "array-kind") { formula.Attribute("t")?.Remove(); formula.Attribute("ref")?.Remove(); }
             else if (mutation == "array-binding") { formula.SetAttributeValue("ref", "E2"); }
+            else if (mutation == "equivalent-bindings")
+            {
+                var previous = "_xlpm.OdsOox.Alias.seed";
+                var aliases = new System.Text.StringBuilder("_xlfn.LET(" + previous + ",$A$1:$A$8,");
+                for (var index = 0; index < 24; index++)
+                {
+                    var next = "_xlpm.OdsOox.Alias.value" + index.ToString(System.Globalization.CultureInfo.InvariantCulture);
+                    aliases.Append(next).Append(",IF(TRUE(),").Append(previous).Append(',').Append(previous).Append("),"); previous = next;
+                }
+                formula.Value = aliases.Append(formula.Value.Replace("$A$1:$A$8", previous, StringComparison.Ordinal)).Append(')').ToString();
+            }
             else { formula.Value = mutation switch
             {
                 "blank" => formula.Value.Replace("ISNUMBER($C$9:$C$10)", "NOT(ISTEXT($C$9:$C$10))", StringComparison.Ordinal),
@@ -59,7 +71,7 @@ public sealed class AverageCriteriaIntentTests(AverageCriteriaFixture fixture) :
             else { zip.GetEntry(part)?.Delete(); using var stream = zip.CreateEntry(part).Open(); doc.Save(stream); }
         }
         Assert.Empty(TargetValidation.Validate(path));
-        if (mutation is "equivalent" or "equivalent-average")
+        if (mutation is "equivalent" or "equivalent-average" or "equivalent-bindings")
         { Assert.Empty(ContentExpectations.Check(path, expected, "content")); Assert.Empty(ContentExpectations.Check(path, expected, "calculations")); return; }
         Assert.Empty(ContentExpectations.Check(path, expected, mutation == "cache" ? "calculations" : "content"));
         Assert.NotEmpty(ContentExpectations.Check(path, expected, mutation == "cache" ? "content" : "calculations"));
