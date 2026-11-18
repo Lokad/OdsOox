@@ -45,13 +45,15 @@ public sealed class TextDocumentStyleTests
         Assert.Equal("center", Val(properties, "jc"));
         Assert.Equal("240", (string?)properties?.Element(W + "ind")?.Attribute(W + "left"));
         Assert.Equal("120", (string?)properties?.Element(W + "ind")?.Attribute(W + "hanging"));
-        Assert.Equal("120", (string?)properties?.Element(W + "spacing")?.Attribute(W + "after"));
+        Assert.Null(properties?.Element(W + "spacing")?.Attribute(W + "after"));
         Assert.Equal("right", Val(paragraphs[1].Element(W + "pPr"), "jc"));
         var styles = Read(zip, "word/styles.xml");
         var styleDefinitions = styles.Descendants(W + "style").ToArray();
         Assert.Equal(7, styleDefinitions.Length);
         Assert.Contains(styleDefinitions, s => Val(s, "name") == "Parent style" && (string?)s.Attribute(W + "type") == "paragraph");
         Assert.All(paragraphs.Take(2), p => Assert.Contains(styleDefinitions, s => (string?)s.Attribute(W + "styleId") == Val(p.Element(W + "pPr"), "pStyle")));
+        var boundStyle = Assert.Single(styleDefinitions, s => (string?)s.Attribute(W + "styleId") == Val(properties, "pStyle"));
+        Assert.Equal("120", (string?)boundStyle.Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after"));
         var path = Path.Combine(Path.GetTempPath(), "OdsOox-styles-" + Guid.NewGuid().ToString("N") + ".docx");
         try
         {
@@ -59,6 +61,38 @@ public sealed class TextDocumentStyleTests
             Assert.Empty(TargetValidation.Validate(path));
         }
         finally { File.Delete(path); }
+    }
+
+    [Fact]
+    public async Task EqualCellOverridesAndExplicitResetsRemainIndependentOfParagraphStyle()
+    {
+        using var input = Package("""
+            <text:p text:style-name="Inherit">body</text:p>
+            <table:table><table:table-column/><table:table-row><table:table-cell table:style-name="Cell">
+              <text:p text:style-name="Inherit">cell</text:p>
+              <text:p text:style-name="Set">named</text:p>
+            </table:table-cell></table:table-row></table:table>
+            """, """
+            <style:style style:name="Cell" style:family="table-cell">
+              <style:paragraph-properties fo:margin-top="6pt" fo:margin-bottom="0pt"/>
+            </style:style>
+            """, """
+            <office:styles>
+              <style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-top="6pt" fo:margin-bottom="12pt"/></style:default-style>
+              <style:style style:name="Inherit" style:family="paragraph"/>
+              <style:style style:name="Set" style:family="paragraph"><style:paragraph-properties fo:margin-top="6pt"/></style:style>
+            </office:styles>
+            """);
+        var bytes = await ConvertBytes(input);
+        await DocumentLayoutSettingsTests.Inspect(bytes, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(bytes));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+        Assert.Equal(new[] { "body", "cell", "named" }, paragraphs.Select(Text));
+        var margins = paragraphs.Select(p => p.Element(W + "pPr")?.Element(W + "spacing")).ToArray();
+        Assert.Null(margins[0]);
+        Assert.Equal("120", (string?)margins[1]?.Attribute(W + "before"));
+        Assert.Null(margins[2]?.Attribute(W + "before"));
+        Assert.All(margins.Skip(1), margin => Assert.Equal("0", (string?)margin?.Attribute(W + "after")));
     }
 
     [Fact]

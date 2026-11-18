@@ -1,5 +1,6 @@
-using Lokad.OdsOox.FixtureTool;
+using System.IO.Compression;
 using System.Security.Cryptography;
+using Lokad.OdsOox.FixtureTool;
 using static Lokad.OdsOox.Tests.DocumentInsertionTests;
 using static Lokad.OdsOox.Tests.TextDocumentConversionTests;
 
@@ -38,13 +39,33 @@ public sealed class DocumentDeletionTests
     [InlineData(2)] [InlineData(3)]
     public async Task DeletedParagraphMarksJoinTheCurrentViewAndRestoreEveryPriorBreak(int count)
     {
-        var deleted = string.Concat(Enumerable.Range(1, count).Select(i => "<text:p>part" + i + "</text:p>"));
-        using var input = Source("<text:p>left<text:change text:change-id=\"d\"/>right</text:p><text:p>tail</text:p>", Deletion(deleted), null);
-        await Inspect(input, history =>
+        const string paragraph = "<text:p text:style-name=\"P\">";
+        var deleted = string.Concat(Enumerable.Range(1, count).Select(i => paragraph + "part" + i + "</text:p>"));
+        var body = paragraph + "left<text:change text:change-id=\"d\"/>right</text:p>" + paragraph + "tail</text:p>";
+        using var input = Package(Content(body, Deletion(deleted), null), "", """
+            <office:styles>
+              <style:style style:name="P" style:family="paragraph"><style:paragraph-properties fo:margin-top="12pt"/></style:style>
+            </office:styles>
+            """);
+        await DocumentOutputAssertions.Inspect(await ConvertBytes(input), path =>
         {
+            var history = DocumentRevisionHistory.Read(path);
+            Assert.Empty(history.Errors);
             Assert.Equal(new[] { "leftright", "tail" }, history.AcceptedParagraphs);
             Assert.Equal(new[] { "leftpart1" }.Concat(Enumerable.Range(2, count - 2).Select(i => "part" + i)).Concat(new[] { "part" + count + "right", "tail" }), history.RejectedParagraphs);
             Assert.Equal(count - 1, history.Atoms.Count(a => a.Kind == "paragraph" && a.Changes.Any(c => c.Kind == "del")));
+            using var zip = ZipFile.OpenRead(path);
+            var style = Assert.Single(Read(zip, "word/styles.xml").Descendants(W + "style"));
+            var styleId = (string?)style.Attribute(W + "styleId");
+            Assert.Equal("240", (string?)style.Descendants(W + "spacing").Single().Attribute(W + "before"));
+            var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").ToArray();
+            Assert.Equal(count + 1, paragraphs.Length);
+            Assert.All(paragraphs, item =>
+            {
+                var properties = item.Element(W + "pPr");
+                Assert.Equal(styleId, (string?)properties?.Element(W + "pStyle")?.Attribute(W + "val"));
+                Assert.Null(properties?.Element(W + "spacing")?.Attribute(W + "before"));
+            });
         });
     }
 

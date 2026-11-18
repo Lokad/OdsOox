@@ -108,10 +108,28 @@ public sealed class ContextualSpacingTests
     public async Task AttributeLevelSpacingInheritanceFollowsTheLiveRenamedStylePart()
     {
         var fixture = await FeatureFixtureSource.CreateAsync("contextual-spacing.odt.xml"); using var output = Copy(fixture.Output);
-        Change(output, "word/document.xml", xml => xml.Descendants(W + "p").First().Element(W + "pPr")?.Element(W + "spacing")?.Attribute(W + "after")?.Remove());
         NativeDocumentMutation.Redirect(output, "styles.xml", "active-styles.xml", "styles"); await Inspect(output.ToArray(), path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
         Change(output, "word/active-styles.xml", xml => xml.Descendants(W + "style").Single(style => (string?)style.Element(W + "name")?.Attribute(W + "val") == "P (contextual spacing)").Element(W + "pPr")?.Element(W + "spacing")?.SetAttributeValue(W + "after", "300"));
         await Inspect(output.ToArray(), path => Assert.Contains("Paragraph spacing differs: after", ContentExpectations.CheckNative(path, Expectations, "contextual-spacing")));
+    }
+
+    [Theory]
+    [InlineData("6pt", "120")]
+    [InlineData("0pt", "0")]
+    public async Task AutomaticLocalMarginSurvivesIndependentlyOfTheCommonStyle(string localMargin, string twips)
+    {
+        var fixture = await FeatureFixtureSource.CreateAsync("contextual-spacing.odt.xml");
+        using var input = Copy(fixture.Input);
+        Change(input, "content.xml", xml => xml.Descendants(S + "style").Single(style => (string?)style.Attribute(S + "name") == "A1")
+            .Element(S + "paragraph-properties")?.SetAttributeValue(F + "margin-top", localMargin));
+        var output = await TextDocumentConversionTests.ConvertBytes(input);
+        await Inspect(output, _ => { });
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var paragraphs = Read(zip, "word/document.xml").Descendants(W + "p").Take(2).ToArray();
+        Assert.Equal(StyleId(paragraphs[1]), StyleId(paragraphs[0]));
+        var spacing = paragraphs[0].Element(W + "pPr")?.Element(W + "spacing");
+        Assert.Equal(twips, (string?)spacing?.Attribute(W + "before"));
+        Assert.Null(spacing?.Attribute(W + "after"));
     }
 
     [Fact]

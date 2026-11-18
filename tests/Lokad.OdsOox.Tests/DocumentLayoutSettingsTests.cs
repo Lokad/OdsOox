@@ -219,10 +219,10 @@ public sealed class DocumentLayoutSettingsIntentTests(DocumentLayoutSettingsFixt
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                var content = TextDocumentConversionTests.Read(zip, "word/document.xml");
-                var before = content.Descendants(W + "spacing").Attributes(W + "before").Single(value => value.Value == "480");
+                var styles = TextDocumentConversionTests.Read(zip, "word/styles.xml");
+                var before = styles.Descendants(W + "spacing").Attributes(W + "before").Single(value => value.Value == "480");
                 before.Value = "0";
-                Write(zip, "word/document.xml", content);
+                Write(zip, "word/styles.xml", styles);
             }
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Equal("Paragraph spacing differs: before", Assert.Single(ContentExpectations.Check(path, expected, "layout-settings")));

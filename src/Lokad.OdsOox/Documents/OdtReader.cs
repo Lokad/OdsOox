@@ -383,12 +383,13 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         // automatic styles by their common parent. Separate native style identities
         // for enabled paragraphs preserve that conjunction without a paragraph prepass.
         var contextual = format.Paragraph.ContextualSpacing == true;
-        var nativeStyle = contextual ? DocxWriter.ContextualStyleId(styles.CommonParagraphStyle(definition)?.Id) : definition?.Id;
         var nativeDefinition = contextual ? styles.CommonParagraphStyle(definition) : definition;
+        var nativeStyle = contextual ? DocxWriter.ContextualStyleId(nativeDefinition?.Id) : nativeDefinition?.Id;
         var nativeBase = nativeDefinition is null ? styles.Default.Paragraph : styles.ParagraphFormat(nativeDefinition).Paragraph;
+        var margins = DirectMargins(format.Paragraph, nativeStyle is not null, nativeBase, definition, nativeDefinition);
         format.ValidateTabDelimiters(context);
         var directMark = inherited != WordStyleFormat.Empty || contextual && definition?.Key.Scope is TextStyleScope.ContentAutomatic or TextStyleScope.StylesAutomatic;
-        var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, styles.RelativeTabs,
+        var continuation = new ParagraphContinuation(xml.ParagraphPosition, format, nativeStyle, list, nativeBase, margins, styles.RelativeTabs,
             directMark ? styles.Default.Run.Overlay(styles.ParagraphSourceFont(definition, inherited.Run)) : null,
             pageBreak,
             end is null ? null : w => WordSectionWriter.WriteAsync(w, end, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context),
@@ -396,7 +397,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         var revision = historicalEnd is { } ending ? ending.Revision : deletionBody is not null ? Revisions.Next(deletionBody) : stylesDocument || commentBody ? null : Revisions.ParagraphMark(continuation.Position);
         if (historicalEnd?.Properties is { } current)
         {
-            if (continuation.Format != current.Format || continuation.Style != current.Style || current.List is not null || continuation.Heading != current.Heading)
+            if (continuation.Format != current.Format || continuation.Style != current.Style || continuation.Margins != current.Margins
+                || current.List is not null || continuation.Heading != current.Heading)
             { context.Unsupported("Historical formatting at this terminal deletion has no qualified native mapping; current paragraph properties are retained."); }
             continuation = current;
         }
@@ -421,6 +423,25 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         lastBlockIsParagraph = true;
         if (deletionBody is null && !stylesDocument && !commentBody)
         { previousParagraph = Revisions.NeedsTerminalProperties(continuation.Position) ? continuation : null; }
+    }
+
+    private (int? Before, int? After) DirectMargins(WordParagraphFormat effective, bool hasStyle, WordParagraphFormat nativeBase,
+        TextStyleDefinition? definition, TextStyleDefinition? nativeDefinition)
+    {
+        if (!hasStyle) { return (effective.Before, effective.After); }
+
+        // A contextual group can bind an automatic paragraph to its named parent.
+        // Its local margins and inherited cell margins keep their own precedence,
+        // even when they currently equal the linked style's values.
+        var automatic = definition != nativeDefinition ? definition?.Patch.Paragraph : null;
+        var cell = inherited.Paragraph;
+        var source = definition is not null && (cell.Before is not null || cell.After is not null)
+            ? styles.Format(definition).Paragraph : null;
+        return (Margin(effective.Before, nativeBase.Before, automatic?.Before, cell.Before, source?.Before),
+            Margin(effective.After, nativeBase.After, automatic?.After, cell.After, source?.After));
+
+        static int? Margin(int? value, int? native, int? automatic, int? cell, int? source)
+            => value == native && automatic is null && (cell is null || source is not null) ? null : value;
     }
 
     private (WordStyleFormat Format, WordListParagraph? List) ReadParagraphStructure(XmlPart xml, TextStyleDefinition? definition, WordStyleFormat format, WordListParagraph? list)
@@ -680,13 +701,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     }
 
     private readonly record struct ParagraphContinuation(XmlSourcePosition Position, WordStyleFormat Format, string? Style, WordListParagraph? List,
-        WordParagraphFormat? NativeBase, bool RelativeTabs, WordRunFormat? MarkFont, bool PageBreak, Func<XmlWriter, Task>? Ending, bool Heading)
+        WordParagraphFormat NativeBase, (int? Before, int? After) Margins, bool RelativeTabs, WordRunFormat? MarkFont, bool PageBreak,
+        Func<XmlWriter, Task>? Ending, bool Heading)
     {
         public async Task StartAsync(XmlWriter writer, WordRevision? revision, bool first, ConversionContext context)
         {
             await DocxWriter.Start(writer, "p").ConfigureAwait(false);
             await DocxWriter.WriteParagraphPropertiesAsync(writer, Style, Format.Paragraph, List, NativeBase, RelativeTabs, MarkFont,
-                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, context).ConfigureAwait(false);
+                first && PageBreak, revision?.Deletion == true ? null : Ending, revision, Margins, context).ConfigureAwait(false);
         }
     }
     private readonly record struct DeletedParagraphEnd(ParagraphContinuation? Properties, WordRevision? Revision);

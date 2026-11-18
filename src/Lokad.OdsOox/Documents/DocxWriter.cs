@@ -396,12 +396,12 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, null, context).ConfigureAwait(false);
 
     public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, ConversionContext context)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, false, null, context).ConfigureAwait(false);
+        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, false, null, null,
+            (format.Before, format.After), context).ConfigureAwait(false);
 
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending, ConversionContext context)
-        => await WriteParagraphPropertiesAsync(writer, style, format, list, nativeBase, relativeTabs, markFont, pageBreakBefore, ending, null, context).ConfigureAwait(false);
-
-    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list, WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending, WordRevision? revision, ConversionContext context)
+    public static async Task WriteParagraphPropertiesAsync(XmlWriter writer, string? style, WordParagraphFormat format, WordListParagraph? list,
+        WordParagraphFormat? nativeBase, bool relativeTabs, WordRunFormat? markFont, bool pageBreakBefore, Func<XmlWriter, Task>? ending,
+        WordRevision? revision, (int? Before, int? After) margins, ConversionContext context)
     {
         await Start(writer, "pPr").ConfigureAwait(false);
         if (style is not null) { await Value(writer, "pStyle", style).ConfigureAwait(false); }
@@ -430,11 +430,11 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
         // Containing layouts in this profile are LTR; keep that source reset
         // distinct from explicit LTR throughout style inheritance.
         if (format.Direction is { } direction) { await Value(writer, "bidi", direction == ParagraphDirection.RightToLeft ? "1" : "0").ConfigureAwait(false); }
-        if (format.Before is not null || format.After is not null || format.LineSpacing is not null)
+        if (margins.Before is not null || margins.After is not null || format.LineSpacing is not null)
         {
             await Start(writer, "spacing").ConfigureAwait(false);
-            if (format.Before is { } before) { await Attribute(writer, "before", Invariant(before)).ConfigureAwait(false); }
-            if (format.After is { } after) { await Attribute(writer, "after", Invariant(after)).ConfigureAwait(false); }
+            if (margins.Before is { } before) { await Attribute(writer, "before", Invariant(before)).ConfigureAwait(false); }
+            if (margins.After is { } after) { await Attribute(writer, "after", Invariant(after)).ConfigureAwait(false); }
             if (format.LineSpacing is { } line)
             {
                 await Attribute(writer, "line", Invariant(line.Value)).ConfigureAwait(false);
