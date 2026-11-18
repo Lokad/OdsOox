@@ -9,7 +9,7 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
 }
 
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates);
-internal enum SpreadsheetChartKind { Column, Line, Scatter }
+internal enum SpreadsheetChartKind { Column, Line, Scatter, Pie }
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     string? Title, string? LegendPosition, bool MajorGrid, bool HorizontalMajorGrid) : SpreadsheetDrawingContent;
 
@@ -128,7 +128,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
-        { await OmitAsync(xml, "Only worksheet-linked column, line and scatter charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        { await OmitAsync(xml, "Only worksheet-linked column, line, scatter and pie charts have a qualified mapping.").ConfigureAwait(false); return null; }
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         string? title = null, legend = null;
         var plot = false;
@@ -141,6 +141,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
         var horizontalGrid = false;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
+        var pie = kind == SpreadsheetChartKind.Pie;
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
         var localTable = false;
         List<ChartSeries> series = [];
@@ -198,6 +199,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
             context.Unsupported("A column chart requires one category range and equally sized worksheet series. The chart is omitted.");
             return null;
         }
+        if (pie && series.Count != 1)
+        {
+            context.Unsupported("A pie chart requires one worksheet series. The chart is omitted.");
+            return null;
+        }
         return new(kind, categories, series, title, legend, grid, horizontalGrid);
 
         async Task PlotChildAsync()
@@ -207,6 +213,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
                 var dimension = reader.GetAttribute("dimension", Chart);
                 if (dimension is not ("x" or "y"))
                 { valid = false; await OmitAsync(xml, "A non-Cartesian chart axis is unsupported.").ConfigureAwait(false); return; }
+                if (pie && dimension == "y")
+                { await OmitAsync(xml, "A value axis has no native pie chart mapping.").ConfigureAwait(false); return; }
                 if (dimension == "x") { Once(ref xAxis); } else { Once(ref yAxis); }
                 var axisType = reader.GetAttribute("axis-type", Chart);
                 if (axisType is not (null or "auto" or "text") || axisType == "text" && (scatter || dimension == "y"))
@@ -361,6 +369,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryReservation memo
             "bar" => SpreadsheetChartKind.Column,
             "line" => SpreadsheetChartKind.Line,
             "scatter" => SpreadsheetChartKind.Scatter,
+            "circle" => SpreadsheetChartKind.Pie,
             _ => null
         };
     }

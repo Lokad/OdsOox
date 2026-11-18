@@ -258,7 +258,11 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             pictures.Add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false), columns, rows);
             return;
         }
-        if (representations.Selected is not { } image) { context.Unsupported("The frame contains no supported image payload and is omitted."); return; }
+        if (representations.Selected is not { } image)
+        {
+            if (!objectSeen || imagePayload) { context.Unsupported("The frame contains no supported image payload and is omitted."); }
+            return;
+        }
         if (end is null && (width is null || height is null) && image.Raster is null)
         { context.Unsupported("An SVG frame without a raster alternative requires explicit dimensions or cell endpoints; this frame is omitted."); return; }
         if (end is null && (width is null || height is null))

@@ -1,0 +1,71 @@
+{
+  "license": "MIT. Project-authored pie charts and separate cell, binding and layout expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Pie data",
+      "sheetCount": 2,
+      "cells": {
+        "A1": { "type": "string", "value": "Region" },
+        "B1": { "type": "string", "value": "Units" },
+        "A2": { "type": "string", "value": "North" },
+        "B2": { "type": "number", "value": "10" },
+        "C2": { "type": "number", "value": "5" },
+        "A3": { "type": "string", "value": "South" },
+        "B3": { "type": "number", "value": "6" },
+        "C3": { "type": "number", "value": "4" },
+        "A4": { "type": "string", "value": "Central" },
+        "B4": { "type": "number", "value": "3" },
+        "C4": { "type": "number", "value": "2" },
+        "A5": { "type": "string", "value": "Coastal" },
+        "B5": { "type": "number", "value": "1" },
+        "C5": { "type": "number", "value": "1" }
+      }
+    },
+    "bindings": {
+      "sheet": "Dashboard",
+      "chartBindings": [
+        {
+          "series": [
+            { "label": "'Pie data'!$B$1", "categories": "'Pie data'!$A$2:$A$5", "values": "'Pie data'!$B$2:$B$5" }
+          ]
+        },
+        {
+          "series": [
+            { "label": null, "categories": null, "values": "'Pie data'!$C$2:$C$5" }
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "sheet": "Dashboard",
+      "chartLayout": [
+        {
+          "kind": "pie",
+          "name": "Regional allocation",
+          "title": "Units by region",
+          "description": "Allocate units across four regions.",
+          "altTitle": "Regional pie chart",
+          "legend": "r",
+          "grid": false,
+          "firstSliceAngle": "0",
+          "anchor": "absoluteAnchor",
+          "position": [360000, 720000],
+          "size": [4320000, 2880000]
+        },
+        {
+          "kind": "pie",
+          "name": "Numbered allocation",
+          "title": null,
+          "description": null,
+          "altTitle": null,
+          "legend": "b",
+          "grid": false,
+          "firstSliceAngle": "0",
+          "anchor": "absoluteAnchor",
+          "position": [360000, 3960000],
+          "size": [4320000, 2880000]
+        }
+      ]
+    }
+  }
+}

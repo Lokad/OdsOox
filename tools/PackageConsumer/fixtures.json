@@ -1371,6 +1371,17 @@
     ]
   },
   {
+    "name": "live-pie-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-pie-charts.ods.xml",
+    "expectations": "tests/fixtures/features/live-pie-charts-expectations.json",
+    "intents": [
+      "content",
+      "bindings",
+      "layout"
+    ]
+  },
+  {
     "name": "day-differences",
     "family": "ods",
     "source": "tests/fixtures/features/day-differences.ods.xml",

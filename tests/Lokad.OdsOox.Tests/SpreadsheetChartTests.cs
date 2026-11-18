@@ -328,3 +328,88 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
         Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
     }
 }
+
+public sealed class SpreadsheetPieChartFixture() : SemanticFeatureFixture("live-pie-charts.ods.xml",
+    "features/live-pie-charts-expectations.json", ["content", "bindings", "layout"]) { }
+
+public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture) : IClassFixture<SpreadsheetPieChartFixture>
+{
+    private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+
+    [Theory]
+    [InlineData("categories", "bindings")]
+    [InlineData("angle", "layout")]
+    [InlineData("color", "layout")]
+    public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/charts/chart1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            if (mutation == "categories")
+            {
+                document.Descendants(C + "cat").Single().Descendants(C + "f").Single().Value = "'Pie data'!$A$2:$A$4";
+            }
+            else
+            {
+                var property = mutation == "angle" ? "firstSliceAng" : "varyColors";
+                document.Descendants(C + property).Single().SetAttributeValue("val", mutation == "angle" ? "45" : "0");
+            }
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        foreach (var intent in new[] { "bindings", "layout", "content" })
+        {
+            var differences = ContentExpectations.Check(path, expected, intent);
+            if (intent == changed) { Assert.NotEmpty(differences); }
+            else { Assert.Empty(differences); }
+        }
+    });
+
+    [Theory]
+    [InlineData(true, 1)]
+    [InlineData(false, 2)]
+    public async Task PieSeriesAndValueAxisLossesAreDiagnosed(bool multipleSeries, int retainedCharts)
+    {
+        const string part = "RegionalPie/content.xml";
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var definition = chart.Descendants(OdfChart + "series").Single();
+            if (multipleSeries)
+            {
+                var second = new XElement(definition);
+                second.SetAttributeValue(OdfChart + "values-cell-range-address", "'Pie data'.C2:C5");
+                definition.AddAfterSelf(second);
+            }
+            else
+            {
+                definition.AddBeforeSelf(new XElement(OdfChart + "axis", new XAttribute(OdfChart + "dimension", "y")));
+            }
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, "live-pie-charts.ods.xml");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConversionTests.Convert(
+            source, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal(0, budget.Current);
+
+        source.Position = 0;
+        output.SetLength(0);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        var warning = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, warning.Code);
+        Assert.Contains(multipleSeries ? "requires one worksheet series" : "value axis", warning.Message);
+        Assert.Equal(part, warning.Part);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var charts = zip.Entries.Where(entry => entry.FullName.StartsWith("xl/charts/chart", StringComparison.Ordinal)).ToArray();
+        Assert.Equal(retainedCharts, charts.Length);
+        var numbered = SpreadsheetConversionTests.ReadXml(zip, charts[^1].FullName);
+        Assert.Equal("'Pie data'!$C$2:$C$5", numbered.Descendants(C + "numRef").Single().Element(C + "f")?.Value);
+        Assert.NotNull(zip.GetEntry("xl/worksheets/sheet2.xml"));
+    }
+}

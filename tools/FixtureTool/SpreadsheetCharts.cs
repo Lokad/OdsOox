@@ -25,6 +25,10 @@ internal static class SpreadsheetCharts
         var drawing = Part(drawingPart);
         var frames = drawing.Descendants(x + "graphicFrame").ToArray();
         if (frames.Length != expected.Length) { errors.Add("The chart count differs."); return errors; }
+        if (!bindings && expected.Any(spec => spec.TryGetProperty("kind", out var kind) && kind.GetString() == "pie"))
+        {
+            DocumentPackage.RelatedPart(zip, sheet.Value.Main, "theme", errors, true);
+        }
         for (var i = 0; i < frames.Length; i++)
         {
             var frame = frames[i];
@@ -81,7 +85,8 @@ internal static class SpreadsheetCharts
                 Require(frame.Parent?.Name == x + (spec.GetProperty("anchor").GetString() ?? ""), "The chart anchor kind differs.");
                 Pair(frame.Parent?.Element(x + "pos"), "x", "y", "position");
                 Pair(frame.Parent?.Element(x + "ext"), "cx", "cy", "size");
-                Require(string.Concat(chart?.Element(c + "title")?.Descendants(a + "t").Select(node => node.Value) ?? [])
+                var title = chart?.Element(c + "title");
+                Require((title is null ? null : string.Concat(title.Descendants(a + "t").Select(node => node.Value)))
                     == spec.GetProperty("title").GetString(), "The chart title differs.");
                 Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
                 var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
@@ -102,6 +107,12 @@ internal static class SpreadsheetCharts
                         && nativePlot.Elements(c + "ser").All(series =>
                             (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
                             == spec.GetProperty("stroke").GetString()),
+                    "pie" => nativePlot.Name == c + "pieChart" && Value(nativePlot, "varyColors") == "1"
+                        && Value(nativePlot, "firstSliceAng") == spec.GetProperty("firstSliceAngle").GetString()
+                        && (title is not null || Value(chart, "autoTitleDeleted") == "1")
+                        && nativePlot.Element(c + "axId") is null
+                        && plot is not null && !plot.Elements().Any(element => element.Name.Namespace == c
+                            && element.Name.LocalName.EndsWith("Ax", StringComparison.Ordinal)),
                     _ => false
                 };
                 Require(layoutMatches, "The chart plot layout differs.");

@@ -9,8 +9,12 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     private const string Main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
     private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+    // Automatic pie fills need a palette in consumers that do not supply a default theme.
+    private static readonly DocumentTheme PieChartTheme = new("Chart colors", "Chart colors",
+        ["000000", "FFFFFF", "000000", "FFFFFF", "18A303", "0369A3", "A33E03", "8E03A3", "C99C00", "C9211E", "0000EE", "551A8B"]);
     private readonly List<int> drawings = [];
     private int chartCount;
+    private bool hasPieChart;
     private readonly List<int> commentSheets = [];
 
     public async Task WriteWorksheetAsync(int index, string name, SheetPrintLayout? print, SheetValidations validations, SheetFilter? filter, SheetGeometry geometry, bool? rightToLeft, Func<XmlWriter, SheetHyperlinks, SheetDrawings, SheetComments, Task> writeSheet)
@@ -116,7 +120,10 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     if (placement.Picture.Content is SpreadsheetChartContent chart)
-                    { await WritePartAsync("xl/" + ChartPart(checked(++chartCount)), writer => XlsxChartWriter.WriteAsync(writer, chart, context)).ConfigureAwait(false); }
+                    {
+                        hasPieChart |= chart.Kind == SpreadsheetChartKind.Pie;
+                        await WritePartAsync("xl/" + ChartPart(checked(++chartCount)), writer => XlsxChartWriter.WriteAsync(writer, chart, context)).ConfigureAwait(false);
+                    }
                 }
             }
         }
@@ -511,7 +518,8 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false);
         }
         await rdf.WritePartsAsync(WritePartAsync).ConfigureAwait(false);
-        if (styles.Theme is { } theme) { await WritePartAsync("xl/theme/theme1.xml", theme.WriteAsync).ConfigureAwait(false); }
+        var theme = styles.Theme ?? (hasPieChart ? PieChartTheme : null);
+        if (theme is not null) { await WritePartAsync("xl/theme/theme1.xml", theme.WriteAsync).ConfigureAwait(false); }
         await WritePartAsync("xl/_rels/workbook.xml.rels", async writer =>
         {
             await writer.WriteStartElementAsync(null, "Relationships", PackageRelationships).ConfigureAwait(false);
@@ -521,7 +529,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await Relationship(writer, "rId" + Invariant(index), "worksheet", "worksheets/sheet" + Invariant(index) + ".xml").ConfigureAwait(false);
             }
             await Relationship(writer, "rIdStyles", "styles", "styles.xml").ConfigureAwait(false);
-            if (styles.Theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
+            if (theme is not null) { await DocumentTheme.WriteRelationshipAsync(writer).ConfigureAwait(false); }
             await rdf.WriteRelationshipAsync(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
@@ -555,7 +563,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
             await Override("/xl/workbook.xml", "sheet").ConfigureAwait(false);
             await Override("/xl/styles.xml", "styles").ConfigureAwait(false);
             await rdf.WriteContentTypesAsync(writer).ConfigureAwait(false);
-            if (styles.Theme is not null) { await DocumentTheme.WriteContentTypeAsync(writer, "xl").ConfigureAwait(false); }
+            if (theme is not null) { await DocumentTheme.WriteContentTypeAsync(writer, "xl").ConfigureAwait(false); }
             foreach (var part in properties.Parts)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

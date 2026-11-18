@@ -61,6 +61,7 @@ Names below use the suffix `.ods.xml`.
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
 | live-line-charts | Line charts with worksheet or implicit categories, unequal vector lengths, and separate layout and binding checks |
 | live-scatter-charts | Numeric XY scatter chart with shared and independent X ranges, unequal vector lengths, and separate layout and binding checks |
+| live-pie-charts | One-series pie charts with worksheet labels or implicit categories and separate layout and binding checks |
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | single-lookups | Typed one-cell MATCH/VLOOKUP/HLOOKUP and COUNTIF/SUMIF, selected errors/empties, array context and independent content/calculation/operand-edit intent; separate `single-lookups-expectations.json` |

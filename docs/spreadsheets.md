@@ -473,16 +473,18 @@ reduce larger source dimensions. Calc can rebase contours and ignore declared di
 source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
 mixing open/closed contours, empty paths and groups remain outside this path profile.
 
-Inline and manifest-declared charts map to editable clustered columns, straight lines and XY
-scatter plots. Columns require a category range and equally sized value ranges. Lines also accept
+Inline and manifest-declared charts map to editable clustered columns, straight lines, XY scatter
+and 2-D pies. Columns require a category range and equally sized value ranges. Lines also accept
 implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
 Lines and scatter plots accept unequal range lengths and use straight lines without markers.
 Line plots leave gaps at blanks. Scatter plots use a solid blue stroke and connect across blanks.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
-Plain titles, four legend positions, major value gridlines and drawing anchors
-survive. Scatter plots support major gridlines on both axes. Chart styles, chart-local data,
-other plot types, external workbooks and replacement images require loss permission.
+Plain titles, four legend positions, major value gridlines and drawing anchors survive.
+Scatter plots support major gridlines on both axes. A pie has one value range, optional category
+labels and automatic slice colors from the workbook theme. Slice direction follows the consuming
+editor's native chart rules. Chart styles, chart-local data, other plot types, external workbooks
+and replacement images require loss permission.
 
 Annotations become legacy Excel notes: authors, Unicode/rich text, repeated cell attachments,
 physical boxes, visibility, supported paragraph alignment and shadows survive. Empty notes do not
