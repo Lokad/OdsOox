@@ -335,9 +335,59 @@ public sealed class SpreadsheetDoughnutChartFixture() : SemanticFeatureFixture("
 public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixture fixture) : IClassFixture<SpreadsheetDoughnutChartFixture>
 {
     private const string Source = "live-doughnut-charts.ods.xml";
+    private const string Regional = "RegionalRings/content.xml";
     private const string Forecast = "ForecastRing/content.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+
+    [Theory]
+    [InlineData(null)]
+    [InlineData("chart:ring")]
+    [InlineData("circular:circle")]
+    public async Task EquivalentRingSeriesKeepTheSameNativeChart(string? seriesClass)
+    {
+        using var source = await WithRegionalSeriesAsync(seriesClass, null);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        Assert.Equal(fixture.CopyOutput(), output.ToArray());
+    }
+
+    [Theory]
+    [InlineData("chart:line", null)]
+    [InlineData("other:circle", null)]
+    [InlineData("chart:circle", "alternate")]
+    public async Task UnmappedSeriesStillRequireLossPermission(string seriesClass, string? axis)
+    {
+        using var source = await WithRegionalSeriesAsync(seriesClass, axis);
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(diagnostics.Diagnostics, item => item.Part == Regional
+            && item.Message.Contains("Mixed series and explicit alternate axes", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        output.Position = 0;
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var values = Assert.Single(chart.Descendants(C + "val").Elements(C + "numRef").Elements(C + "f"));
+        Assert.Equal("'Ring data'!$C$2:$C$5", values.Value);
+        Assert.Equal("70", (string?)chart.Descendants(C + "holeSize").Single().Attribute("val"));
+        Assert.Null(zip.GetEntry("xl/charts/chart2.xml"));
+    }
+
+    private static Task<MemoryStream> WithRegionalSeriesAsync(string? seriesClass, string? axis)
+        => SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, Regional);
+            var root = chart.Root ?? throw new InvalidDataException();
+            root.SetAttributeValue(XNamespace.Xmlns + "circular", OdfChart.NamespaceName);
+            root.SetAttributeValue(XNamespace.Xmlns + "other", "urn:fixture:other-chart");
+            var first = chart.Descendants(OdfChart + "series").First();
+            first.SetAttributeValue(OdfChart + "class", seriesClass);
+            first.SetAttributeValue(OdfChart + "attached-axis", axis);
+            SpreadsheetChartTests.Write(zip, Regional, chart);
+        }, Source);
 
     [Theory]
     [InlineData(false, "bindings")]
@@ -405,7 +455,7 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     [Fact]
     public async Task TenUnstyledRingsRequirePermissionForTheNativeMinimumHole()
     {
-        const string part = "RegionalRings/content.xml";
+        const string part = Regional;
         using var source = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             var chart = SpreadsheetConversionTests.ReadXml(zip, part);

@@ -555,8 +555,9 @@ Worksheet errors remain in their source cells and follow the consuming editor's 
 Ranges and series names bind to workbook worksheets, including sheets defined later.
 Plain titles, four legend positions, major value gridlines and drawing anchors survive.
 Scatter plots support major gridlines on both axes. Pies have one value range. Doughnuts have one
-value range per ring and accept a local automatic plot style with a whole-percentage hole from
-10% through 90%. Without a size, the hole uses one band's width, rounded to a whole percentage.
+value range per ring, including Calc's `chart:circle` series inside `chart:ring` charts.
+An automatic plot style can set a whole-percentage hole from 10% through 90%. Without a size,
+the hole uses one band's width, rounded to a whole percentage.
 Defaults below 10% require loss permission. Both plots accept optional category labels and use
 workbook theme colors. Slice direction follows the consuming editor's native rules. Other chart
 styles, chart-local data, other plot types, external workbooks and replacement images require loss

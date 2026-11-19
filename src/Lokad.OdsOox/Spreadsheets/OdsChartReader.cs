@@ -450,7 +450,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (!xml.Is(Chart, "series"))
             { await OmitAsync(xml, "This plot-area element is omitted.").ConfigureAwait(false); return; }
             var seriesClass = reader.GetAttribute("class", Chart);
-            if (seriesClass is not null && Kind(reader, seriesClass) != kind || reader.GetAttribute("attached-axis", Chart) is not null)
+            var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
+            // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.
+            var compatibleSeries = seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
+            if (!compatibleSeries || reader.GetAttribute("attached-axis", Chart) is not null)
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);

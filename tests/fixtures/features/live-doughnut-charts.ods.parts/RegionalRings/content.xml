@@ -6,8 +6,8 @@
       <chart:legend chart:legend-position="end"/>
       <chart:plot-area>
         <chart:axis chart:dimension="x"><chart:categories table:cell-range-address="'Ring data'.A2:A5"/></chart:axis>
-        <chart:series chart:values-cell-range-address="'Ring data'.B2:B5" chart:label-cell-address="'Ring data'.B1"/>
-        <chart:series chart:values-cell-range-address="'Ring data'.C2:C5" chart:label-cell-address="'Ring data'.C1"/>
+        <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.B2:B5" chart:label-cell-address="'Ring data'.B1"/>
+        <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.C2:C5" chart:label-cell-address="'Ring data'.C1"/>
       </chart:plot-area>
     </chart:chart>
   </office:chart></office:body>
