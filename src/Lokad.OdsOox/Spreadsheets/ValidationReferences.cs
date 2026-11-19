@@ -68,7 +68,7 @@ internal sealed partial class SpreadsheetValidations
 
         ReferencedValidationSource? Unsupported()
         {
-            context.Unsupported("This validation operand has no mapping. Lists require a name or internal area; dates require a literal at least 61 (1900-03-01), name or single cell. The rule is omitted."); return null;
+            context.Unsupported("This validation operand has no mapping. Lists require a name or internal area; dates require a literal at least 61 (1900-03-01), a current date/time bound, a name or a single cell. The rule is omitted."); return null;
         }
     }
 
@@ -132,7 +132,7 @@ internal sealed partial class SpreadsheetValidations
     public string OperandFormula(ValidationOperand operand)
         => operand switch
         {
-            LiteralValidationOperand literal => literal.Value,
+            InlineValidationOperand inline => inline.Value,
             ReferencedValidationOperand reference => SourceFormula(reference.Source),
             _ => throw new InvalidOperationException("Unknown validation operand.")
         };

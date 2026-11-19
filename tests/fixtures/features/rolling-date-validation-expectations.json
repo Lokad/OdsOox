@@ -1,0 +1,31 @@
+{
+  "spreadsheets": {
+    "rolling-date-validation": {
+      "sheet": "Entry",
+      "date1904": false,
+      "definedNames": [],
+      "cells": {
+        "A1": { "type": "number", "value": "45292" },
+        "A2": { "type": "number", "value": "45292.5" }
+      },
+      "validations": [{
+        "sheet": "Entry",
+        "rules": [
+          {
+            "range": "A1", "type": "date", "operator": "between",
+            "first": { "operator": "TODAY", "arguments": [] },
+            "second": { "operator": "+", "arguments": [{ "operator": "TODAY", "arguments": [] }, { "number": 3 }] },
+            "allowEmpty": true, "showInput": false, "showError": false,
+            "errorStyle": "stop", "promptTitle": "", "prompt": "", "errorTitle": "", "error": ""
+          },
+          {
+            "range": "A2", "type": "date", "operator": "greaterThanOrEqual",
+            "first": { "operator": "-", "arguments": [{ "operator": "NOW", "arguments": [] }, { "number": "0.25" }] },
+            "allowEmpty": false, "showInput": false, "showError": false,
+            "errorStyle": "stop", "promptTitle": "", "prompt": "", "errorTitle": "", "error": ""
+          }
+        ]
+      }]
+    }
+  }
+}

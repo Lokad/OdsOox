@@ -66,6 +66,8 @@ public sealed class TemporalValidationTests
     [InlineData("cell-content-is-date() and cell-content-is-between(61,60)")]
     [InlineData("cell-content-is-date() and cell-content-is-not-between(60,61)")]
     [InlineData("cell-content-is-date() and cell-content() >= DATE(2024;1;1)")]
+    [InlineData("cell-content-is-date() and cell-content() >= TODAY()+[.B1]")]
+    [InlineData("cell-content-is-date() and cell-content() >= TODAY()*0")]
     [InlineData("cell-content-is-time() and cell-content() < \"12:00\"")]
     [InlineData("cell-content-is-date() andcell-content() = 61")]
     public async Task UnqualifiedEpochsAndExpressionOperandsRequireDiagnosedLoss(string condition)
@@ -86,6 +88,24 @@ public sealed class TemporalValidationTests
             }
             Assert.Equal(0, budget.Current); Assert.False(budget.Disposed);
         }
+    }
+
+    [Fact]
+    public async Task ClockBoundsRequireTheDefaultEpoch()
+    {
+        const string settings = "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>";
+        var rule = SpreadsheetValidationTests.Rule("of:cell-content-is-date() and cell-content()>=TODAY()", "", "");
+        using var input = SpreadsheetStyleTests.Package("", "", settings + "<table:content-validations>" + rule + "</table:content-validations>"
+            + SpreadsheetValidationTests.Table("<table:table-row><table:table-cell table:content-validation-name=\"Rule\" office:value-type=\"float\" office:value=\"50000\"/></table:table-row>"));
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(sink.Diagnostics, warning => warning.Message.Contains("date calculation settings", StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var sheet = SpreadsheetPrintTests.Sheet(zip); var s = SpreadsheetPrintTests.S;
+        Assert.Empty(sheet.Descendants(s + "dataValidation"));
+        Assert.Equal("50000", Assert.Single(sheet.Descendants(s + "v")).Value);
     }
 }
 

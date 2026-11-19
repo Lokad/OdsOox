@@ -629,8 +629,9 @@ fail in either mode. Relative sheet displacement and areas spanning sheets are u
 Either comparison bound can use a bracketed single cell or supported name under the same base/
 caller rules. Whole/decimal/time/text-length bounds also accept supported scalar OpenFormula
 expressions, including composition, `TIME` and `DATE`; nested separators and quoted punctuation
-survive. Direct multi-cell operands, standalone text, array results and general date expressions
-require loss permission. Explicit areas inside expressions must feed aggregation, dimension or
+survive. Date bounds also accept `TODAY()` or `NOW()` with an optional fixed day offset, such as
+`TODAY()+3`, under the default epoch. Direct multi-cell operands, standalone text, array results
+and other date expressions require loss permission. Explicit areas inside expressions must feed aggregation, dimension or
 supported matching functions. Pinned Calc has coercion/error and name-definition-edit discrepancies;
 stored dependencies do not guarantee consumer enforcement.
 

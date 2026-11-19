@@ -4,7 +4,7 @@ using System.Xml;
 namespace Lokad.OdsOox;
 
 internal abstract record ValidationOperand;
-internal sealed record LiteralValidationOperand(string Value) : ValidationOperand;
+internal sealed record InlineValidationOperand(string Value) : ValidationOperand;
 internal sealed record ReferencedValidationOperand(ValidationSource Source) : ValidationOperand;
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second);
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -94,8 +94,8 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 { context.Invalid("Unexpected text outside a validation message."); }
             }
         }
-        Retain(name.Length + (long)((condition?.First as LiteralValidationOperand)?.Value.Length ?? 0)
-            + ((condition?.Second as LiteralValidationOperand)?.Value.Length ?? 0));
+        Retain(name.Length + (long)((condition?.First as InlineValidationOperand)?.Value.Length ?? 0)
+            + ((condition?.Second as InlineValidationOperand)?.Value.Length ?? 0));
         rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none"));
     }
 
@@ -163,7 +163,14 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             if (Number(value, type))
             {
                 Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
-                return new LiteralValidationOperand(value.ToString());
+                return new InlineValidationOperand(value.ToString());
+            }
+            if (type == "date" && IsClockDateBound(value))
+            {
+                var expression = formulas.CompileInlineValidationFormula(value.ToString());
+                if (expression is null) { return null; }
+                Bound(expression.Length, 255, "A validation operand exceeds the native formula bound.");
+                return new InlineValidationOperand(expression);
             }
             var reference = CompileReference(value, basis, type == "date" ? ValidationFormulaKind.CellReference : ValidationFormulaKind.ScalarExpression);
             return reference is null ? null : new ReferencedValidationOperand(reference);
@@ -227,6 +234,18 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
         // translation; treating them as native dates would change later calendar edits.
         return OdfLexical.SignedDecimal(value, context.CancellationToken) == DecimalSyntax.Valid && double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint,
             CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && (type != "date" || number >= 61);
+    }
+
+    private bool IsClockDateBound(ReadOnlySpan<char> value)
+    {
+        var opening = value.IndexOf('(');
+        if (opening < 0 || !(value[..opening].Equals("TODAY", StringComparison.OrdinalIgnoreCase)
+            || value[..opening].Equals("NOW", StringComparison.OrdinalIgnoreCase))) { return false; }
+        var close = value.IndexOf(')');
+        if (close <= opening || !value[(opening + 1)..close].Trim().IsEmpty) { return false; }
+        var offset = value[(close + 1)..].Trim();
+        // The clock and constant day offset have no caller or name dependencies.
+        return offset.IsEmpty || (offset[0] is '+' or '-' && Number(offset[1..].Trim(), "decimal"));
     }
 
     private async Task<ValidationMessage> ReadMessageAsync(XmlPart xml, bool error)

@@ -133,7 +133,10 @@ public static class ValidationExpectations
                     var parsed = Parse(values[0], point);
                     var bound = typed ? ReferencedValidationExpectations.SplitBound(parsed, Self(point)) : (Body: parsed, Blank: parsed);
                     blankValues.Add((point, name), bound.Blank);
-                    Require(ReferencedValidationExpectations.LiteralMatches(bound.Body, value.GetString() ?? ""), "Validation literal operand or blank policy differs.");
+                    var matches = value.ValueKind == JsonValueKind.Object
+                        ? ReferencedValidationExpectations.ExpressionMatches(bound.Body, value)
+                        : ReferencedValidationExpectations.LiteralMatches(bound.Body, value.GetString() ?? "");
+                    Require(matches, "Validation operand or blank policy differs.");
                 }
             }
             IEnumerable<NameCell> Corners() => new[] { new NameCell(area.Top, area.Left), new(area.Bottom, area.Right) }.Distinct();

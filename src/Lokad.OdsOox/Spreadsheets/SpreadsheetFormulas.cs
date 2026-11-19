@@ -102,6 +102,12 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         return expression;
     }
 
+    public string? CompileInlineValidationFormula(string source)
+    {
+        Admit();
+        return compiler.Translate(source, OpenFormula.Namespace, 0, false, null)?.Expression;
+    }
+
     public bool TryValidationBase(string? source, out string? sheet)
     {
         Admit();

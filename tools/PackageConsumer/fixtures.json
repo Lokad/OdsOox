@@ -854,6 +854,13 @@
     "intents": ["temporal-validation"]
   },
   {
+    "name": "rolling-date-validation",
+    "family": "ods",
+    "source": "tests/fixtures/features/rolling-date-validation.ods.xml",
+    "expectations": "tests/fixtures/features/rolling-date-validation-expectations.json",
+    "intents": ["rolling-date-validation"]
+  },
+  {
     "name": "validation-operands",
     "family": "ods",
     "source": "tests/fixtures/features/validation-operands.ods.xml",

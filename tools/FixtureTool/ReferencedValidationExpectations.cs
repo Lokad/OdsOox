@@ -293,7 +293,7 @@ public static class ReferencedValidationExpectations
         return ExpressionMatches(scalar, expected);
     }
 
-    private static bool ExpressionMatches(NameValue value, JsonElement expected)
+    internal static bool ExpressionMatches(NameValue value, JsonElement expected)
     {
         if (expected.TryGetProperty("number", out var number))
         {
