@@ -744,6 +744,10 @@ state for every saved mode.
 
 See [editor save settings](properties.md#editor-save-settings) for user attribution and versions.
 
+`EmbedFonts=false` and `IsDocumentShared=false` use the native defaults for workbook saves
+and legacy sharing. Enabled values, font selection settings and embedded spreadsheet font
+assets require loss permission.
+
 `LoadReadonly` maps the workbook's read-only recommendation. `ModifyPasswordHash` preserves a
 nonzero legacy 16-bit password-to-modify verifier; zero means no verifier. The two settings are
 independent of sheet protection and calculation. Office requires a reservation name with a legacy

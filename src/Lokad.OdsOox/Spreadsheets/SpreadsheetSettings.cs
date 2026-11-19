@@ -187,7 +187,8 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var type = name switch
         {
             "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders"
-                or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose" => "boolean",
+                or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose"
+                or "EmbedFonts" or "IsDocumentShared" => "boolean",
             "GridColor" or "ModifyPasswordHash" => "int",
             "LinkUpdateMode" => "short",
             _ => null
@@ -245,6 +246,16 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (name == "LoadReadonly") { ReadOnlyRecommended = value; return; }
         if (name == "ApplyUserData") { OdfSettings.CheckApplyUserData(value, context); return; }
         if (name == "SaveVersionOnClose") { OdfSettings.CheckSaveVersionOnClose(value, context); return; }
+        if (name == "EmbedFonts")
+        {
+            if (value) { context.Unsupported("EmbedFonts=true requests spreadsheet font embedding on save; that policy has no XLSX mapping and is omitted."); }
+            return;
+        }
+        if (name == "IsDocumentShared")
+        {
+            if (value) { context.Unsupported("IsDocumentShared=true requests Calc's legacy multi-user editing mode; that policy has no qualified XLSX mapping and is omitted."); }
+            return;
+        }
         defaults ??= new();
         switch (name)
         {

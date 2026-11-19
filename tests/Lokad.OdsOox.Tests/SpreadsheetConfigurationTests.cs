@@ -186,10 +186,50 @@ public sealed class SpreadsheetConfigurationTests
     }
 
     [Theory]
+    [InlineData("EmbedFonts", " false ", false)]
+    [InlineData("IsDocumentShared", "0", false)]
+    [InlineData("EmbedFonts", "1", true)]
+    [InlineData("IsDocumentShared", "true", true)]
+    public async Task SaveAndSharingFlagsUseNativeDefaultsOrDiagnoseAnActivePolicy(string name, string value, bool active)
+    {
+        using var baseline = Source(Configuration(Item("AutoCalculate", "boolean", "false")), true);
+        using var input = Source(Configuration(Item(name, "boolean", value) + Item("AutoCalculate", "boolean", "false")), true);
+        using var expected = await SpreadsheetFormulaTests.Convert(baseline);
+        if (!active)
+        {
+            using var actual = await SpreadsheetFormulaTests.Convert(input);
+            Assert.Equal(expected.ToArray(), actual.ToArray());
+            return;
+        }
+
+        using var output = new MemoryStream(); using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input,
+            output, new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+        Assert.Equal("settings.xml", error.Diagnostic.Part);
+        Assert.Contains(name + "=true", error.Diagnostic.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+
+        input.Position = 0;
+        using var lossy = new MemoryStream(); var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, lossy, new(UnsupportedContentHandling.AllowLossy), budget, warnings, CancellationToken.None);
+        Assert.Equal(error.Diagnostic.Message, Assert.Single(warnings.Diagnostics).Message);
+        Assert.Equal(expected.ToArray(), lossy.ToArray());
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("<c:config-item c:name=\"AutoCalculate\" c:type=\"int\">1</c:config-item>")]
     [InlineData("<c:config-item c:name=\"AutoCalculate\" c:type=\"boolean\">maybe</c:config-item>")]
     [InlineData("<c:config-item c:name=\"ShowGrid\" c:type=\"boolean\"><c:config-item/></c:config-item>")]
     [InlineData("<c:config-item c:name=\"ShowGrid\" c:type=\"boolean\">true</c:config-item><c:config-item c:name=\"ShowGrid\" c:type=\"boolean\">false</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"EmbedFonts\" c:type=\"int\">0</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"IsDocumentShared\" c:type=\"int\">0</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"EmbedFonts\" c:type=\"boolean\">off</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"IsDocumentShared\" c:type=\"boolean\">off</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"EmbedFonts\" c:type=\"boolean\">false</c:config-item><c:config-item c:name=\"EmbedFonts\" c:type=\"boolean\">false</c:config-item>")]
+    [InlineData("<c:config-item c:name=\"IsDocumentShared\" c:type=\"boolean\">false</c:config-item><c:config-item c:name=\"IsDocumentShared\" c:type=\"boolean\">false</c:config-item>")]
     public async Task MappedConfigurationRequiresTypedUniqueScalarValuesEvenWithLossPermission(string properties)
     {
         using var input = Source(Configuration(properties), true);
