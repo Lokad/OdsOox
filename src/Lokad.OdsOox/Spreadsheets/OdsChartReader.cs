@@ -720,13 +720,15 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartGridlines xGrid = default, yGrid = default;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
-        var connected = kind is SpreadsheetChartKind.Line or SpreadsheetChartKind.Scatter;
+        var line = kind == SpreadsheetChartKind.Line;
+        var connected = line || scatter;
         var pie = kind == SpreadsheetChartKind.Pie;
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
         var area = kind == SpreadsheetChartKind.Area;
-        var supportsGrouping = bars || area;
+        var supportsGrouping = bars || area || line;
         var circular = pie || doughnut;
+        var supportsSeriesFill = bars || area || circular;
         var xLabels = bars ? ChartLabelPosition.Hidden : ChartLabelPosition.NearAxis;
         var yLabels = xLabels;
         var xReversed = false;
@@ -778,7 +780,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     if (connected) { smooth = ResolveSmoothing(style.Curve); }
                     includeHiddenCells = style.IncludeHiddenCells ?? true;
                     layout = style.Layout;
-                    if (style.BlankMode is { } mode)
+                    if (line && grouping != ChartGrouping.Standard)
+                    {
+                        // Excel plots missing values as zero in both line stack modes.
+                        if (style.BlankMode != ChartBlankMode.Zero)
+                        { xml.Unsupported("A stacked line chart uses zero for empty cells in XLSX."); }
+                        blankMode = ChartBlankMode.Zero;
+                    }
+                    else if (style.BlankMode is { } mode)
                     {
                         if (area && mode == ChartBlankMode.Span)
                         { xml.Unsupported("An area chart cannot span empty cells. Blank cells use zero."); }
@@ -1146,9 +1155,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("A chart pie-offset requires a pie or doughnut series or data-point style."); }
                 if ((style.Grouping.HasValue || style.Vertical.HasValue) && (!supportsGrouping || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported(area ? "Area chart grouping and orientation require a plot style."
+                    : line ? "Line chart grouping and orientation require a plot style."
                     : "Bar and column grouping and orientation require a bar or column plot style."); }
                 else if (area && style.Vertical == true)
                 { context.Unsupported("A rotated area chart uses horizontal categories in XLSX."); }
+                else if (line && style.Vertical == true)
+                { context.Unsupported("A rotated line chart uses horizontal categories in XLSX."); }
                 if (style.ShowLabels.HasValue && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported(circular ? "Circular chart axis label visibility is omitted." : "Chart label visibility requires an axis style."); }
                 if (style.LabelPosition.HasValue && (circular || (use & StyleUse.Axes) == 0))
@@ -1176,7 +1188,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
-                var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsGrouping ? StyleUse.Series : StyleUse.None;
+                var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
                 if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column, area or circular series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
@@ -1337,7 +1349,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
                 : lineVisibility.HasValue ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null);
-            var fill = seriesStyle is null || !(supportsGrouping || circular) ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var fill = seriesStyle is null || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var supportsTrendlinesAndValueErrors = scatter || (line || bars) && grouping == ChartGrouping.Standard;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var marker = connected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
@@ -1369,8 +1382,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (xml.Is(Chart, "regression-curve"))
                 {
                     var style = BindStyle(StyleUse.Trendline, "chart regression curve");
-                    var allowed = connected || bars && grouping == ChartGrouping.Standard;
-                    var trendline = await ReadTrendlineAsync(xml, style, allowed, scatter, values?.Count ?? 0).ConfigureAwait(false);
+                    var trendline = await ReadTrendlineAsync(xml, style, supportsTrendlinesAndValueErrors, scatter, values?.Count ?? 0).ConfigureAwait(false);
                     if (trendline is not { } native) { return; }
                     if (trendlines?.Count == 32000)
                     { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart series exceeds the native 32000-trendline limit."); }
@@ -1447,9 +1459,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
-            var yErrorsAllowed = connected || bars && grouping == ChartGrouping.Standard;
             var xBar = ErrorBar(xError, scatter, xCoordinates?.Count ?? 0);
-            var yBar = ErrorBar(yError, yErrorsAllowed, range.Count);
+            var yBar = ErrorBar(yError, supportsTrendlinesAndValueErrors, range.Count);
             Admit(512);
             series.Add(new(range, label, xCoordinates)
             {

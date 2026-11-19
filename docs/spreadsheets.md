@@ -611,7 +611,11 @@ intervals and derive minor spacing from the major interval and
 minor divisor. A minor divisor with automatic major spacing and fixed intervals on category or
 logarithmic axes require loss permission and use automatic spacing.
 
-Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
+Lines support ordinary, stacked and percentage grouping, and can use implicit numbered categories.
+Line stacks require an explicit `chart:treat-empty-cells="use-zero"` policy.
+Implicit or explicit gaps and connections across blanks in line stacks require loss permission
+and use zero. Rotated lines require loss permission and keep horizontal categories.
+Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
 Lines and scatter plots accept unequal range lengths and use straight strokes by default. Markers are
 hidden by default. Plot and series styles can select named or automatic symbols. Point styles
@@ -628,13 +632,14 @@ Markers stay independent. A one-interval spline draws straight segments. Other p
 require loss permission and use native smoothing. Stepped interpolation uses straight segments
 with loss permission. A line-plot visibility flag or series-local interpolation also requires
 loss permission.
-Their plot styles can leave gaps, connect across blanks or plot blanks as zero. The defaults are
-gaps for lines and continuous lines across blanks for scatter. Bars, pies and doughnuts use gaps.
+Ordinary lines and scatter plots can leave gaps, connect across blanks or plot blanks as zero.
+Ordinary lines default to gaps. Scatter plots connect across blanks by default. Bars, pies and
+doughnuts use gaps.
 Charts include hidden cells by default and honor a plot style that excludes them.
 Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
 
-Scatter, line and unstacked bar and column charts support editable linear, polynomial
+Scatter and unstacked line, bar and column charts support editable linear, polynomial
 (degrees 2–6), logarithmic, exponential, power and preceding-window moving-average
 trendlines. Moving-average periods run from 2 to 255 and must be shorter than the series.
 Trendlines retain solid strokes, applicable forced intercepts, and automatic equation and
@@ -642,7 +647,7 @@ R² captions where supported. Scatter regressions also preserve nonnegative fore
 Other moving-average placements, custom or styled equation captions, and legacy regression
 settings on plots or series require loss permission.
 
-Scatter charts preserve X and Y error bars. Line, unstacked bar and unstacked column charts
+Scatter charts preserve X and Y error bars. Unstacked line, bar and column charts
 preserve value-axis error bars. Each direction can use its own worksheet vector of the same
 length as the corresponding series axis. A fixed or percentage bar uses one finite nonnegative
 magnitude for its enabled directions. Solid strokes and end caps remain editable.

@@ -93,13 +93,14 @@ internal static class SpreadsheetCharts
                 var verticalAxis = kind == "scatter"
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
                     : plot?.Element(c + "valAx");
+                var grouping = spec.TryGetProperty("grouping", out var expectedGrouping) ? expectedGrouping.GetString() : null;
                 var layoutMatches = kind switch
                 {
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
-                    "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
+                    "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == (grouping ?? "standard")
                         && Value(nativePlot, "smooth") == "0"
                         && Value(verticalAxis, "crossBetween") == "midCat" && StraightSeries(),
-                    "area" => nativePlot.Name == c + "areaChart" && Value(nativePlot, "grouping") == spec.GetProperty("grouping").GetString()
+                    "area" => nativePlot.Name == c + "areaChart" && Value(nativePlot, "grouping") == grouping
                         && Value(plot?.Element(c + "catAx"), "axPos") == "b" && Value(verticalAxis, "axPos") == "l"
                         && Value(verticalAxis, "crossBetween") == "midCat",
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
@@ -131,9 +132,8 @@ internal static class SpreadsheetCharts
                     "The chart axis label orientation differs.");
                 Require(TicksMatch(firstAxis, "xTicks") && TicksMatch(verticalAxis, "yTicks"),
                     "The chart axis marks or intervals differ.");
-                var percentage = spec.TryGetProperty("grouping", out var barGrouping) && barGrouping.GetString() == "percentStacked";
                 Require(AxisNumberFormatMatches(firstAxis, "xNumberFormat", null)
-                    && AxisNumberFormatMatches(verticalAxis, "yNumberFormat", percentage ? "0%" : null),
+                    && AxisNumberFormatMatches(verticalAxis, "yNumberFormat", grouping == "percentStacked" ? "0%" : null),
                     "The chart axis number format differs.");
                 Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
                     "The chart axis direction differs.");

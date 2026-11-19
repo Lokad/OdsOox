@@ -87,10 +87,6 @@ internal static class XlsxChartWriter
         {
             await Value("varyColors", "1").ConfigureAwait(false);
         }
-        else if (line)
-        {
-            await Value("grouping", "standard").ConfigureAwait(false);
-        }
         else
         {
             if (bars) { await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false); }

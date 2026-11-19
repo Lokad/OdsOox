@@ -1561,6 +1561,13 @@
     "intents": ["content", "bindings", "layout"]
   },
   {
+    "name": "stacked-line-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/stacked-line-charts.ods.xml",
+    "expectations": "tests/fixtures/features/stacked-line-charts-expectations.json",
+    "intents": ["content", "bindings", "layout"]
+  },
+  {
     "name": "live-line-charts",
     "family": "ods",
     "source": "tests/fixtures/features/live-line-charts.ods.xml",
