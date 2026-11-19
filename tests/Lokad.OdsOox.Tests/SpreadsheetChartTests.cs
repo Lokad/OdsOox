@@ -419,6 +419,68 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
         await AssertCircularAxisLossAsync(input, message);
     }
 
+    [Theory]
+    [InlineData("90deg", 0)]
+    [InlineData("70grad", 27)]
+    [InlineData("1.5707963267948966rad", 0)]
+    [InlineData("-450deg", 180)]
+    [InlineData("8e2grad", 90)]
+    [InlineData("1e20", 170)]
+    public async Task WholeDegreeOffsetsPreserveTheNativeSliceAngle(string angle, int expectedAngle)
+    {
+        using var input = await WithRingAngleAsync(angle);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        Assert.Equal(expectedAngle, SliceAngle(output));
+    }
+
+    [Theory]
+    [InlineData("12.5deg", 78)]
+    [InlineData("90.5deg", 0)]
+    [InlineData("90.00000000000001", 0)]
+    public async Task FractionalOffsetsRequireLossPermissionToRound(string angle, int expectedAngle)
+    {
+        using var input = await WithRingAngleAsync(angle);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        var warning = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Regional, warning.Part);
+        Assert.Contains("rounding to the nearest whole degree", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(expectedAngle, SliceAngle(output));
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
+    [InlineData("45 deg")]
+    [InlineData("-INF")]
+    public async Task MalformedAnglesFail(string angle)
+    {
+        using var input = await WithRingAngleAsync(angle);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task APlotOffsetUsedOnlyByTheAxesRequiresLossPermission()
+    {
+        using var input = await WithRegionalChartAsync(doc => doc.Descendants(OdfChart + "plot-area").Single()
+            .SetAttributeValue(OdfChart + "style-name", null));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+    }
+
+    private static Task<MemoryStream> WithRingAngleAsync(string angle)
+        => WithRegionalChartAsync(doc => doc.Descendants(Style + "chart-properties").Single()
+            .SetAttributeValue(OdfChart + "angle-offset", angle));
+
+    private static int SliceAngle(MemoryStream output)
+    {
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        return (int?)chart.Descendants(C + "firstSliceAng").Single().Attribute("val") ?? throw new InvalidDataException();
+    }
+
     private static Task<MemoryStream> WithRingDirectionAsync(string dimension, string? direction)
         => WithRegionalChartAsync(doc =>
         {
@@ -491,17 +553,15 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     }
 
     private static Task<MemoryStream> WithRegionalSeriesAsync(string? seriesClass, string? axis)
-        => SpreadsheetChartTests.AlterAsync(zip =>
+        => WithRegionalChartAsync(chart =>
         {
-            var chart = SpreadsheetConversionTests.ReadXml(zip, Regional);
             var root = chart.Root ?? throw new InvalidDataException();
             root.SetAttributeValue(XNamespace.Xmlns + "circular", OdfChart.NamespaceName);
             root.SetAttributeValue(XNamespace.Xmlns + "other", "urn:fixture:other-chart");
             var first = chart.Descendants(OdfChart + "series").First();
             first.SetAttributeValue(OdfChart + "class", seriesClass);
             first.SetAttributeValue(OdfChart + "attached-axis", axis);
-            SpreadsheetChartTests.Write(zip, Regional, chart);
-        }, Source);
+        });
 
     [Theory]
     [InlineData(false, "bindings")]

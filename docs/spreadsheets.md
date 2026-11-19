@@ -572,9 +572,10 @@ Defaults below 10% require loss permission. Both plots accept optional category 
 workbook theme colors. An authored clockwise direction uses native slice order. An explicit
 counterclockwise direction requires loss permission and uses clockwise slices. With no direction
 axis, slices use the native default. Doughnut ring direction preserves which series sits outside
-while keeping the worksheet references live. Other chart
-styles, chart-local data, other plot types, external workbooks and replacement images require loss
-permission.
+while keeping the worksheet references live. Circular plot offsets accept degrees, gradians or
+radians. Whole-degree rotations map directly. Fractional rotations require loss permission and
+round to the nearest whole degree clockwise at a tie. Other chart styles, chart-local data,
+other plot types, external workbooks and replacement images require loss permission.
 
 Embedded chart packages can include empty style sections and a generator identical to the workbook
 generator. The workbook application property preserves that value. Other chart metadata requires

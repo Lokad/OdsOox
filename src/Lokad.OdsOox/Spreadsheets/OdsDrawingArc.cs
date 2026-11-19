@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Lokad.OdsOox;
 
 // Clockwise ellipse parameters in native 1/60000-degree units, with reversed
@@ -23,13 +21,7 @@ internal static class OdsDrawingArc
         double Angle(string source)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var value = source.AsSpan().Trim(" \t\r\n");
-            var period = 360d;
-            if (value.EndsWith("grad", StringComparison.Ordinal)) { period = 400; value = value[..^4]; }
-            else if (value.EndsWith("rad", StringComparison.Ordinal)) { period = Math.Tau; value = value[..^3]; }
-            else if (value.EndsWith("deg", StringComparison.Ordinal)) { value = value[..^3]; }
-            if (!double.TryParse(value, NumberStyles.AllowLeadingSign | NumberStyles.AllowDecimalPoint | NumberStyles.AllowExponent,
-                CultureInfo.InvariantCulture, out var number) || !double.IsFinite(number))
+            if (!OdfLexical.TryAngle(source.AsSpan().Trim(" \t\r\n"), out var number, out var period))
             { context.Invalid("A circle or ellipse angle is malformed."); }
             // Reduce before scaling to keep every finite source angle in range.
             var clockwise = -(number % period) / period * 21600000;

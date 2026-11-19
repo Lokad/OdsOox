@@ -152,7 +152,7 @@ internal static class XlsxChartWriter
         }
         if (circular)
         {
-            await Value("firstSliceAng", "0").ConfigureAwait(false);
+            await Value("firstSliceAng", Number(chart.FirstSliceAngle)).ConfigureAwait(false);
             if (chart.HoleSize is { } hole) { await Value("holeSize", Number(hole)).ConfigureAwait(false); }
         }
         else

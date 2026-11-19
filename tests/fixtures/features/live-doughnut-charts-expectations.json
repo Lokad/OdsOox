@@ -49,7 +49,7 @@
           "altTitle": "Regional doughnut chart",
           "legend": "r",
           "grid": false,
-          "firstSliceAngle": "0",
+          "firstSliceAngle": "45",
           "anchor": "absoluteAnchor",
           "position": [360000, 720000],
           "size": [4320000, 2880000],

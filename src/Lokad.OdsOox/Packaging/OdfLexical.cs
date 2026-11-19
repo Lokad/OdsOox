@@ -52,6 +52,15 @@ internal static class OdfLexical
             && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
     }
 
+    public static bool TryAngle(ReadOnlySpan<char> value, out double number, out double fullTurn)
+    {
+        fullTurn = 360;
+        if (value.EndsWith("grad", StringComparison.Ordinal)) { fullTurn = 400; value = value[..^4]; }
+        else if (value.EndsWith("rad", StringComparison.Ordinal)) { fullTurn = Math.Tau; value = value[..^3]; }
+        else if (value.EndsWith("deg", StringComparison.Ordinal)) { value = value[..^3]; }
+        return TryDouble(value, out number) && double.IsFinite(number);
+    }
+
     // XML Schema language lexical form. Callers decide which locale identities they can preserve.
     public static bool IsLanguageTag(ReadOnlySpan<char> value)
     {

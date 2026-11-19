@@ -18,7 +18,7 @@ internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum
 internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels, bool Reversed, ChartAxisScale Scale);
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, BarPlot Bar,
+    string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
     bool IncludeHiddenCells, ChartBlankMode BlankMode) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
@@ -38,7 +38,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis }
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
-    private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
+    private sealed record ChartStyle(int? HoleSize, double? AngleOffset, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
     {
         public StyleUse UsedBy { get; set; }
@@ -181,6 +181,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
                 if (definition is not null) { context.Invalid("A chart style has duplicate chart properties."); }
                 var hole = reader.GetAttribute("hole-size", Chart) is { } value ? ReadHoleSize(xml, value) : null;
+                var offset = reader.GetAttribute("angle-offset", Chart) is { } angle ? ReadAngleOffset(angle) : (double?)null;
                 var vertical = ReadBoolean("vertical");
                 var stacked = ReadBoolean("stacked");
                 var percentage = ReadBoolean("percentage");
@@ -190,16 +191,16 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
                     bar = new(vertical == true, grouping, null, null);
                 }
-                definition = new(hole, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"), ReadInteger("gap-width", 0, 500),
+                definition = new(hole, offset, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"), ReadInteger("gap-width", 0, 500),
                     ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode(),
                     new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale());
-                xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
+                xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
                     (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, null, default, default)))
+            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, null, null, default, default)))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
@@ -287,6 +288,15 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         return hole;
     }
 
+    private double ReadAngleOffset(string value)
+    {
+        context.CancellationToken.ThrowIfCancellationRequested();
+        if (!OdfLexical.TryAngle(value.AsSpan().Trim(" \t\r\n"), out var number, out var fullTurn))
+        { context.Invalid("The chart angle-offset requires a finite ODF angle."); }
+        var remainder = number % fullTurn;
+        return fullTurn switch { 360 => remainder, 400 => remainder * 9 / 10, _ => remainder / fullTurn * 360 };
+    }
+
     private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, ChartStyle>? styles)
     {
         var reader = xml.Reader;
@@ -323,6 +333,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         ChartRange? categories = null;
         ChartRange? sharedDomain = null;
         int? holeSize = null;
+        var firstSliceAngle = 0;
         BarPlot bar = default;
         var includeHiddenCells = true;
         var blankMode = scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
@@ -337,6 +348,15 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 if (BindStyle(StyleUse.Plot, "plot") is { } style)
                 {
                     if (doughnut) { holeSize = style.HoleSize; }
+                    if (circular && style.AngleOffset is { } offset)
+                    {
+                        if (offset != Math.Truncate(offset))
+                        { xml.Unsupported("A fractional chart angle-offset requires rounding to the nearest whole degree."); }
+                        // ODF measures counterclockwise from the right. XLSX measures clockwise from the top.
+                        var clockwise = (90 - offset) % 360;
+                        if (clockwise < 0) { clockwise += 360; }
+                        firstSliceAngle = (int)Math.Round(clockwise, MidpointRounding.AwayFromZero) % 360;
+                    }
                     if (bars) { bar = style.Bar.GetValueOrDefault(); }
                     includeHiddenCells = style.IncludeHiddenCells ?? true;
                     layout = style.Layout;
@@ -410,7 +430,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
         return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars, xReversed, xScale),
-            new(grid, yLabels ?? !bars, yReversed, yScale), holeSize, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells,
+            new(grid, yLabels ?? !bars, yReversed, yScale), holeSize, firstSliceAngle, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells,
             blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -437,6 +457,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 if (use == StyleUse.None) { unbound = true; continue; }
                 if (style.HoleSize.HasValue && (!doughnut || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("A doughnut hole size requires a doughnut plot style."); }
+                if (style.AngleOffset.HasValue && (!circular || !use.HasFlag(StyleUse.Plot)))
+                { context.Unsupported("A chart angle-offset requires a circular plot style."); }
                 if (style.Bar.HasValue && (!bars || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
                 if (style.ShowLabels.HasValue && (circular || (use & StyleUse.Axes) == 0))

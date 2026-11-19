@@ -63,7 +63,7 @@
           "altTitle": null,
           "legend": "b",
           "grid": false,
-          "firstSliceAngle": "0",
+          "firstSliceAngle": "120",
           "anchor": "absoluteAnchor",
           "position": [360000, 3960000],
           "size": [4320000, 2880000]
