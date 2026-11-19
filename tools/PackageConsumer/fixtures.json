@@ -1761,6 +1761,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "bitwise-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/bitwise-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/bitwise-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "value-projection",
     "family": "ods",
     "source": "tests/fixtures/features/value-projection.ods.xml",

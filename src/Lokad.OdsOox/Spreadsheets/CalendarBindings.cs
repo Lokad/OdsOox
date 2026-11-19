@@ -10,15 +10,16 @@ internal sealed partial class OpenFormula
     private const string CompactCalendarBindingPrefix = "_xlpm.o.";
     private const int MaxLetBindings = 126;
 
-    private sealed record CalendarProgram(IReadOnlyList<CalendarDeclaration> Declarations, string Result);
-    private readonly record struct CalendarDeclaration(string Name, string Value);
-    private readonly record struct CalendarOperand(CalendarProgram Program, bool Negative)
+    private sealed record LetProgram(IReadOnlyList<LetDeclaration> Declarations, string Result);
+    private readonly record struct LetDeclaration(string Name, string Value);
+    private readonly record struct LetOperand(LetProgram Program, bool Negative)
     {
         public string Result => Negative ? "-(" + Program.Result + ")" : Program.Result;
     }
 
-    private bool InCalendarComposition() => frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)));
+    private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
+        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
+            || IsBitwiseOperation(call.Name)));
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
@@ -32,9 +33,9 @@ internal sealed partial class OpenFormula
         return prefix + number;
     }
 
-    private CalendarLet CalendarScope(MappedCall call, string name)
+    private LetScope CalendarScope(MappedCall call, string name)
     {
-        var nested = InCalendarComposition();
+        var nested = InLetComposition();
         // Guarded branches repeat their names in each declaration. Use their
         // invocation number alone to leave room for both branches.
         var stem = frames.Exists(frame => frame.Mapped?.Name == "IF") ? "" : name + ".";
@@ -42,15 +43,15 @@ internal sealed partial class OpenFormula
         return new(CalendarPrefix(call, prefix, nested), nested);
     }
 
-    private void BindCalendarOperand(CalendarLet scope, string name, (int Start, int End) argument)
-        => scope.Bind(name, Argument(argument), GeneratedCalendarOperand(argument));
+    private void BindCalendarOperand(LetScope scope, string name, (int Start, int End) argument)
+        => scope.Bind(name, Argument(argument), GeneratedLetOperand(argument));
 
-    private string BindDateSerial(CalendarLet scope, string stem, (int Start, int End) argument, bool numeric, CalendarOperand? arithmetic)
+    private string BindDateSerial(LetScope scope, string stem, (int Start, int End) argument, bool numeric, LetOperand? arithmetic)
     {
         var prefix = scope.Prefix + stem;
         if (numeric)
         {
-            scope.Bind(stem + "number", Argument(argument), arithmetic ?? GeneratedCalendarOperand(argument));
+            scope.Bind(stem + "number", Argument(argument), arithmetic ?? GeneratedLetOperand(argument));
             return prefix + "number";
         }
         BindCalendarOperand(scope, stem + "raw", argument);
@@ -59,18 +60,18 @@ internal sealed partial class OpenFormula
         return prefix + "serial";
     }
 
-    private CalendarOperand? GeneratedCalendarArithmetic((int Start, int End) argument)
+    private LetOperand? GeneratedLetArithmetic((int Start, int End) argument)
     {
         var (first, last) = Unwrap(argument);
         if (last - first < 2) { return null; }
-        List<CalendarDeclaration> declarations = [];
+        List<LetDeclaration> declarations = [];
         var expression = new StringBuilder();
         for (var index = first; index < last; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var token = tokens[index];
             if (token.Before || token.After) { return null; }
-            if (token.Numeric && token.Calendar is { } operand)
+            if (token.Numeric && token.GeneratedLet is { } operand)
             {
                 declarations.AddRange(operand.Declarations);
                 expression.Append('(').Append(operand.Result).Append(')');
@@ -83,39 +84,39 @@ internal sealed partial class OpenFormula
         return declarations.Count == 0 ? null : new(new(declarations, expression.ToString()), false);
     }
 
-    private CalendarOperand? GeneratedCalendarOperand((int Start, int End) argument)
+    private LetOperand? GeneratedLetOperand((int Start, int End) argument)
     {
         var (first, last, signed, negative) = UnwrapSignedOperand(argument);
         // A signed conditional may return text. Keep its native unary coercion.
-        if (last == first + 1 && tokens[first] is { Calendar: { } program } token && (!signed || token.Numeric))
+        if (last == first + 1 && tokens[first] is { GeneratedLet: { } program } token && (!signed || token.Numeric))
         { return new(program, negative); }
         return null;
     }
 
-    private string CompileCalendarIf(MappedCall call)
+    private string CompileComposedIf(MappedCall call)
     {
         var original = TokenText((call.Opening, tokens.Count)) + ")";
         if (call.Arguments.Count != 3 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
-        var whenTrue = GeneratedCalendarOperand(call.Arguments[1]);
-        var whenFalse = GeneratedCalendarOperand(call.Arguments[2]);
+        var whenTrue = GeneratedLetOperand(call.Arguments[1]);
+        var whenFalse = GeneratedLetOperand(call.Arguments[2]);
         if (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0])) { return original; }
         if (1 + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings) { return original; }
 
         var compact = CompactCalendarBindings(call);
         var prefix = CalendarPrefix(call, compact ? CompactCalendarBindingPrefix : CalendarBindingPrefix, true);
         var selection = prefix + (compact ? "s" : "selected");
-        List<CalendarDeclaration> declarations = [new(selection, "IF(" + Argument(call.Arguments[0]) + ",1,0)")];
+        List<LetDeclaration> declarations = [new(selection, "IF(" + Argument(call.Arguments[0]) + ",1,0)")];
         var chosen = Branch(whenTrue, call.Arguments[1], "1");
         var alternate = Branch(whenFalse, call.Arguments[2], "0");
         // The original IF remains available if the surrounding scope cannot join it.
         var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
         if (LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength)
-        { call.Calendar = new(declarations, result); }
+        { call.GeneratedLet = new(declarations, result); }
         return original;
 
-        static int BranchBindings(CalendarOperand? branch) => branch is { } value ? value.Program.Declarations.Count + 1 : 0;
+        static int BranchBindings(LetOperand? branch) => branch is { } value ? value.Program.Declarations.Count + 1 : 0;
 
-        string Branch(CalendarOperand? operand, (int Start, int End) argument, string selected)
+        string Branch(LetOperand? operand, (int Start, int End) argument, string selected)
         {
             if (operand is not { } branch) { return Argument(argument); }
             var guard = prefix + (compact ? "b" : "branch") + selected;
@@ -164,13 +165,13 @@ internal sealed partial class OpenFormula
         return (first, last, signed, negative);
     }
 
-    private sealed class CalendarLet(string prefix, bool nested)
+    private sealed class LetScope(string prefix, bool nested)
     {
         private readonly List<Binding> bindings = [];
         public string Prefix { get; } = prefix;
 
         public void Bind(string name, string expression) => Bind(name, expression, null);
-        public void Bind(string name, string expression, CalendarOperand? operand)
+        public void Bind(string name, string expression, LetOperand? operand)
             => bindings.Add(new(name, expression, operand));
 
         public string Finish(MappedCall call, string result)
@@ -181,7 +182,7 @@ internal sealed partial class OpenFormula
             string Render(bool compose)
             {
                 var output = new StringBuilder(LetOpen);
-                List<CalendarDeclaration>? declarations = nested ? [] : null;
+                List<LetDeclaration>? declarations = nested ? [] : null;
                 var count = bindings.Count;
                 foreach (var binding in bindings)
                 {
@@ -194,10 +195,10 @@ internal sealed partial class OpenFormula
                     }
                     Append(new(Prefix + binding.Name, value));
                 }
-                call.Calendar = declarations is null ? null : new(declarations, result);
+                call.GeneratedLet = declarations is null ? null : new(declarations, result);
                 return output.Append(result).Append(')').ToString();
 
-                void Append(CalendarDeclaration declaration)
+                void Append(LetDeclaration declaration)
                 {
                     output.Append(declaration.Name).Append(',').Append(declaration.Value).Append(',');
                     declarations?.Add(declaration);
@@ -205,6 +206,6 @@ internal sealed partial class OpenFormula
             }
         }
 
-        private readonly record struct Binding(string Name, string Expression, CalendarOperand? Operand);
+        private readonly record struct Binding(string Name, string Expression, LetOperand? Operand);
     }
 }

@@ -77,6 +77,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     var expression = call.Name switch
                     {
                         _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
+                        _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
@@ -87,7 +88,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "NETWORKDAYS" or NetworkdaysIntl => CompileNetworkdays(call),
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
-                        "IF" => CompileCalendarIf(call),
+                        "IF" => CompileComposedIf(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "UNICODE" => CompileNativeScalar(call, 1, "_xlfn.UNICODE"),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
@@ -145,6 +146,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("ISFORMULA requires a single-cell reference. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "SEARCH" } || c is '~' or ':' or '!' && InSearchArgument() && !ReducesArea())
                 { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
+                if (c is '~' or ':' or '!' && InBitwiseArgument() && !ReducesArea())
+                { return Unsupported("Bitwise functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
@@ -283,13 +286,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Ifs or Switch or XMatch or XLookup;
+                    or TextJoin or Ifs or Switch or XMatch or XLookup || IsBitwiseOperation(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var calendarIf = function == "IF" && InCalendarComposition();
-                var call = matching || aggregate || dateTime || calendarIf || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
+                var composedIf = function == "IF" && InLetComposition();
+                var call = matching || aggregate || dateTime || composedIf || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -367,6 +370,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("Extended lookup keys and fallbacks require scalar values. Explicit areas have no qualified mapping."); }
             if (InSearchArgument() && !ReducesArea())
             { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
+            if (InBitwiseArgument() && !ReducesArea())
+            { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
@@ -497,7 +502,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     {
         public bool WeekendMask { get; init; }
         public bool UnionOperator { get; init; }
-        public CalendarProgram? Calendar { get; init; }
+        public LetProgram? GeneratedLet { get; init; }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }

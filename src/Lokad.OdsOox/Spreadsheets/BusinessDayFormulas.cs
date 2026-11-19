@@ -22,8 +22,8 @@ internal sealed partial class OpenFormula
         if (!BusinessDayArguments(call)) { return null; }
         var startArgument = call.Arguments[0];
         var endArgument = call.Arguments[1];
-        var startArithmetic = GeneratedCalendarArithmetic(startArgument);
-        var endArithmetic = GeneratedCalendarArithmetic(endArgument);
+        var startArithmetic = GeneratedLetArithmetic(startArgument);
+        var endArithmetic = GeneratedLetArithmetic(endArgument);
         var startNumeric = startArithmetic is not null || IsNumericOperand(startArgument);
         var endNumeric = endArithmetic is not null || IsNumericOperand(endArgument);
         if (!DateCalendarSupported || !(startNumeric && endNumeric) && NullYear != 1930)
@@ -56,7 +56,7 @@ internal sealed partial class OpenFormula
     {
         if (!BusinessDayArguments(call)) { return null; }
         var startArgument = call.Arguments[0];
-        var startArithmetic = GeneratedCalendarArithmetic(startArgument);
+        var startArithmetic = GeneratedLetArithmetic(startArgument);
         var startNumeric = startArithmetic is not null || IsNumericOperand(startArgument);
         if (!DateCalendarSupported || !startNumeric && NullYear != 1930)
         { return UnsupportedReference(call.Name + " requires the default epoch and, for dates that can be text, the default text-year window; this formula is omitted."); }
@@ -71,7 +71,7 @@ internal sealed partial class OpenFormula
         var offset = prefix + "offset";
         scope.Bind("start", rounding + "(" + BindDateSerial(scope, "s.", startArgument, startNumeric, startArithmetic) + ")");
         var offsetArgument = call.Arguments[1];
-        scope.Bind("rawOffset", Argument(offsetArgument), GeneratedCalendarArithmetic(offsetArgument) ?? GeneratedCalendarOperand(offsetArgument));
+        scope.Bind("rawOffset", Argument(offsetArgument), GeneratedLetArithmetic(offsetArgument) ?? GeneratedLetOperand(offsetArgument));
         scope.Bind("offset", RoundCalendarInteger(prefix + "rawOffset", rounding));
         var calendar = BindBusinessCalendar(call, scope, truncateHolidays: !intl);
         if (calendar is null) { return null; }
@@ -123,7 +123,7 @@ internal sealed partial class OpenFormula
         return ScalarArgument(call, call.Arguments[0]) && ScalarArgument(call, call.Arguments[1]);
     }
 
-    private BusinessCalendar? BindBusinessCalendar(MappedCall call, CalendarLet scope, bool truncateHolidays)
+    private BusinessCalendar? BindBusinessCalendar(MappedCall call, LetScope scope, bool truncateHolidays)
     {
         var (weekendIndex, holidayIndex) = BusinessDayArgumentIndexes(call.Name);
         string mask = "1";
@@ -154,7 +154,7 @@ internal sealed partial class OpenFormula
         return new(mask, holidays, truncateHolidays);
     }
 
-    private string? IntlWeekendMask(MappedCall call, (int Start, int End) argument, CalendarLet scope)
+    private string? IntlWeekendMask(MappedCall call, (int Start, int End) argument, LetScope scope)
     {
         if (!ScalarArgument(call, argument)) { return null; }
         BindCalendarOperand(scope, "rawWeek", argument);
@@ -184,7 +184,7 @@ internal sealed partial class OpenFormula
         return "SUMPRODUCT(" + native + "," + sequence + "))";
     }
 
-    private string? BusinessDayMask((int Start, int End) argument, CalendarLet scope, string function)
+    private string? BusinessDayMask((int Start, int End) argument, LetScope scope, string function)
     {
         var (first, last) = Unwrap(argument);
         if (last == first + 1)

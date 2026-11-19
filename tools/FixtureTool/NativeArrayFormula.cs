@@ -448,6 +448,25 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     _ => FormulaScalar.Failure("#N/A")
                 };
             }
+            if (call.Name is "_XLFN.BITAND" or "_XLFN.BITOR" or "_XLFN.BITXOR" && call.Arguments.Length == 2)
+            {
+                var left = Evaluate(call.Arguments[0], row, column);
+                var right = Evaluate(call.Arguments[1], row, column);
+                if (left.Error is not null) { return left; }
+                if (right.Error is not null) { return right; }
+                if (left.Number is not { } a || right.Number is not { } b)
+                { return FormulaScalar.Failure("#VALUE!"); }
+                if (a < 0 || a >= (1L << 48) || b < 0 || b >= (1L << 48))
+                { return FormulaScalar.Failure("#NUM!"); }
+                var first = (ulong)a;
+                var second = (ulong)b;
+                return FormulaScalar.Numeric(call.Name switch
+                {
+                    "_XLFN.BITAND" => first & second,
+                    "_XLFN.BITOR" => first | second,
+                    _ => first ^ second
+                });
+            }
             if (call.Name == "_XLFN.ISFORMULA" && call.Arguments.Length == 1)
             {
                 var argumentAddress = call.Arguments[0] switch

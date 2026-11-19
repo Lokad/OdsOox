@@ -12,7 +12,7 @@ internal sealed partial class OpenFormula
         public int Opening { get; } = opening;
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
-        public CalendarProgram? Calendar { get; set; }
+        public LetProgram? GeneratedLet { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -121,8 +121,8 @@ internal sealed partial class OpenFormula
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
-        Add(expression, null, IsDateTimeFunction(call.Name));
-        if (call.Calendar is not null) { tokens[^1] = tokens[^1] with { Calendar = call.Calendar }; }
+        Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name));
+        if (call.GeneratedLet is not null) { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet }; }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));

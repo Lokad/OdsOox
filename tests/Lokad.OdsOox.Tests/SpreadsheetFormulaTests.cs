@@ -157,6 +157,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=[.A1:.2]")]
     [InlineData("of:=1e+")]
     [InlineData("of:=1;")]
+    [InlineData("of:=BITRSHIFT(7;)")]
     public async Task MalformedExpressionsFailInBothPolicies(string formula)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -175,6 +176,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=ERROR.TYPE([.A1:.A2])", "ERROR.TYPE arguments require scalar values")]
     [InlineData("of:=ERROR.TYPE([.A1]~[.B1])", "reference unions")]
     [InlineData("of:=N([.A1:.A2]+1)", "N arguments require scalar values")]
+    [InlineData("of:=SUMPRODUCT(BITAND([.A2:.A3]+1;3))", "Explicit areas")]
+    [InlineData("of:=BITRSHIFT([.A1]~[.B1];2)", "Explicit reference operators")]
     [InlineData("of:=T([.A1]~[.B1])", "Explicit reference operators")]
     [InlineData("of:=ORG.OPENOFFICE.ERRORTYPE([.A1])", "Unsupported formula function: ORG.OPENOFFICE.ERRORTYPE.")]
     [InlineData("of:=UNICODE([.A1:.A2])", "UNICODE arguments require scalar values")]

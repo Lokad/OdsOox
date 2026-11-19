@@ -275,6 +275,12 @@ Non-errors return `#N/A`. Explicit multi-cell areas, reference unions and Calc's
 text and returns an empty string for numbers, logicals and blanks. Both propagate errors.
 Explicit multi-cell areas and reference operators in their scalar arguments require loss permission.
 
+`BITAND`, `BITOR`, `BITXOR`, `BITLSHIFT` and `BITRSHIFT` preserve live scalar computations.
+Operands round down as in Calc. Masks and values to shift must be unsigned 48-bit integers
+after rounding. Negative shift counts reverse direction, and wide right shifts clear the value.
+Left shifts use power-of-two scaling up to the editor's numeric limit. Recalculation requires
+a `LET`-capable consumer. Explicit unreduced ranges require loss permission.
+
 Calc's `COM.MICROSOFT.TEXTJOIN` maps to native `TEXTJOIN` with a scalar skip-empty flag and
 up to 252 text arguments. Delimiters and text may come from rectangular ranges. Reference
 unions and three-dimensional ranges require loss permission. Recalculation follows the
