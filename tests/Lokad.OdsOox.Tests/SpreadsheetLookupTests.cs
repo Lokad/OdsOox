@@ -4,6 +4,98 @@ using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
+public sealed class ExtendedLookupFixture() : SemanticFeatureFixture("extended-lookups.ods.xml",
+    "features/extended-lookups-expectations.json", ["content", "calculations"]) { }
+
+public sealed class ExtendedLookupTests(ExtendedLookupFixture fixture) : IClassFixture<ExtendedLookupFixture>
+{
+    private static readonly XNamespace S = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+
+    [Theory]
+    [InlineData("A2", "f", "_xlfn.XMATCH('Prices O''Brien'!D1,'Prices O''Brien'!A1:A3,,1)", "calculations")]
+    [InlineData("A5", "f", "_xlfn.IFNA(_xlfn.XLOOKUP('Prices O''Brien'!D1,'Prices O''Brien'!A1:A3,'Prices O''Brien'!B1:B3,'Prices O''Brien'!D3,0,-1),'Prices O''Brien'!D3)", "calculations")]
+    [InlineData("A7", "f", "_xlfn.IFNA(_xlfn.XMATCH(SUM('Prices O''Brien'!D2:D3),'Prices O''Brien'!A10:A12,1,2),0)", "calculations")]
+    [InlineData("A8", "f", "_xlfn.XLOOKUP('Prices O''Brien'!D2,'Prices O''Brien'!A7:A9,'Prices O''Brien'!B7:B9,'Prices O''Brien'!D3,-1,-1)", "calculations")]
+    [InlineData("A3", "v", "3", "content")]
+    public Task LiveModesAndResultsAreIndependentOfSavedValues(string address, string field, string replacement, string intent)
+        => fixture.WithCopyAsync((path, expected) =>
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expected, address, field, replacement, intent));
+
+    [Theory]
+    [InlineData("XMATCH([.C1];[.B1:.B2];2)", "Wildcards and regular expressions")]
+    [InlineData("XLOOKUP([.C1];[.B1:.B2];[.D1:.D2];;3)", "Wildcards and regular expressions")]
+    [InlineData("XMATCH(1;[.B1:.B2];[.C1])", "match mode requires a literal")]
+    [InlineData("XMATCH(1;[.B1:.B2];;0)", "search mode requires a literal")]
+    [InlineData("XMATCH(1;[.B1:.C2])", "one bounded worksheet row or column")]
+    [InlineData("XMATCH(1;[.B1]~[.B2])", "one bounded worksheet row or column")]
+    [InlineData("XMATCH(1+[.C1:.C2];[.B1:.B2])", "keys and fallbacks require scalar values")]
+    [InlineData("XMATCH(KeyName;[.B1:.B2])", "named operands")]
+    [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.D1])", "the same dimensions")]
+    [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.C2];ABS([.D1:.D2]))", "keys and fallbacks require scalar values")]
+    public async Task UnsupportedLookupUsesTheSourceCacheOnlyWithLossPermission(string formula, string diagnostic)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=COM.MICROSOFT." + formula, "float", "999"), "");
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            var operation = SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict)
+            {
+                var error = await Assert.ThrowsAsync<ConversionException>(() => operation);
+                Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
+            }
+            else
+            {
+                await operation;
+                using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+                var cell = Assert.Single(SpreadsheetFormulaTests.Cells(package));
+                Assert.Null(cell.Element(S + "f"));
+                Assert.Equal("999", cell.Element(S + "v")?.Value);
+            }
+            Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Theory]
+    [InlineData("XMATCH(;[.B1:.B2])")]
+    [InlineData("XLOOKUP(1;[.B1:.B2];)")]
+    [InlineData("XLOOKUP(1;[.B1:.B2];[.C1:.C2];;0;1;1)")]
+    public async Task MissingRequiredOperandsAndExcessArityFailEitherPolicy(string formula)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=COM.MICROSOFT." + formula, "float", "999"), "");
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() =>
+                SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    [Fact]
+    public async Task LookupVectorsInsideScalarBranchesKeepOrdinaryFormulaBindings()
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=COM.MICROSOFT.IFS(TRUE();COM.MICROSOFT.XLOOKUP([.D1];[.B1:.B3];[.C1:.C3]))", "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "table:number-rows-repeated=\"2\"");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cells = SpreadsheetFormulaTests.Cells(package);
+        Assert.Equal(2, cells.Length);
+        Assert.All(cells, item =>
+        {
+            var expression = Assert.IsType<XElement>(item.Element(S + "f"));
+            Assert.Equal("_xlfn.IFS(TRUE(),_xlfn.XLOOKUP(D1,B1:B3,C1:C3))", expression.Value);
+            Assert.Null(expression.Attribute("t"));
+            Assert.Null(expression.Attribute("ref"));
+        });
+    }
+}
+
 public sealed class SpreadsheetLookupIndexFixture() : SemanticFeatureFixture("live-lookup-indexes.ods.xml",
     "features/live-lookup-indexes-expectations.json", ["content", "calculations"]) { }
 

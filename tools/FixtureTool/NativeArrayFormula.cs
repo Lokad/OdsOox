@@ -21,6 +21,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     internal sealed record Area(string Sheet, int Top, int Left, int Bottom, int Right);
     internal abstract record Node;
     private sealed record Constant(FormulaScalar Value) : Node;
+    private sealed record Omitted : Node;
     private sealed record Matrix(Node[][] Rows) : Node;
     private sealed record Reference(Area Bounds) : Node;
     private sealed record ReferenceUnion(Reference[] Members) : Node;
@@ -36,6 +37,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         or "AVEDEV" or "DEVSQ" or "SKEW" or "_XLFN.SKEW.P" or "KURT";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
         or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
+    private static bool IsExtendedLookup(string name) => name is "_XLFN.XMATCH" or "_XLFN.XLOOKUP";
     private int position;
     private int depth;
     public List<Area> References { get; } = [];
@@ -51,6 +53,67 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     {
         Binding? bindings = null;
         return Evaluate(node, 0, 0);
+
+        FormulaScalar ExtendedLookup(Call call, int row, int column)
+        {
+            var arguments = call.Arguments;
+            var lookup = call.Name == "_XLFN.XLOOKUP";
+            if (lookup ? arguments.Length is < 3 or > 6 : arguments.Length is < 2 or > 4)
+            { throw new FormatException("An extended lookup has the wrong number of arguments."); }
+            if (arguments[1] is not Reference search || Shape(search) is not { } size
+                || size.Rows != 1 && size.Columns != 1 || lookup && (arguments[2] is not Reference || Shape(arguments[2]) != size))
+            { throw new FormatException("The fixture requires bounded search and return vectors of equal shape."); }
+            var key = arguments[0] is Omitted && lookup ? default : Evaluate(arguments[0], row, column);
+            if (key.Error is not null) { return key; }
+            var match = Mode(lookup ? 4 : 2, 0);
+            var order = Mode(lookup ? 5 : 3, 1);
+            if (match is not (-1 or 0 or 1) || order is not (-2 or -1 or 1 or 2))
+            { throw new FormatException("An extended lookup has an unexpected match or search mode."); }
+            var length = Math.Max(size.Rows, size.Columns);
+            if (Math.Abs(order) == 2)
+            {
+                for (var i = 1; i < length; i++)
+                {
+                    if (Compare(Item(i - 1), Item(i)) * Math.Sign(order) > 0)
+                    { throw new FormatException("A binary lookup vector has the wrong sort order."); }
+                }
+            }
+            var step = order < 0 ? -1 : 1;
+            int? closest = null;
+            for (var i = step == 1 ? 0 : length - 1; i >= 0 && i < length; i += step)
+            {
+                var candidate = Item(i);
+                if (candidate.Error is not null) { continue; }
+                if (candidate.Blank || key.Blank)
+                {
+                    if (candidate.Blank && key.Blank) { return Found(i); }
+                    continue;
+                }
+                var compared = Compare(candidate, key);
+                if (compared == 0) { return Found(i); }
+                if (Math.Sign(compared) == match
+                    && (closest is not { } previous || Compare(candidate, Item(previous)) * match < 0))
+                { closest = i; }
+            }
+            if (closest is { } index) { return Found(index); }
+            if (!lookup || arguments.Length == 3 || arguments[3] is Omitted) { return FormulaScalar.Failure("#N/A"); }
+            var fallback = Evaluate(arguments[3], row, column);
+            return fallback.Blank ? FormulaScalar.Numeric(0) : fallback;
+
+            double Mode(int index, double fallback) => index >= arguments.Length || arguments[index] is Omitted
+                ? fallback : Evaluate(arguments[index], row, column).Number ?? double.NaN;
+
+            FormulaScalar Item(int index) => From(search, index);
+            FormulaScalar From(Node vector, int index) =>
+                Evaluate(vector, size.Columns == 1 ? index : 0, size.Rows == 1 ? index : 0);
+
+            FormulaScalar Found(int index)
+            {
+                if (!lookup) { return FormulaScalar.Numeric(index + 1); }
+                var selected = From(arguments[2], index);
+                return selected.Blank ? FormulaScalar.Numeric(0) : selected;
+            }
+        }
 
         FormulaScalar TextJoin(Node[] arguments)
         {
@@ -134,7 +197,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
-                or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN") { return (1, 1); }
+                or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
@@ -581,6 +644,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 return FormulaScalar.Failure("#N/A");
             }
+            if (IsExtendedLookup(call.Name)) { return ExtendedLookup(call, row, column); }
             if (call.Name == "INDEX" && call.Arguments.Length == 3 && call.Arguments[0] is Reference table)
             {
                 var r = Evaluate(call.Arguments[1], 0, 0);
@@ -1012,9 +1076,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (word.Equals("FALSE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(false)); }
                 return new Variable(word);
             }
+            var name = word.ToUpperInvariant();
             var arguments = new List<Node>();
-            if (!Take(")")) { do { arguments.Add(Expression()); } while (Take(",")); Need(")"); }
-            return new Call(word.ToUpperInvariant(), arguments.ToArray());
+            if (!Take(")"))
+            {
+                do
+                {
+                    Space();
+                    arguments.Add(IsExtendedLookup(name) && position < source.Length && source[position] is ',' or ')'
+                        ? new Omitted() : Expression());
+                } while (Take(","));
+                Need(")");
+            }
+            return new Call(name, arguments.ToArray());
         }
         finally { depth--; }
     }

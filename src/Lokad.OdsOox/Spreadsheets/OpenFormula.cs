@@ -15,6 +15,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
     private const string Ifs = "COM.MICROSOFT.IFS";
     private const string Switch = "COM.MICROSOFT.SWITCH";
+    private const string XMatch = "COM.MICROSOFT.XMATCH";
+    private const string XLookup = "COM.MICROSOFT.XLOOKUP";
     private readonly List<Token> tokens = [];
     private readonly List<Frame> frames = [];
     private int characters;
@@ -85,6 +87,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IFNA" => CompileNativeScalar(call, 2),
                         "UNICODE" => CompileNativeScalar(call, 1),
                         Ifs or Switch => CompileBranches(call),
+                        XMatch or XLookup => CompileExtendedLookup(call),
                         TextJoin => CompileTextJoin(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
@@ -134,6 +137,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("UNICODE requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
+                if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
+                { return Unsupported("Extended lookup keys and fallbacks require scalar values. Explicit reference operators have no qualified mapping."); }
                 if (c == '~')
                 {
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
@@ -265,7 +270,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedNative = function is "IFNA" or "UNICODE" or TextJoin or Ifs or Switch;
+                var mappedNative = function is "IFNA" or "UNICODE" or TextJoin or Ifs or Switch or XMatch or XLookup;
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
@@ -280,6 +285,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (!IsName(identifier)) { return Unsupported("This formula name cannot retain its identity in the supported XLSX name profile."); }
+            if (InExtendedLookupScalarArgument() && !ReducesArea())
+            { return Unsupported("Extended lookup keys and fallbacks have no qualified mapping for named operands."); }
             if (validationName is not null && sheet is null)
             {
                 var resolved = validationName(identifier);
@@ -337,6 +344,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("IFS and SWITCH require scalar arguments. Explicit areas have no qualified mapping."); }
             if (InScalarStatisticArgument() && !ReducesArea())
             { return UnsupportedReference("Scalar statistic arguments have no qualified mapping for explicit areas."); }
+            if (InExtendedLookupScalarArgument() && !ReducesArea())
+            { return UnsupportedReference("Extended lookup keys and fallbacks require scalar values. Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
@@ -441,7 +450,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS"
-                or "AVERAGEIFS" or TextJoin or Ifs or Switch)
+                or "AVERAGEIFS" or TextJoin or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }

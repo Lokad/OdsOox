@@ -4,6 +4,70 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? CompileExtendedLookup(MappedCall call)
+    {
+        var lookup = call.Name == XLookup;
+        var count = call.Arguments.Count;
+        if ((lookup ? count is < 3 or > 6 : count is < 2 or > 4)
+            || Empty(1) || (lookup ? Empty(2) : Empty(0))) { Invalid(); }
+        if (namedDefinition)
+        { return UnsupportedReference("Extended lookups currently require a worksheet cell formula."); }
+
+        var firstMode = lookup ? 4 : 2;
+        if (!LiteralMode(firstMode, 0, out var match) || match is not (-1 or 0 or 1))
+        { return UnsupportedReference("Extended lookup match mode requires a literal -1, 0 or 1. Wildcards and regular expressions have no qualified mapping."); }
+        if (!LiteralMode(firstMode + 1, 1, out var search) || search is not (-2 or -1 or 1 or 2))
+        { return UnsupportedReference("Extended lookup search mode requires a literal -2, -1, 1 or 2."); }
+
+        var keys = Extent(1);
+        if (keys is null) { return null; }
+        if (lookup)
+        {
+            var results = Extent(2);
+            if (results is null) { return null; }
+            if (keys != results)
+            { return UnsupportedReference("XLOOKUP requires search and return vectors with the same dimensions."); }
+        }
+        return FutureCall(lookup ? "XLOOKUP" : "XMATCH", call.Arguments.Select(Argument));
+
+        bool Empty(int index) => call.Arguments[index].Start == call.Arguments[index].End;
+
+        bool LiteralMode(int index, int fallback, out double value)
+        {
+            value = fallback;
+            return index >= count || Empty(index) || TryFiniteNumber(Argument(call.Arguments[index]), out value);
+        }
+
+        (int Rows, int Columns)? Extent(int index)
+        {
+            var (start, end) = Unwrap(call.Arguments[index]);
+            if (end != start + 1 || tokens[start].Area is not { First.Shape: 0, Last.Shape: 0 } area || !SameWorksheet(area)
+                || area.First.Row != area.Last.Row && area.First.Column != area.Last.Column)
+            {
+                UnsupportedReference("Extended lookup ranges require one bounded worksheet row or column.");
+                return null;
+            }
+            return (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1);
+        }
+    }
+
+    private static bool IsExtendedLookupVector(MappedCall call) => call.Name switch
+    {
+        XMatch => call.Arguments.Count == 1,
+        XLookup => call.Arguments.Count is 1 or 2,
+        _ => false
+    };
+
+    private bool InExtendedLookupScalarArgument()
+    {
+        if (mappedFunctions == 0) { return false; }
+        for (var index = frames.Count - 1; index >= 0; index--)
+        {
+            if (frames[index].Mapped is { Name: XMatch or XLookup } call) { return !IsExtendedLookupVector(call); }
+        }
+        return false;
+    }
+
     private string? CompileLookup(MappedCall call)
     {
         var match = call.Name == "MATCH";

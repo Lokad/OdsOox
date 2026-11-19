@@ -247,7 +247,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
+| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP; restricted modes below |
 | Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches as native
@@ -425,6 +425,12 @@ consumer's rules.
 
 Unsupported: empty/digit-leading/other text keys needing numeric/logical/error/date coercion,
 approximate modes, dynamic keys, whole axes, 3D areas and lookup named definitions.
+
+Calc's `COM.MICROSOFT.XMATCH` and `COM.MICROSOFT.XLOOKUP` use native scalar formulas with
+live keys and bounded row or column vectors. XLOOKUP requires equal search and return
+dimensions. Both preserve exact and nearest-value match modes with literal forward,
+reverse or binary search modes. Binary search requires sorted keys. Wildcard and regex
+modes, named ranges as vectors, and spill results require loss permission.
 
 Unlisted functions, inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
 64 nested functions, 255 arguments per function. Invalid mapped grammar/bounds fail in either mode.

@@ -405,6 +405,13 @@
     ]
   },
   {
+    "name": "extended-lookups",
+    "family": "ods",
+    "source": "tests/fixtures/features/extended-lookups.ods.xml",
+    "expectations": "tests/fixtures/features/extended-lookups-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "single-lookups",
     "family": "ods",
     "source": "tests/fixtures/features/single-lookups.ods.xml",

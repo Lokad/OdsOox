@@ -85,6 +85,7 @@ Names below use the suffix `.ods.xml`.
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | live-lookup-indexes | Editable exact lookup result indexes, boundary errors and independent saved caches |
+| extended-lookups | XMATCH and scalar XLOOKUP with live keys, omitted arguments, ordered search and independent cached results |
 | single-lookups | Typed one-cell MATCH/VLOOKUP/HLOOKUP and COUNTIF/SUMIF, selected errors/empties, array context and independent content/calculation/operand-edit intent; separate `single-lookups-expectations.json` |
 | hyperlinks | External/internal targets, exact linked text/fonts, relative package escapes and repeated bindings |
 | print | Inherited paper/margins/scaling, areas/titles, scope and cells excluded from printing |
