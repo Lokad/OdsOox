@@ -1,0 +1,39 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class ReferencePredicateFixture() : SemanticFeatureFixture("reference-predicates.ods.xml",
+    "features/reference-predicates-expectations.json", ["content", "named-inputs", "calculations"]);
+
+public sealed class ReferencePredicateIntentTests(ReferencePredicateFixture fixture) : IClassFixture<ReferencePredicateFixture>
+{
+    [Theory]
+    [InlineData("B1", "f", "ISREF(A1)", "calculations")]
+    [InlineData("B2", "f", "NOT(ISREF(A2))", "calculations")]
+    [InlineData("B15", "f", "NOT(ISBLANK(A4))", "calculations")]
+    [InlineData("B1", "v", "1", "content")]
+    public Task ReferencePredicatesSeparateLiveBehaviorAndSavedBooleans(string address, string field, string expression, string intent)
+        => fixture.WithCopyAsync((path, expectations) =>
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, address, field, expression, intent));
+
+    [Fact]
+    public Task ReplacingTheReferencedFormulaWithItsCachedNumberFailsOnlyCalculations()
+        => fixture.WithCopyAsync((path, expectations) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+                const string original = "xl/worksheets/sheet1.xml";
+                var worksheet = SpreadsheetFormulaTests.Read(zip, original);
+                worksheet.Descendants(s + "c").Single(cell => (string?)cell.Attribute("r") == "A1").Element(s + "f")?.Remove();
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", original, "xl/worksheets/edited.xml", "worksheet", worksheet);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Empty(ContentExpectations.Check(path, expectations, "content"));
+            Assert.Empty(ContentExpectations.Check(path, expectations, "named-inputs"));
+            Assert.Contains("B1: recalculated value differs from independent source intent.",
+                ContentExpectations.Check(path, expectations, "calculations"));
+        });
+}

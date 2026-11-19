@@ -1726,6 +1726,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "reference-predicates",
+    "family": "ods",
+    "source": "tests/fixtures/features/reference-predicates.ods.xml",
+    "expectations": "tests/fixtures/features/reference-predicates-expectations.json",
+    "intents": ["content", "named-inputs", "calculations"]
+  },
+  {
     "name": "unicode",
     "family": "ods",
     "source": "tests/fixtures/features/unicode.ods.xml",

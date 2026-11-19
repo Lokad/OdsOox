@@ -1,0 +1,110 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"
+    office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Predicates">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell table:formula="of:=11" office:value-type="float" office:value="11"/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A1])" office:value-type="boolean" office:boolean-value="false"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="11"/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A2])" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A3])" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A4])" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="=11"/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A5])" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A1:.A1])" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=NOT(ISFORMULA(([.A1])))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA([.A1]+0)" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(NA())" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(['Cross inputs'.A1])" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(INDEX(['Cross inputs'.A1:.A2];[.D1];1))" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISFORMULA(TargetCell)" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF([.A1])" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF([.A3])" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF([.A4])" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF([.A1:.A4])" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF([.A1]~[.A3:.A4])" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF([.A1]+0)" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF(NA())" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF(TargetRange)" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF(PlainNumber)" office:value-type="boolean" office:boolean-value="false"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ISREF(INDEX(['Cross inputs'.A1:.A2];[.D1];1))" office:value-type="boolean" office:boolean-value="true"/>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Cross inputs">
+      <table:table-column/>
+      <table:table-row><table:table-cell table:formula="of:=15*2" office:value-type="float" office:value="30"/></table:table-row>
+      <table:table-row><table:table-cell office:value-type="float" office:value="30"/></table:table-row>
+    </table:table>
+    <table:named-expressions>
+      <table:named-range table:name="TargetCell" table:cell-range-address="$'Cross inputs'.$A$1"/>
+      <table:named-range table:name="TargetRange" table:cell-range-address="$'Cross inputs'.$A$1:.$A$2"/>
+      <table:named-expression table:name="PlainNumber" table:expression="of:=11"/>
+    </table:named-expressions>
+  </office:spreadsheet></office:body>
+</office:document-content>

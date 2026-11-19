@@ -326,6 +326,18 @@ internal sealed partial class OpenFormula
         return FutureCall(call.Name, call.Arguments.Select(Argument));
     }
 
+    private string CompileReferencePredicate(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        var argument = call.Arguments[0];
+        if (call.Name == "ISREF") { return "ISREF(" + TokenText(argument) + ")"; }
+        // OpenFormula does not propagate errors from this predicate. Excel can
+        // signal an invalid argument when a reference-valued expression fails.
+        var expression = "IFERROR(_xlfn.ISFORMULA(" + Argument(argument) + "),FALSE())";
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
     private string? CompileBranches(MappedCall call)
     {
         var ifs = call.Name == Ifs;

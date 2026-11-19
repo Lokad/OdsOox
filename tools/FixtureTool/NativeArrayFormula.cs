@@ -51,7 +51,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         return node;
     }
 
-    public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell)
+    public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell, Func<Area, bool> containsFormula)
     {
         Binding? bindings = null;
         return Evaluate(node, 0, 0);
@@ -239,7 +239,25 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         }
 
         bool IsReference(Node expression)
-            => expression is Reference or ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReference;
+            => expression is Reference or ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReference
+                || expression is Call { Name: "INDEX", Arguments: [Reference table, _, _] } call && IndexedCell(call, table, out _) is not null;
+
+        Area? IndexedCell(Call call, Reference table, out FormulaScalar failure)
+        {
+            var row = Evaluate(call.Arguments[1], 0, 0);
+            var column = Evaluate(call.Arguments[2], 0, 0);
+            if (row.Error is not null) { failure = row; return null; }
+            if (column.Error is not null) { failure = column; return null; }
+            if (row.Number is not { } y || column.Number is not { } x || y < 1 || x < 1)
+            { failure = FormulaScalar.Failure("#VALUE!"); return null; }
+            var area = table.Bounds;
+            if (y > area.Bottom - area.Top + 1 || x > area.Right - area.Left + 1)
+            { failure = FormulaScalar.Failure("#REF!"); return null; }
+            var top = area.Top + (int)y - 1;
+            var left = area.Left + (int)x - 1;
+            failure = default;
+            return new(area.Sheet, top, left, top, left);
+        }
 
         T InBindings<T>(Call call, Func<Node, T> body)
         {
@@ -416,6 +434,17 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
             { return FormulaScalar.Boolean(IsReference(call.Arguments[0])); }
+            if (call.Name == "_XLFN.ISFORMULA" && call.Arguments.Length == 1)
+            {
+                var argumentAddress = call.Arguments[0] switch
+                {
+                    Reference direct => direct.Bounds,
+                    Call { Name: "INDEX", Arguments: [Reference sourceRange, _, _] } index => IndexedCell(index, sourceRange, out _),
+                    _ => null
+                };
+                return argumentAddress is { } area && area.Top == area.Bottom && area.Left == area.Right
+                    ? FormulaScalar.Boolean(containsFormula(area)) : FormulaScalar.Failure("#VALUE!");
+            }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)
             { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
             if (call.Name == "_XLFN.VSTACK")
@@ -661,15 +690,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsExtendedLookup(call.Name)) { return ExtendedLookup(call, row, column); }
             if (call.Name == "INDEX" && call.Arguments.Length == 3 && call.Arguments[0] is Reference table)
             {
-                var r = Evaluate(call.Arguments[1], 0, 0);
-                var c = Evaluate(call.Arguments[2], 0, 0);
-                if (r.Error is not null) { return r; }
-                if (c.Error is not null) { return c; }
-                if (r.Number is not { } rowNumber || c.Number is not { } columnNumber || rowNumber < 1 || columnNumber < 1)
-                { return FormulaScalar.Failure("#VALUE!"); }
-                if (rowNumber > table.Bounds.Bottom - table.Bounds.Top + 1 || columnNumber > table.Bounds.Right - table.Bounds.Left + 1)
-                { return FormulaScalar.Failure("#REF!"); }
-                var selected = cell(table.Bounds, (int)rowNumber - 1, (int)columnNumber - 1);
+                if (IndexedCell(call, table, out var failure) is not { } address) { return failure; }
+                var selected = cell(address, 0, 0);
                 return selected.Blank ? FormulaScalar.Numeric(0) : selected;
             }
             if (call.Name == "IF" && call.Arguments.Length == 3)

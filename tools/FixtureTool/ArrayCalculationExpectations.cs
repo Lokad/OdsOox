@@ -54,20 +54,27 @@ public static class ArrayCalculationExpectations
                 var expected = result.GetProperty("ranges").EnumerateArray().Select(Area).Select(Normalize).ToHashSet();
                 if (!expected.SetEquals(reader.References.Select(Normalize)))
                 { errors.Add(address + ": live operand ranges differ."); continue; }
-                AssertValue(reader.Calculate(expression, (area, row, column) => Value(area.Sheet, area.Top + row, area.Left + column)), result, address);
+                AssertValue(reader.Calculate(expression, (area, row, column) => Value(area.Sheet, area.Top + row, area.Left + column), ContainsFormula),
+                    result, address);
                 if (!result.TryGetProperty("probes", out var probes)) { continue; }
                 foreach (var probe in probes.EnumerateArray())
                 {
                     var changes = probe.GetProperty("changes").EnumerateArray().ToDictionary(change =>
-                        (Sheet: (change.GetProperty("sheet").GetString() ?? "").ToUpperInvariant(), Cell: Position(change.GetProperty("cell").GetString() ?? "")), Scalar);
+                        (Sheet: (change.GetProperty("sheet").GetString() ?? "").ToUpperInvariant(), Cell: Position(change.GetProperty("cell").GetString() ?? "")),
+                        change => (Value: Scalar(change), HasFormula: change.TryGetProperty("hasFormula", out var formulaFlag) && formulaFlag.GetBoolean()));
                     AssertValue(reader.Calculate(expression, (area, row, column) => changes.TryGetValue((area.Sheet.ToUpperInvariant(), (area.Top + row, area.Left + column)), out var changed)
-                        ? changed : Value(area.Sheet, area.Top + row, area.Left + column)), probe, address + " operand-edit probe");
+                            ? changed.Value : Value(area.Sheet, area.Top + row, area.Left + column),
+                        area => changes.TryGetValue((area.Sheet.ToUpperInvariant(), (area.Top, area.Left)), out var changed)
+                            ? changed.HasFormula : ContainsFormula(area)), probe, address + " operand-edit probe");
                 }
             }
             catch (Exception error) when (error is FormatException or OverflowException)
             { errors.Add(address + ": calculation is outside the independent native grammar: " + error.Message); }
         }
         return errors;
+
+        bool ContainsFormula(NativeArrayFormula.Area area) => sheets.TryGetValue(area.Sheet, out var sheet)
+            && sheet.TryGetValue((area.Top, area.Left), out var value) && value.Element(s + "f") is not null;
 
         FormulaScalar Value(string sheet, int row, int column)
         {
