@@ -60,6 +60,22 @@ internal static class XlsxChartWriter
         }
         else { await Value("autoTitleDeleted", "1").ConfigureAwait(false); }
         await Start("plotArea").ConfigureAwait(false);
+        if (chart.ManualLayout is { } layout)
+        {
+            await Start("layout").ConfigureAwait(false);
+            await Start("manualLayout").ConfigureAwait(false);
+            await Value("layoutTarget", layout.Inner ? "inner" : "outer").ConfigureAwait(false);
+            await Value("xMode", "edge").ConfigureAwait(false);
+            await Value("yMode", "edge").ConfigureAwait(false);
+            await Value("wMode", "factor").ConfigureAwait(false);
+            await Value("hMode", "factor").ConfigureAwait(false);
+            await Value("x", XmlConvert.ToString(layout.X)).ConfigureAwait(false);
+            await Value("y", XmlConvert.ToString(layout.Y)).ConfigureAwait(false);
+            await Value("w", XmlConvert.ToString(layout.Width)).ConfigureAwait(false);
+            await Value("h", XmlConvert.ToString(layout.Height)).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
         var bars = chart.Kind == SpreadsheetChartKind.Bar;

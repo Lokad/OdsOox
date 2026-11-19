@@ -4,7 +4,8 @@
     <chart:chart chart:class="chart:ring" svg:width="12cm" svg:height="8cm" xlink:href=".." xlink:type="simple">
       <chart:title><text:p>Units and forecast by region</text:p></chart:title>
       <chart:legend chart:legend-position="end"/>
-      <chart:plot-area>
+      <chart:plot-area svg:x="1cm" svg:y="1cm" svg:width="8cm" svg:height="5cm">
+        <chart:coordinate-region svg:x="2cm" svg:y="15mm" svg:width="4cm" svg:height="3cm"/>
         <chart:axis chart:dimension="x"><chart:categories table:cell-range-address="'Ring data'.A2:A5"/></chart:axis>
         <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.B2:B5" chart:label-cell-address="'Ring data'.B1"/>
         <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.C2:C5" chart:label-cell-address="'Ring data'.C1"/>

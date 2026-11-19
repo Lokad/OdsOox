@@ -111,6 +111,9 @@ internal static class SpreadsheetCharts
                     : plot?.Element(c + "catAx");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                var manual = plot?.Element(c + "layout")?.Element(c + "manualLayout");
+                Require(spec.TryGetProperty("plotLayout", out var plotLayout) ? ManualLayoutMatches() : manual is null,
+                    "The manual chart plot rectangle differs.");
                 var includesHiddenCells = !spec.TryGetProperty("includeHiddenCells", out var include) || include.GetBoolean();
                 var nativeVisibility = Value(chart, "plotVisOnly");
                 var expectedBlanks = spec.TryGetProperty("blankCells", out var blanks) ? blanks.GetString() : kind == "scatter" ? "span" : "gap";
@@ -124,6 +127,17 @@ internal static class SpreadsheetCharts
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
                         && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"
                             : Value(axis, "tickLblPos") == "none");
+                bool ManualLayoutMatches()
+                {
+                    var bounds = plotLayout.GetProperty("bounds");
+                    return Value(manual, "layoutTarget") == plotLayout.GetProperty("target").GetString()
+                        && Value(manual, "xMode") == "edge" && Value(manual, "yMode") == "edge"
+                        && Value(manual, "wMode") == "factor" && Value(manual, "hMode") == "factor"
+                        && Ratio("x", 0) && Ratio("y", 1) && Ratio("w", 2) && Ratio("h", 3);
+
+                    bool Ratio(string name, int index) => (double?)manual?.Element(c + name)?.Attribute("val") is { } value
+                        && Math.Abs(value - bounds[index].GetDouble()) < 1e-12;
+                }
                 bool BarLayoutMatches(bool horizontal)
                 {
                     var group = spec.TryGetProperty("grouping", out var grouping) ? grouping.GetString() : "clustered";

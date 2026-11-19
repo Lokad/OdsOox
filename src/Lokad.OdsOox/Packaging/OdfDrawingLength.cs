@@ -19,7 +19,7 @@ internal static class OdfDrawingLength
     }
 
     // Geometry derived from several lengths must be rounded after the derivation.
-    public static bool TryReadValue(string value, ConversionContext context, out decimal result)
+    public static bool TryReadValue(string? value, ConversionContext context, out decimal result, string subject = "An image length")
     {
         var text = value.AsSpan().Trim();
         var factor = OdfLexical.LengthUnit(text) switch
@@ -31,13 +31,13 @@ internal static class OdfDrawingLength
         if (factor == 0) { return false; }
         var lexical = text[..^2];
         var syntax = OdfLexical.SignedDecimal(lexical, context.CancellationToken);
-        if (syntax == DecimalSyntax.Invalid) { context.Invalid("An image length is malformed."); }
-        if (syntax == DecimalSyntax.MissingDigits) { context.Invalid("An image length requires a number."); }
+        if (syntax == DecimalSyntax.Invalid) { context.Invalid(subject + " is malformed."); }
+        if (syntax == DecimalSyntax.MissingDigits) { context.Invalid(subject + " requires a number."); }
         if (!decimal.TryParse(lexical, NumberStyles.AllowDecimalPoint | NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
             // A center can lie beyond the coordinate bound while its top-left and
             // diameter still fit. Twice the range covers every representable ellipse.
             || number < 2m * MinCoordinate / factor || number > 2m * MaxCoordinate / factor)
-        { Limit(context); }
+        { Limit(context, subject); }
         result = number * factor;
         return true;
     }
@@ -50,5 +50,6 @@ internal static class OdfDrawingLength
         return (long)decimal.Round(value, 0, MidpointRounding.AwayFromZero);
     }
 
-    private static void Limit(ConversionContext context) => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "An image length exceeds the native coordinate range.");
+    private static void Limit(ConversionContext context, string subject = "An image length")
+        => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, subject + " exceeds the native coordinate range.");
 }

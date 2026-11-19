@@ -15,11 +15,13 @@ internal enum BarGrouping { Clustered, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels);
+internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, BarPlot Bar,
     bool IncludeHiddenCells, ChartBlankMode BlankMode) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
+    public ChartManualLayout? ManualLayout { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -34,6 +36,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     [Flags]
     private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4 }
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
+    private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
     private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout)
     {
@@ -257,6 +260,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
         { await OmitAsync(xml, "Only worksheet-linked bar, column, line, scatter, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
+        var chartWidth = reader.GetAttribute("width", Svg);
+        var chartHeight = reader.GetAttribute("height", Svg);
         string? title = null, legend = null;
         var plot = false;
         var titleSeen = false;
@@ -285,9 +290,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var includeHiddenCells = true;
         var blankMode = scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
         PlotLayout layout = default;
-        var coordinateRegion = false;
-        var hasPlotPosition = false;
-        var hasPlotSize = false;
+        PlotRectangle? coordinateRegion = null;
+        ChartManualLayout? manualLayout = null;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
@@ -306,12 +310,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     }
                 }
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
-                ReadPlotGeometry();
+                var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
-                if (layout.AutomaticPosition == false || layout.AutomaticPosition is null && hasPlotPosition)
-                { xml.Unsupported("Manual chart plot positioning has no qualified mapping. Automatic placement is used."); }
-                if (layout.AutomaticSize == false || layout.AutomaticSize is null && hasPlotSize)
-                { xml.Unsupported("Manual chart plot sizing has no qualified mapping. Automatic sizing is used."); }
+                manualLayout = ManualLayout(coordinateRegion ?? outer, coordinateRegion.HasValue);
             }
             else if (xml.Is(Chart, "title"))
             {
@@ -372,7 +373,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
         return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars), new(grid, yLabels ?? !bars),
-            holeSize, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode);
+            holeSize, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
         {
@@ -411,19 +412,41 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (unbound) { context.Unsupported("Unbound automatic chart styles are omitted."); }
         }
 
-        void ReadPlotGeometry()
+        PlotRectangle ReadPlotRectangle() => new(reader.GetAttribute("x", Svg), reader.GetAttribute("y", Svg),
+            reader.GetAttribute("width", Svg), reader.GetAttribute("height", Svg));
+
+        ChartManualLayout? ManualLayout(PlotRectangle rectangle, bool inner)
         {
-            hasPlotPosition |= reader.GetAttribute("x", Svg) is not null || reader.GetAttribute("y", Svg) is not null;
-            hasPlotSize |= reader.GetAttribute("width", Svg) is not null || reader.GetAttribute("height", Svg) is not null;
+            var position = !(layout.AutomaticPosition ?? (rectangle.X is null && rectangle.Y is null));
+            var size = !(layout.AutomaticSize ?? (rectangle.Width is null && rectangle.Height is null));
+            if (!position || !size)
+            {
+                if (position) { xml.Unsupported("Manual chart plot positioning requires a manual size. Automatic layout is used."); }
+                if (size) { xml.Unsupported("Manual chart plot sizing requires a manual position. Automatic layout is used."); }
+                return null;
+            }
+            if (Length(chartWidth, out var pageWidth) && Length(chartHeight, out var pageHeight)
+                && Length(rectangle.X, out var x) && Length(rectangle.Y, out var y)
+                && Length(rectangle.Width, out var width) && Length(rectangle.Height, out var height)
+                && x >= 0 && y >= 0 && width > 0 && height > 0 && x + width <= pageWidth && y + height <= pageHeight)
+            {
+                return new(inner, (double)x / (double)pageWidth, (double)y / (double)pageHeight,
+                    (double)width / (double)pageWidth, (double)height / (double)pageHeight);
+            }
+            xml.Unsupported("A manual chart plot requires a complete rectangle within the chart viewport. Automatic layout is used.");
+            return null;
+
+            bool Length(string? value, out decimal length)
+                => OdfDrawingLength.TryReadValue(value, context, out length, "A chart layout length");
         }
 
         async Task PlotChildAsync()
         {
             if (xml.Is(Chart, "coordinate-region"))
             {
-                Once(ref coordinateRegion);
+                if (coordinateRegion.HasValue) { context.Invalid("A chart element occurs more than once in its parent."); }
                 xml.CheckAttributes((Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
-                ReadPlotGeometry();
+                coordinateRegion = ReadPlotRectangle();
                 await xml.ConsumeEmptyAsync().ConfigureAwait(false);
                 return;
             }
