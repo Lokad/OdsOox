@@ -361,14 +361,36 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count > 254)
         { return UnsupportedReference("TEXTJOIN exceeds the XLSX limit of 252 text arguments."); }
         if (!ScalarArgument(call, call.Arguments[1])) { return null; }
+        return CheckTextAreas(call, "TEXTJOIN") ? FutureCall("TEXTJOIN", call.Arguments.Select(Argument)) : null;
+    }
+
+    private string? CompileConcat(MappedCall call)
+    {
+        const int NativeArguments = 253;
+        if (!CheckTextAreas(call, "CONCAT")) { return null; }
+        var arguments = call.Arguments.Select(argument => argument.Start == argument.End ? "\"\"" : Argument(argument)).ToArray();
+        if (arguments.Length <= NativeArguments) { return FutureCall("CONCAT", arguments); }
+        // Calc accepts up to 255 arguments. Group the initial two or three into
+        // one argument to retain the source order under the native arity limit.
+        var prefix = arguments.Length - NativeArguments + 1;
+        var expression = FutureCall("CONCAT", arguments.Skip(prefix).Prepend(FutureCall("CONCAT", arguments.Take(prefix))));
+        CheckNesting(expression, "CONCAT");
+        return expression;
+    }
+
+    private bool CheckTextAreas(MappedCall call, string name)
+    {
         foreach (var argument in call.Arguments)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var (start, end) = Unwrap(argument);
             if (end == start + 1 && tokens[start].Area is { } area && !SameWorksheet(area))
-            { return UnsupportedReference("TEXTJOIN has no qualified mapping for an area spanning multiple worksheets."); }
+            {
+                context.Unsupported(name + " has no qualified mapping for an area spanning multiple worksheets.");
+                return false;
+            }
         }
-        return FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
+        return true;
     }
 
     private static string FutureCall(string name, IEnumerable<string> arguments) => NativeCall("_xlfn." + name, arguments);

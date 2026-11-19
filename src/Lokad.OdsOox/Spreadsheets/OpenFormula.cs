@@ -13,6 +13,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private const int MaxFormulaLength = 8192;
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
+    private const string Concat = "COM.MICROSOFT.CONCAT";
     private const string Ifs = "COM.MICROSOFT.IFS";
     private const string Switch = "COM.MICROSOFT.SWITCH";
     private const string XMatch = "COM.MICROSOFT.XMATCH";
@@ -96,6 +97,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         Ifs or Switch => CompileBranches(call),
                         XMatch or XLookup => CompileExtendedLookup(call),
                         TextJoin => CompileTextJoin(call),
+                        Concat => CompileConcat(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -140,6 +142,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var consumer = c is '~' or ':' or '!' ? InnermostMappedCall() : null;
                 if (consumer is { Name: TextJoin })
                 { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
+                if (consumer is { Name: Concat })
+                { return Unsupported("CONCAT requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" or "N" or "T" })
                 { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "ISFORMULA" })
@@ -286,7 +290,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Ifs or Switch or XMatch or XLookup || IsBitwiseOperation(function);
+                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup || IsBitwiseOperation(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -476,7 +480,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name)
-                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or TextJoin or Ifs or Switch or XLookup)
+                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or TextJoin or Concat or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }

@@ -120,7 +120,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         FormulaScalar TextJoin(Node[] arguments)
         {
             List<string> delimiters = [];
-            foreach (var value in Values(arguments[0]))
+            foreach (var value in TextValues(arguments[0]))
             {
                 if (value.Error is not null) { return value; }
                 delimiters.Add(Text(value));
@@ -132,15 +132,20 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (!bool.TryParse(flag.Text, out var logical)) { return FormulaScalar.Failure("#VALUE!"); }
                 skip = logical ? 1 : 0;
             }
+            return JoinText(arguments.Skip(2), delimiters, skip != 0);
+        }
+
+        FormulaScalar JoinText(IEnumerable<Node> inputs, IReadOnlyList<string> delimiters, bool skipEmpty)
+        {
             var text = new StringBuilder();
             var joined = 0;
-            foreach (var argument in arguments.Skip(2))
+            foreach (var argument in inputs)
             {
-                foreach (var value in Values(argument))
+                foreach (var value in TextValues(argument))
                 {
                     if (value.Error is not null) { return value; }
                     var entry = Text(value);
-                    if (skip != 0 && entry.Length == 0) { continue; }
+                    if (skipEmpty && entry.Length == 0) { continue; }
                     var delimiter = joined == 0 ? "" : delimiters[(joined - 1) % delimiters.Count];
                     if ((long)text.Length + delimiter.Length + entry.Length > 32767) { return FormulaScalar.Failure("#VALUE!"); }
                     text.Append(delimiter).Append(entry);
@@ -148,14 +153,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
             }
             return FormulaScalar.String(text.ToString());
+        }
 
-            IEnumerable<FormulaScalar> Values(Node argument)
+        IEnumerable<FormulaScalar> TextValues(Node argument)
+        {
+            var size = Shape(argument) ?? throw new FormatException("A native text-joining argument must have rectangular dimensions.");
+            for (var y = 0; y < size.Rows; y++)
             {
-                var size = Shape(argument) ?? throw new FormatException("A native TEXTJOIN argument must have rectangular dimensions.");
-                for (var y = 0; y < size.Rows; y++)
-                {
-                    for (var x = 0; x < size.Columns; x++) { yield return Evaluate(argument, y, x); }
-                }
+                for (var x = 0; x < size.Columns; x++) { yield return Evaluate(argument, y, x); }
             }
         }
 
@@ -199,7 +204,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
-                or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
+                or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
@@ -372,6 +377,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var call = (Call)value;
             if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
             { return TextJoin(call.Arguments); }
+            if (call.Name == "_XLFN.CONCAT" && call.Arguments.Length is >= 1 and <= 253)
+            { return JoinText(call.Arguments, [""], false); }
             if (call.Name is "NETWORKDAYS.INTL" or "WORKDAY.INTL")
             {
                 if (call.Arguments.Length is < 3 or > 4) { throw new FormatException("Unexpected workday count arity."); }

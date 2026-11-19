@@ -214,7 +214,7 @@ internal sealed partial class OpenFormula
                 || IsCriteriaFunction(aggregate.Name)
                 || aggregate.Name == "ISREF"
                 || aggregate.Name == "SUBTOTAL" && aggregate.Arguments.Count != 0
-                || aggregate.Name == TextJoin && aggregate.Arguments.Count != 1 || IsExtendedLookupVector(aggregate))
+                || aggregate.Name == TextJoin && aggregate.Arguments.Count != 1 || aggregate.Name == Concat || IsExtendedLookupVector(aggregate))
             || tokens[frames[consumer].Opening].Text is "SUM(" or "AVERAGE(" or "MIN(" or "MAX(" or "COUNT(" or "COUNTA(" or "COUNTBLANK(" or "PRODUCT(" or "SUMSQ("
             or "ROWS(" or "COLUMNS(" or "MATCH(" or "VLOOKUP(" or "HLOOKUP(");
     }

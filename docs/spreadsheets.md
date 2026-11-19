@@ -286,6 +286,10 @@ up to 252 text arguments. Delimiters and text may come from rectangular ranges. 
 unions and three-dimensional ranges require loss permission. Recalculation follows the
 consumer's text coercion and result-length limits.
 
+Calc's `COM.MICROSOFT.CONCAT` keeps scalar inputs and rectangular ranges live. Range order is
+row by row. Omitted operands contribute empty text. Calls above Excel's 253-argument limit use a
+nested prefix. Recalculation uses the consumer's text coercion and result-length limits.
+
 `UNICODE` reads the first code point of scalar text without normalizing it. Explicit area
 operands require loss permission.
 
