@@ -150,6 +150,8 @@ internal static class XlsxChartWriter
                 if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
                 if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
                 else { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
+                // Use the same ODF series paint for either sign.
+                if (bars) { await Value("invertIfNegative", "0").ConfigureAwait(false); }
                 if (line || scatter)
                 {
                     showsMarkers |= series.Marker.Symbol is not null;

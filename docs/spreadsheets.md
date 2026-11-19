@@ -587,7 +587,8 @@ Inline and manifest-declared charts map to editable bars and columns, areas, str
 2-D pies and doughnuts. Bars and columns require a category range and equally sized value ranges.
 A local automatic plot style sets horizontal or vertical bars and clustered, stacked or percentage
 grouping. Percentage grouping takes precedence over ordinary stacking and uses a percent scale.
-Bars use the unstyled source's light blue fill. The local value-axis style can set the category
+Bars use the unstyled source's light blue fill and keep the series paint for negative values.
+The local value-axis style can set the category
 gap from 0% through 500% and overlap from −100% through 100%, relative to one bar width.
 The default gap is 100%. Three-dimensional plots and spacing outside the native range require
 loss permission. Area plots support overlapping, stacked and percentage series with solid fills

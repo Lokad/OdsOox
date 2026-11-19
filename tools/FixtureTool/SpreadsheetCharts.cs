@@ -507,6 +507,7 @@ internal static class SpreadsheetCharts
                     var category = plot?.Element(c + "catAx");
                     return nativePlot.Name == c + "barChart" && Value(nativePlot, "barDir") == (horizontal ? "bar" : "col")
                         && Value(nativePlot, "grouping") == group
+                        && nativePlot.Elements(c + "ser").All(series => Value(series, "invertIfNegative") == "0")
                         && ((int?)nativePlot.Element(c + "overlap")?.Attribute("val") ?? 0) == desiredOverlap
                         && ((int?)nativePlot.Element(c + "gapWidth")?.Attribute("val") ?? 150) == desiredGap
                         && Value(category, "axPos") == (horizontal ? "l" : "b")

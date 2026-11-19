@@ -35,6 +35,11 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
         => ChangeLiveChart(stacked, chart => chart.Descendants(C + "barChart").Single().Element(C + "grouping")!.SetAttributeValue("val", "clustered"),
             "layout", "bindings", "The chart plot layout differs.");
 
+    [Fact]
+    public Task InvertingNegativeColumnPaintFailsOnlyLayout()
+        => ChangeLiveChart(chart => chart.Descendants(C + "invertIfNegative").Single().SetAttributeValue("val", "1"),
+            "layout", "bindings", "The chart plot layout differs.");
+
     [Theory]
     [InlineData("vertical")]
     [InlineData("percentage")]
