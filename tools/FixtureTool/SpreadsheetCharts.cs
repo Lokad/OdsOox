@@ -111,6 +111,8 @@ internal static class SpreadsheetCharts
                     : plot?.Element(c + "catAx");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
+                    "The chart axis label position differs.");
                 Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
                     "The chart axis direction differs.");
                 Require(CrossingMatches(firstAxis, "xCrossing") && CrossingMatches(verticalAxis, "yCrossing"),
@@ -135,6 +137,18 @@ internal static class SpreadsheetCharts
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
                         && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"
                             : Value(axis, "tickLblPos") == "none");
+                bool LabelPositionMatches(XElement? axis, string key)
+                {
+                    var native = Value(axis, "tickLblPos");
+                    if (!spec.TryGetProperty(key, out var position)) { return native is null or "nextTo" or "none"; }
+                    return position.GetString() switch
+                    {
+                        "near-axis" => axis is not null && (native is null or "nextTo"),
+                        "outside-start" => native == "low",
+                        "outside-end" => native == "high",
+                        _ => false
+                    };
+                }
                 bool DirectionMatches(XElement? axis, string key)
                 {
                     var orientation = Value(axis?.Element(c + "scaling"), "orientation");

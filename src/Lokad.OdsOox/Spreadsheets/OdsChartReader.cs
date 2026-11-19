@@ -14,10 +14,12 @@ internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal enum ChartCrossingKind { Automatic, Minimum, Maximum, Value }
+internal enum ChartLabelPosition { NearAxis, OutsideStart, OutsideEnd, OtherSide, Hidden }
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
 internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double Value);
-internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels, bool Reversed, ChartAxisScale Scale, ChartAxisCrossing Crossing);
+internal readonly record struct ChartAxis(bool MajorGrid, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
+    ChartAxisCrossing Crossing);
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
@@ -45,6 +47,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     {
         public StyleUse UsedBy { get; set; }
         public ChartAxisCrossing Crossing { get; init; }
+        public ChartLabelPosition? LabelPosition { get; init; }
     }
     private long bytes;
     public long RetainedBytes => bytes;
@@ -196,11 +199,15 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 }
                 definition = new(hole, offset, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"), ReadInteger("gap-width", 0, 500),
                     ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode(),
-                    new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale()) { Crossing = ReadCrossing() };
+                    new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale())
+                {
+                    Crossing = ReadCrossing(),
+                    LabelPosition = ReadLabelPosition()
+                };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
-                    (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"));
+                    (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
             if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, null, null, default, default)))
@@ -228,6 +235,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (double.IsFinite(number)) { return new(ChartCrossingKind.Value, number); }
             xml.Unsupported("A non-finite chart axis-position uses automatic crossing.");
             return default;
+        }
+
+        ChartLabelPosition? ReadLabelPosition()
+        {
+            if (reader.GetAttribute("axis-label-position", Chart) is not { } source) { return null; }
+            switch (source.AsSpan().Trim(" \t\r\n"))
+            {
+                case "near-axis": return ChartLabelPosition.NearAxis;
+                case "near-axis-other-side": return ChartLabelPosition.OtherSide;
+                case "outside-start": return ChartLabelPosition.OutsideStart;
+                case "outside-end": return ChartLabelPosition.OutsideEnd;
+                default: context.Invalid("The chart axis-label-position requires near-axis, near-axis-other-side, outside-start or outside-end."); return null;
+            }
         }
 
         ChartAxisScale ReadScale()
@@ -339,7 +359,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
         var circular = pie || doughnut;
-        bool? xLabels = null, yLabels = null;
+        var xLabels = bars ? ChartLabelPosition.Hidden : ChartLabelPosition.NearAxis;
+        var yLabels = xLabels;
         var xReversed = false;
         var yReversed = false;
         ChartAxisScale xScale = default, yScale = default;
@@ -447,8 +468,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars, xReversed, xScale, xCrossing),
-            new(grid, yLabels ?? !bars, yReversed, yScale, yCrossing), holeSize, firstSliceAngle,
+        return new(kind, categories, series, title, legend, new(horizontalGrid, xReversed, xLabels, xScale, xCrossing),
+            new(grid, yReversed, yLabels, yScale, yCrossing), holeSize, firstSliceAngle,
             bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -461,6 +482,23 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
             style.UsedBy |= use;
             return style;
+        }
+
+        ChartLabelPosition AxisLabels(ChartStyle? style)
+        {
+            var position = style?.LabelPosition ?? ChartLabelPosition.NearAxis;
+            if (!(style?.ShowLabels ?? !bars))
+            {
+                if (position != ChartLabelPosition.NearAxis)
+                { xml.Unsupported("The chart axis-label-position cannot be retained with hidden tick labels."); }
+                return ChartLabelPosition.Hidden;
+            }
+            if (position == ChartLabelPosition.OtherSide)
+            {
+                xml.Unsupported("The chart axis-label-position near-axis-other-side has no native mapping. Labels use near-axis.");
+                return ChartLabelPosition.NearAxis;
+            }
+            return position;
         }
 
         void CheckStyleUses()
@@ -481,6 +519,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
                 if (style.ShowLabels.HasValue && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported(circular ? "Circular chart axis label visibility is omitted." : "Chart label visibility requires an axis style."); }
+                if (style.LabelPosition.HasValue && (circular || (use & StyleUse.Axes) == 0))
+                { context.Unsupported("Chart axis-label-position requires a Cartesian axis style."); }
                 if (style.Reversed.HasValue && (use & StyleUse.Axes) == 0)
                 { context.Unsupported(circular ? "Circular chart direction requires an axis style." : "Chart axis direction requires a Cartesian axis style."); }
                 if (style.Crossing.Kind != ChartCrossingKind.Automatic && (circular || (use & StyleUse.Axes) == 0))
@@ -565,14 +605,14 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 }
                 else if (isX)
                 {
-                    xLabels = style?.ShowLabels;
+                    xLabels = AxisLabels(style);
                     xReversed = style?.Reversed == true;
                     xCrossing = style?.Crossing ?? default;
                     if (scatter) { xScale = style?.Scale ?? default; }
                 }
                 else
                 {
-                    yLabels = style?.ShowLabels;
+                    yLabels = AxisLabels(style);
                     yReversed = style?.Reversed == true;
                     yScale = style?.Scale ?? default;
                     yCrossing = style?.Crossing ?? default;

@@ -239,7 +239,14 @@ internal static class XlsxChartWriter
                 await writer.WriteAttributeStringAsync(null, "sourceLinked", null, "0").ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
-            await Value("tickLblPos", axis.ShowLabels ? "nextTo" : "none").ConfigureAwait(false);
+            // Excel and Calc interpret low and high on the perpendicular scale, including reversed scales.
+            await Value("tickLblPos", axis.LabelPosition switch
+            {
+                ChartLabelPosition.Hidden => "none",
+                ChartLabelPosition.OutsideStart => "low",
+                ChartLabelPosition.OutsideEnd => "high",
+                _ => "nextTo"
+            }).ConfigureAwait(false);
             await Value("crossAx", cross).ConfigureAwait(false);
             // Excel and Calc apply this setting to the line of the axis that owns it.
             if (axis.Crossing.Kind == ChartCrossingKind.Value)

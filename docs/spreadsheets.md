@@ -543,8 +543,11 @@ grouping. Percentage grouping takes precedence over ordinary stacking and uses a
 Bars use the unstyled source's light blue fill. The local value-axis style can set the category
 gap from 0% through 500% and overlap from −100% through 100%, relative to one bar width.
 The default gap is 100%. Three-dimensional plots and spacing outside the native range require
-loss permission. Cartesian axes accept independent tick-label visibility. Bars and columns hide
-tick labels by default.
+loss permission. Cartesian axes control tick-label visibility and position independently. Visible
+labels can sit beside the axis or outside either end of the perpendicular scale, including on
+reversed scales. Bars and columns hide tick labels by default. The `near-axis-other-side` setting
+requires loss permission and uses the usual side. Hidden labels stay hidden. An authored alternate
+position for hidden labels requires loss permission.
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
 Lines and scatter plots accept unequal range lengths and use straight blue strokes without markers.
