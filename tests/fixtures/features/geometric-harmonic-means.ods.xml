@@ -1,0 +1,125 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Means"><table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/><table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A2:.A3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A1:.A3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="9"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A1:.A4])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-1"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A8];[.A1])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1e-300"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(0;-1)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1e+300"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(-1;0)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(NA();[.A1])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="error" office:string-value="#N/A"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A5:.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(4;TRUE())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(&quot;4&quot;;9)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="4"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A11];9)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="error" office:string-value="#DIV/0!"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A9:.A11];9)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(LEFT([.A11];1);9)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN({1;4|9;16})"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(({&quot;4&quot;});9)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A2]~([.A2]~[.A3]))"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A7];[.B1];[.A3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN(9E307;9E307)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN([.A2:.A3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN([.A8];[.A1])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN([.A5:.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN(1E-308;1E-308)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN({1E-308;2E-308})"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN(9E307;9.9E307)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN([.A9])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN(0;-1)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN([.A2:.A3];[.A12])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=HARMEAN([.A2]~[.A2]~[.A3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=GEOMEAN([.A12]~[.A1])"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

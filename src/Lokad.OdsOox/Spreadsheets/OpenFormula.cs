@@ -151,8 +151,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 operand = false;
                 continue;
             }
-            if (c == '{' && InnermostMappedCall() is { } statistic && IsStatisticDataArgument(statistic)
-                && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name)))
+            if (c == '{' && InnermostMappedCall() is { } statistic
+                && (IsMean(statistic.Name) || IsStatisticDataArgument(statistic)
+                    && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name))))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
@@ -450,7 +451,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
-        or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT";
+        or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" || IsMean(name);
+    private static bool IsMean(string name) => name is "GEOMEAN" or "HARMEAN";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE" || IsQuantile(name);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "COM.MICROSOFT.PERCENTILE.INC" or "COM.MICROSOFT.QUARTILE.INC"

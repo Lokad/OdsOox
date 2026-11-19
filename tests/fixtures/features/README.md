@@ -113,6 +113,7 @@ Names below use the suffix `.ods.xml`.
 | quantiles | Inclusive and exclusive interpolation, fractional quartile selectors, constant arrays, unions and live edits independent of saved caches |
 | ranking | Rank ordering, duplicate and averaged ranks, separate edits to value, data and sort order, and stale caches |
 | percent-ranking | Significant rounding, inclusive and exclusive ties, singleton samples, grouped unions and live precision |
+| geometric-harmonic-means | Zero and error precedence, editable operands, grouped unions, and extreme positive values |
 | dispersion | Standard deviation, variance, mean absolute deviation and squared deviations share operand rows, exact-math expectations, edits and stale caches |
 | distribution-shape | Sample and population skewness and excess kurtosis with editable data, short and constant sequences, mixed types, references and stale caches |
 | paired-statistics | Correlation and population covariance with rectangular pairs, mixed types, edits and independent saved-cache checks |

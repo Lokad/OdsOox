@@ -1365,6 +1365,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "geometric-harmonic-means",
+    "family": "ods",
+    "source": "tests/fixtures/features/geometric-harmonic-means.ods.xml",
+    "expectations": "tests/fixtures/features/geometric-harmonic-means-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "trailing-blanks",
     "family": "odt",
     "source": "tests/fixtures/features/trailing-blanks.odt.xml",

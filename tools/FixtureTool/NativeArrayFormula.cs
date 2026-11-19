@@ -27,7 +27,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Binary(string Operator, Node Left, Node Right) : Node;
     private sealed record Call(string Name, Node[] Arguments) : Node;
     private sealed record Variable(string Name) : Node;
-    private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size, Binding? Parent);
+    private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size,
+        bool IsReference, Binding? Parent);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "_XLFN.PERCENTILE.INC" or "_XLFN.PERCENTILE.EXC" or "_XLFN.QUARTILE.INC" or "_XLFN.QUARTILE.EXC";
     private static bool IsRank(string name) => name is "RANK" or "_XLFN.RANK.EQ" or "_XLFN.RANK.AVG";
@@ -90,7 +91,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
+                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -115,6 +116,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             throw new FormatException("An identifier is not bound by the native LET expression.");
         }
 
+        bool IsReference(Node expression)
+            => expression is Reference or ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReference;
+
         T InBindings<T>(Call call, Func<Node, T> body)
         {
             if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
@@ -135,7 +139,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         var saved = bindings; bindings = environment;
                         try { var result = Evaluate(expression, r, c); values.Add((r, c), result); return result; }
                         finally { bindings = saved; }
-                    }, areas, size, environment);
+                    }, areas, size, IsReference(expression), environment);
                 }
                 return body(call.Arguments[^1]);
             }
@@ -278,6 +282,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (Shape(call.Arguments[0]) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
                 return FormulaScalar.Numeric(call.Name == "ROWS" ? extent.Rows : extent.Columns);
             }
+            if (call.Name == "ISREF" && call.Arguments.Length == 1)
+            { return FormulaScalar.Boolean(IsReference(call.Arguments[0])); }
             if (call.Name == "SUMPRODUCT" || call.Name == "AVERAGE" && call.Arguments.Length == 1)
             { return AggregateArray(call.Arguments, call.Name == "AVERAGE"); }
             if (call.Name == "SUM")
@@ -573,11 +579,17 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return first.Error is not null ? first : FormulaScalar.Numeric(first.Number ?? (first.Logical == true ? 1 : 0));
             }
             var argument = Evaluate(call.Arguments[0], row, column);
-            if (call.Name is "SQRT" or "LOG10")
+            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP")
             {
                 if (argument.Error is not null) { return argument; }
                 if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
-                var result = call.Name == "SQRT" ? Math.Sqrt(number) : Math.Log10(number);
+                var result = call.Name switch
+                {
+                    "SQRT" => Math.Sqrt(number),
+                    "LOG10" => Math.Log10(number),
+                    "LN" => Math.Log(number),
+                    _ => Math.Exp(number)
+                };
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Name is "SIGN" or "ABS")

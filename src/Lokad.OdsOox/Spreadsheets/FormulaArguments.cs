@@ -148,6 +148,7 @@ internal sealed partial class OpenFormula
         if (IsRank(call.Name)) { return CompileRank(call); }
         if (IsPercentRank(call.Name)) { return CompilePercentRank(call); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (IsMean(call.Name)) { return CompileMean(call); }
         if (call.Name == "SUMPRODUCT")
         {
             // ODF arrays count logical values and ignore text, including numeric text.
