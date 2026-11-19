@@ -108,6 +108,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("IF(TRUE();AVERAGEIF([.A1:.A3];\">0\";[.B1]);0)")]
     [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];TRUE())")]
     [InlineData("SMALL([.C1:.C3];AVERAGEIF([.A1:.A3];1))")]
+    [InlineData("SMALL([.C1:.C3];COM.MICROSOFT.MINIFS([.C1:.C3];[.B1:.B3];1))")]
     public async Task CriteriaFunctionsComposeWithExistingFormulaTokens(string source)
     {
         using var input = Input(source);
@@ -141,6 +142,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS([.A1];[.B1];1;[.C1])")]
     [InlineData("AVERAGEIFS(;[.B1];1)")]
     [InlineData("AVERAGEIFS([.A1];[.B1];)")]
+    [InlineData("COM.MICROSOFT.MINIFS([.A1];[.B1];1;[.C1])")]
     public async Task MissingOrExtraArgumentsAreInvalidInBothPolicies(string source)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -179,6 +181,9 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.C1];1)")]
     [InlineData("AVERAGEIFS(Amounts;[.A1:.A3];1)")]
     [InlineData("AVERAGEIFS([.C1:.C3];[$First.$A$1:$Last.$A$3];1)")]
+    [InlineData("COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.C1];1)")]
+    [InlineData("COM.MICROSOFT.MAXIFS([.C1:.C3];[.A1:.A3];[.B1])")]
+    [InlineData("MAXIFS([.C1:.C3];[.A1:.A3];1)")]
     public async Task UnqualifiedCriteriaFailStrictAndRetainTheOriginalCacheWithLossPermission(string source)
     {
         await AssertFailure(source, UnsupportedContentHandling.Strict, ConversionFailure.UnsupportedContent);
@@ -205,6 +210,7 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("SUMIFS([.C1];[.A1];1;[.B1];1)", 60)]
     [InlineData("AVERAGEIF([.A1];1)", 59)]
     [InlineData("AVERAGEIFS([.C1];[.A1];1;[.B1];1)", 59)]
+    [InlineData("COM.MICROSOFT.MINIFS([.C1];[.A1];1)", 60)]
     public async Task ExpandedNativeNestingHonorsTheExcelBound(string source, int wrappers)
     {
         var prefix = string.Concat(Enumerable.Repeat("SUM(", wrappers));
@@ -228,6 +234,8 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
     [InlineData("SUMIFS", 128, false)]
     [InlineData("AVERAGEIFS", 127, true)]
     [InlineData("AVERAGEIFS", 128, false)]
+    [InlineData("COM.MICROSOFT.MAXIFS", 127, true)]
+    [InlineData("COM.MICROSOFT.MAXIFS", 128, false)]
     public async Task MultipleCriteriaShareTheNativeArgumentBound(string function, int pairs, bool supported)
     {
         var source = function + "(" + (function != "COUNTIFS" ? "[.C1];" : "")
@@ -288,6 +296,28 @@ public sealed class SpreadsheetCriteriaTests(SpreadsheetCriteriaFixture fixture)
             var cells = SpreadsheetPrintTests.Sheet(zip).Descendants(S + "c").Where(c => c.Element(S + "f") is not null).ToArray();
             Assert.Equal(4, cells.Length);
             Assert.All(cells, c => { Assert.Equal("Measure", c.Element(S + "f")?.Value); Assert.Equal("999", c.Element(S + "v")?.Value); });
+        });
+    }
+
+    [Fact]
+    public async Task NamedCriteriaExtremaForceArrayEvaluationForScalarCallers()
+    {
+        using var input = SpreadsheetStyleTests.Package("", "", """
+            <table:table table:name="Data"><table:table-row>
+            <table:table-cell table:formula="of:=SelectedMin" office:value-type="float" office:value="999"/>
+            </table:table-row></table:table>
+            <table:named-expressions><table:named-expression table:name="SelectedMin"
+              table:expression="of:=COM.MICROSOFT.MINIFS([$Data.$B$2:$Data.$B$3];[$Data.$A$2:$Data.$A$3];1)"/>
+            </table:named-expressions>
+            """);
+        await SpreadsheetCommentTests.Check(input, zip =>
+        {
+            var name = Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(S + "definedName"));
+            Assert.StartsWith("SUMPRODUCT(MIN(IF(", name.Value, StringComparison.Ordinal);
+            Assert.Contains("'Data'!$B$2:$B$3", name.Value, StringComparison.Ordinal);
+            var caller = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(S + "f"));
+            Assert.Equal("SelectedMin", caller.Value);
+            Assert.Null(caller.Attribute("t"));
         });
     }
 

@@ -73,7 +73,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     mappedFunctions--;
                     var expression = call.Name switch
                     {
-                        "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" => CompileCriteria(call),
+                        _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
@@ -271,9 +271,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedNative = function is "IFNA" or "UNICODE" or TextJoin or Ifs or Switch or XMatch or XLookup;
-                if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP";
+                if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
+                { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
                 var calendarIf = function == "IF" && InCalendarComposition();
                 var call = matching || aggregate || dateTime || calendarIf || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
@@ -449,8 +450,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS"
-                or "AVERAGEIFS" or TextJoin or Ifs or Switch or XLookup)
+            if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name)
+                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or TextJoin or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
@@ -520,6 +521,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
-        "ROWS", "COLUMNS", "INDEX", "CHOOSE", "COUNTIF", "SUMIF", "COUNTIFS", "SUMIFS", "AVERAGEIF", "AVERAGEIFS", "MATCH", "VLOOKUP", "HLOOKUP"
+        "ROWS", "COLUMNS", "INDEX", "CHOOSE"
     };
 }

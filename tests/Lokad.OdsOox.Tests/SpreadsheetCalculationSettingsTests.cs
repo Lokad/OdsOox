@@ -227,6 +227,7 @@ public sealed class SpreadsheetCalculationSettingsTests(WildcardMatchingFixture 
     [InlineData("SUMIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];\"red\")")]
     [InlineData("AVERAGEIF([.A1:.A3];\"red\";[.C1:.C3])")]
     [InlineData("AVERAGEIFS([.C1:.C3];[.A1:.A3];1;[.B1:.B3];\"red\")")]
+    [InlineData("COM.MICROSOFT.MINIFS([.C1:.C3];[.A1:.A3];\"red\")")]
     public async Task MultipleCriteriaDependOnTheSameMatchingPolicies(string formula)
     {
         foreach (var attribute in new[] { "case-sensitive", "precision-as-shown", "search-criteria-must-apply-to-whole-cell" })

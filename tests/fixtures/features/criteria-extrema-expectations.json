@@ -1,0 +1,506 @@
+{
+  "license": "MIT; project-authored criterion extrema and independent recalculation expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Extrema",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "string", "value": "positive"},
+        "B1": {"type": "number", "value": "4"},
+        "C1": {"type": "number", "value": "1"},
+        "D1": {"type": "blank", "value": ""},
+        "E1": {"type": "string", "value": "positive with blanks and numeric text"},
+        "F1": {"type": "number", "value": "999"},
+        "G1": {"type": "number", "value": "999"},
+        "H1": {"type": "blank", "value": ""},
+        "I1": {"type": "number", "value": "4"},
+        "J1": {"type": "number", "value": "-12"},
+        "K1": {"type": "string", "value": "red"},
+        "L1": {"type": "string", "value": "blue"},
+        "A2": {"type": "string", "value": "positive"},
+        "B2": {"type": "number", "value": "7"},
+        "C2": {"type": "number", "value": "2"},
+        "D2": {"type": "blank", "value": ""},
+        "E2": {"type": "string", "value": "negative with blanks and numeric text"},
+        "F2": {"type": "number", "value": "999"},
+        "G2": {"type": "number", "value": "999"},
+        "H2": {"type": "blank", "value": ""},
+        "I2": {"type": "boolean", "value": "0"},
+        "J2": {"type": "number", "value": "3"},
+        "K2": {"type": "string", "value": "red"},
+        "L2": {"type": "string", "value": "red"},
+        "A3": {"type": "string", "value": "positive"},
+        "B3": {"type": "blank", "value": ""},
+        "C3": {"type": "number", "value": "3"},
+        "D3": {"type": "blank", "value": ""},
+        "E3": {"type": "string", "value": "logical values"},
+        "F3": {"type": "number", "value": "999"},
+        "G3": {"type": "number", "value": "999"},
+        "H3": {"type": "blank", "value": ""},
+        "I3": {"type": "blank", "value": ""},
+        "J3": {"type": "string", "value": "100"},
+        "K3": {"type": "string", "value": "red"},
+        "L3": {"type": "string", "value": "red"},
+        "A4": {"type": "string", "value": "positive"},
+        "B4": {"type": "string", "value": "2"},
+        "C4": {"type": "number", "value": "4"},
+        "D4": {"type": "blank", "value": ""},
+        "E4": {"type": "string", "value": "only boolean true"},
+        "F4": {"type": "number", "value": "999"},
+        "G4": {"type": "number", "value": "999"},
+        "H4": {"type": "blank", "value": ""},
+        "I4": {"type": "number", "value": "12"},
+        "J4": {"type": "number", "value": "-9"},
+        "K4": {"type": "blank", "value": ""},
+        "L4": {"type": "string", "value": "labeled"},
+        "A5": {"type": "string", "value": "negative"},
+        "B5": {"type": "number", "value": "-8"},
+        "C5": {"type": "number", "value": "1"},
+        "D5": {"type": "blank", "value": ""},
+        "E5": {"type": "string", "value": "only text"},
+        "F5": {"type": "number", "value": "999"},
+        "G5": {"type": "number", "value": "999"},
+        "A6": {"type": "string", "value": "negative"},
+        "B6": {"type": "number", "value": "-4"},
+        "C6": {"type": "number", "value": "2"},
+        "D6": {"type": "blank", "value": ""},
+        "E6": {"type": "string", "value": "only blank"},
+        "F6": {"type": "number", "value": "999"},
+        "G6": {"type": "number", "value": "999"},
+        "A7": {"type": "string", "value": "negative"},
+        "B7": {"type": "blank", "value": ""},
+        "C7": {"type": "number", "value": "3"},
+        "D7": {"type": "blank", "value": ""},
+        "E7": {"type": "string", "value": "no match"},
+        "F7": {"type": "number", "value": "999"},
+        "G7": {"type": "number", "value": "999"},
+        "A8": {"type": "string", "value": "negative"},
+        "B8": {"type": "string", "value": "-2"},
+        "C8": {"type": "number", "value": "4"},
+        "D8": {"type": "blank", "value": ""},
+        "E8": {"type": "string", "value": "matched error"},
+        "F8": {"type": "number", "value": "999"},
+        "G8": {"type": "number", "value": "999"},
+        "A9": {"type": "string", "value": "logical"},
+        "B9": {"type": "boolean", "value": "1"},
+        "C9": {"type": "number", "value": "1"},
+        "D9": {"type": "blank", "value": ""},
+        "E9": {"type": "string", "value": "unmatched error in values"},
+        "F9": {"type": "number", "value": "999"},
+        "G9": {"type": "number", "value": "999"},
+        "A10": {"type": "string", "value": "logical"},
+        "B10": {"type": "boolean", "value": "0"},
+        "C10": {"type": "number", "value": "2"},
+        "D10": {"type": "blank", "value": ""},
+        "E10": {"type": "string", "value": "case and two predicates"},
+        "F10": {"type": "number", "value": "999"},
+        "G10": {"type": "number", "value": "999"},
+        "A11": {"type": "string", "value": "logical"},
+        "B11": {"type": "number", "value": "4"},
+        "C11": {"type": "number", "value": "3"},
+        "D11": {"type": "blank", "value": ""},
+        "E11": {"type": "string", "value": "numeric criterion"},
+        "F11": {"type": "number", "value": "999"},
+        "G11": {"type": "number", "value": "999"},
+        "A12": {"type": "string", "value": "error"},
+        "B12": {"type": "blank", "value": ""},
+        "C12": {"type": "number", "value": "1"},
+        "D12": {"type": "blank", "value": ""},
+        "E12": {"type": "string", "value": "numeric text criterion"},
+        "F12": {"type": "number", "value": "999"},
+        "G12": {"type": "number", "value": "999"},
+        "A13": {"type": "string", "value": "error"},
+        "B13": {"type": "number", "value": "5"},
+        "C13": {"type": "number", "value": "2"},
+        "D13": {"type": "blank", "value": ""},
+        "E13": {"type": "string", "value": "logical criterion"},
+        "F13": {"type": "number", "value": "999"},
+        "G13": {"type": "number", "value": "999"},
+        "A14": {"type": "blank", "value": ""},
+        "B14": {"type": "number", "value": "99"},
+        "C14": {"type": "number", "value": "1"},
+        "D14": {"type": "blank", "value": ""},
+        "E14": {"type": "string", "value": "Two-dimensional ranges"},
+        "F14": {"type": "number", "value": "999"},
+        "G14": {"type": "number", "value": "999"},
+        "A15": {"type": "string", "value": "only text"},
+        "B15": {"type": "string", "value": "abc"},
+        "C15": {"type": "number", "value": "1"},
+        "D15": {"type": "blank", "value": ""},
+        "E15": {"type": "string", "value": "Empty criterion"},
+        "F15": {"type": "number", "value": "999"},
+        "G15": {"type": "number", "value": "999"},
+        "A16": {"type": "string", "value": "only blank"},
+        "B16": {"type": "blank", "value": ""},
+        "C16": {"type": "number", "value": "1"},
+        "D16": {"type": "blank", "value": ""},
+        "E16": {"type": "string", "value": "Numeric inequality"},
+        "F16": {"type": "number", "value": "999"},
+        "G16": {"type": "number", "value": "999"},
+        "A17": {"type": "number", "value": "1"},
+        "B17": {"type": "number", "value": "11"},
+        "C17": {"type": "number", "value": "1"},
+        "D17": {"type": "blank", "value": ""},
+        "A18": {"type": "string", "value": "1"},
+        "B18": {"type": "number", "value": "15"},
+        "C18": {"type": "number", "value": "1"},
+        "D18": {"type": "blank", "value": ""},
+        "A19": {"type": "boolean", "value": "1"},
+        "B19": {"type": "number", "value": "8"},
+        "C19": {"type": "number", "value": "1"},
+        "D19": {"type": "blank", "value": ""}
+      }
+    },
+    "calculations": {
+      "sheet": "Extrema",
+      "calculations": {
+        "array": true,
+        "data": [{"sheet": "Extrema", "bounds": [1, 1, 19, 3]}, {"sheet": "Extrema", "bounds": [1, 9, 4, 12]}],
+        "cases": [
+          {
+            "cell": "F1", "type": "number", "value": "4",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "2", "changes": [
+              {"sheet": "Extrema", "cell": "B3", "type": "number", "value": "2"},
+              {"sheet": "Extrema", "cell": "B2", "type": "number", "value": "10"}
+            ]}]
+          },
+          {
+            "cell": "G1", "type": "number", "value": "7",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "10", "changes": [
+              {"sheet": "Extrema", "cell": "B3", "type": "number", "value": "2"},
+              {"sheet": "Extrema", "cell": "B2", "type": "number", "value": "10"}
+            ]}]
+          },
+          {
+            "cell": "F2", "type": "number", "value": "-8",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "-14", "changes": [
+              {"sheet": "Extrema", "cell": "B5", "type": "number", "value": "-14"},
+              {"sheet": "Extrema", "cell": "B7", "type": "number", "value": "-1"}
+            ]}]
+          },
+          {
+            "cell": "G2", "type": "number", "value": "-4",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "-1", "changes": [
+              {"sheet": "Extrema", "cell": "B5", "type": "number", "value": "-14"},
+              {"sheet": "Extrema", "cell": "B7", "type": "number", "value": "-1"}
+            ]}]
+          },
+          {
+            "cell": "F3", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "1", "changes": [
+              {"sheet": "Extrema", "cell": "B9", "type": "number", "value": "7"},
+              {"sheet": "Extrema", "cell": "B10", "type": "number", "value": "1"}
+            ]}]
+          },
+          {
+            "cell": "G3", "type": "number", "value": "4",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "7", "changes": [
+              {"sheet": "Extrema", "cell": "B9", "type": "number", "value": "7"},
+              {"sheet": "Extrema", "cell": "B10", "type": "number", "value": "1"}
+            ]}]
+          },
+          {
+            "cell": "F4", "type": "number", "value": "1",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]},
+              {"sheet": "Extrema", "bounds": [1, 3, 19, 3]}
+            ],
+            "probes": [{"type": "number", "value": "7", "changes": [
+              {"sheet": "Extrema", "cell": "B9", "type": "number", "value": "7"}
+            ]}]
+          },
+          {
+            "cell": "G4", "type": "number", "value": "1",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]},
+              {"sheet": "Extrema", "bounds": [1, 3, 19, 3]}
+            ],
+            "probes": [{"type": "number", "value": "7", "changes": [
+              {"sheet": "Extrema", "cell": "B9", "type": "number", "value": "7"}
+            ]}]
+          },
+          {
+            "cell": "F5", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "6", "changes": [
+              {"sheet": "Extrema", "cell": "B15", "type": "number", "value": "6"}
+            ]}]
+          },
+          {
+            "cell": "G5", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "6", "changes": [
+              {"sheet": "Extrema", "cell": "B15", "type": "number", "value": "6"}
+            ]}]
+          },
+          {
+            "cell": "F6", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "-5", "changes": [
+              {"sheet": "Extrema", "cell": "B16", "type": "number", "value": "-5"}
+            ]}]
+          },
+          {
+            "cell": "G6", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "-5", "changes": [
+              {"sheet": "Extrema", "cell": "B16", "type": "number", "value": "-5"}
+            ]}]
+          },
+          {
+            "cell": "F7", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "7", "changes": [
+              {"sheet": "Extrema", "cell": "A2", "type": "string", "value": "missing"}
+            ]}]
+          },
+          {
+            "cell": "G7", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "7", "changes": [
+              {"sheet": "Extrema", "cell": "A2", "type": "string", "value": "missing"}
+            ]}]
+          },
+          {
+            "cell": "F8", "type": "error", "value": "#N/A",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "5", "changes": [
+              {"sheet": "Extrema", "cell": "B12", "type": "number", "value": "6"}
+            ]}]
+          },
+          {
+            "cell": "G8", "type": "error", "value": "#N/A",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "6", "changes": [
+              {"sheet": "Extrema", "cell": "B12", "type": "number", "value": "6"}
+            ]}]
+          },
+          {
+            "cell": "F9", "type": "number", "value": "5",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]},
+              {"sheet": "Extrema", "bounds": [1, 3, 19, 3]}
+            ],
+            "probes": [{"type": "error", "value": "#N/A", "changes": [
+              {"sheet": "Extrema", "cell": "C12", "type": "number", "value": "2"}
+            ]}]
+          },
+          {
+            "cell": "G9", "type": "number", "value": "5",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]},
+              {"sheet": "Extrema", "bounds": [1, 3, 19, 3]}
+            ],
+            "probes": [{"type": "error", "value": "#N/A", "changes": [
+              {"sheet": "Extrema", "cell": "C12", "type": "number", "value": "2"}
+            ]}]
+          },
+          {
+            "cell": "F10", "type": "number", "value": "7",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]},
+              {"sheet": "Extrema", "bounds": [1, 3, 19, 3]}
+            ],
+            "probes": [{"type": "number", "value": "2", "changes": [
+              {"sheet": "Extrema", "cell": "B3", "type": "number", "value": "2"},
+              {"sheet": "Extrema", "cell": "B2", "type": "number", "value": "10"}
+            ]}]
+          },
+          {
+            "cell": "G10", "type": "number", "value": "7",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]},
+              {"sheet": "Extrema", "bounds": [1, 3, 19, 3]}
+            ],
+            "probes": [{"type": "number", "value": "10", "changes": [
+              {"sheet": "Extrema", "cell": "B3", "type": "number", "value": "2"},
+              {"sheet": "Extrema", "cell": "B2", "type": "number", "value": "10"}
+            ]}]
+          },
+          {
+            "cell": "F11", "type": "number", "value": "8",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "8", "changes": [
+              {"sheet": "Extrema", "cell": "A18", "type": "number", "value": "1"}
+            ]}]
+          },
+          {
+            "cell": "G11", "type": "number", "value": "11",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "15", "changes": [
+              {"sheet": "Extrema", "cell": "A18", "type": "number", "value": "1"}
+            ]}]
+          },
+          {
+            "cell": "F12", "type": "number", "value": "8",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "8", "changes": [
+              {"sheet": "Extrema", "cell": "A18", "type": "number", "value": "2"}
+            ]}]
+          },
+          {
+            "cell": "G12", "type": "number", "value": "15",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "11", "changes": [
+              {"sheet": "Extrema", "cell": "A18", "type": "number", "value": "2"}
+            ]}]
+          },
+          {
+            "cell": "F13", "type": "number", "value": "8",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "11", "changes": [
+              {"sheet": "Extrema", "cell": "A19", "type": "number", "value": "2"}
+            ]}]
+          },
+          {
+            "cell": "G13", "type": "number", "value": "11",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [1, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "11", "changes": [
+              {"sheet": "Extrema", "cell": "A19", "type": "number", "value": "2"}
+            ]}]
+          },
+          {
+            "cell": "F14", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 9, 3, 10]},
+              {"sheet": "Extrema", "bounds": [1, 11, 3, 12]}
+            ],
+            "probes": [{"type": "number", "value": "1", "changes": [
+              {"sheet": "Extrema", "cell": "I1", "type": "number", "value": "2"},
+              {"sheet": "Extrema", "cell": "K2", "type": "string", "value": "blue"},
+              {"sheet": "Extrema", "cell": "J2", "type": "number", "value": "1"}
+            ]}]
+          },
+          {
+            "cell": "G14", "type": "number", "value": "4",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [1, 9, 3, 10]},
+              {"sheet": "Extrema", "bounds": [1, 11, 3, 12]}
+            ],
+            "probes": [{"type": "number", "value": "2", "changes": [
+              {"sheet": "Extrema", "cell": "I1", "type": "number", "value": "2"},
+              {"sheet": "Extrema", "cell": "K2", "type": "string", "value": "blue"},
+              {"sheet": "Extrema", "cell": "J2", "type": "number", "value": "1"}
+            ]}]
+          },
+          {
+            "cell": "F15", "type": "number", "value": "12",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [4, 9, 4, 10]},
+              {"sheet": "Extrema", "bounds": [4, 11, 4, 12]}
+            ],
+            "probes": [{"type": "number", "value": "4", "changes": [
+              {"sheet": "Extrema", "cell": "K4", "type": "string", "value": "label"},
+              {"sheet": "Extrema", "cell": "J4", "type": "number", "value": "4"},
+              {"sheet": "Extrema", "cell": "L4", "type": "blank", "value": ""}
+            ]}]
+          },
+          {
+            "cell": "G15", "type": "number", "value": "12",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [4, 9, 4, 10]},
+              {"sheet": "Extrema", "bounds": [4, 11, 4, 12]}
+            ],
+            "probes": [{"type": "number", "value": "4", "changes": [
+              {"sheet": "Extrema", "cell": "K4", "type": "string", "value": "label"},
+              {"sheet": "Extrema", "cell": "J4", "type": "number", "value": "4"},
+              {"sheet": "Extrema", "cell": "L4", "type": "blank", "value": ""}
+            ]}]
+          },
+          {
+            "cell": "F16", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [17, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [17, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "15", "changes": [
+              {"sheet": "Extrema", "cell": "A18", "type": "string", "value": "different"}
+            ]}]
+          },
+          {
+            "cell": "G16", "type": "number", "value": "0",
+            "ranges": [
+              {"sheet": "Extrema", "bounds": [17, 1, 19, 1]},
+              {"sheet": "Extrema", "bounds": [17, 2, 19, 2]}
+            ],
+            "probes": [{"type": "number", "value": "15", "changes": [
+              {"sheet": "Extrema", "cell": "A18", "type": "string", "value": "different"}
+            ]}]
+          }
+        ]
+      }
+    }
+  }
+}

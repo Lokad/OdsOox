@@ -20,6 +20,7 @@ public sealed class CustomValidationTests
     [InlineData("SUMIFS([$Entry.$C$1:$Entry.$C$3];[$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
     [InlineData("AVERAGEIF([$Entry.$A$1:$Entry.$A$3];1;[$Entry.$C$1:$Entry.$C$3])>0")]
     [InlineData("AVERAGEIFS([$Entry.$C$1:$Entry.$C$3];[$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]
+    [InlineData("COM.MICROSOFT.MAXIFS([$Entry.$C$1:$Entry.$C$3];[$Entry.$A$1:$Entry.$A$3];1)>0")]
     public async Task ScalarPredicatesUseTheSharedCompilerWithoutChangingExistingValues(string expression)
     {
         using var input = Source("is-true-formula(" + expression + ")");

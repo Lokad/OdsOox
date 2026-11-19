@@ -247,7 +247,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
-| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP; restricted modes below |
+| Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
 `COM.MICROSOFT.IFS` and `COM.MICROSOFT.SWITCH` preserve ordered scalar branches as native
@@ -399,6 +399,9 @@ omitting that area uses the criteria range. `COUNTIFS`, `SUMIFS` and `AVERAGEIFS
 Conditional averages omit blank, text and logical average values, including empty/numeric strings;
 no selected numbers yields `#DIV/0!`. Selected errors propagate. Calc can count logical values instead.
 These averages require a `LET`-capable consumer; their matching mask is evaluated once.
+Calc's `COM.MICROSOFT.MINIFS` and `COM.MICROSOFT.MAXIFS` use the same multi-criteria
+ranges and literal predicates. They skip blank and text values, count logical values as
+1 or 0, propagate selected errors and return 0 when no numeric or logical value is selected.
 Inside defined names, including validation helpers, criteria ranges must fix their worksheet and axes.
 
 Text criteria and lookup keys share these case-insensitive, whole-cell policies:

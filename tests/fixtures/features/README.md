@@ -83,6 +83,7 @@ Names below use the suffix `.ods.xml`.
 | live-pie-charts | Live pies with point paint, series and slice offsets, and metadata |
 | live-doughnut-charts | Live rings with Calc circle series, slice paint and offsets, hole size and plot layout |
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |
+| criteria-extrema | Calc MINIFS/MAXIFS, typed selections and equal rectangular ranges. Checks saved values and recalculation after edits. |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | live-lookup-indexes | Editable exact lookup result indexes, boundary errors and independent saved caches |
 | extended-lookups | XMATCH and scalar XLOOKUP with live keys, omitted arguments, ordered search and independent cached results |

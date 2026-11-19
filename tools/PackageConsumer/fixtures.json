@@ -1445,6 +1445,16 @@
     ]
   },
   {
+    "name": "criteria-extrema",
+    "family": "ods",
+    "source": "tests/fixtures/features/criteria-extrema.ods.xml",
+    "expectations": "tests/fixtures/features/criteria-extrema-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "regular-polygons",
     "family": "ods",
     "source": "tests/fixtures/features/regular-polygons.ods.xml",

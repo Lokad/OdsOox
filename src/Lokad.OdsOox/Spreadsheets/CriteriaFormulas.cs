@@ -4,9 +4,18 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string MinIfs = "COM.MICROSOFT.MINIFS";
+    private const string MaxIfs = "COM.MICROSOFT.MAXIFS";
+
+    private static bool IsCriteriaFunction(string name)
+        => name is "COUNTIF" or "SUMIF" or "AVERAGEIF" || IsMultipleCriteria(name);
+
+    private static bool IsMultipleCriteria(string name)
+        => name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or MinIfs or MaxIfs;
+
     private string? CompileCriteria(MappedCall call)
     {
-        if (call.Name is "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") { return CompileMultipleCriteria(call); }
+        if (IsMultipleCriteria(call.Name)) { return CompileMultipleCriteria(call); }
         if (call.Arguments.Count is < 2 or > 3 || call.Name == "COUNTIF" && call.Arguments.Count != 2) { Invalid(); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         var source = StaticArea(call.Arguments[0]);
@@ -53,7 +62,9 @@ internal sealed partial class OpenFormula
     {
         var count = function is "COUNTIF" or "COUNTIFS";
         var average = function is "AVERAGEIF" or "AVERAGEIFS";
+        var extrema = function is MinIfs or MaxIfs;
         var depth = count ? nesting + 1 : average ? Math.Max(5, nesting + 1) : Math.Max(4, nesting + 2);
+        if (extrema && namedDefinition) { depth++; }
         if (functions + depth > 64) { Limit("A translated criteria formula exceeds the XLSX 64-function nesting bound."); }
         arrayFormula = true;
         if (count) { return "SUMPRODUCT(" + predicate + ")"; }
@@ -65,6 +76,16 @@ internal sealed partial class OpenFormula
             return "_xlfn.LET(" + mask + "," + predicate + ",SUMPRODUCT(IF(" + mask + ",IF(ISTEXT(" + values
                 + ")+ISLOGICAL(" + values + "),0," + values + "*1),0))/SUMPRODUCT(" + mask + "*ISNUMBER(" + values
                 + ")*NOT(ISLOGICAL(" + values + "))))";
+        }
+        if (extrema)
+        {
+            // A text sentinel keeps excluded entries and matched blanks out of the extremum.
+            // Multiplication converts selected logicals to numbers and keeps selected errors.
+            var reduction = function == MinIfs ? "MIN" : "MAX";
+            var expression = reduction + "(IF(" + predicate + ",IF(ISTEXT(" + values + ")+ISBLANK(" + values
+                + "),\"\"," + values + "*1),\"\"))";
+            // Defined names have no worksheet array metadata. SUMPRODUCT supplies array context.
+            return namedDefinition ? "SUMPRODUCT(" + expression + ")" : expression;
         }
         return "SUMPRODUCT(IF(" + predicate + ",IF(ISTEXT(" + values + "),0," + values + "*1),0))";
     }
