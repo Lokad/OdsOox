@@ -111,15 +111,26 @@ internal static class SpreadsheetCharts
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
                 };
-                Require(layoutMatches, "The chart plot layout differs.");
+                var firstAxis = kind == "scatter"
+                    ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
+                    : plot?.Element(c + "catAx");
+                Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
+                    "The chart plot layout differs.");
+                bool LabelVisibilityMatches(XElement? axis, string key)
+                    => !spec.TryGetProperty(key, out var labels) || axis is not null
+                        && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"
+                            : Value(axis, "tickLblPos") == "none");
                 bool BarLayoutMatches(bool horizontal)
                 {
                     var group = spec.TryGetProperty("grouping", out var grouping) ? grouping.GetString() : "clustered";
+                    var desiredOverlap = spec.TryGetProperty("overlap", out var overlap) ? overlap.GetInt32() : group == "clustered" ? 0 : 100;
+                    var desiredGap = spec.TryGetProperty("gapWidth", out var gap) ? gap.GetInt32() : 100;
                     var category = plot?.Element(c + "catAx");
                     var format = verticalAxis?.Element(c + "numFmt");
                     return nativePlot.Name == c + "barChart" && Value(nativePlot, "barDir") == (horizontal ? "bar" : "col")
                         && Value(nativePlot, "grouping") == group
-                        && (group == "clustered" ? Value(nativePlot, "overlap") is null or "0" : Value(nativePlot, "overlap") == "100")
+                        && ((int?)nativePlot.Element(c + "overlap")?.Attribute("val") ?? 0) == desiredOverlap
+                        && ((int?)nativePlot.Element(c + "gapWidth")?.Attribute("val") ?? 150) == desiredGap
                         && Value(category, "axPos") == (horizontal ? "l" : "b")
                         && Value(verticalAxis, "axPos") == (horizontal ? "b" : "l")
                         && Value(category?.Element(c + "scaling"), "orientation") is null or "minMax"

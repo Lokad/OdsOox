@@ -71,7 +71,7 @@ Names below use the suffix `.ods.xml`.
 | regional-formats | Regional Gregorian dates, literal currencies and fixed-denominator fractions across 42 locales, with separate locale and value checks |
 | tagged-formats | BCP 47 macroregions and explicit Serbian and Chinese scripts, with separate locale and value checks |
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
-| live-bar-plots | Clustered bars, stacked columns and percentage bars with live labels and values |
+| live-bar-plots | Clustered bars, stacked columns and percentage bars with live ranges, bar spacing and independent tick labels |
 | live-line-charts | Line charts with worksheet or implicit categories, unequal vector lengths, and separate layout and binding checks |
 | live-scatter-charts | Numeric XY scatter chart with shared and independent X ranges, unequal vector lengths, and separate layout and binding checks |
 | live-pie-charts | Worksheet-linked pies with independent cell, binding, layout and metadata checks |

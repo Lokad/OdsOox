@@ -12,9 +12,10 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates);
 internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
-internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping);
+internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
+internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    string? Title, string? LegendPosition, bool MajorGrid, bool HorizontalMajorGrid, int? HoleSize, BarPlot Bar) : SpreadsheetDrawingContent
+    string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, BarPlot Bar) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
 }
@@ -28,7 +29,12 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
-    private readonly record struct PlotStyle(int? HoleSize, BarPlot? Bar);
+    [Flags]
+    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4 }
+    private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, int? GapWidth, int? Overlap)
+    {
+        public StyleUse UsedBy { get; set; }
+    }
     private long bytes;
     public long RetainedBytes => bytes;
 
@@ -102,7 +108,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         xml.CheckAttributes((Office, "version"), (Office, "mimetype"));
         var hasBody = false;
         var hasAutomaticStyles = false;
-        Dictionary<string, PlotStyle>? plotStyles = null;
+        Dictionary<string, ChartStyle>? styles = null;
         IMemoryReservation? styleMemory = null;
         SpreadsheetChartContent? result = null;
         try { await ChildrenAsync(xml, ReadDocumentChildAsync).ConfigureAwait(false); }
@@ -117,7 +123,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 Once(ref hasAutomaticStyles);
                 if (hasBody) { context.Invalid("Chart automatic styles must precede the body."); }
                 styleMemory = context.Reserve(budget, 4096);
-                plotStyles = await ReadPlotStylesAsync(xml, styleMemory).ConfigureAwait(false);
+                styles = await ReadStylesAsync(xml, styleMemory).ConfigureAwait(false);
                 return;
             }
             if (!xml.Is(Office, "body"))
@@ -137,7 +143,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     if (!xml.Is(Chart, "chart"))
                     { await OmitAsync(xml, "This chart document element is unsupported.").ConfigureAwait(false); return; }
                     Once(ref hasChart);
-                    result = await ReadChartAsync(xml, sheet, plotStyles).ConfigureAwait(false);
+                    result = await ReadChartAsync(xml, sheet, styles).ConfigureAwait(false);
                 }).ConfigureAwait(false);
                 if (!hasChart) { context.Invalid("A chart body requires a chart."); }
             }).ConfigureAwait(false);
@@ -145,10 +151,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         }
     }
 
-    private async Task<Dictionary<string, PlotStyle>> ReadPlotStylesAsync(XmlPart xml, IMemoryReservation scratch)
+    private async Task<Dictionary<string, ChartStyle>> ReadStylesAsync(XmlPart xml, IMemoryReservation scratch)
     {
         xml.CheckAttributes();
-        var styles = new Dictionary<string, PlotStyle>(StringComparer.Ordinal);
+        var styles = new Dictionary<string, ChartStyle>(StringComparer.Ordinal);
         var reader = xml.Reader;
         var estimate = scratch.Bytes;
         await ChildrenAsync(xml, async () =>
@@ -160,27 +166,28 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             estimate = checked(estimate + 256 + name.Length * 8L);
             context.Grow(scratch, estimate);
             xml.CheckAttributes((Style, "name"), (Style, "family"));
-            var properties = false;
-            int? hole = null;
-            BarPlot? bar = null;
+            ChartStyle? definition = null;
             await ChildrenAsync(xml, async () =>
             {
                 if (!xml.Is(Style, "chart-properties"))
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
-                Once(ref properties);
-                if (reader.GetAttribute("hole-size", Chart) is { } value) { hole = ReadHoleSize(xml, value); }
+                if (definition is not null) { context.Invalid("A chart style has duplicate chart properties."); }
+                var hole = reader.GetAttribute("hole-size", Chart) is { } value ? ReadHoleSize(xml, value) : null;
                 var vertical = ReadBoolean("vertical");
                 var stacked = ReadBoolean("stacked");
                 var percentage = ReadBoolean("percentage");
+                BarPlot? bar = null;
                 if (vertical.HasValue || stacked.HasValue || percentage.HasValue)
                 {
                     var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
-                    bar = new(vertical == true, grouping);
+                    bar = new(vertical == true, grouping, null, null);
                 }
-                xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"));
+                definition = new(hole, bar, ReadBoolean("display-label"), ReadInteger("gap-width", 0, 500), ReadInteger("overlap", -100, 100));
+                xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
+                    (Chart, "display-label"), (Chart, "gap-width"), (Chart, "overlap"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, new(hole, bar))) { context.Invalid("An automatic chart style name is duplicated."); }
+            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null))) { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
 
@@ -190,6 +197,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result))
             { context.Invalid("The chart " + name + " property requires an XML Boolean."); }
             return result;
+        }
+
+        int? ReadInteger(string name, int minimum, int maximum)
+        {
+            if (reader.GetAttribute(name, Chart) is not { } value) { return null; }
+            var text = value.AsSpan().Trim();
+            var digits = !text.IsEmpty && text[0] is '+' or '-' ? text[1..] : text;
+            if (digits.IsEmpty || digits.IndexOfAnyExceptInRange('0', '9') >= 0)
+            { context.Invalid("The chart " + name + " property requires an integer."); }
+            if (int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
+                && number >= minimum && number <= maximum) { return number; }
+            xml.Unsupported("The chart " + name + " is outside the native range. The default is used.");
+            return null;
         }
     }
 
@@ -210,7 +230,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         return hole;
     }
 
-    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, PlotStyle>? plotStyles)
+    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, ChartStyle>? styles)
     {
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
@@ -232,10 +252,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
         var circular = pie || doughnut;
-        if (!doughnut && !bars && plotStyles is { Count: > 0 })
-        { xml.Unsupported("Automatic plot styles are qualified only for bar, column and doughnut charts."); }
-        if (doughnut && plotStyles?.Values.Any(style => style.Bar.HasValue) == true)
-        { xml.Unsupported("Bar and column plot properties are omitted from a doughnut chart."); }
+        bool? xLabels = null, yLabels = null;
+        int? gapWidth = null, overlap = null;
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
         var localTable = false;
         List<ChartSeries> series = [];
@@ -243,25 +261,17 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         ChartRange? sharedDomain = null;
         int? holeSize = null;
         BarPlot bar = default;
-        var styleBound = false;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
             {
                 Once(ref plot);
-                if ((doughnut || bars) && reader.GetAttribute("style-name", Chart) is { } styleName)
+                if (doughnut || bars)
                 {
-                    if (plotStyles is null || !plotStyles.TryGetValue(styleName, out var style))
-                    { xml.Unsupported("The plot has no qualified local automatic style. The plot defaults are used."); }
-                    else
+                    if (BindStyle(StyleUse.Plot, "plot") is { } style)
                     {
-                        styleBound = true;
                         if (doughnut) { holeSize = style.HoleSize; }
-                        else
-                        {
-                            if (style.HoleSize.HasValue) { xml.Unsupported("A doughnut hole size is omitted from a bar or column plot."); }
-                            bar = style.Bar.GetValueOrDefault();
-                        }
+                        else { bar = style.Bar.GetValueOrDefault(); }
                     }
                     xml.CheckAttributes((Chart, "style-name"));
                 }
@@ -297,8 +307,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
         }).ConfigureAwait(false);
 
-        if (bars && plotStyles is { } styles && styles.Count > (styleBound ? 1 : 0))
-        { context.Unsupported("Unbound bar or column plot styles are omitted."); }
+        CheckStyleUses();
 
         if (localTable && !worksheetLinked)
         {
@@ -327,7 +336,41 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        return new(kind, categories, series, title, legend, grid, horizontalGrid, holeSize, bar);
+        return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars), new(grid, yLabels ?? !bars),
+            holeSize, bar with { GapWidth = gapWidth, Overlap = overlap });
+
+        ChartStyle? BindStyle(StyleUse use, string role)
+        {
+            if (reader.GetAttribute("style-name", Chart) is not { } name) { return null; }
+            if (styles is null || !styles.TryGetValue(name, out var style))
+            {
+                xml.Unsupported("The " + role + " has no qualified local automatic style. Its defaults are used.");
+                return null;
+            }
+            style.UsedBy |= use;
+            return style;
+        }
+
+        void CheckStyleUses()
+        {
+            if (styles is null) { return; }
+            var unbound = false;
+            foreach (var style in styles.Values)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var use = style.UsedBy;
+                if (use == StyleUse.None) { unbound = true; continue; }
+                if (style.HoleSize.HasValue && (!doughnut || !use.HasFlag(StyleUse.Plot)))
+                { context.Unsupported("A doughnut hole size requires a doughnut plot style."); }
+                if (style.Bar.HasValue && (!bars || !use.HasFlag(StyleUse.Plot)))
+                { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
+                if (style.ShowLabels.HasValue && (use & (StyleUse.XAxis | StyleUse.YAxis)) == 0)
+                { context.Unsupported("Chart label visibility requires an axis style."); }
+                if ((style.GapWidth.HasValue || style.Overlap.HasValue) && (!bars || !use.HasFlag(StyleUse.YAxis)))
+                { context.Unsupported("Bar spacing requires a bar or column value-axis style."); }
+            }
+            if (unbound) { context.Unsupported("Unbound automatic chart styles are omitted."); }
+        }
 
         async Task PlotChildAsync()
         {
@@ -342,7 +385,18 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 var axisType = reader.GetAttribute("axis-type", Chart);
                 if (axisType is not (null or "auto" or "text") || axisType == "text" && (scatter || dimension == "y"))
                 { valid = false; await OmitAsync(xml, "A non-category or nonnumeric chart axis is unsupported.").ConfigureAwait(false); return; }
-                xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"));
+                if (circular) { xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type")); }
+                else
+                {
+                    var style = BindStyle(dimension == "x" ? StyleUse.XAxis : StyleUse.YAxis, "axis");
+                    if (dimension == "x") { xLabels = style?.ShowLabels; }
+                    else
+                    {
+                        yLabels = style?.ShowLabels;
+                        if (bars) { gapWidth = style?.GapWidth; overlap = style?.Overlap; }
+                    }
+                    xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"));
+                }
                 await ChildrenAsync(xml, async () =>
                 {
                     if (dimension == "x" && xml.Is(Chart, "categories"))

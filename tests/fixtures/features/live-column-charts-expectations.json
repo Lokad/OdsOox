@@ -84,6 +84,10 @@
           "altTitle": "Quarterly results chart",
           "legend": "r",
           "grid": true,
+          "xLabels": false,
+          "yLabels": false,
+          "gapWidth": 100,
+          "fill": "99CCFF",
           "anchor": "absoluteAnchor",
           "position": [
             1512000,

@@ -62,6 +62,7 @@ internal static class XlsxChartWriter
         await Start("plotArea").ConfigureAwait(false);
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
+        var bars = chart.Kind == SpreadsheetChartKind.Bar;
         var circular = chart.IsCircular;
         var horizontal = chart.Bar.Horizontal;
         var grouping = chart.Bar.Grouping;
@@ -106,7 +107,7 @@ internal static class XlsxChartWriter
             await Value("idx", index).ConfigureAwait(false);
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            if (scatter || horizontal || grouping != BarGrouping.Clustered)
+            if (scatter || bars)
             { await DefaultSeriesPaintAsync().ConfigureAwait(false); }
             if (line || scatter)
             {
@@ -139,15 +140,20 @@ internal static class XlsxChartWriter
         }
         else
         {
-            if (grouping != BarGrouping.Clustered) { await Value("overlap", "100").ConfigureAwait(false); }
+            if (bars)
+            {
+                await Value("gapWidth", Number(chart.Bar.GapWidth ?? 100)).ConfigureAwait(false);
+                var overlap = chart.Bar.Overlap ?? (grouping == BarGrouping.Clustered ? (int?)null : 100);
+                if (overlap.HasValue) { await Value("overlap", Number(overlap.Value)).ConfigureAwait(false); }
+            }
             await Value("axId", "1").ConfigureAwait(false);
             await Value("axId", "2").ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
         if (!circular)
         {
-            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", chart.HorizontalMajorGrid).ConfigureAwait(false);
-            await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.MajorGrid).ConfigureAwait(false);
+            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", chart.XAxis).ConfigureAwait(false);
+            await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.YAxis).ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
         if (chart.LegendPosition is { } legend)
@@ -190,7 +196,7 @@ internal static class XlsxChartWriter
             if (scatter) { await End().ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
-        async Task AxisAsync(string kind, string id, string cross, string position, bool grid)
+        async Task AxisAsync(string kind, string id, string cross, string position, ChartAxis axis)
         {
             await Start(kind).ConfigureAwait(false);
             await Value("axId", id).ConfigureAwait(false);
@@ -199,7 +205,7 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
-            if (grid) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (axis.MajorGrid) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
             if (kind == "valAx" && grouping == BarGrouping.PercentStacked)
             {
                 await Start("numFmt").ConfigureAwait(false);
@@ -207,7 +213,7 @@ internal static class XlsxChartWriter
                 await writer.WriteAttributeStringAsync(null, "sourceLinked", null, "0").ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
-            await Value("tickLblPos", "nextTo").ConfigureAwait(false);
+            await Value("tickLblPos", axis.ShowLabels ? "nextTo" : "none").ConfigureAwait(false);
             await Value("crossAx", cross).ConfigureAwait(false);
             await Value("crosses", "autoZero").ConfigureAwait(false);
             if (!scatter && kind == "valAx") { await Value("crossBetween", line ? "midCat" : "between").ConfigureAwait(false); }

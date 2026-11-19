@@ -539,9 +539,12 @@ mixing open/closed contours, empty paths and groups remain outside this path pro
 Inline and manifest-declared charts map to editable bars and columns, straight lines, XY scatter,
 2-D pies and doughnuts. Bars and columns require a category range and equally sized value ranges.
 A local automatic plot style sets horizontal or vertical bars and clustered, stacked or percentage
-grouping. Percentage grouping takes precedence over ordinary stacking and labels the value axis in
-percent. Horizontal and stacked plots use the unstyled source's light blue series fill.
-Three-dimensional plots and custom bar spacing require loss permission.
+grouping. Percentage grouping takes precedence over ordinary stacking and uses a percent scale.
+Bars use the unstyled source's light blue fill. The local value-axis style can set the category
+gap from 0% through 500% and overlap from −100% through 100%, relative to one bar width.
+The default gap is 100%. Three-dimensional plots and spacing outside the native range require
+loss permission. Cartesian axes accept independent tick-label visibility. Bars and columns hide
+tick labels by default.
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
 Lines and scatter plots accept unequal range lengths and use straight lines without markers.

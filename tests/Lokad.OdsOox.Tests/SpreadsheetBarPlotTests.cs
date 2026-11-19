@@ -21,6 +21,8 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("numFmt", "formatCode", "0.0")]
     [InlineData("axPos", "val", "r")]
     [InlineData("srgbClr", "val", "FF0000")]
+    [InlineData("gapWidth", "val", "100")]
+    [InlineData("tickLblPos", "val", "nextTo")]
     public Task ChangedBarPresentationFailsOnlyChartLayout(string element, string attribute, string value)
         => fixture.WithCopyAsync((path, expected) =>
         {
@@ -100,6 +102,114 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
             const string part = "content.xml";
             var content = SpreadsheetConversionTests.ReadXml(zip, part);
             change(content.Descendants(OdfChart + "plot-area").First(), content.Descendants(Style + "chart-properties").First());
+            SpreadsheetChartTests.Write(zip, part, content);
+        }, Source);
+
+    [Theory]
+    [InlineData("gap-width", "3.5", ConversionFailure.InvalidInput)]
+    [InlineData("overlap", "+", ConversionFailure.InvalidInput)]
+    [InlineData("display-label", "yes", ConversionFailure.InvalidInput)]
+    [InlineData("gap-width", "-1", ConversionFailure.UnsupportedContent)]
+    [InlineData("gap-width", "501", ConversionFailure.UnsupportedContent)]
+    [InlineData("overlap", "-101", ConversionFailure.UnsupportedContent)]
+    [InlineData("overlap", "99999999999999999999", ConversionFailure.UnsupportedContent)]
+    public async Task AxisStyleValidationPreservesTheOtherSetting(string name, string value, ConversionFailure expected)
+    {
+        using var input = await AlterAxisAsync((_, valueStyle) => valueStyle.SetAttributeValue(OdfChart + name, value));
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            using var output = new MemoryStream();
+            var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+            Task Convert() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, diagnostics, CancellationToken.None);
+            if (policy == UnsupportedContentHandling.Strict || expected == ConversionFailure.InvalidInput)
+            {
+                var exception = await Assert.ThrowsAsync<ConversionException>(Convert);
+                Assert.Equal(expected, exception.Failure);
+            }
+            else
+            {
+                await Convert();
+                output.Position = 0;
+                using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+                var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+                Assert.Equal(name == "gap-width" ? "100" : "240", (string?)chart.Descendants(C + "gapWidth").Single().Attribute("val"));
+                Assert.Equal(name == "overlap" ? null : "-30", (string?)chart.Descendants(C + "overlap").SingleOrDefault()?.Attribute("val"));
+            }
+            Assert.Equal(0, budget.Current);
+            Assert.Contains(name, Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        }
+    }
+
+    [Fact]
+    public async Task NativeIntegerBoundsRetainSignedOdfLexicalValues()
+    {
+        using var input = await AlterAxisAsync((_, valueStyle) =>
+        {
+            valueStyle.SetAttributeValue(OdfChart + "gap-width", " +00500 ");
+            valueStyle.SetAttributeValue(OdfChart + "overlap", "-0100");
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal("500", (string?)chart.Descendants(C + "gapWidth").Single().Attribute("val"));
+        Assert.Equal("-100", (string?)chart.Descendants(C + "overlap").Single().Attribute("val"));
+    }
+
+    [Theory]
+    [InlineData("live-line-charts.ods.xml", "LabeledLine/content.xml")]
+    [InlineData("live-scatter-charts.ods.xml", "Trial/content.xml")]
+    public async Task AxisLabelVisibilityAlsoAppliesToLineAndScatter(string fixtureSource, string part)
+    {
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var document = SpreadsheetConversionTests.ReadXml(zip, part);
+            var root = document.Root ?? throw new InvalidDataException();
+            root.AddFirst(new XElement(root.Name.Namespace + "automatic-styles", new XElement(Style + "style",
+                new XAttribute(Style + "name", "HiddenTicks"), new XAttribute(Style + "family", "chart"),
+                new XElement(Style + "chart-properties", new XAttribute(OdfChart + "display-label", "false")))));
+            var axis = document.Descendants(OdfChart + "axis").Single(node => (string?)node.Attribute(OdfChart + "dimension") == "y");
+            axis.SetAttributeValue(OdfChart + "style-name", "HiddenTicks");
+            SpreadsheetChartTests.Write(zip, part, document);
+        }, fixtureSource);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal(["nextTo", "none"], chart.Descendants(C + "tickLblPos").Select(node => (string?)node.Attribute("val")));
+    }
+
+    [Fact]
+    public async Task SpacingOnTheCategoryAxisCannotChangeTheBarLayout()
+    {
+        using var input = await AlterAxisAsync((sheet, _) =>
+        {
+            var axes = sheet.Descendants(OdfChart + "axis").Take(2).ToArray();
+            axes[0].SetAttributeValue(OdfChart + "style-name", "Value");
+            axes[1].Attribute(OdfChart + "style-name")?.Remove();
+            sheet.Descendants(Style + "style").Single(node => (string?)node.Attribute(Style + "name") == "Category").Remove();
+        });
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("value-axis", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        output.Position = 0;
+        using var native = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(native, "xl/charts/chart1.xml");
+        Assert.Equal("100", (string?)chart.Descendants(C + "gapWidth").Single().Attribute("val"));
+        Assert.Empty(chart.Descendants(C + "overlap"));
+    }
+
+    private static Task<MemoryStream> AlterAxisAsync(Action<XDocument, XElement> change)
+        => SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "content.xml";
+            var content = SpreadsheetConversionTests.ReadXml(zip, part);
+            var style = content.Descendants(Style + "style").Single(node => (string?)node.Attribute(Style + "name") == "Value");
+            change(content, style.Elements(Style + "chart-properties").Single());
             SpreadsheetChartTests.Write(zip, part, content);
         }, Source);
 }
