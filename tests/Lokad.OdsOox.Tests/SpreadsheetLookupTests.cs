@@ -135,6 +135,7 @@ public sealed class SpreadsheetLookupTests(SpreadsheetLookupFixture fixture) : I
     [Theory]
     [InlineData("IFERROR(MATCH(1;[.A1:.A2];0);0)")]
     [InlineData("SUM(VLOOKUP(1;[.A1:.B2];2;FALSE());1)")]
+    [InlineData("IFNA(VLOOKUP(1;[.A1:.B2];2;0);-1)")]
     [InlineData("HLOOKUP(\"a~b\";[.A1:.B2];2;0)")]
     [InlineData("MATCH((+1);([.A1:.A2]);(0))")]
     [InlineData("VLOOKUP(1;[.A1:.B2];+2;0e0)")]

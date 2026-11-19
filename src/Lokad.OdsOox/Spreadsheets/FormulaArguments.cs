@@ -297,6 +297,13 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != count || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
     }
 
+    private string? CompileIfNa(MappedCall call)
+    {
+        RequireArguments(call, 2);
+        if (!ScalarArguments(call)) { return null; }
+        return "_xlfn.IFNA(" + Argument(call.Arguments[0]) + "," + Argument(call.Arguments[1]) + ")";
+    }
+
     private bool ScalarArguments(MappedCall call)
     {
         foreach (var argument in call.Arguments)

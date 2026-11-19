@@ -557,10 +557,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var selected = Evaluate(call.Arguments[flag == 0 ? 2 : 1], row, column);
                 return selected.Blank ? FormulaScalar.Numeric(0) : selected;
             }
-            if (call.Name == "IFERROR" && call.Arguments.Length == 2)
+            if (call.Name is "IFERROR" or "_XLFN.IFNA" && call.Arguments.Length == 2)
             {
                 var result = Evaluate(call.Arguments[0], row, column);
-                return result.Error is null ? result : Evaluate(call.Arguments[1], row, column);
+                return result.Error is not null && (call.Name == "IFERROR" || result.Error == "#N/A")
+                    ? Evaluate(call.Arguments[1], row, column) : result;
             }
             if (call.Name == "_XLFN.REGEXTEST" && call.Arguments.Length == 3)
             {

@@ -1612,5 +1612,12 @@
     "source": "tests/fixtures/features/current-date-time.ods.xml",
     "expectations": "tests/fixtures/features/current-date-time-expectations.json",
     "intents": ["content", "bindings"]
+  },
+  {
+    "name": "error-fallback",
+    "family": "ods",
+    "source": "tests/fixtures/features/error-fallback.ods.xml",
+    "expectations": "tests/fixtures/features/error-fallback-expectations.json",
+    "intents": ["content", "calculations"]
   }
 ]

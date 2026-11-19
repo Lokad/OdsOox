@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Fallback">
+        <table:table-column table:number-columns-repeated="3"/>
+        <table:table-row>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell office:value-type="float" office:value="7"/>
+          <table:table-cell table:formula="of:=IFNA([.A1];[.B1])" office:value-type="float" office:value="901"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell office:value-type="float" office:value="8"/>
+          <table:table-cell table:formula="of:=IFNA(1/[.A2];[.B2])" office:value-type="float" office:value="902"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell table:formula="of:=IFNA([.A3];[.B3])" office:value-type="float" office:value="903"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="9"/>
+          <table:table-cell table:formula="of:=ISBLANK(IFNA([.A4];[.B4]))" office:value-type="boolean" office:boolean-value="false"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=ISBLANK(IFNA([.A5];[.B5]))" office:value-type="boolean" office:boolean-value="false"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=&quot;&quot;" office:value-type="string" office:string-value=""/>
+          <table:table-cell office:value-type="float" office:value="10"/>
+          <table:table-cell table:formula="of:=IFNA([.A6];[.B6])" office:value-type="string" office:string-value="old text"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="#N/A"/>
+          <table:table-cell office:value-type="float" office:value="11"/>
+          <table:table-cell table:formula="of:=IFNA([.A7];[.B7])" office:value-type="string" office:string-value="old text"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell office:value-type="float" office:value="12"/>
+          <table:table-cell table:formula="of:=IFNA([.A8];[.B8])" office:value-type="boolean" office:boolean-value="false"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell/>
+          <table:table-cell table:formula="of:=IFNA(NA();1/[.A9])" office:value-type="float" office:value="909"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>
