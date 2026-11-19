@@ -202,8 +202,9 @@ internal static class SpreadsheetCharts
                                 == (definition.TryGetProperty(property, out var parameter) ? parameter.GetDouble() : (double?)null);
 
                             bool FlagMatches(string child, string property)
-                                => (element.Element(c + child) is { } flag && (string?)flag.Attribute("val") is null or "1" or "true")
-                                    == (definition.TryGetProperty(property, out var enabled) && enabled.GetBoolean());
+                                => element.Element(c + child) is { } flag
+                                    && ((string?)flag.Attribute("val") is null or "1" or "true")
+                                        == (definition.TryGetProperty(property, out var enabled) && enabled.GetBoolean());
                         });
                     });
                 }

@@ -17,16 +17,19 @@ public sealed class SpreadsheetTrendlineTests(SpreadsheetScatterChartFixture fix
     [Theory]
     [InlineData(0, "intercept", "2")]
     [InlineData(0, "dispEq", "0")]
+    [InlineData(1, "dispEq", null)]
     [InlineData(1, "order", "3")]
     [InlineData(2, "period", "3")]
-    public Task TrendlineChangesAffectOnlyTheLiveChartLayout(int index, string child, string value)
+    public Task TrendlineChangesAffectOnlyTheLiveChartLayout(int index, string child, string? value)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
                 var document = SpreadsheetConversionTests.ReadXml(zip, Native);
                 var curve = document.Descendants(C + "trendline").ElementAt(index);
-                Assert.IsType<XElement>(curve.Element(C + child)).SetAttributeValue("val", value);
+                var property = Assert.IsType<XElement>(curve.Element(C + child));
+                if (value is null) { property.Remove(); }
+                else { property.SetAttributeValue("val", value); }
                 NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", Native,
                     "xl/charts/selected.xml", "chart", document);
             }
@@ -64,8 +67,8 @@ public sealed class SpreadsheetTrendlineTests(SpreadsheetScatterChartFixture fix
         using var target = await QualifyFallbackAsync(input, "custom chart trendline equation caption");
         using var zip = new ZipArchive(target, ZipArchiveMode.Read);
         var line = SpreadsheetConversionTests.ReadXml(zip, Native).Descendants(C + "trendline").First();
-        Assert.Empty(line.Elements(C + "dispEq"));
-        Assert.Empty(line.Elements(C + "dispRSqr"));
+        Assert.Equal("0", (string?)line.Element(C + "dispEq")?.Attribute("val"));
+        Assert.Equal("0", (string?)line.Element(C + "dispRSqr")?.Attribute("val"));
         Assert.NotNull(line.Element(C + "intercept"));
     }
 

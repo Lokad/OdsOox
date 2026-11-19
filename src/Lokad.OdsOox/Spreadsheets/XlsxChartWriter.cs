@@ -287,8 +287,9 @@ internal static class XlsxChartWriter
             if (trendline.Forward is { } forward) { await Value("forward", forward.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
             if (trendline.Backward is { } backward) { await Value("backward", backward.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
             if (trendline.Intercept is { } intercept) { await Value("intercept", intercept.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
-            if (trendline.ShowRSquared) { await Value("dispRSqr", "1").ConfigureAwait(false); }
-            if (trendline.ShowEquation) { await Value("dispEq", "1").ConfigureAwait(false); }
+            // Calc can default omitted switches to on when importing XLSX.
+            await Value("dispRSqr", trendline.ShowRSquared ? "1" : "0").ConfigureAwait(false);
+            await Value("dispEq", trendline.ShowEquation ? "1" : "0").ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
 
