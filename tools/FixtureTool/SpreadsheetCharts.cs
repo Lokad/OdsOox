@@ -113,6 +113,8 @@ internal static class SpreadsheetCharts
                     "The chart plot layout differs.");
                 Require(BoundsMatch(firstAxis, "xBounds") && BoundsMatch(verticalAxis, "yBounds"),
                     "The chart axis bounds differ.");
+                Require(LogarithmicScaleMatches(firstAxis, "xLogarithmic") && LogarithmicScaleMatches(verticalAxis, "yLogarithmic"),
+                    "The chart logarithmic scale differs.");
                 var manual = plot?.Element(c + "layout")?.Element(c + "manualLayout");
                 Require(spec.TryGetProperty("plotLayout", out var plotLayout) ? ManualLayoutMatches() : manual is null,
                     "The manual chart plot rectangle differs.");
@@ -139,6 +141,11 @@ internal static class SpreadsheetCharts
                         : min is null && max is null;
 
                     double? Bound(int index) => bounds[index].ValueKind == JsonValueKind.Null ? null : bounds[index].GetDouble();
+                }
+                bool LogarithmicScaleMatches(XElement? axis, string key)
+                {
+                    var logBase = (double?)axis?.Element(c + "scaling")?.Element(c + "logBase")?.Attribute("val");
+                    return spec.TryGetProperty(key, out var logarithmic) && logarithmic.GetBoolean() ? logBase == 10 : logBase is null;
                 }
                 bool ManualLayoutMatches()
                 {

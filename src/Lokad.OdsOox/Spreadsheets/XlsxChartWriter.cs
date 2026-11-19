@@ -223,9 +223,10 @@ internal static class XlsxChartWriter
             await Start(kind).ConfigureAwait(false);
             await Value("axId", id).ConfigureAwait(false);
             await Start("scaling").ConfigureAwait(false);
+            if (axis.Scale.Logarithmic) { await Value("logBase", "10").ConfigureAwait(false); }
             await Value("orientation", "minMax").ConfigureAwait(false);
-            if (axis.Bounds.Maximum is { } maximum) { await Value("max", XmlConvert.ToString(maximum)).ConfigureAwait(false); }
-            if (axis.Bounds.Minimum is { } minimum) { await Value("min", XmlConvert.ToString(minimum)).ConfigureAwait(false); }
+            if (axis.Scale.Maximum is { } maximum) { await Value("max", XmlConvert.ToString(maximum)).ConfigureAwait(false); }
+            if (axis.Scale.Minimum is { } minimum) { await Value("min", XmlConvert.ToString(minimum)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);

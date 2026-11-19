@@ -43,7 +43,7 @@
           "xLabels": true, "yLabels": false, "gapWidth": 240, "overlap": -30, "yBounds": [-7.5, 30.25],
           "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 360000], "size": [4320000, 2160000] },
         { "name": "Stacked columns", "kind": "column", "grouping": "stacked", "fill": "99CCFF", "grid": true, "legend": "r",
-          "xLabels": false, "yLabels": false, "gapWidth": 100, "yBounds": [null, 32.5],
+          "xLabels": false, "yLabels": false, "gapWidth": 100, "yBounds": [null, 32.5], "yLogarithmic": true,
           "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 2880000], "size": [4320000, 2160000] },
         { "name": "Percentage bars", "kind": "bar", "grouping": "percentStacked", "fill": "99CCFF", "grid": true, "legend": "r",
           "xLabels": false, "yLabels": true, "gapWidth": 0, "yBounds": [0.125, null],

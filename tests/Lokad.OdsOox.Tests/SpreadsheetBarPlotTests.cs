@@ -43,21 +43,29 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("min", "-8")]
     [InlineData("max", null)]
     public Task ChangingLiveAxisBoundsFailsOnlyLayout(string endpoint, string? replacement)
+        => ChangeLiveAxisLayoutAsync("xl/charts/chart1.xml", endpoint, replacement, "The chart axis bounds differ.");
+
+    [Theory]
+    [InlineData("2")]
+    [InlineData(null)]
+    public Task ChangingLiveLogarithmicScaleFailsOnlyLayout(string? replacement)
+        => ChangeLiveAxisLayoutAsync("xl/charts/chart2.xml", "logBase", replacement, "The chart logarithmic scale differs.");
+
+    private Task ChangeLiveAxisLayoutAsync(string part, string property, string? replacement, string expectedMessage)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
-                const string part = "xl/charts/chart1.xml";
                 var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                var bound = chart.Descendants(C + endpoint).Single();
-                if (replacement is null) { bound.Remove(); }
-                else { bound.SetAttributeValue("val", replacement); }
+                var value = chart.Descendants(C + property).Single();
+                if (replacement is null) { value.Remove(); }
+                else { value.SetAttributeValue("val", replacement); }
                 NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/scaled.xml", "chart", chart);
             }
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ContentExpectations.Check(path, expected, "content"));
             Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal("The chart axis bounds differ.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+            Assert.Equal(expectedMessage, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
         });
 
     [Theory]
@@ -65,12 +73,23 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("-7.5", "1e500", -7.5, null, "maximum")]
     [InlineData("30.25", "30.25", null, null, "below its maximum")]
     [InlineData("40", "30.25", null, null, "below its maximum")]
-    public async Task LossyBoundsFallbackKeepsUsableEndpoints(string min, string max, double? expectedMin, double? expectedMax, string message)
+    public Task LossyBoundsFallbackKeepsUsableEndpoints(string min, string max, double? expectedMin, double? expectedMax, string message)
+        => AssertLossyBoundsAsync(min, max, expectedMin, expectedMax, message, false);
+
+    [Theory]
+    [InlineData("-0.5", "200", null, 200d, "minimum must be positive")]
+    [InlineData("0.5", "0", 0.5, null, "maximum must be positive")]
+    [InlineData("100", "10", null, null, "below its maximum")]
+    public Task LossyBoundsFallbackKeepsTheLogarithmicScale(string min, string max, double? expectedMin, double? expectedMax, string message)
+        => AssertLossyBoundsAsync(min, max, expectedMin, expectedMax, message, true);
+
+    private static async Task AssertLossyBoundsAsync(string min, string max, double? expectedMin, double? expectedMax, string message, bool logarithmic)
     {
         using var input = await AlterAxisAsync((_, style) =>
         {
             style.SetAttributeValue(OdfChart + "minimum", min);
             style.SetAttributeValue(OdfChart + "maximum", max);
+            if (logarithmic) { style.SetAttributeValue(OdfChart + "logarithmic", "1"); }
         });
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
         input.Position = 0;
@@ -84,15 +103,21 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         Assert.Equal(expectedMin, (double?)chart.Descendants(C + "min").SingleOrDefault()?.Attribute("val"));
         Assert.Equal(expectedMax, (double?)chart.Descendants(C + "max").SingleOrDefault()?.Attribute("val"));
+        Assert.Equal(logarithmic ? "10" : null, (string?)chart.Descendants(C + "logBase").SingleOrDefault()?.Attribute("val"));
         Assert.Equal("240", (string?)chart.Descendants(C + "gapWidth").Single().Attribute("val"));
     }
 
     [Fact]
-    public async Task BoundsOnACategoryStyleRequireLossPermission()
+    public Task BoundsOnACategoryStyleRequireLossPermission() => AssertCategoryPropertyLossAsync("minimum", "-5");
+
+    [Fact]
+    public Task LogarithmicCategoryStyleRequiresLossPermission() => AssertCategoryPropertyLossAsync("logarithmic", "true");
+
+    private async Task AssertCategoryPropertyLossAsync(string name, string value)
     {
         using var input = await AlterAxisAsync((doc, _) => doc.Descendants(Style + "style")
             .Single(node => (string?)node.Attribute(Style + "name") == "Category")
-            .Element(Style + "chart-properties")?.SetAttributeValue(OdfChart + "minimum", "-5"));
+            .Element(Style + "chart-properties")?.SetAttributeValue(OdfChart + name, value));
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
         input.Position = 0;
         using var output = new MemoryStream();
@@ -102,6 +127,14 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         Assert.Contains("numeric axis", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
         Assert.Equal(fixture.CopyOutput(), output.ToArray());
         Assert.Equal(0, budget.Current);
+    }
+
+    [Fact]
+    public async Task ExplicitLinearScaleUsesTheDefaultNativeLayout()
+    {
+        using var input = await AlterAxisAsync((_, style) => style.SetAttributeValue(OdfChart + "logarithmic", "0"));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        Assert.Equal(fixture.CopyOutput(), output.ToArray());
     }
 
     [Theory]
@@ -176,6 +209,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("display-label", "yes", ConversionFailure.InvalidInput)]
     [InlineData("minimum", "-2,5", ConversionFailure.InvalidInput)]
     [InlineData("maximum", "Infinity", ConversionFailure.InvalidInput)]
+    [InlineData("logarithmic", "yes", ConversionFailure.InvalidInput)]
     [InlineData("gap-width", "-1", ConversionFailure.UnsupportedContent)]
     [InlineData("gap-width", "501", ConversionFailure.UnsupportedContent)]
     [InlineData("overlap", "-101", ConversionFailure.UnsupportedContent)]

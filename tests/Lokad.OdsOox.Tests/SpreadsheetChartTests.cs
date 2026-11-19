@@ -256,7 +256,12 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
     [Fact]
-    public async Task ScatterAxesKeepSeparateNumericBounds()
+    public Task ScatterAxesKeepSeparateNumericBounds() => AssertScatterAxisBoundsAsync(" -.5E+1 ", -5, false);
+
+    [Fact]
+    public Task ScatterUsesLogarithmicScalingForBothNumericAxes() => AssertScatterAxisBoundsAsync(".25", 0.25, true);
+
+    private static async Task AssertScatterAxisBoundsAsync(string lowerBound, double expectedLowerBound, bool logarithmic)
     {
         XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
         const string part = "Trial/content.xml";
@@ -266,10 +271,12 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
             var root = doc.Root ?? throw new InvalidDataException();
             var styles = new XElement(root.Name.Namespace + "automatic-styles");
             root.AddFirst(styles);
-            foreach (var (dimension, field, number) in new[] { ("x", "minimum", " -.5E+1 "), ("y", "maximum", " +8.25e0 ") })
+            foreach (var (dimension, field, number) in new[] { ("x", "minimum", lowerBound), ("y", "maximum", " +8.25e0 ") })
             {
+                var properties = new XElement(style + "chart-properties", new XAttribute(OdfChart + field, number));
+                if (logarithmic) { properties.SetAttributeValue(OdfChart + "logarithmic", "true"); }
                 styles.Add(new XElement(style + "style", new XAttribute(style + "name", dimension),
-                    new XAttribute(style + "family", "chart"), new XElement(style + "chart-properties", new XAttribute(OdfChart + field, number))));
+                    new XAttribute(style + "family", "chart"), properties));
                 doc.Descendants(OdfChart + "axis").Single(axis => (string?)axis.Attribute(OdfChart + "dimension") == dimension)
                     .SetAttributeValue(OdfChart + "style-name", dimension);
             }
@@ -281,11 +288,13 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
         var chart = SpreadsheetConversionTests.ReadXml(archive, "xl/charts/chart1.xml");
         var axes = chart.Descendants(C + "valAx").ToArray();
         Assert.Equal("b", (string?)axes[0].Element(C + "axPos")?.Attribute("val"));
-        Assert.Equal(-5, (double?)axes[0].Descendants(C + "min").Single().Attribute("val"));
+        Assert.Equal(expectedLowerBound, (double?)axes[0].Descendants(C + "min").Single().Attribute("val"));
         Assert.Empty(axes[0].Descendants(C + "max"));
         Assert.Equal("l", (string?)axes[1].Element(C + "axPos")?.Attribute("val"));
         Assert.Equal(8.25, (double?)axes[1].Descendants(C + "max").Single().Attribute("val"));
         Assert.Empty(axes[1].Descendants(C + "min"));
+        Assert.All(axes, axis => Assert.Equal(logarithmic ? "10" : null,
+            (string?)axis.Descendants(C + "logBase").SingleOrDefault()?.Attribute("val")));
     }
 
     [Theory]
