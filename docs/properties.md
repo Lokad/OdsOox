@@ -36,6 +36,13 @@ not certify every editor's timestamp or numeric-property domain.
 in-file version. The opposite values require loss permission. Authored metadata is preserved
 independently. Existing version archives require diagnosed omission.
 
+## Package thumbnails
+
+A manifest-declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the
+native package thumbnail part. A drawing that explicitly references the same source image
+also keeps its own image binding. The preview reflects the original save. The editor's
+`SaveThumbnail` policy still requires loss permission.
+
 ## RDF package inventory
 
 Optional `manifest.rdf`, declared as `application/rdf+xml`, supports `rdf:RDF`/`rdf:Description`

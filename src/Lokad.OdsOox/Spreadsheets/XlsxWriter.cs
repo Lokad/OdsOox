@@ -379,6 +379,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
     {
         context.Sheet = null;
         context.Cell = null;
+        await images.WriteReferencedThumbnailAsync(archive, "xl").ConfigureAwait(false);
         var authoredSheets = workbook.Names.Count;
         var validationSources = validations.PrepareSources(workbook);
         var sheets = workbook.Names;
@@ -539,6 +540,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "Target", null, "docProps/" + part.Name + ".xml").ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            await images.WriteThumbnailRelationshipAsync(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("[Content_Types].xml", async writer =>
@@ -580,6 +582,7 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await Override("/xl/comments" + Invariant(index) + ".xml", "comments").ConfigureAwait(false);
                 await Override("/xl/drawings/notes" + Invariant(index) + ".vml", "vml").ConfigureAwait(false);
             }
+            await images.WriteThumbnailContentTypeAsync(writer).ConfigureAwait(false);
             foreach (var image in images.Parts)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

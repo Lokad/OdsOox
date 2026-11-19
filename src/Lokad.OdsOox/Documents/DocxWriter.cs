@@ -56,6 +56,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
 
     public async Task FinishPartsAsync()
     {
+        await images.WriteReferencedThumbnailAsync(archive, "word").ConfigureAwait(false);
         boundaryHyphenation = styles.PrepareHyphenationBoundary(settings.RequiresLegacyLeading, settings.KeepsPageStartSpacing);
         foreach (var part in properties.Parts)
         { await WritePartAsync("docProps/" + part.Name + ".xml", writer => properties.WriteAsync(writer, part.Name)).ConfigureAwait(false); }
@@ -262,6 +263,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteAttributeStringAsync(null, "Target", null, "docProps/" + part.Name + ".xml").ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            await images.WriteThumbnailRelationshipAsync(writer).ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("[Content_Types].xml", async writer =>
@@ -288,6 +290,7 @@ internal sealed class DocxWriter(StreamingZipWriter archive, TextStyles styles, 
                 await writer.WriteAttributeStringAsync(null, "ContentType", null, "application/vnd.openxmlformats-officedocument.wordprocessingml." + type + "+xml").ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            await images.WriteThumbnailContentTypeAsync(writer).ConfigureAwait(false);
             foreach (var image in images.Parts)
             {
                 await writer.WriteStartElementAsync(null, "Override", ContentTypes).ConfigureAwait(false);

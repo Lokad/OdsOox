@@ -11,13 +11,17 @@ internal sealed record PackageImage(string Source, string Media, string Part, st
 
 internal sealed class PackageImages : IDisposable
 {
+    private const string ThumbnailPart = "docProps/thumbnail.png";
     private readonly OdfPackage package;
     private readonly IMemoryBudget budget;
     private readonly ConversionContext context;
     private readonly IMemoryReservation memory;
     private readonly Dictionary<string, PackageImage> images = new(StringComparer.Ordinal);
+    private readonly PackageImage? thumbnail;
+    private bool thumbnailReferencedAsImage;
     private uint drawingId;
-    public IEnumerable<PackageImage> Parts => images.Values;
+    public IEnumerable<PackageImage> Parts => thumbnail is null || thumbnailReferencedAsImage
+        ? images.Values : images.Values.Where(image => !ReferenceEquals(image, thumbnail));
 
     public PackageImages(OdfPackage package, IMemoryBudget budget, ConversionContext context)
     {
@@ -32,7 +36,9 @@ internal sealed class PackageImages : IDisposable
             context.Grow(memory, checked((retained + 65535) / 65536 * 65536));
             var ordinal = images.Count.ToString(CultureInfo.InvariantCulture);
             var extension = media switch { "image/png" => ".png", "image/jpeg" => ".jpg", _ => ".svg" };
-            images.Add(name, new(name, media, "media/image" + ordinal + extension, "i" + ordinal));
+            var image = new PackageImage(name, media, "media/image" + ordinal + extension, "i" + ordinal);
+            images.Add(name, image);
+            if (name == OdfPackage.ThumbnailPath) { thumbnail = image; }
         }
     }
 
@@ -42,6 +48,7 @@ internal sealed class PackageImages : IDisposable
         if (part is null) { return null; }
         if (!images.TryGetValue(part, out var image))
         { context.Unsupported("This image media type has no implemented native mapping; the image is omitted."); return null; }
+        if (ReferenceEquals(image, thumbnail)) { thumbnailReferencedAsImage = true; }
         return image;
     }
 
@@ -62,34 +69,70 @@ internal sealed class PackageImages : IDisposable
         var buffer = new byte[65536];
         foreach (var image in images.Values)
         {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            await using var source = await package.OpenPartAsync(image.Source).ConfigureAwait(false);
-            await using var destination = await archive.OpenPartAsync(directory + "/" + image.Part).ConfigureAwait(false);
-            if (image.IsSvg)
-            {
-                // Parse only the XML container. Neither rendering nor resource resolution
-                // belongs in the converter; the original encoded SVG bytes stay intact.
-                using var copy = new ImageCopyStream(source, destination);
-                await using var xml = new XmlPart(copy, budget, context);
-                var root = false;
-                while (await xml.ReadAsync().ConfigureAwait(false))
-                {
-                    if (xml.Reader.NodeType != XmlNodeType.Element || root) { continue; }
-                    if (!xml.Is("http://www.w3.org/2000/svg", "svg")) { context.Invalid("An SVG image requires an svg root in the SVG namespace."); }
-                    root = true;
-                }
-                if (!root) { context.Invalid("An SVG image has no document element."); }
-                continue;
-            }
-            var validator = new ImageContainer(image.Media, context);
-            int count;
-            while ((count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, context.CancellationToken).ConfigureAwait(false)) != 0)
-            {
-                validator.Append(buffer.AsSpan(0, count));
-                await destination.WriteAsync(buffer.AsMemory(0, count), context.CancellationToken).ConfigureAwait(false);
-            }
-            image.Metrics = validator.Finish();
+            var part = ReferenceEquals(image, thumbnail) ? ThumbnailPart : directory + "/" + image.Part;
+            await WritePartAsync(archive, part, image, buffer).ConfigureAwait(false);
         }
+    }
+
+    // An explicit drawing reference needs a distinct image part. The two relationship
+    // types must remain usable by consumers that assign one part type to each URI.
+    public async Task WriteReferencedThumbnailAsync(StreamingZipWriter archive, string directory)
+    {
+        if (!thumbnailReferencedAsImage || thumbnail is null) { return; }
+        using var scratch = context.Reserve(budget, 320 * 1024);
+        await WritePartAsync(archive, directory + "/" + thumbnail.Part, thumbnail, new byte[65536]).ConfigureAwait(false);
+    }
+
+    private async Task WritePartAsync(StreamingZipWriter archive, string part, PackageImage image, byte[] buffer)
+    {
+        context.CancellationToken.ThrowIfCancellationRequested();
+        await using var source = await package.OpenPartAsync(image.Source).ConfigureAwait(false);
+        await using var destination = await archive.OpenPartAsync(part).ConfigureAwait(false);
+        if (image.IsSvg)
+        {
+            // Parse only the XML container. Neither rendering nor resource resolution
+            // belongs in the converter; the original encoded SVG bytes stay intact.
+            using var copy = new ImageCopyStream(source, destination);
+            await using var xml = new XmlPart(copy, budget, context);
+            var root = false;
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                if (xml.Reader.NodeType != XmlNodeType.Element || root) { continue; }
+                if (!xml.Is("http://www.w3.org/2000/svg", "svg")) { context.Invalid("An SVG image requires an svg root in the SVG namespace."); }
+                root = true;
+            }
+            if (!root) { context.Invalid("An SVG image has no document element."); }
+            return;
+        }
+        var validator = new ImageContainer(image.Media, context);
+        int count;
+        while ((count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, context.CancellationToken).ConfigureAwait(false)) != 0)
+        {
+            validator.Append(buffer.AsSpan(0, count));
+            await destination.WriteAsync(buffer.AsMemory(0, count), context.CancellationToken).ConfigureAwait(false);
+        }
+        image.Metrics = validator.Finish();
+    }
+
+    public async Task WriteThumbnailRelationshipAsync(XmlWriter writer)
+    {
+        if (thumbnail is null) { return; }
+        const string relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+        await writer.WriteStartElementAsync(null, "Relationship", relationships).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Id", null, "rIdThumbnail").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Type", null, relationships + "/metadata/thumbnail").ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Target", null, ThumbnailPart).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+    }
+
+    public async Task WriteThumbnailContentTypeAsync(XmlWriter writer)
+    {
+        if (thumbnail is null) { return; }
+        const string types = "http://schemas.openxmlformats.org/package/2006/content-types";
+        await writer.WriteStartElementAsync(null, "Override", types).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "PartName", null, "/" + ThumbnailPart).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "ContentType", null, thumbnail.Media).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
     public void Dispose() => memory.Dispose();

@@ -10,6 +10,7 @@ internal sealed class OdfPackage
     public const string SpreadsheetMime = "application/vnd.oasis.opendocument.spreadsheet";
     public const string TextMime = "application/vnd.oasis.opendocument.text";
     public const string ChartMime = "application/vnd.oasis.opendocument.chart";
+    public const string ThumbnailPath = "Thumbnails/thumbnail.png";
     public const string Office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
     public const string Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     public const string Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
@@ -254,6 +255,7 @@ internal sealed class OdfPackage
                 if (name == "meta.xml" && media != "text/xml") { context.Invalid("The metadata part must be declared as XML."); }
                 if (name == "manifest.rdf" && media != "application/rdf+xml") { context.Invalid("The RDF metadata manifest must be declared as application/rdf+xml."); }
                 if (name == "settings.xml" && media != "text/xml") { context.Invalid("The settings part must be declared as XML."); }
+                if (name == ThumbnailPath && media != "image/png") { context.Invalid("The package thumbnail must be declared as image/png."); }
             }
             else if (xml.Is(Manifest, "encryption-data"))
             {

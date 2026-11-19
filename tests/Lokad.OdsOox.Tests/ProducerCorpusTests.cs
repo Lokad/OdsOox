@@ -137,6 +137,10 @@ public sealed class ProducerCorpusTests
                 Assert.NotNull(result.OutputSha256);
                 Assert.Empty(result.TargetValidationErrors ?? throw new InvalidDataException());
                 Assert.Empty(result.ContentDifferences ?? throw new InvalidDataException());
+                var thumbnail = entry.GetProperty("parts").EnumerateArray()
+                    .Single(part => part.GetProperty("name").GetString() == "Thumbnails/thumbnail.png");
+                PackageThumbnailTests.AssertThumbnail(target, thumbnail.GetProperty("sha256").GetString()?.ToUpperInvariant()
+                    ?? throw new InvalidDataException("The corpus thumbnail has no digest."));
                 Assert.NotEmpty(result.Diagnostics);
                 Assert.All(result.Diagnostics, diagnostic => Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity));
                 if (entry.GetProperty("family").GetString() == "writer")
@@ -175,6 +179,7 @@ public sealed class ProducerCorpusTests
                 Assert.Null(result.Failure);
                 Assert.Empty(result.TargetValidationErrors ?? throw new InvalidDataException());
                 Assert.NotNull(result.OutputSha256);
+                PackageThumbnailTests.AssertThumbnail(target, null);
                 Assert.Equal(intent == "typed", result.Qualified);
                 var differences = result.ContentDifferences ?? throw new InvalidDataException();
                 if (intent == "typed") { Assert.Empty(differences); }
