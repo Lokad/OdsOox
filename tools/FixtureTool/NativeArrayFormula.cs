@@ -199,7 +199,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
-                or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
+                or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
@@ -807,10 +807,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
-            if (call.Name == "N")
+            if (call.Name is "N" or "T")
             {
-                var first = Evaluate(call.Arguments[0], 0, 0);
-                return first.Error is not null ? first : FormulaScalar.Numeric(first.Number ?? (first.Logical == true ? 1 : 0));
+                var operand = Evaluate(call.Arguments[0], 0, 0);
+                if (operand.Error is not null) { return operand; }
+                return call.Name == "N" ? FormulaScalar.Numeric(operand.Number ?? (operand.Logical == true ? 1 : 0))
+                    : FormulaScalar.String(operand.Text ?? "");
             }
             var argument = Evaluate(call.Arguments[0], row, column);
             if (call.Name == "_XLFN.UNICODE")

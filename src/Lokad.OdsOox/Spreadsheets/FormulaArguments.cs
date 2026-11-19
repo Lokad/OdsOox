@@ -319,18 +319,11 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != count || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
     }
 
-    private string? CompileNativeScalar(MappedCall call, int arity)
+    private string? CompileNativeScalar(MappedCall call, int arity, string nativeName)
     {
         RequireArguments(call, arity);
         if (!ScalarArguments(call)) { return null; }
-        return FutureCall(call.Name, call.Arguments.Select(Argument));
-    }
-
-    private string? CompileErrorType(MappedCall call)
-    {
-        RequireArguments(call, 1);
-        var argument = call.Arguments[0];
-        return ScalarArgument(call, argument) ? "ERROR.TYPE(" + Argument(argument) + ")" : null;
+        return NativeCall(nativeName, call.Arguments.Select(Argument));
     }
 
     private string CompileReferencePredicate(MappedCall call)
@@ -378,7 +371,9 @@ internal sealed partial class OpenFormula
         return FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
     }
 
-    private static string FutureCall(string name, IEnumerable<string> arguments) => "_xlfn." + name + "(" + string.Join(',', arguments) + ")";
+    private static string FutureCall(string name, IEnumerable<string> arguments) => NativeCall("_xlfn." + name, arguments);
+
+    private static string NativeCall(string name, IEnumerable<string> arguments) => name + "(" + string.Join(',', arguments) + ")";
 
     private bool ScalarArguments(MappedCall call)
     {

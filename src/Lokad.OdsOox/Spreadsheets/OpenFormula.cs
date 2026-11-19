@@ -88,9 +88,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileCalendarIf(call),
-                        "IFNA" => CompileNativeScalar(call, 2),
-                        "UNICODE" => CompileNativeScalar(call, 1),
-                        "ERROR.TYPE" => CompileErrorType(call),
+                        "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
+                        "UNICODE" => CompileNativeScalar(call, 1, "_xlfn.UNICODE"),
+                        "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
                         XMatch or XLookup => CompileExtendedLookup(call),
@@ -139,8 +139,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var consumer = c is '~' or ':' or '!' ? InnermostMappedCall() : null;
                 if (consumer is { Name: TextJoin })
                 { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
-                if (consumer is { Name: "UNICODE" })
-                { return Unsupported("UNICODE requires a scalar argument. Explicit reference operators have no qualified mapping."); }
+                if (consumer is { Name: "UNICODE" or "N" or "T" })
+                { return Unsupported(consumer.Name + " requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "ISFORMULA" })
                 { return Unsupported("ISFORMULA requires a single-cell reference. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "SEARCH" } || c is '~' or ':' or '!' && InSearchArgument() && !ReducesArea())
@@ -282,7 +282,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "ISFORMULA" or "ISREF" or TextJoin or Ifs or Switch or XMatch or XLookup;
+                var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
+                    or TextJoin or Ifs or Switch or XMatch or XLookup;
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -356,6 +357,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         {
             if (consumer is { Name: "ISFORMULA" })
             { return UnsupportedReference("ISFORMULA requires a single-cell reference. Explicit area arguments have no qualified mapping."); }
+            if (consumer is { Name: "N" or "T" })
+            { return UnsupportedReference(consumer.Name + " arguments require scalar values; explicit area arguments have no qualified mapping."); }
             if (InScalarBranchArgument() && !ReducesArea())
             { return UnsupportedReference("IFS and SWITCH require scalar arguments. Explicit areas have no qualified mapping."); }
             if (InScalarStatisticArgument() && !ReducesArea())

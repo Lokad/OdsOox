@@ -49,6 +49,7 @@ Names below use the suffix `.ods.xml`.
 | unicode | First code points of live scalar text, normalization-sensitive input and saved caches |
 | reference-predicates | Live reference identity and formula-presence checks, including equal-value edits |
 | error-type | Standard error classes, live operand edits and separately checked saved values |
+| value-projection | Live N and T scalar results with type-changing edits and independent saved values |
 | conditional-branches | Live IFS and SWITCH selection, defaults, error results and cross-sheet edits |
 | rolling-date-validation | Native date rules with live clock bounds and fixed day offsets |
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |

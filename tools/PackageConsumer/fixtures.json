@@ -1740,6 +1740,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "value-projection",
+    "family": "ods",
+    "source": "tests/fixtures/features/value-projection.ods.xml",
+    "expectations": "tests/fixtures/features/value-projection-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "unicode",
     "family": "ods",
     "source": "tests/fixtures/features/unicode.ods.xml",
