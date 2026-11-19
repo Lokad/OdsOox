@@ -33,8 +33,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private const string Xlink = "http://www.w3.org/1999/xlink";
     [Flags]
     private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4 }
+    private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, int? GapWidth, int? Overlap,
-        bool? IncludeHiddenCells, ChartBlankMode? BlankMode)
+        bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout)
     {
         public StyleUse UsedBy { get; set; }
     }
@@ -186,13 +187,14 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     bar = new(vertical == true, grouping, null, null);
                 }
                 definition = new(hole, bar, ReadBoolean("display-label"), ReadInteger("gap-width", 0, 500),
-                    ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode());
+                    ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode(),
+                    new(ReadBoolean("auto-position"), ReadBoolean("auto-size")));
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "gap-width"), (Chart, "overlap"),
-                    (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"));
+                    (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null)))
+            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, default)))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
@@ -282,6 +284,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         BarPlot bar = default;
         var includeHiddenCells = true;
         var blankMode = scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
+        PlotLayout layout = default;
+        var coordinateRegion = false;
+        var hasPlotPosition = false;
+        var hasPlotSize = false;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
@@ -292,14 +298,20 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     if (doughnut) { holeSize = style.HoleSize; }
                     if (bars) { bar = style.Bar.GetValueOrDefault(); }
                     includeHiddenCells = style.IncludeHiddenCells ?? true;
+                    layout = style.Layout;
                     if (style.BlankMode is { } mode)
                     {
                         if (connected || mode == ChartBlankMode.Gap) { blankMode = mode; }
                         else { xml.Unsupported("This plot has no qualified mapping for the chart treat-empty-cells policy. Blank cells use gaps."); }
                     }
                 }
-                xml.CheckAttributes((Chart, "style-name"));
+                xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
+                ReadPlotGeometry();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
+                if (layout.AutomaticPosition == false || layout.AutomaticPosition is null && hasPlotPosition)
+                { xml.Unsupported("Manual chart plot positioning has no qualified mapping. Automatic placement is used."); }
+                if (layout.AutomaticSize == false || layout.AutomaticSize is null && hasPlotSize)
+                { xml.Unsupported("Manual chart plot sizing has no qualified mapping. Automatic sizing is used."); }
             }
             else if (xml.Is(Chart, "title"))
             {
@@ -393,12 +405,28 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Bar spacing requires a bar or column value-axis style."); }
                 if ((style.IncludeHiddenCells.HasValue || style.BlankMode.HasValue) && !use.HasFlag(StyleUse.Plot))
                 { context.Unsupported("Chart hidden-cell and blank-cell policies require a plot style."); }
+                if ((style.Layout.AutomaticPosition.HasValue || style.Layout.AutomaticSize.HasValue) && !use.HasFlag(StyleUse.Plot))
+                { context.Unsupported("Chart automatic plot position and size require a plot style."); }
             }
             if (unbound) { context.Unsupported("Unbound automatic chart styles are omitted."); }
         }
 
+        void ReadPlotGeometry()
+        {
+            hasPlotPosition |= reader.GetAttribute("x", Svg) is not null || reader.GetAttribute("y", Svg) is not null;
+            hasPlotSize |= reader.GetAttribute("width", Svg) is not null || reader.GetAttribute("height", Svg) is not null;
+        }
+
         async Task PlotChildAsync()
         {
+            if (xml.Is(Chart, "coordinate-region"))
+            {
+                Once(ref coordinateRegion);
+                xml.CheckAttributes((Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
+                ReadPlotGeometry();
+                await xml.ConsumeEmptyAsync().ConfigureAwait(false);
+                return;
+            }
             if (xml.Is(Chart, "axis"))
             {
                 var dimension = reader.GetAttribute("dimension", Chart);

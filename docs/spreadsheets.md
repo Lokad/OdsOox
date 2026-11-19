@@ -554,6 +554,8 @@ Charts include hidden cells by default and honor a plot style that excludes them
 Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
 Plain titles, four legend positions, major value gridlines and drawing anchors survive.
+Automatic plot position and size use the native layout, including when ODF stores advisory
+plot and coordinate-region rectangles. Manual plot position and size require loss permission.
 Scatter plots support major gridlines on both axes. Pies have one value range. Doughnuts have one
 value range per ring, including Calc's `chart:circle` series inside `chart:ring` charts.
 An automatic plot style can set a whole-percentage hole from 10% through 90%. Without a size,
