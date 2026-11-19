@@ -28,13 +28,13 @@ internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fi
 }
 internal readonly record struct ChartMarker(string? Symbol, int Size, string? Color);
 internal sealed record ChartTitle(string? Text, ChartRange? Source);
-internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
-internal enum BarGrouping { Clustered, Stacked, PercentStacked }
+internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut, Area }
+internal enum ChartGrouping { Standard, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal enum ChartCrossingKind { Automatic, Minimum, Maximum, Value }
 internal enum ChartLabelPosition { NearAxis, OutsideStart, OutsideEnd, OtherSide, Hidden }
 internal enum ChartTickMark { None, Inside, Outside, Cross }
-internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
+internal readonly record struct BarPlot(bool Horizontal, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
 internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double Value);
 internal readonly record struct ChartLabelText(int? Rotation, bool? Stacked);
@@ -80,7 +80,7 @@ internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reverse
 }
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    ChartTitle? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
+    ChartTitle? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, ChartGrouping Grouping, BarPlot Bar,
     bool IncludeHiddenCells, ChartBlankMode BlankMode, long RetainedBytes) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
@@ -126,10 +126,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public MarkerStyle Inherit(MarkerStyle parent) =>
             new(Kind ?? parent.Kind, Name ?? parent.Name, Width ?? parent.Width, Height ?? parent.Height);
     }
-    private sealed record ChartStyle(int? HoleSize, double? AngleOffset, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
+    private sealed record ChartStyle(int? HoleSize, double? AngleOffset, ChartGrouping? Grouping, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
     {
         public StyleUse UsedBy { get; set; }
+        public bool? Vertical { get; init; }
         public ChartAxisCrossing Crossing { get; init; }
         public ChartLabelPosition? LabelPosition { get; init; }
         public ChartLabelText LabelText { get; init; }
@@ -334,17 +335,14 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     estimate = checked(estimate + extraCharacters * 2L);
                     context.Grow(scratch, estimate);
                 }
-                BarPlot? bar = null;
-                if (vertical.HasValue || stacked.HasValue || percentage.HasValue)
-                {
-                    var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
-                    bar = new(vertical == true, grouping, null, null);
-                }
-                definition = new(hole, offset, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"),
+                ChartGrouping? grouping = percentage == true ? ChartGrouping.PercentStacked : stacked == true ? ChartGrouping.Stacked
+                    : stacked.HasValue || percentage.HasValue ? ChartGrouping.Standard : null;
+                definition = new(hole, offset, grouping, ReadBoolean("display-label"), ReadBoolean("reverse-direction"),
                     ReadInteger("gap-width", 0, 500, nonnegative: false), ReadInteger("overlap", -100, 100, nonnegative: false),
                     ReadBoolean("include-hidden-cells"), ReadBlankMode(),
                     new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale())
                 {
+                    Vertical = vertical,
                     Crossing = ReadCrossing(),
                     LabelPosition = ReadLabelPosition(),
                     LabelText = ReadLabelText(),
@@ -706,7 +704,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
-        { await OmitAsync(xml, "Only worksheet-linked bar, column, line, scatter, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        { await OmitAsync(xml, "Only worksheet-linked bar, column, area, line, scatter, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
         Admit(1024);
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         var chartWidth = reader.GetAttribute("width", Svg);
@@ -726,6 +724,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var pie = kind == SpreadsheetChartKind.Pie;
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
+        var area = kind == SpreadsheetChartKind.Area;
+        var supportsGrouping = bars || area;
         var circular = pie || doughnut;
         var xLabels = bars ? ChartLabelPosition.Hidden : ChartLabelPosition.NearAxis;
         var yLabels = xLabels;
@@ -742,9 +742,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         ChartRange? sharedDomain = null;
         int? holeSize = null;
         var firstSliceAngle = 0;
-        BarPlot bar = default;
+        var grouping = ChartGrouping.Standard;
+        var horizontalBars = false;
         var includeHiddenCells = true;
-        var blankMode = scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
+        var blankMode = area ? ChartBlankMode.Zero : scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
         PlotLayout layout = default;
         ChartDataLabel plotLabel = default;
         MarkerStyle plotMarker = default;
@@ -769,7 +770,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         if (clockwise < 0) { clockwise += 360; }
                         firstSliceAngle = (int)Math.Round(clockwise, MidpointRounding.AwayFromZero) % 360;
                     }
-                    if (bars) { bar = style.Bar.GetValueOrDefault(); }
+                    if (supportsGrouping) { grouping = style.Grouping.GetValueOrDefault(); }
+                    if (bars) { horizontalBars = style.Vertical == true; }
                     plotLabel = BindDataLabel(style);
                     plotMarker = style.Marker;
                     if (scatter) { hideScatterLines = style.Lines == false; }
@@ -778,7 +780,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     layout = style.Layout;
                     if (style.BlankMode is { } mode)
                     {
-                        if (connected || mode == ChartBlankMode.Gap) { blankMode = mode; }
+                        if (area && mode == ChartBlankMode.Span)
+                        { xml.Unsupported("An area chart cannot span empty cells. Blank cells use zero."); }
+                        else if (connected || area || mode == ChartBlankMode.Gap) { blankMode = mode; }
                         else { xml.Unsupported("This plot has no qualified mapping for the chart treat-empty-cells policy. Blank cells use gaps."); }
                     }
                 }
@@ -838,13 +842,13 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
         var xFormat = scatter ? AxisFormat(xAxisStyle, null) : null;
-        var yFormat = circular ? null : AxisFormat(yAxisStyle, bar.Grouping == BarGrouping.PercentStacked ? "0%" : null);
+        var yFormat = circular ? null : AxisFormat(yAxisStyle, grouping == ChartGrouping.PercentStacked ? "0%" : null);
         return new(kind, categories, series, title, legend,
             new(xGrid, xReversed, xLabels, xScale, xCrossing)
             { NumberFormat = xFormat, Title = xTitle, LabelText = xAxisStyle?.LabelText ?? default, Ticks = AxisTicks(xAxisStyle, scatter) },
             new(yGrid, yReversed, yLabels, yScale, yCrossing)
             { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default, Ticks = AxisTicks(yAxisStyle, true) }, holeSize, firstSliceAngle,
-            bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode, retainedBytes)
+            grouping, new(horizontalBars, gapWidth, overlap), includeHiddenCells, blankMode, retainedBytes)
         { ManualLayout = manualLayout, Smooth = smooth };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -894,7 +898,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 SpreadsheetChartKind.Pie => position is "bestFit" or "inEnd" or "outEnd" or "ctr",
                 SpreadsheetChartKind.Doughnut => position is "ctr",
                 SpreadsheetChartKind.Bar => position is "inBase" or "inEnd" or "ctr"
-                    || position is "outEnd" && bar.Grouping == BarGrouping.Clustered,
+                    || position is "outEnd" && grouping == ChartGrouping.Standard,
                 _ => position is "l" or "r" or "b" or "t" or "ctr"
             };
             if (!supported) { xml.Unsupported("This chart data-label position has no qualified native mapping."); }
@@ -1138,8 +1142,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("A chart angle-offset requires a circular plot style."); }
                 if (style.SliceOffset.HasValue && (!circular || (use & (StyleUse.Series | StyleUse.Point)) == 0))
                 { context.Unsupported("A chart pie-offset requires a pie or doughnut series or data-point style."); }
-                if (style.Bar.HasValue && (!bars || !use.HasFlag(StyleUse.Plot)))
-                { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
+                if ((style.Grouping.HasValue || style.Vertical.HasValue) && (!supportsGrouping || !use.HasFlag(StyleUse.Plot)))
+                { context.Unsupported(area ? "Area chart grouping and orientation require a plot style."
+                    : "Bar and column grouping and orientation require a bar or column plot style."); }
+                else if (area && style.Vertical == true)
+                { context.Unsupported("A rotated area chart uses horizontal categories in XLSX."); }
                 if (style.ShowLabels.HasValue && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported(circular ? "Circular chart axis label visibility is omitted." : "Chart label visibility requires an axis style."); }
                 if (style.LabelPosition.HasValue && (circular || (use & StyleUse.Axes) == 0))
@@ -1167,9 +1174,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
-                var filledShapes = circular ? StyleUse.Series | StyleUse.Point : bars ? StyleUse.Series : StyleUse.None;
+                var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsGrouping ? StyleUse.Series : StyleUse.None;
                 if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
-                { context.Unsupported("Chart fill formatting requires a bar, column or circular series or a circular data point."); }
+                { context.Unsupported("Chart fill formatting requires a bar, column, area or circular series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & (numericAxes | DataLabelStyles)) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
@@ -1328,7 +1335,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
                 : lineVisibility.HasValue ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null);
-            var fill = seriesStyle is null || !(bars || circular) ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var fill = seriesStyle is null || !(supportsGrouping || circular) ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var marker = connected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
@@ -1360,7 +1367,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (xml.Is(Chart, "regression-curve"))
                 {
                     var style = BindStyle(StyleUse.Trendline, "chart regression curve");
-                    var allowed = connected || bars && bar.Grouping == BarGrouping.Clustered;
+                    var allowed = connected || bars && grouping == ChartGrouping.Standard;
                     var trendline = await ReadTrendlineAsync(xml, style, allowed, scatter, values?.Count ?? 0).ConfigureAwait(false);
                     if (trendline is not { } native) { return; }
                     if (trendlines?.Count == 32000)
@@ -1438,7 +1445,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
-            var yErrorsAllowed = connected || bars && bar.Grouping == BarGrouping.Clustered;
+            var yErrorsAllowed = connected || bars && grouping == ChartGrouping.Standard;
             var xBar = ErrorBar(xError, scatter, xCoordinates?.Count ?? 0);
             var yBar = ErrorBar(yError, yErrorsAllowed, range.Count);
             Admit(512);
@@ -1621,6 +1628,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         {
             "bar" => SpreadsheetChartKind.Bar,
             "line" => SpreadsheetChartKind.Line,
+            "area" => SpreadsheetChartKind.Area,
             "scatter" => SpreadsheetChartKind.Scatter,
             "circle" => SpreadsheetChartKind.Pie,
             "ring" => SpreadsheetChartKind.Doughnut,

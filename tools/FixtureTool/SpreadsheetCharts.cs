@@ -99,6 +99,9 @@ internal static class SpreadsheetCharts
                     "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
                         && Value(nativePlot, "smooth") == "0"
                         && Value(verticalAxis, "crossBetween") == "midCat" && StraightSeries(),
+                    "area" => nativePlot.Name == c + "areaChart" && Value(nativePlot, "grouping") == spec.GetProperty("grouping").GetString()
+                        && Value(plot?.Element(c + "catAx"), "axPos") == "b" && Value(verticalAxis, "axPos") == "l"
+                        && Value(verticalAxis, "crossBetween") == "midCat",
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
                         && ScatterAxesMatch() && StraightSeries(),
                     "pie" => CircularLayoutMatches("pieChart"),

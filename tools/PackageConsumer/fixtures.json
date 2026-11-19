@@ -1554,6 +1554,13 @@
     ]
   },
   {
+    "name": "live-area-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-area-charts.ods.xml",
+    "expectations": "tests/fixtures/features/live-area-charts-expectations.json",
+    "intents": ["content", "bindings", "layout"]
+  },
+  {
     "name": "live-line-charts",
     "family": "ods",
     "source": "tests/fixtures/features/live-line-charts.ods.xml",

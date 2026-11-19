@@ -583,14 +583,17 @@ reduce larger source dimensions. Calc can rebase contours and ignore declared di
 source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
 mixing open/closed contours, empty paths and groups remain outside this path profile.
 
-Inline and manifest-declared charts map to editable bars and columns, straight lines, XY scatter,
+Inline and manifest-declared charts map to editable bars and columns, areas, straight lines, XY scatter,
 2-D pies and doughnuts. Bars and columns require a category range and equally sized value ranges.
 A local automatic plot style sets horizontal or vertical bars and clustered, stacked or percentage
 grouping. Percentage grouping takes precedence over ordinary stacking and uses a percent scale.
 Bars use the unstyled source's light blue fill. The local value-axis style can set the category
 gap from 0% through 500% and overlap from −100% through 100%, relative to one bar width.
 The default gap is 100%. Three-dimensional plots and spacing outside the native range require
-loss permission. Cartesian axes control tick-label visibility and position independently. Visible
+loss permission. Area plots support overlapping, stacked and percentage series with solid fills
+and outlines. Their categories sit at tick marks. Empty cells default to zero and can use gaps.
+Rotated areas and spanning empty cells require loss permission.
+Cartesian axes control tick-label visibility and position independently. Visible
 labels can sit beside the axis or outside either end of the perpendicular scale, including on
 reversed scales. Bars and columns hide tick labels by default. The `near-axis-other-side` setting
 requires loss permission and uses the usual side. Hidden labels stay hidden. An authored alternate

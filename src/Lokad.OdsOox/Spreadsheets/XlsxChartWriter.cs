@@ -65,12 +65,14 @@ internal static class XlsxChartWriter
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
         var bars = chart.Kind == SpreadsheetChartKind.Bar;
+        var area = chart.Kind == SpreadsheetChartKind.Area;
         var circular = chart.IsCircular;
         var horizontal = chart.Bar.Horizontal;
-        var grouping = chart.Bar.Grouping;
+        var grouping = chart.Grouping;
         await Start(chart.Kind switch
         {
             SpreadsheetChartKind.Line => "lineChart",
+            SpreadsheetChartKind.Area => "areaChart",
             SpreadsheetChartKind.Scatter => "scatterChart",
             SpreadsheetChartKind.Pie => "pieChart",
             SpreadsheetChartKind.Doughnut => "doughnutChart",
@@ -91,12 +93,12 @@ internal static class XlsxChartWriter
         }
         else
         {
-            await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false);
+            if (bars) { await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false); }
             await Value("grouping", grouping switch
             {
-                BarGrouping.Stacked => "stacked",
-                BarGrouping.PercentStacked => "percentStacked",
-                _ => "clustered"
+                ChartGrouping.Stacked => "stacked",
+                ChartGrouping.PercentStacked => "percentStacked",
+                _ => bars ? "clustered" : "standard"
             }).ConfigureAwait(false);
         }
         var categories = chart.Categories is { } range ? Formula(range) : null;
@@ -170,7 +172,7 @@ internal static class XlsxChartWriter
             if (bars)
             {
                 await Value("gapWidth", Number(chart.Bar.GapWidth ?? 100)).ConfigureAwait(false);
-                var overlap = chart.Bar.Overlap ?? (grouping == BarGrouping.Clustered ? (int?)null : 100);
+                var overlap = chart.Bar.Overlap ?? (grouping == ChartGrouping.Standard ? (int?)null : 100);
                 if (overlap.HasValue) { await Value("overlap", Number(overlap.Value)).ConfigureAwait(false); }
             }
             await Value("axId", "1").ConfigureAwait(false);
@@ -326,11 +328,12 @@ internal static class XlsxChartWriter
 
         async Task SeriesPaintAsync(ChartSeries series)
         {
+            if (area && series.Fill == default && series.Stroke == default) { return; }
             await Start("spPr").ConfigureAwait(false);
-            if (bars || circular)
+            if (bars || area || circular)
             {
                 if (bars || series.Fill != default) { await FillAsync(series.Fill, DefaultSeriesColor).ConfigureAwait(false); }
-                await StrokeAsync(series.Stroke, "000000").ConfigureAwait(false);
+                if (!area || series.Stroke != default) { await StrokeAsync(series.Stroke, "000000").ConfigureAwait(false); }
             }
             else { await StrokeAsync(series.Stroke, DefaultSeriesColor).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
@@ -417,7 +420,7 @@ internal static class XlsxChartWriter
                     _ => "autoZero"
                 }).ConfigureAwait(false);
             }
-            if (!scatter && kind == "valAx") { await Value("crossBetween", line ? "midCat" : "between").ConfigureAwait(false); }
+            if (!scatter && kind == "valAx") { await Value("crossBetween", line || area ? "midCat" : "between").ConfigureAwait(false); }
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);

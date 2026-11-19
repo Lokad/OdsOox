@@ -78,6 +78,7 @@ Names below use the suffix `.ods.xml`.
 | tagged-formats | BCP 47 macroregions and explicit Serbian and Chinese scripts, with separate locale and value checks |
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
 | live-bar-plots | Clustered bars, stacked columns and percentage bars with live ranges, bar spacing and independent tick labels |
+| live-area-charts | Overlapping, stacked and percentage areas with live worksheet ranges and native paint |
 | live-line-charts | Live ranges and titles, optional categories, blank and hidden-cell policies, and a linear trendline |
 | live-scatter-charts | Numeric XY axes, shared and independent ranges, unequal vector lengths, and six editable trendline types |
 | live-chart-error-bars | Independent X and Y error ranges on a separate sheet, fixed and percentage bars, and signed directions |
