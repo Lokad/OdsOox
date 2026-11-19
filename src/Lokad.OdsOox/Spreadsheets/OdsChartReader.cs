@@ -34,10 +34,27 @@ internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double
 internal readonly record struct ChartLabelText(int? Rotation, bool? Stacked);
 [Flags]
 internal enum ChartLabelFields { None = 0, Value = 1, Percent = 2, Category = 4, Series = 8, LegendKey = 16 }
+internal readonly record struct ChartLabelFormats(string? Value, string? Percent, bool? SourceLinked)
+{
+    public ChartLabelFormats Inherit(ChartLabelFormats parent) =>
+        new(Value ?? parent.Value, Percent ?? parent.Percent, SourceLinked ?? parent.SourceLinked);
+}
 internal readonly record struct ChartDataLabel(ChartLabelFields? Fields, string? Position, string? Separator)
 {
+    public ChartLabelFormats Formats { get; init; }
+    public ChartLabelFields Numbers => Fields.GetValueOrDefault() & (ChartLabelFields.Value | ChartLabelFields.Percent);
+    public bool HasCaptionSettings => Fields.HasValue || Position is not null || Separator is not null;
+
+    public string? NumberFormat => Numbers switch
+    {
+        ChartLabelFields.Value => Formats.Value ?? (Formats.SourceLinked == false ? "General" : null),
+        ChartLabelFields.Percent => Formats.Percent ?? (Formats.SourceLinked == false ? "0%" : null),
+        _ => null
+    };
+
     public ChartDataLabel Inherit(ChartDataLabel parent) =>
-        new(Fields ?? parent.Fields, Position ?? parent.Position, Separator ?? parent.Separator);
+        new(Fields ?? parent.Fields, Position ?? parent.Position, Separator ?? parent.Separator)
+        { Formats = Formats.Inherit(parent.Formats) };
 }
 internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
 internal readonly record struct ChartStroke(string? Color, long? Width, int? Opacity, bool? Visible);
@@ -95,6 +112,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public ChartStroke? NativeStroke { get; set; }
         public ChartFill? NativeFill { get; set; }
         public string? DataStyle { get; set; }
+        public string? PercentageDataStyle { get; set; }
+        public ChartLabelFormats? LabelFormats { get; set; }
         public bool? LinkNumberFormat { get; init; }
     }
     private long bytes;
@@ -239,9 +258,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             var name = reader.GetAttribute("name", Style);
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
-            estimate = checked(estimate + 448 + (name.Length + (dataStyle?.Length ?? 0)) * 8L);
+            var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
+            estimate = checked(estimate + 512 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
-            xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"));
+            xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"), (Style, "percentage-data-style-name"));
             ChartStyle? definition = null;
             GraphicStyle? graphic = null;
             await ChildrenAsync(xml, async () =>
@@ -316,6 +336,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }).ConfigureAwait(false);
             definition ??= new(null, null, null, null, null, null, null, null, null, default, default);
             definition.DataStyle = dataStyle;
+            definition.PercentageDataStyle = percentageDataStyle;
             definition.Graphic = graphic.GetValueOrDefault();
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
@@ -717,7 +738,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         ChartDataLabel BindDataLabel(ChartStyle? style)
         {
             if (style is null) { return default; }
-            var label = style.DataLabel;
+            var formats = style.LabelFormats ??= new(ReadLabelFormat(style.DataStyle, false),
+                ReadLabelFormat(style.PercentageDataStyle, true), style.LinkNumberFormat);
+            var label = style.DataLabel with { Formats = formats };
             if (label.Separator is { Length: > 0 } separator && !style.SeparatorRetained)
             {
                 Admit(32 + separator.Length * 2L);
@@ -739,6 +762,24 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             };
             if (!supported) { xml.Unsupported("This chart data-label position has no qualified native mapping."); }
             return label with { Position = supported && !doughnut ? position : null };
+        }
+
+        string? ReadLabelFormat(string? name, bool percentage)
+        {
+            if (name is null) { return null; }
+            if (numberFormats?.FindDefinition(new(false, name)) is not { } format)
+            {
+                xml.Unsupported("A chart data label requires a chart-local automatic number style.");
+                return null;
+            }
+            if (percentage ? format.Kind != NumberFormatKind.Percentage
+                : format.Kind is not (NumberFormatKind.Number or NumberFormatKind.Currency or NumberFormatKind.Percentage))
+            {
+                xml.Unsupported("This chart data-label number-format family is unsupported. The default format is used.");
+                return null;
+            }
+            Admit(24 + format.Code.Length * 2L);
+            return format.Code;
         }
 
         async Task<ChartDataLabel> ReadDataLabelAsync()
@@ -928,13 +969,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : bars ? StyleUse.Series : StyleUse.None;
                 if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
                 { context.Unsupported("Chart fill formatting requires a bar, column or circular series or a circular data point."); }
-                if (style.DataStyle is not null || style.LinkNumberFormat.HasValue)
-                {
-                    if ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0)
-                    { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
-                    else if (use.HasFlag(StyleUse.Label) || (use & DataLabelStyles) != 0 && style.DataLabel != default)
-                    { context.Unsupported("Chart data-label number formats are omitted."); }
-                }
+                if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
+                    && ((use & (numericAxes | DataLabelStyles)) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
+                { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
+                if (style.PercentageDataStyle is not null && (use & ~DataLabelStyles) != 0)
+                { context.Unsupported("A chart percentage data style requires a data-label style."); }
                 if (style.Reversed.HasValue && (use & StyleUse.Axes) == 0)
                 { context.Unsupported(circular ? "Circular chart direction requires an axis style." : "Chart axis direction requires a Cartesian axis style."); }
                 if (style.Crossing.Kind != ChartCrossingKind.Automatic && (circular || (use & StyleUse.Axes) == 0))
@@ -1141,6 +1180,17 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (scatter && xCoordinates is null) { valid = false; return; }
             sharedDomain ??= domain;
             if (values is not { } range || labelText is not null && label is not { Count: 1 }) { valid = false; return; }
+            CheckLabelFormat(dataLabel);
+            if (points is not null)
+            {
+                foreach (var point in points)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    var labelOverride = point.DataLabel.Inherit(dataLabel);
+                    if (labelOverride.Numbers != dataLabel.Numbers || labelOverride.Formats != dataLabel.Formats)
+                    { CheckLabelFormat(labelOverride); }
+                }
+            }
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
             Admit(512);
@@ -1159,8 +1209,15 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { xml.Unsupported("A chart point inheriting no fill cannot retain its own fill color or opacity."); }
                 if (outline.Visible is null && stroke.Visible == false && (outline.Color is not null || outline.Opacity.HasValue))
                 { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
-                Admit(352);
+                Admit(400);
                 (points ??= []).Add(new(pointIndex, withinRange, area, outline, offset) { DataLabel = pointLabel });
+            }
+
+            void CheckLabelFormat(ChartDataLabel caption)
+            {
+                if (caption.Numbers == (ChartLabelFields.Value | ChartLabelFields.Percent)
+                    && (caption.Formats.Value is not null || caption.Formats.Percent is not null || caption.Formats.SourceLinked == false))
+                { xml.Unsupported("A chart data label showing both value and percentage cannot preserve its number formatting. Both captions use default formats."); }
             }
         }
     }

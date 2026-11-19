@@ -1090,6 +1090,8 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
     [InlineData("label-caption", "layout")]
     [InlineData("label-index", "layout")]
     [InlineData("label-separator", "layout")]
+    [InlineData("label-number-format", "layout")]
+    [InlineData("label-source-link", "layout")]
     public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -1117,12 +1119,18 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             {
                 document.Descendants(C + "ser").Single().Element(C + "spPr")?.Element(A + "ln")?.SetAttributeValue("w", "36000");
             }
-            else if (mutation is "label-caption" or "label-index" or "label-separator")
+            else if (mutation.StartsWith("label-", StringComparison.Ordinal))
             {
                 var caption = document.Descendants(C + "dLbl").First();
                 if (mutation == "label-caption") { caption.Element(C + "showPercent")!.SetAttributeValue("val", "0"); }
                 else if (mutation == "label-index") { caption.Element(C + "idx")!.SetAttributeValue("val", "0"); }
-                else { caption.Element(C + "separator")!.Value = ", "; }
+                else if (mutation == "label-separator") { caption.Element(C + "separator")!.Value = ", "; }
+                else
+                {
+                    var format = Assert.IsType<XElement>(caption.Element(C + "numFmt"));
+                    if (mutation == "label-number-format") { format.SetAttributeValue("formatCode", "0%"); }
+                    else { format.SetAttributeValue("sourceLinked", "1"); }
+                }
             }
             else
             {
@@ -1142,6 +1150,66 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             else { Assert.Empty(differences); }
         }
     });
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task CombinedLabelFormatsRequireLossPermissionAndKeepBothNumbers(bool pointOverride)
+    {
+        using var source = await WithRegionalPieAsync(chart =>
+        {
+            var series = StyleNamed(chart, "SeriesDefaults");
+            var properties = series.Elements(Style + "chart-properties").Single();
+            properties.SetAttributeValue(OdfChart + "link-data-style-to-source", "false");
+            if (!pointOverride)
+            {
+                series.SetAttributeValue(Style + "percentage-data-style-name", "SlicePercentage");
+                return;
+            }
+            XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+            series.AddBeforeSelf(new XElement(number + "number-style", new XAttribute(Style + "name", "Values"),
+                new XElement(number + "number", new XAttribute(number + "decimal-places", "1"))));
+            series.SetAttributeValue(Style + "data-style-name", "Values");
+            properties.SetAttributeValue(OdfChart + "data-label-number", "value");
+            StyleNamed(chart, "Highlighted").Elements(Style + "chart-properties").Single()
+                .SetAttributeValue(OdfChart + "data-label-number", "value-and-percentage");
+        });
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("both value and percentage", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var labels = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml").Descendants(C + "dLbls").Single();
+        var formattedPoints = labels.Elements(C + "dLbl").Where(point => point.Element(C + "numFmt") is not null).ToArray();
+        Assert.Equal(2, formattedPoints.Length);
+        if (pointOverride)
+        {
+            Assert.Equal("0.0", (string?)labels.Element(C + "numFmt")?.Attribute("formatCode"));
+            Assert.All(formattedPoints, point =>
+            {
+                AssertBothNumbers(point);
+                Assert.Equal("General", (string?)point.Element(C + "numFmt")?.Attribute("formatCode"));
+                Assert.Equal("1", (string?)point.Element(C + "numFmt")?.Attribute("sourceLinked"));
+            });
+        }
+        else
+        {
+            AssertBothNumbers(labels);
+            Assert.Null(labels.Element(C + "numFmt"));
+            Assert.All(formattedPoints, point => Assert.Equal("0.00%", (string?)point.Element(C + "numFmt")?.Attribute("formatCode")));
+        }
+
+        static void AssertBothNumbers(XElement label)
+        {
+            Assert.Equal("1", (string?)label.Element(C + "showVal")?.Attribute("val"));
+            Assert.Equal("1", (string?)label.Element(C + "showPercent")?.Attribute("val"));
+        }
+    }
 
     [Theory]
     [InlineData("-1")]

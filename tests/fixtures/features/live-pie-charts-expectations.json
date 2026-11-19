@@ -52,8 +52,8 @@
           "grid": false,
           "firstSliceAngle": "0",
           "dataLabels": [{"fields": ["value", "percent", "category", "series", "legendKey"], "position": "outEnd", "separator": " | ", "points": [
-            {"index": 1, "fields": ["percent"], "position": "inEnd", "separator": " | "},
-            {"index": 2, "fields": ["percent"], "position": "inEnd", "separator": " | "},
+            {"index": 1, "fields": ["percent"], "position": "inEnd", "separator": " | ", "numberFormat": "0.00%"},
+            {"index": 2, "fields": ["percent"], "position": "inEnd", "separator": " | ", "numberFormat": "0.00%"},
             {"index": 3, "fields": [], "position": "outEnd", "separator": " | "}
           ]}],
           "seriesPaint": [{"fill": {}, "stroke": {"color": "DA9000", "width": 43200, "opacity": 70000}}],

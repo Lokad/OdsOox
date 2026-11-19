@@ -125,8 +125,8 @@ internal static class SpreadsheetCharts
                 Require(TicksMatch(firstAxis, "xTicks") && TicksMatch(verticalAxis, "yTicks"),
                     "The chart axis marks or intervals differ.");
                 var percentage = spec.TryGetProperty("grouping", out var barGrouping) && barGrouping.GetString() == "percentStacked";
-                Require(NumberFormatMatches(firstAxis, "xNumberFormat", null)
-                    && NumberFormatMatches(verticalAxis, "yNumberFormat", percentage ? "0%" : null),
+                Require(AxisNumberFormatMatches(firstAxis, "xNumberFormat", null)
+                    && AxisNumberFormatMatches(verticalAxis, "yNumberFormat", percentage ? "0%" : null),
                     "The chart axis number format differs.");
                 Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
                     "The chart axis direction differs.");
@@ -194,9 +194,12 @@ internal static class SpreadsheetCharts
                     bool LabelMatches(XElement label, JsonElement definition)
                     {
                         var fields = definition.GetProperty("fields").EnumerateArray().Select(field => field.GetString()).ToHashSet();
+                        var code = definition.TryGetProperty("numberFormat", out var format) ? format.GetString() : null;
+                        var linked = definition.TryGetProperty("sourceLinked", out var link) && link.GetBoolean();
                         return Value(label, "dLblPos") == (definition.TryGetProperty("position", out var position) ? position.GetString() : null)
                             && label.Element(c + "separator")?.Value == (definition.TryGetProperty("separator", out var separator) ? separator.GetString() : " ")
-                            && label.Element(c + "tx") is null && label.Element(c + "numFmt") is null && Value(label, "delete") is null or "0" or "false"
+                            && label.Element(c + "tx") is null && Value(label, "delete") is null or "0" or "false"
+                            && NumberFormatMatches(label, code, linked)
                             && FlagMatches("showVal", "value") && FlagMatches("showPercent", "percent")
                             && FlagMatches("showCatName", "category") && FlagMatches("showSerName", "series")
                             && FlagMatches("showLegendKey", "legendKey");
@@ -321,12 +324,15 @@ internal static class SpreadsheetCharts
                     return spec.TryGetProperty(key, out var reversed) && reversed.GetBoolean()
                         ? orientation == "maxMin" : orientation is null or "minMax";
                 }
-                bool NumberFormatMatches(XElement? axis, string key, string? defaultCode)
+                bool AxisNumberFormatMatches(XElement? axis, string key, string? defaultCode) =>
+                    NumberFormatMatches(axis, spec.TryGetProperty(key, out var expected) ? expected.GetString() : defaultCode, false);
+
+                bool NumberFormatMatches(XElement? parent, string? code, bool sourceLinked)
                 {
-                    var code = spec.TryGetProperty(key, out var expected) ? expected.GetString() : defaultCode;
-                    var format = axis?.Element(c + "numFmt");
+                    var format = parent?.Element(c + "numFmt");
+                    var linked = (string?)format?.Attribute("sourceLinked");
                     return code is null ? format is null : (string?)format?.Attribute("formatCode") == code
-                        && (string?)format?.Attribute("sourceLinked") is "0" or "false";
+                        && (sourceLinked ? linked is "1" or "true" : linked is "0" or "false");
                 }
                 bool CrossingMatches(XElement? axis, string key)
                 {

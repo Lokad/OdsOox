@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.3">
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" office:version="1.3">
   <office:automatic-styles>
+    <number:number-style style:name="TrendCaption">
+      <number:number number:decimal-places="1" number:min-integer-digits="1"/>
+    </number:number-style>
     <style:style style:name="CategoryLabels" style:family="chart">
       <style:chart-properties chart:display-label="true" style:rotation-angle="32.5" chart:tick-marks-major-inner="true" chart:tick-marks-major-outer="true" chart:tick-marks-minor-inner="true"/>
     </style:style>
@@ -19,9 +22,12 @@
     <style:style style:name="ThinGrid" style:family="chart">
       <style:graphic-properties svg:stroke-color="#2266ab"/>
     </style:style>
-    <style:style style:name="SeriesWarm" style:family="chart">
-      <style:chart-properties chart:data-label-number="value" chart:data-label-series="true" chart:label-position="top"/>
+    <style:style style:name="SeriesWarm" style:family="chart" style:data-style-name="TrendCaption">
+      <style:chart-properties chart:data-label-number="value" chart:data-label-series="true" chart:label-position="top" chart:link-data-style-to-source="false"/>
       <style:graphic-properties draw:stroke="solid" svg:stroke-color="#bc3c20" svg:stroke-width="0.5mm" svg:stroke-opacity="75%"/>
+    </style:style>
+    <style:style style:name="LinkedCaption" style:family="chart">
+      <style:chart-properties chart:link-data-style-to-source="true"/>
     </style:style>
     <style:style style:name="SeriesHidden" style:family="chart">
       <style:graphic-properties draw:stroke="none"/>
@@ -43,7 +49,10 @@
           <chart:grid chart:class="major" chart:style-name="HiddenGrid"/>
           <chart:grid chart:class="minor" chart:style-name="ThinGrid"/>
         </chart:axis>
-        <chart:series chart:style-name="SeriesWarm" chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1"/>
+        <chart:series chart:style-name="SeriesWarm" chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1">
+          <chart:data-point/>
+          <chart:data-point chart:style-name="LinkedCaption"/>
+        </chart:series>
         <chart:series chart:style-name="SeriesHidden" chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
       </chart:plot-area>
     </chart:chart>

@@ -266,10 +266,7 @@ internal static class XlsxChartWriter
             if (axis.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
             if (axis.NumberFormat is { } numberFormat)
             {
-                await Start("numFmt").ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "formatCode", null, numberFormat).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "sourceLinked", null, "0").ConfigureAwait(false);
-                await End().ConfigureAwait(false);
+                await NumberFormatAsync(numberFormat, false).ConfigureAwait(false);
             }
             await TickMarkAsync("majorTickMark", axis.Ticks.Major).ConfigureAwait(false);
             await TickMarkAsync("minorTickMark", axis.Ticks.Minor).ConfigureAwait(false);
@@ -362,8 +359,10 @@ internal static class XlsxChartWriter
 
         async Task DataLabelsAsync(ChartSeries series)
         {
-            if (series.DataLabel == default && (series.Points is null || !series.Points.Any(point => point.DataLabel != default))) { return; }
+            if (!series.DataLabel.HasCaptionSettings
+                && (series.Points is null || !series.Points.Any(point => point.DataLabel.HasCaptionSettings))) { return; }
             await Start("dLbls").ConfigureAwait(false);
+            var inheritsNumberFormat = series.DataLabel.NumberFormat is not null;
             foreach (var run in series.Points ?? [])
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -374,15 +373,24 @@ internal static class XlsxChartWriter
                     context.CancellationToken.ThrowIfCancellationRequested();
                     await Start("dLbl").ConfigureAwait(false);
                     await Value("idx", Number(index)).ConfigureAwait(false);
-                    await LabelPropertiesAsync(label).ConfigureAwait(false);
+                    await LabelPropertiesAsync(label, inheritsNumberFormat).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
             }
-            await LabelPropertiesAsync(series.DataLabel).ConfigureAwait(false);
+            await LabelPropertiesAsync(series.DataLabel, false).ConfigureAwait(false);
             await End().ConfigureAwait(false);
 
-            async Task LabelPropertiesAsync(ChartDataLabel label)
+            async Task LabelPropertiesAsync(ChartDataLabel label, bool inheritsNumberFormat)
             {
+                if (label.NumberFormat is { } format)
+                {
+                    await NumberFormatAsync(format, label.Formats.SourceLinked != false).ConfigureAwait(false);
+                }
+                else if (inheritsNumberFormat && label.Numbers != ChartLabelFields.None)
+                {
+                    // An absent point format inherits the series picture, even when the caption changes numeric kind.
+                    await NumberFormatAsync(label.Numbers == ChartLabelFields.Percent ? "0%" : "General", true).ConfigureAwait(false);
+                }
                 if (label.Position is { } position) { await Value("dLblPos", position).ConfigureAwait(false); }
                 var fields = label.Fields.GetValueOrDefault();
                 await Value("showLegendKey", Enabled(ChartLabelFields.LegendKey)).ConfigureAwait(false);
@@ -396,6 +404,14 @@ internal static class XlsxChartWriter
 
                 string Enabled(ChartLabelFields field) => fields.HasFlag(field) ? "1" : "0";
             }
+        }
+
+        async Task NumberFormatAsync(string code, bool sourceLinked)
+        {
+            await Start("numFmt").ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "formatCode", null, code).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "sourceLinked", null, sourceLinked ? "1" : "0").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
         }
 
         async Task PointFillAsync(ChartFill fill, int index, int count)
