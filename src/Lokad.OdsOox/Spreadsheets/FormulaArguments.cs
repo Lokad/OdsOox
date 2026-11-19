@@ -262,20 +262,34 @@ internal sealed partial class OpenFormula
         var rows = SameDimension("ROWS");
         var columns = SameDimension("COLUMNS");
         var bindings = $"{left},{first},{right},{second}";
-        var statistic = $"{call.Name}({left},{right})";
+        var pairedSquares = IsPairedSquare(call.Name);
+        var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)
         {
             var point = prefix + "point";
             bindings += $",{point},{TokenText(call.Arguments[0])}";
             statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
         }
-        var expression = $"_xlfn.LET({bindings},IF(AND({rows},{columns}),{statistic},NA()))";
+        // A failed literal search gives the #VALUE! that Calc returns for mismatched squares.
+        var mismatch = pairedSquares ? "FIND(\"x\",\"\")" : "NA()";
+        var expression = $"_xlfn.LET({bindings},IF(AND({rows},{columns}),{statistic},{mismatch}))";
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
 
         string SameDimension(string dimension)
             => $"IFERROR({dimension}({left}),1)=IFERROR({dimension}({right}),1)";
+
+        string SumSquares()
+        {
+            // SUMXMY2 subtracts first, using ordinary array arithmetic coercion.
+            if (call.Name == "SUMXMY2") { return $"SUMSQ({left}-{right})"; }
+            // Calc skips a position when either value is blank or text. Multiplication
+            // includes logicals and preserves errors in the positions that remain.
+            var skip = $"ISTEXT({left})+ISBLANK({left})+ISTEXT({right})+ISBLANK({right})";
+            var sign = call.Name == "SUMX2MY2" ? '-' : '+';
+            return $"SUM(IF({skip},0,{left}*{left}{sign}{right}*{right}))";
+        }
     }
 
     private string CompileTime(MappedCall call)

@@ -243,7 +243,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | --- | --- |
 | Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
-| Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX |
+| Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -339,7 +339,12 @@ for mismatched shapes. `FORECAST` also retains a scalar prediction input. Native
 pairs containing text, logicals or blanks.
 Calc can include referenced logicals and uses different errors for empty numeric pairs or fewer
 than three `STEYX` pairs.
-Explicit unions and three-dimensional operands require diagnosed omission.
+`SUMX2MY2`, `SUMX2PY2` and `SUMXMY2` keep both operands live and return `#VALUE!`
+when either dimension differs. The first two skip pairs with text or blanks and
+include logicals as 1/0. `SUMXMY2` squares each difference after array subtraction.
+Numeric text in that subtraction follows the editor's arithmetic coercion.
+The square functions accept rectangular constants. Explicit unions and
+three-dimensional operands require diagnosed omission for all paired functions.
 
 ### Calendar and duration formulas
 

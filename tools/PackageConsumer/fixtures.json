@@ -64,6 +64,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "paired-squares",
+    "family": "ods",
+    "source": "tests/fixtures/features/paired-squares.ods.xml",
+    "expectations": "tests/fixtures/features/paired-squares-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "japanese-era-dates",
     "family": "ods",
     "source": "tests/fixtures/features/japanese-era-dates.ods.xml",

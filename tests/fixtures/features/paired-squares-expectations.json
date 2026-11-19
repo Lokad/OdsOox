@@ -1,0 +1,369 @@
+{
+  "license": "MIT. Expected squares and differences use exact rational arithmetic.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Results",
+      "sheetCount": 2,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "string", "value": "vectors"},
+        "B1": {"type": "number", "value": "1011"},
+        "C1": {"type": "number", "value": "1012"},
+        "D1": {"type": "number", "value": "1013"},
+        "A2": {"type": "string", "value": "rectangles"},
+        "B2": {"type": "number", "value": "1021"},
+        "C2": {"type": "number", "value": "1022"},
+        "D2": {"type": "number", "value": "1023"},
+        "A3": {"type": "string", "value": "same-count-different-shape"},
+        "B3": {"type": "number", "value": "1031"},
+        "C3": {"type": "number", "value": "1032"},
+        "D3": {"type": "number", "value": "1033"},
+        "A4": {"type": "string", "value": "different-count"},
+        "B4": {"type": "number", "value": "1041"},
+        "C4": {"type": "number", "value": "1042"},
+        "D4": {"type": "number", "value": "1043"},
+        "A5": {"type": "string", "value": "mixed"},
+        "B5": {"type": "number", "value": "1051"},
+        "C5": {"type": "number", "value": "1052"},
+        "D5": {"type": "number", "value": "1053"},
+        "A6": {"type": "string", "value": "zero-numeric-pairs"},
+        "B6": {"type": "number", "value": "1061"},
+        "C6": {"type": "number", "value": "1062"},
+        "D6": {"type": "number", "value": "1063"},
+        "A7": {"type": "string", "value": "error-on-left"},
+        "B7": {"type": "number", "value": "1071"},
+        "C7": {"type": "number", "value": "1072"},
+        "D7": {"type": "number", "value": "1073"},
+        "A8": {"type": "string", "value": "error-opposite-text"},
+        "B8": {"type": "number", "value": "1081"},
+        "C8": {"type": "number", "value": "1082"},
+        "D8": {"type": "number", "value": "1083"},
+        "A9": {"type": "string", "value": "scalars"},
+        "B9": {"type": "number", "value": "1091"},
+        "C9": {"type": "number", "value": "1092"},
+        "D9": {"type": "number", "value": "1093"},
+        "A10": {"type": "string", "value": "one-cell-references"},
+        "B10": {"type": "number", "value": "1101"},
+        "C10": {"type": "number", "value": "1102"},
+        "D10": {"type": "number", "value": "1103"},
+        "A11": {"type": "string", "value": "blank-cell-reference"},
+        "B11": {"type": "number", "value": "1111"},
+        "C11": {"type": "number", "value": "1112"},
+        "D11": {"type": "number", "value": "1113"},
+        "A12": {"type": "string", "value": "boolean-cell-reference"},
+        "B12": {"type": "number", "value": "1121"},
+        "C12": {"type": "number", "value": "1122"},
+        "D12": {"type": "number", "value": "1123"},
+        "A13": {"type": "string", "value": "rectangular constants"},
+        "B13": {"type": "number", "value": "1131"},
+        "C13": {"type": "number", "value": "1132"},
+        "D13": {"type": "number", "value": "1133"}
+      }
+    },
+    "calculations": {
+      "sheet": "Results",
+      "calculations": {
+        "array": true,
+        "data": [
+          {"sheet": "Data", "bounds": [1, 1, 4, 6]}
+        ],
+        "cases": [
+          {
+            "cell": "B1",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 2, 4, 2]}],
+            "type": "number", "value": "2",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "number", "value": "29"}
+            ]
+          },
+          {
+            "cell": "C1",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 2, 4, 2]}],
+            "type": "number", "value": "80",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "number", "value": "149"}
+            ]
+          },
+          {
+            "cell": "D1",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 2, 4, 2]}],
+            "type": "number", "value": "70",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "number", "value": "187"}
+            ]
+          },
+          {
+            "cell": "B2",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 2, 2]}, {"sheet": "Data", "bounds": [3, 1, 4, 2]}],
+            "type": "number", "value": "-2",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "number", "value": "25"}
+            ]
+          },
+          {
+            "cell": "C2",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 2, 2]}, {"sheet": "Data", "bounds": [3, 1, 4, 2]}],
+            "type": "number", "value": "80",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "number", "value": "149"}
+            ]
+          },
+          {
+            "cell": "D2",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 2, 2]}, {"sheet": "Data", "bounds": [3, 1, 4, 2]}],
+            "type": "number", "value": "90",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "number", "value": "229"}
+            ]
+          },
+          {
+            "cell": "B3",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 1, 2, 2]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "C3",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 1, 2, 2]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "D3",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 1, 2, 2]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "B4",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 2, 3, 2]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "C4",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 2, 3, 2]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "D4",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 2, 3, 2]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "error", "value": "#VALUE!"}
+            ]
+          },
+          {
+            "cell": "B5",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 3, 4, 3]}],
+            "type": "number", "value": "35",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "71"}
+            ]
+          },
+          {
+            "cell": "C5",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 3, 4, 3]}],
+            "type": "number", "value": "39",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "107"}
+            ]
+          },
+          {
+            "cell": "D5",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 4, 1]}, {"sheet": "Data", "bounds": [1, 3, 4, 3]}],
+            "type": "number", "value": "78",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "146"}
+            ]
+          },
+          {
+            "cell": "B6",
+            "ranges": [{"sheet": "Data", "bounds": [1, 4, 4, 4]}, {"sheet": "Data", "bounds": [1, 5, 4, 5]}],
+            "type": "number", "value": "0",
+            "probes": []
+          },
+          {
+            "cell": "C6",
+            "ranges": [{"sheet": "Data", "bounds": [1, 4, 4, 4]}, {"sheet": "Data", "bounds": [1, 5, 4, 5]}],
+            "type": "number", "value": "0",
+            "probes": []
+          },
+          {
+            "cell": "D6",
+            "ranges": [{"sheet": "Data", "bounds": [1, 4, 4, 4]}, {"sheet": "Data", "bounds": [1, 5, 4, 5]}],
+            "type": "error", "value": "#VALUE!",
+            "probes": []
+          },
+          {
+            "cell": "B7",
+            "ranges": [{"sheet": "Data", "bounds": [1, 6, 4, 6]}, {"sheet": "Data", "bounds": [1, 2, 4, 2]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "C7",
+            "ranges": [{"sheet": "Data", "bounds": [1, 6, 4, 6]}, {"sheet": "Data", "bounds": [1, 2, 4, 2]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "D7",
+            "ranges": [{"sheet": "Data", "bounds": [1, 6, 4, 6]}, {"sheet": "Data", "bounds": [1, 2, 4, 2]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "B4", "type": "number", "value": "-5"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "B8",
+            "ranges": [{"sheet": "Data", "bounds": [1, 6, 4, 6]}, {"sheet": "Data", "bounds": [1, 3, 4, 3]}],
+            "type": "number", "value": "-1",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "C8",
+            "ranges": [{"sheet": "Data", "bounds": [1, 6, 4, 6]}, {"sheet": "Data", "bounds": [1, 3, 4, 3]}],
+            "type": "number", "value": "3",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "D8",
+            "ranges": [{"sheet": "Data", "bounds": [1, 6, 4, 6]}, {"sheet": "Data", "bounds": [1, 3, 4, 3]}],
+            "type": "error", "value": "#N/A",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "error", "value": "#N/A"}
+            ]
+          },
+          {
+            "cell": "B9",
+            "ranges": [],
+            "type": "number", "value": "-5",
+            "probes": []
+          },
+          {
+            "cell": "C9",
+            "ranges": [],
+            "type": "number", "value": "13",
+            "probes": []
+          },
+          {
+            "cell": "D9",
+            "ranges": [],
+            "type": "number", "value": "25",
+            "probes": []
+          },
+          {
+            "cell": "B10",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 1, 1]}, {"sheet": "Data", "bounds": [1, 2, 1, 2]}],
+            "type": "number", "value": "-8",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "number", "value": "40"}
+            ]
+          },
+          {
+            "cell": "C10",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 1, 1]}, {"sheet": "Data", "bounds": [1, 2, 1, 2]}],
+            "type": "number", "value": "10",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "number", "value": "58"}
+            ]
+          },
+          {
+            "cell": "D10",
+            "ranges": [{"sheet": "Data", "bounds": [1, 1, 1, 1]}, {"sheet": "Data", "bounds": [1, 2, 1, 2]}],
+            "type": "number", "value": "4",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "number", "value": "16"}
+            ]
+          },
+          {
+            "cell": "B11",
+            "ranges": [{"sheet": "Data", "bounds": [2, 3, 2, 3]}, {"sheet": "Data", "bounds": [1, 1, 1, 1]}],
+            "type": "number", "value": "0",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "-33"}
+            ]
+          },
+          {
+            "cell": "C11",
+            "ranges": [{"sheet": "Data", "bounds": [2, 3, 2, 3]}, {"sheet": "Data", "bounds": [1, 1, 1, 1]}],
+            "type": "number", "value": "0",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "65"}
+            ]
+          },
+          {
+            "cell": "D11",
+            "ranges": [{"sheet": "Data", "bounds": [2, 3, 2, 3]}, {"sheet": "Data", "bounds": [1, 1, 1, 1]}],
+            "type": "number", "value": "1",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}, {"sheet": "Data", "cell": "C2", "type": "number", "value": "4"}], "type": "number", "value": "9"}
+            ]
+          },
+          {
+            "cell": "B12",
+            "ranges": [{"sheet": "Data", "bounds": [4, 3, 4, 3]}, {"sheet": "Data", "bounds": [1, 1, 1, 1]}],
+            "type": "number", "value": "0",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "number", "value": "-48"}
+            ]
+          },
+          {
+            "cell": "C12",
+            "ranges": [{"sheet": "Data", "bounds": [4, 3, 4, 3]}, {"sheet": "Data", "bounds": [1, 1, 1, 1]}],
+            "type": "number", "value": "2",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "number", "value": "50"}
+            ]
+          },
+          {
+            "cell": "D12",
+            "ranges": [{"sheet": "Data", "bounds": [4, 3, 4, 3]}, {"sheet": "Data", "bounds": [1, 1, 1, 1]}],
+            "type": "number", "value": "0",
+            "probes": [
+              {"changes": [{"sheet": "Data", "cell": "A1", "type": "number", "value": "7"}], "type": "number", "value": "36"}
+            ]
+          },
+          {
+            "cell": "B13",
+            "ranges": [],
+            "type": "number", "value": "16",
+            "probes": []
+          },
+          {
+            "cell": "C13",
+            "ranges": [],
+            "type": "number", "value": "26",
+            "probes": []
+          },
+          {
+            "cell": "D13",
+            "ranges": [],
+            "type": "number", "value": "63",
+            "probes": []
+          }
+        ]
+      }
+    }
+  }
+}

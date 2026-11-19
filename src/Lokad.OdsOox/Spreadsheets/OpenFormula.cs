@@ -177,7 +177,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (c == '{' && InnermostMappedCall() is { } statistic
-                && (IsMean(statistic.Name) || IsStatisticDataArgument(statistic)
+                && (IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IsStatisticDataArgument(statistic)
                     && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
@@ -501,7 +501,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsRank(string name) => name is "RANK" or "COM.MICROSOFT.RANK.EQ" or "COM.MICROSOFT.RANK.AVG";
     private static bool IsPercentRank(string name) => name is "PERCENTRANK" or "COM.MICROSOFT.PERCENTRANK.INC" or "COM.MICROSOFT.PERCENTRANK.EXC";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
-        or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
+        or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX" || IsPairedSquare(name);
+    private static bool IsPairedSquare(string name) => name is "SUMX2MY2" or "SUMX2PY2" or "SUMXMY2";
     private MappedCall? InnermostMappedCall()
     {
         if (mappedFunctions == 0) { return null; }

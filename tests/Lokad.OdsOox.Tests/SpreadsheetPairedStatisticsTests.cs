@@ -10,6 +10,20 @@ public sealed class PairedStatisticsFixture() : SemanticFeatureFixture("paired-s
 public sealed class LinearRegressionFixture() : SemanticFeatureFixture("linear-regression.ods.xml",
     "features/linear-regression-expectations.json", ["content", "calculations"]);
 
+public sealed class PairedSquaresFixture() : SemanticFeatureFixture("paired-squares.ods.xml",
+    "features/paired-squares-expectations.json", ["content", "calculations"]);
+
+public sealed class SpreadsheetPairedSquaresTests(PairedSquaresFixture fixture) : IClassFixture<PairedSquaresFixture>
+{
+    [Theory]
+    [InlineData("B1", "left-_xlpm", "left+_xlpm", "calculations")]
+    [InlineData("B3", "FIND(\"x\",\"\")", "NA()", "calculations")]
+    [InlineData("B5", "+ISBLANK(_xlpm.pair0.right)", "", "calculations")]
+    [InlineData("D1", "1013", "99", "content")]
+    public Task ChecksSquaresShapeAndSavedValuesIndependently(string address, string token, string replacement, string changed)
+        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, token, replacement, changed);
+}
+
 public sealed class SpreadsheetLinearRegressionTests(LinearRegressionFixture fixture) : IClassFixture<LinearRegressionFixture>
 {
     [Theory]
@@ -61,6 +75,9 @@ public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fix
     [InlineData("FORECAST([.J1:.K1];[.B1:.C1];[.F1:.G1])", ConversionFailure.UnsupportedContent)]
     [InlineData("FORECAST(([.J1]~[.K1]);[.B1:.C1];[.F1:.G1])", ConversionFailure.UnsupportedContent)]
     [InlineData("STEYX(([.B1]~[.C1]);[.F1:.G1])", ConversionFailure.UnsupportedContent)]
+    [InlineData("SUMX2MY2([.B1];)", ConversionFailure.InvalidInput)]
+    [InlineData("SUMX2PY2({1;2|3};{4;5|6;7})", ConversionFailure.InvalidInput)]
+    [InlineData("SUMXMY2([$North.$B$2:$South.$D$4];[.H1:.J3])", ConversionFailure.UnsupportedContent)]
     public async Task RejectsMalformedCallsAndDiagnosesNonrectangularOperands(string expression, ConversionFailure failure)
     {
         using var source = SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "5"), "");

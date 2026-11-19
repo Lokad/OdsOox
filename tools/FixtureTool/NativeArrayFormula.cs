@@ -196,7 +196,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
-                || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
+                || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
                 or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
@@ -421,11 +421,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "SUMPRODUCT" || call.Name == "AVERAGE" && call.Arguments.Length == 1)
             { return AggregateArray(call.Arguments, call.Name == "AVERAGE"); }
-            if (call.Name == "SUM")
+            if (call.Name is "SUM" or "SUMSQ")
             {
                 List<double> numbers = [];
                 if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
-                var total = numbers.Sum();
+                var total = call.Name == "SUMSQ" ? numbers.Sum(number => number * number) : numbers.Sum();
                 return double.IsFinite(total) ? FormulaScalar.Numeric(total) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Name is "TRUE" or "FALSE" && call.Arguments.Length == 0)
