@@ -4,6 +4,9 @@
     <style:style style:name="VisibleZero" style:family="chart">
       <style:chart-properties chart:include-hidden-cells="false" chart:treat-empty-cells="use-zero"/>
     </style:style>
+    <style:style style:name="MarkersOnly" style:family="chart">
+      <style:chart-properties chart:lines="false" chart:symbol-type="named-symbol" chart:symbol-name="square"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:line" svg:width="10cm" svg:height="6cm" xlink:href=".." xlink:type="simple">
@@ -12,7 +15,7 @@
         <chart:axis chart:dimension="x"/>
         <chart:axis chart:dimension="y"/>
         <chart:series chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1"/>
-        <chart:series chart:values-cell-range-address="'Trend data'.C2:C3"/>
+        <chart:series chart:style-name="MarkersOnly" chart:values-cell-range-address="'Trend data'.C2:C3"/>
       </chart:plot-area>
     </chart:chart>
   </office:chart></office:body>

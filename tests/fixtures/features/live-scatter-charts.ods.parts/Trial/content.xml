@@ -6,6 +6,9 @@
       <number:text> s</number:text>
     </number:number-style>
     <number:number-style style:name="GeneralTicks"><number:number number:min-integer-digits="1"/></number:number-style>
+    <style:style style:name="Connectivity" style:family="chart">
+      <style:chart-properties chart:lines="false" chart:interpolation="cubic-spline" chart:spline-resolution="+01"/>
+    </style:style>
     <style:style style:name="x" style:family="chart" style:data-style-name="TrialSeconds">
       <style:chart-properties chart:link-data-style-to-source="false" chart:display-label="true" style:rotation-angle="270" chart:tick-marks-minor-inner="true" chart:tick-marks-minor-outer="true" chart:interval-major="3.5" chart:interval-minor-divisor="7"/>
     </style:style>
@@ -15,11 +18,17 @@
     <style:style style:name="TrialDark" style:family="chart">
       <style:chart-properties chart:data-label-number="value" chart:label-position="right"
                               chart:symbol-type="named-symbol" chart:symbol-name="arrow-up" chart:symbol-width="7pt" chart:symbol-height="7pt"/>
-      <style:graphic-properties svg:stroke-color="#003a51"/>
+      <style:graphic-properties draw:stroke="solid" svg:stroke-color="#003a51"/>
     </style:style>
-    <style:style style:name="TrialWide" style:family="chart"><style:graphic-properties svg:stroke-width="0.6mm" svg:stroke-opacity=".52"/></style:style>
+    <style:style style:name="TrialWide" style:family="chart">
+      <style:chart-properties chart:lines="true"/>
+      <style:graphic-properties svg:stroke-width="0.6mm" svg:stroke-opacity=".52"/>
+    </style:style>
     <style:style style:name="TrialHidden" style:family="chart"><style:graphic-properties draw:stroke="none"/></style:style>
-    <style:style style:name="TrialTransparent" style:family="chart"><style:graphic-properties svg:stroke-width="0.3mm" svg:stroke-opacity="0%"/></style:style>
+    <style:style style:name="TrialTransparent" style:family="chart">
+      <style:chart-properties chart:lines="true"/>
+      <style:graphic-properties svg:stroke-width="0.3mm" svg:stroke-opacity="0%"/>
+    </style:style>
     <style:style style:name="TrialPoints" style:family="chart">
       <style:chart-properties chart:symbol-type="named-symbol" chart:symbol-name="square" chart:symbol-width="4pt"/>
       <style:graphic-properties svg:stroke-color="#5F7766"/>
@@ -29,7 +38,7 @@
     <chart:chart chart:class="chart:scatter" svg:width="12cm" svg:height="8cm" xlink:href=".." xlink:type="simple">
       <chart:title><text:p>Responses by trial</text:p></chart:title>
       <chart:legend chart:legend-position="bottom"/>
-      <chart:plot-area>
+      <chart:plot-area chart:style-name="Connectivity">
         <chart:axis chart:dimension="x" chart:style-name="x">
           <chart:title table:cell-range="'XY data'.A1"><text:p>Earlier trial times</text:p></chart:title>
           <chart:grid chart:class="major"/>

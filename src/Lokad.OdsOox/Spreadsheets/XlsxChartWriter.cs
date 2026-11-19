@@ -78,8 +78,8 @@ internal static class XlsxChartWriter
         }).ConfigureAwait(false);
         if (scatter)
         {
-            // Series-level markers control visibility independently of the straight scatter lines.
-            await Value("scatterStyle", "lineMarker").ConfigureAwait(false);
+            // Series settings control line and marker visibility independently of the scatter mode.
+            await Value("scatterStyle", chart.Smooth ? "smoothMarker" : "lineMarker").ConfigureAwait(false);
         }
         else if (circular)
         {
@@ -145,13 +145,13 @@ internal static class XlsxChartWriter
                 if (categories is not null) { await ReferenceAsync("cat", "strRef", categories).ConfigureAwait(false); }
                 await ReferenceAsync("val", "numRef", Formula(series.Values)).ConfigureAwait(false);
             }
-            if (line || scatter) { await Value("smooth", "0").ConfigureAwait(false); }
+            if (line || scatter) { await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
         if (line)
         {
             await Value("marker", showsMarkers ? "1" : "0").ConfigureAwait(false);
-            await Value("smooth", "0").ConfigureAwait(false);
+            await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false);
         }
         if (circular)
         {

@@ -82,6 +82,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
     public ChartManualLayout? ManualLayout { get; init; }
+    public bool Smooth { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -105,6 +106,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private readonly record struct StrokeStyle(string? Kind, string? Color, string? Width, string? Opacity);
     private readonly record struct FillStyle(string? Kind, string? Color, string? Opacity);
     private readonly record struct GraphicStyle(StrokeStyle Stroke, FillStyle Fill);
+    private enum CurveInterpolation { Straight, Spline, Stepped }
+    private readonly record struct CurveStyle(CurveInterpolation? Interpolation, bool? SingleInterval, bool HasOrder);
     private enum MarkerKind { None, Named, Automatic, Image }
     private static readonly string[] AutomaticSymbols =
     [
@@ -127,6 +130,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public int? SliceOffset { get; init; }
         public ChartDataLabel DataLabel { get; set; }
         public MarkerStyle Marker { get; init; }
+        public bool? Lines { get; init; }
+        public CurveStyle Curve { get; init; }
         public bool MarkerPointColorUsed { get; set; }
         public bool SeparatorRetained { get; set; }
         public GraphicStyle Graphic { get; set; }
@@ -280,7 +285,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
-            estimate = checked(estimate + 672 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
+            estimate = checked(estimate + 704 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
             xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"), (Style, "percentage-data-style-name"));
             ChartStyle? definition = null;
@@ -330,6 +335,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     SliceOffset = ReadInteger("pie-offset", 0, 100, nonnegative: true),
                     DataLabel = new(ReadDataLabelFields(), ReadDataLabelPosition(), null),
                     Marker = ReadMarkerStyle(),
+                    Lines = ReadBoolean("lines"),
+                    Curve = ReadCurveStyle(),
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
@@ -341,7 +348,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     (Chart, "tick-marks-minor-outer"), (Chart, "tick-mark-position"), (Chart, "interval-major"),
                     (Chart, "interval-minor-divisor"), (Chart, "data-label-number"), (Chart, "data-label-text"),
                     (Chart, "data-label-series"), (Chart, "data-label-symbol"), (Chart, "label-position"),
-                    (Chart, "symbol-type"), (Chart, "symbol-name"), (Chart, "symbol-width"), (Chart, "symbol-height"));
+                    (Chart, "symbol-type"), (Chart, "symbol-name"), (Chart, "symbol-width"), (Chart, "symbol-height"),
+                    (Chart, "lines"), (Chart, "interpolation"), (Chart, "spline-resolution"), (Chart, "spline-order"));
                 var separatorSeen = false;
                 await ChildrenAsync(xml, async () =>
                 {
@@ -372,6 +380,37 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result))
             { context.Invalid("The chart " + name + " property requires an XML Boolean."); }
             return result;
+        }
+
+        CurveStyle ReadCurveStyle()
+        {
+            var interpolation = reader.GetAttribute("interpolation", Chart)?.Trim() switch
+            {
+                null => (CurveInterpolation?)null,
+                "none" => CurveInterpolation.Straight,
+                "cubic-spline" or "b-spline" => CurveInterpolation.Spline,
+                "step-start" or "step-end" or "step-center-x" or "step-center-y" => CurveInterpolation.Stepped,
+                _ => InvalidInterpolation()
+            };
+            return new(interpolation, ReadSingleInterval("spline-resolution"), ReadSingleInterval("spline-order").HasValue);
+
+            CurveInterpolation? InvalidInterpolation()
+            {
+                context.Invalid("The chart interpolation requires an ODF straight, spline or step value.");
+                return null;
+            }
+
+            bool? ReadSingleInterval(string name)
+            {
+                if (reader.GetAttribute(name, Chart) is not { } value) { return null; }
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var digits = value.AsSpan().Trim();
+                if (digits.StartsWith("+")) { digits = digits[1..]; }
+                digits = digits.TrimStart('0');
+                if (digits.IsEmpty || digits.IndexOfAnyExceptInRange('0', '9') >= 0)
+                { context.Invalid("The chart " + name + " property requires a positive integer."); }
+                return digits is "1";
+            }
         }
 
         MarkerStyle ReadMarkerStyle()
@@ -689,6 +728,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         PlotLayout layout = default;
         ChartDataLabel plotLabel = default;
         MarkerStyle plotMarker = default;
+        var hideScatterLines = false;
+        var smooth = false;
         PlotRectangle? coordinateRegion = null;
         ChartManualLayout? manualLayout = null;
         await ChildrenAsync(xml, async () =>
@@ -711,6 +752,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     if (bars) { bar = style.Bar.GetValueOrDefault(); }
                     plotLabel = BindDataLabel(style);
                     plotMarker = style.Marker;
+                    if (scatter) { hideScatterLines = style.Lines == false; }
+                    if (connected) { smooth = ResolveSmoothing(style.Curve); }
                     includeHiddenCells = style.IncludeHiddenCells ?? true;
                     layout = style.Layout;
                     if (style.BlankMode is { } mode)
@@ -781,7 +824,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             { NumberFormat = xFormat, Title = xTitle, LabelText = xAxisStyle?.LabelText ?? default, Ticks = AxisTicks(xAxisStyle, scatter) },
             new(yGrid, yReversed, yLabels, yScale, yCrossing)
             { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default, Ticks = AxisTicks(yAxisStyle, true) }, holeSize, firstSliceAngle,
-            bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
+            bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout, Smooth = smooth };
 
         ChartStyle? BindStyle(StyleUse use, string role)
         {
@@ -793,6 +836,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
             style.UsedBy |= use;
             return style;
+        }
+
+        bool ResolveSmoothing(CurveStyle curve)
+        {
+            // At unit resolution ODF joins just the original points, even for a spline.
+            if (curve.Interpolation == CurveInterpolation.Spline && curve.SingleInterval != true)
+            {
+                xml.Unsupported("Native chart smoothing approximates the ODF spline. The worksheet points remain linked.");
+                return true;
+            }
+            if (curve.Interpolation == CurveInterpolation.Stepped)
+            { xml.Unsupported("Stepped chart interpolation has no native mapping. Straight segments are used."); }
+            return false;
         }
 
         ChartDataLabel BindDataLabel(ChartStyle? style)
@@ -900,7 +956,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
         }
 
-        ChartStroke ReadStroke(StrokeStyle style)
+        ChartStroke ReadStroke(StrokeStyle style, bool? overrideVisibility)
         {
             bool? visible = null;
             switch (style.Kind?.Trim())
@@ -931,9 +987,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 }
             }
             var opacity = style.Opacity is { } sourceOpacity ? ReadStrokeOpacity(sourceOpacity) : (int?)null;
-            if (visible == false && (color is not null || opacity.HasValue))
+            if (visible == false && overrideVisibility != true && (color is not null || opacity.HasValue))
             { xml.Unsupported("A chart stroke with no fill cannot retain its color or opacity."); }
-            return new(color, width, opacity, visible);
+            return new(color, width, opacity, overrideVisibility ?? visible);
         }
 
         ChartFill ReadFill(FillStyle style)
@@ -1076,6 +1132,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 const StyleUse markerRoles = StyleUse.Plot | StyleUse.Series | StyleUse.Point;
                 if (style.Marker != default && (!connected || (use & ~markerRoles) != 0))
                 { context.Unsupported("Chart markers require a line or scatter plot, series or data-point style."); }
+                var lineRoles = scatter ? StyleUse.Plot | StyleUse.Series : connected ? StyleUse.Series : StyleUse.None;
+                if (style.Lines.HasValue && (use & lineRoles) == 0)
+                { context.Unsupported("The chart lines flag requires a scatter plot or a line or scatter series."); }
+                if (style.Curve != default && (!connected || (use & StyleUse.Plot) == 0))
+                { context.Unsupported("Chart interpolation requires a line or scatter plot style."); }
                 var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
                 var strokedShapes = StyleUse.Grid | StyleUse.Series | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
@@ -1216,7 +1277,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                         var grids = isX ? xGrid : yGrid;
                         if ((minor ? grids.Minor : grids.Major).HasValue) { context.Invalid("A chart grid is duplicated on one axis."); }
                         var style = BindStyle(StyleUse.Grid, "chart gridline");
-                        var stroke = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke);
+                        var stroke = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
                         grids = minor ? grids with { Minor = stroke } : grids with { Major = stroke };
                         if (isX) { xGrid = grids; } else { yGrid = grids; }
                         xml.CheckAttributes((Chart, "class"), (Chart, "style-name"));
@@ -1236,7 +1297,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
             var seriesStyle = BindStyle(StyleUse.Series, "chart series");
             var dataLabel = BindDataLabel(seriesStyle).Inherit(plotLabel);
-            var stroke = seriesStyle is null ? default : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke);
+            // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
+            var lineVisibility = connected ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
+            var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
+                : lineVisibility.HasValue ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility)
+                : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null);
             var fill = seriesStyle is null || !(bars || circular) ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var marker = connected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
@@ -1317,7 +1382,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             void AddPointStyle(ChartStyle? style, ChartDataLabel pointLabel, int count, int withinRange)
             {
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
-                var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke);
+                var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
                 var offset = circular ? style?.SliceOffset : null;
                 var pointMarker = connected && style is not null ? ReadPointMarker(style) : null;
                 if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }

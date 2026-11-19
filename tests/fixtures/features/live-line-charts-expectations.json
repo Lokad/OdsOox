@@ -63,7 +63,7 @@
           ],
           "seriesPaint": [
             { "stroke": { "width": 18000, "color": "BC3C20", "opacity": 75000 } },
-            { "stroke": { "width": 0 } }
+            { "stroke": { "width": 0, "color": "99CCFF" } }
           ],
           "title": "Quarterly trend",
           "xTitle": "Quarter  測試",
@@ -86,9 +86,10 @@
         {
           "kind": "line",
           "name": "Numbered trend",
+          "seriesMarkers": [{"symbol": "none"}, {"symbol": "square", "size": 5, "fill": {"color": "99CCFF"}}],
           "seriesPaint": [
             { "stroke": { "width": 0, "color": "99CCFF" } },
-            { "stroke": { "width": 0, "color": "99CCFF" } }
+            { "stroke": { "width": 0 } }
           ],
           "includeHiddenCells": false,
           "blankCells": "zero",

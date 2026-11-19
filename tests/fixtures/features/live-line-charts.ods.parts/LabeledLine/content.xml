@@ -37,7 +37,8 @@
       <style:chart-properties chart:symbol-width="6pt" chart:symbol-height="6pt"/>
       <style:graphic-properties svg:stroke-color="#962ADE"/>
     </style:style>
-    <style:style style:name="SeriesHidden" style:family="chart">
+    <style:style style:name="LegacyVisible" style:family="chart">
+      <style:chart-properties chart:lines="true"/>
       <style:graphic-properties draw:stroke="none"/>
     </style:style>
   </office:automatic-styles>
@@ -62,7 +63,7 @@
           <chart:data-point chart:style-name="LinkedCaption"/>
           <chart:data-point chart:style-name="EmphasizedPoint"/>
         </chart:series>
-        <chart:series chart:style-name="SeriesHidden" chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
+        <chart:series chart:style-name="LegacyVisible" chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
       </chart:plot-area>
     </chart:chart>
   </office:chart></office:body>

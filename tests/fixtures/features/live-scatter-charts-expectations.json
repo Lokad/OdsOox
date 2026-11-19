@@ -73,7 +73,7 @@
           "yTicks": { "major": "none", "minor": "in", "majorUnit": 6, "minorUnit": 2 },
           "xNumberFormat": "0.00\" s\"",
           "seriesPaint": [
-            { "stroke": { "width": 0, "color": "003A51" } },
+            { "stroke": { "width": 0 } },
             { "stroke": { "width": 21600, "color": "99CCFF", "opacity": 52000 } },
             { "stroke": { "width": 0 } },
             { "stroke": { "width": 10800, "color": "99CCFF", "opacity": 0 } }

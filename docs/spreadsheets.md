@@ -593,7 +593,7 @@ logarithmic axes require loss permission and use automatic spacing.
 
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
-Lines and scatter plots accept unequal range lengths and use straight strokes. Markers are
+Lines and scatter plots accept unequal range lengths and use straight strokes by default. Markers are
 hidden by default. Plot and series styles can select named or automatic symbols. Point styles
 can override or hide markers and set their color. Active markers use the series stroke color
 unless overridden. Native sizes use whole points from 2 to 72. Unequal dimensions, rounding,
@@ -601,6 +601,12 @@ unmapped glyphs and image markers require loss permission.
 Cartesian series preserve solid stroke colors, widths, opacity and no-stroke settings. Bars and
 columns also preserve solid fills, opacity and no fill. Default strokes are hairlines. Connecting
 lines and bar fills are blue, and bar outlines are black. Complex fills and dash patterns require
+loss permission.
+The legacy `chart:lines` flag controls connecting strokes on scatter plots and on individual
+line or scatter series. A series flag overrides the scatter default and graphic stroke visibility.
+Markers stay independent. A one-interval spline draws straight segments. Other plot splines
+require loss permission and use native smoothing. Stepped interpolation uses straight segments
+with loss permission. A line-plot visibility flag or series-local interpolation also requires
 loss permission.
 Their plot styles can leave gaps, connect across blanks or plot blanks as zero. The defaults are
 gaps for lines and continuous lines across blanks for scatter. Bars, pies and doughnuts use gaps.
