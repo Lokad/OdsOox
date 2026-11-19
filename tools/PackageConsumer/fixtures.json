@@ -1004,6 +1004,13 @@
     "intents": ["errors", "other"]
   },
   {
+    "name": "calc-error-caches",
+    "family": "ods",
+    "source": "tests/fixtures/features/calc-error-caches.ods.xml",
+    "expectations": "tests/fixtures/features/calc-error-caches-expectations.json",
+    "intents": ["cachedValues", "calculations"]
+  },
+  {
     "name": "text-opacity",
     "family": "odt",
     "source": "tests/fixtures/features/text-opacity.odt.xml",

@@ -343,13 +343,14 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         var type = xml.Reader.GetAttribute("value-type", Office);
         var extendedType = xml.Reader.GetAttribute("value-type", CalcExtension);
         var extendedError = extendedType == "error";
+        var legacyError = extendedError && type == "string";
         var errorValue = type == "error" || extendedError;
         if (extendedType is not null && !extendedError && extendedType != type) { context.Unsupported("This extended cell value type has no preservation mapping."); }
         if (extendedError && type is not ("string" or "error")) { context.Invalid("An explicit error cache must use an error or ODF string representation."); }
         if (type == "error" && !nativeErrors)
         { context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "Native error scalars are supported only for ODF 1.4 content."); }
-        if (type == "error" && (xml.Reader.GetAttribute("string-value", Office) is null || xml.Reader.GetAttribute("error", Office) is not null))
-        { context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "Native error cells require the schema's explicit string-value; display-only or prose error-attribute encodings have no qualified mapping."); }
+        if (type == "error" && (string.IsNullOrEmpty(xml.Reader.GetAttribute("string-value", Office)) || xml.Reader.GetAttribute("error", Office) is not null))
+        { context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "Native error cells require a nonempty explicit string-value; display-only or prose error-attribute encodings have no qualified mapping."); }
         if (type is not (null or "void" or "float" or "boolean" or "string" or "error" or "date" or "time" or "percentage" or "currency"))
         {
             context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent,
@@ -471,7 +472,8 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                     return;
                 }
                 if (type == "void") { context.Invalid("A void cell cannot contain a text value."); }
-                if (value is not null)
+                // Calc writes an empty string-value and puts the error token in the cell paragraph.
+                if (value is not null && !(legacyError && value.Length == 0))
                 {
                     if (value.Length > MaxText) { FormatLimit("The string exceeds the XLSX cell text bound."); }
                     if (paragraphs != 0 && !text.EqualsValue(value))
@@ -488,6 +490,21 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
         }
         if (errorValue)
         {
+            if (legacyError)
+            {
+                // These Calc codes collapse to less specific native errors in the producer's XLSX export.
+                var mappedError = value switch
+                {
+                    "Err:502" or "Err:504" or "Err:508" or "Err:509" or "Err:510" or "Err:511" or "Err:522" => "#VALUE!",
+                    "#ADDIN?" or "#MACRO?" => "#NAME?",
+                    _ => null
+                };
+                if (mappedError is not null)
+                {
+                    context.Unsupported($"The Calc error {value} loses its specific code when represented as {mappedError}.");
+                    value = mappedError;
+                }
+            }
             if (!OpenFormula.IsError(value))
             {
                 context.Fail(ConversionFailure.UnsupportedContent, ConversionDiagnosticCode.UnsupportedContent, "This explicit source error value has no XLSX error mapping.");

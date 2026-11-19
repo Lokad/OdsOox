@@ -1,0 +1,32 @@
+{
+  "license": "MIT; original Calc-style caches and independently authored recalculation probes.",
+  "spreadsheets": {
+    "cachedValues": {
+      "sheet": "Calc caches",
+      "cells": {
+        "A1": { "type": "number", "value": "2" },
+        "B1": { "type": "error", "value": "#DIV/0!" },
+        "C1": { "type": "string", "value": "#DIV/0!" },
+        "D1": { "type": "error", "value": "#N/A" }
+      }
+    },
+    "calculations": {
+      "sheet": "Calc caches",
+      "calculations": {
+        "data": [{ "sheet": "Calc caches", "bounds": [1, 1, 1, 1] }],
+        "cases": [
+          {
+            "cell": "B1", "type": "number", "value": "0.5",
+            "ranges": [{ "sheet": "Calc caches", "bounds": [1, 1, 1, 1] }],
+            "probes": [
+              { "type": "error", "value": "#DIV/0!", "changes": [{ "sheet": "Calc caches", "cell": "A1", "type": "number", "value": "0" }] },
+              { "type": "number", "value": "-0.25", "changes": [{ "sheet": "Calc caches", "cell": "A1", "type": "number", "value": "-4" }] }
+            ]
+          },
+          { "cell": "C1", "type": "string", "value": "#DIV/0!", "ranges": [] },
+          { "cell": "D1", "type": "error", "value": "#N/A", "ranges": [] }
+        ]
+      }
+    }
+  }
+}

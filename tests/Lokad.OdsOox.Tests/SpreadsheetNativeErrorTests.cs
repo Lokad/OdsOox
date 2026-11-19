@@ -26,6 +26,9 @@ public sealed class SpreadsheetNativeErrorTests
         }
         using var legacy = Source(cells.Replace("office:value-type=\"error\"", "office:value-type=\"string\" calcext:value-type=\"error\"", StringComparison.Ordinal));
         using var control = await SpreadsheetFormulaTests.Convert(legacy); Assert.Equal(control.ToArray(), output.ToArray());
+        using var displayed = Source(LegacyError("", code, "") + LegacyError("", code, "table:formula=\"of:=[.A1]\"")
+            + Cell("string", code, "") + Cell("string", code, "table:formula=\"of:=&quot;" + code + "&quot;\""));
+        using var fromDisplay = await SpreadsheetFormulaTests.Convert(displayed); Assert.Equal(control.ToArray(), fromDisplay.ToArray());
     }
 
     [Theory]
@@ -51,6 +54,56 @@ public sealed class SpreadsheetNativeErrorTests
     [InlineData("<table:table-cell office:value-type=\"error\" office:error=\"#N/A\" office:string-value=\"#N/A\"/>")]
     public Task AmbiguousDisplayOnlyAndProseAttributeEncodingsAreNotGuessed(string cell)
         => Reject(cell, "1.4", ConversionFailure.UnsupportedContent);
+
+    [Theory]
+    [InlineData("caption")]
+    [InlineData("#SPILL!")]
+    [InlineData("Err:529")]
+    [InlineData("Err:523")]
+    [InlineData("#DIV/0!</text:p><text:p>#N/A")]
+    [InlineData("")]
+    public Task LegacyEmptyScalarsNeedOneRecognizedErrorResult(string display)
+        => Reject(LegacyError("", display, "table:formula=\"of:=NA()\""), "1.3", ConversionFailure.UnsupportedContent);
+
+    [Fact]
+    public Task NativeErrorStillRequiresANonemptyScalarWhenAnExtensionAndDisplayArePresent()
+        => Reject("""
+            <table:table-cell office:value-type="error" calcext:value-type="error" office:string-value=""><text:p>#N/A</text:p></table:table-cell>
+            """, "1.4", ConversionFailure.UnsupportedContent);
+
+    [Theory]
+    [InlineData("", "Err:502", "#VALUE!")] [InlineData("", "Err:504", "#VALUE!")]
+    [InlineData("", "Err:508", "#VALUE!")] [InlineData("", "Err:509", "#VALUE!")]
+    [InlineData("", "Err:510", "#VALUE!")] [InlineData("", "Err:511", "#VALUE!")]
+    [InlineData("", "Err:522", "#VALUE!")]
+    [InlineData("", "#ADDIN?", "#NAME?")] [InlineData("", "#MACRO?", "#NAME?")]
+    [InlineData("#REF!", "Err:502", "#REF!")]
+    public async Task CalcSpecificErrorOrConflictingDisplayRequiresDiagnosedLoss(string scalar, string display, string code)
+    {
+        using var input = Source(LegacyError(scalar, display, "table:formula=\"of:=NA()\""));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        var warning = Assert.Single(sink.Diagnostics);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, warning.Severity);
+        Assert.Equal("A1", warning.Cell);
+        if (scalar.Length == 0)
+        {
+            Assert.Contains(display, warning.Message, StringComparison.Ordinal);
+            Assert.Contains(code, warning.Message, StringComparison.Ordinal);
+        }
+        else { Assert.Contains("differs from its scalar", warning.Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var cell = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Equal("e", (string?)cell.Attribute("t"));
+        Assert.Equal(code, cell.Element(S + "v")?.Value);
+        Assert.Equal("NA()", cell.Element(S + "f")?.Value);
+    }
 
     [Theory]
     [InlineData("<text:p>different caption</text:p>", "differs from its scalar")]
@@ -96,6 +149,10 @@ public sealed class SpreadsheetNativeErrorTests
 
     private static string Cell(string type, string code, string attributes)
         => "<table:table-cell office:value-type=\"" + type + "\" office:string-value=\"" + code + "\" " + attributes + "/>";
+
+    private static string LegacyError(string scalar, string display, string attributes)
+        => "<table:table-cell office:value-type=\"string\" calcext:value-type=\"error\" office:string-value=\"" + scalar + "\" "
+            + attributes + "><text:p>" + display + "</text:p></table:table-cell>";
 
     private static MemoryStream Source(string cells)
     {

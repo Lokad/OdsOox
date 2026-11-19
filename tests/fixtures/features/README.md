@@ -59,6 +59,7 @@ Names below use the suffix `.ods.xml`.
 | weeknum | Conventional/ISO weeks, all ODF modes, year/fraction/binary boundaries and typed operands; live calculations and operand edits remain independent of stale caches |
 | wildcard-matching | Whole-cell patterns, escaped punctuation, mixed types, blanks, Unicode/newlines and unchanged caches; independent matching calculations and operand edits in `wildcard-matching-expectations.json`; active patterns require REGEXTEST |
 | native-errors | ODF 1.4 errors versus identical text, unchanged stale caches and independent calculation/operand edits; separate `native-errors-expectations.json` |
+| calc-error-caches | Calc extension error caches stored in the paragraph, identical ordinary text and independent live edits |
 | spreadsheet-automatic-color | Cell/rich-run automatic selectors, dormant RGB, inherited resets, blank/numeric/formula cells and separate color/content intent; separate `spreadsheet-automatic-color-expectations.json` |
 | spreadsheet-script-fonts | Three font profiles, scoped aliases, independent span metrics, weak/control characters, fixed literal pictures and note/header runs; separate `spreadsheet-script-fonts-expectations.json` |
 | spreadsheet-alignment | Fixed/value-type selectors, independent inheritance, boolean/error alignment and separate alignment/content intent; separate `spreadsheet-alignment-expectations.json` |

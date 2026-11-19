@@ -40,11 +40,12 @@ Limits are 1,048,576 rows, 16,384 columns and 32,767 UTF-16 code units per cell/
 Repeat arithmetic is checked before loops. Unknown scalar types and unmapped temporal domains
 fail under both policies.
 
-ODF 1.4 `office:value-type="error"` requires an explicit `office:string-value` in this profile.
+ODF 1.4 `office:value-type="error"` requires a nonempty `office:string-value` in this profile.
 Constants and formula caches map `#DIV/0!`, `#NAME?`, `#N/A`, `#NULL!`, `#NUM!`, `#REF!` and
-`#VALUE!` to native errors. Identical ordinary strings stay text. Unknown codes, display-only errors
-and the prose-only `office:error` attribute fail under both policies: ODF 1.4's schema and prose
-disagree on the payload attribute. Earlier content versions cannot use the native error type.
+`#VALUE!` to native errors. Identical ordinary strings stay text. For native ODF errors,
+unknown codes, display-only errors and the prose-only `office:error` attribute fail under both
+policies. ODF 1.4's schema and prose disagree on the payload attribute. Earlier content
+versions cannot use the native error type.
 Error display captions or rich formatting that cannot survive need diagnosed loss permission.
 
 Paragraph raw tabs/CR/LF become spaces; raw space runs collapse across spans and lose leading/
@@ -401,9 +402,11 @@ Numeric/boolean/string/empty/missing caches remain distinct. Missing caches are 
 rich string formula caches require diagnosed loss. Formula workbooks request automatic full
 recalculation unless Calc's `AutoCalculate` configuration flag selects manual calculation. Manual
 mode clears load/full/save recalculation requests and retains stored caches. The forced formula
-marker still sets the cell calculate flag. Legacy Calc error caches use the same seven-code
-mapping when a string scalar carries `calcext:value-type="error"` in
-`urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0`.
+marker still sets the cell calculate flag. For a Calc string marked `calcext:value-type="error"`,
+an empty or absent `office:string-value` takes the error token from the cell paragraph. A
+nonempty scalar takes precedence. Lossy conversion reports and maps Calc's `Err:502`, `Err:504`,
+`Err:508`–`Err:511` and `Err:522` to `#VALUE!`, and `#ADDIN?` and `#MACRO?` to `#NAME?`.
+Unrecognized error tokens fail under both policies.
 
 ## Links, pictures and notes
 
