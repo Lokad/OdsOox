@@ -11,7 +11,7 @@ public sealed class SpreadsheetNetworkdaysIntentTests(NetworkdaysFixture fixture
     [InlineData("E10", "$D$10:$D$11", "$D$9:$D$11", "calculations")]
     [InlineData("E4", "987.5", "1", "content")]
     public Task LiveCalendarOperandsAndCacheHaveSeparateIntents(string address, string authored, string replacement, string affected)
-        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, authored, replacement, affected);
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, authored, replacement, affected);
 }
 
 public sealed class SpreadsheetNetworkdaysTests

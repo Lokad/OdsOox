@@ -1,11 +1,31 @@
 using System.IO.Compression;
 using System.Xml;
 using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
 internal static class NativeDocumentMutation
 {
+    public static Task CheckSpreadsheetFormulaMutation(SemanticFeatureFixture fixture, string address, string token, string replacement, string changed)
+        => fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                const string part = "xl/worksheets/sheet1.xml";
+                var s = SpreadsheetPrintTests.S;
+                var document = Read(zip, part);
+                var cell = document.Descendants(s + "c").Single(node => (string?)node.Attribute("r") == address);
+                var element = Assert.IsType<XElement>(cell.Element(s + (changed == "content" ? "v" : "f")));
+                Assert.Contains(token, element.Value, StringComparison.Ordinal);
+                element.Value = element.Value.Replace(token, replacement, StringComparison.Ordinal);
+                RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/selected.xml", "worksheet", document);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.NotEmpty(ContentExpectations.Check(path, expected, changed));
+            Assert.Empty(ContentExpectations.Check(path, expected, changed == "content" ? "calculations" : "content"));
+        });
+
     // Keep canonical parts intact so an oracle must follow the redirected live relationship.
     public static void Redirect(MemoryStream output, string original, string active, string kind)
         => Redirect(output, "word", "document.xml", original, active, kind);

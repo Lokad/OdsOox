@@ -12,7 +12,7 @@ public sealed class SpreadsheetWorkdayIntentTests(WorkdayFixture fixture) : ICla
     [InlineData("E8", "IF(_xlpm.o.targetEarly,61,60)", "IF(_xlpm.o.targetEarly,60,60)", "calculations")]
     [InlineData("E7", "987.875", "65", "content")]
     public Task DirectionRoundingAndCacheHaveSeparateIntents(string address, string authored, string replacement, string affected)
-        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, authored, replacement, affected);
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, authored, replacement, affected);
 }
 
 public sealed class SpreadsheetWorkdayTests

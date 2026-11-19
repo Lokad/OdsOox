@@ -1,6 +1,4 @@
 using System.IO.Compression;
-using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -21,7 +19,7 @@ public sealed class SpreadsheetPairedSquaresTests(PairedSquaresFixture fixture) 
     [InlineData("B5", "+ISBLANK(_xlpm.pair0.right)", "", "calculations")]
     [InlineData("D1", "1013", "99", "content")]
     public Task ChecksSquaresShapeAndSavedValuesIndependently(string address, string token, string replacement, string changed)
-        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, token, replacement, changed);
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, token, replacement, changed);
 }
 
 public sealed class SpreadsheetLinearRegressionTests(LinearRegressionFixture fixture) : IClassFixture<LinearRegressionFixture>
@@ -32,7 +30,7 @@ public sealed class SpreadsheetLinearRegressionTests(LinearRegressionFixture fix
     [InlineData("N1", ",J1,", ",J2,", "calculations")]
     [InlineData("N1", "831", "99", "content")]
     public Task RegressionCalculationAndSavedValueIntentsAreIndependent(string address, string token, string replacement, string changed)
-        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, token, replacement, changed);
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, token, replacement, changed);
 }
 
 public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fixture) : IClassFixture<PairedStatisticsFixture>
@@ -43,26 +41,7 @@ public sealed class SpreadsheetPairedStatisticsTests(PairedStatisticsFixture fix
     [InlineData("N2", "H2:L2", "H2:K2", "calculations")]
     [InlineData("N1", "987.125", "99", "content")]
     public Task ChecksLivePairedCalculationsAndSavedValuesIndependently(string address, string token, string replacement, string changed)
-        => CheckMutation(fixture, address, token, replacement, changed);
-
-    internal static Task CheckMutation(SemanticFeatureFixture fixture, string address, string token, string replacement, string changed)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                const string part = "xl/worksheets/sheet1.xml";
-                var s = SpreadsheetPrintTests.S;
-                var document = SpreadsheetConversionTests.ReadXml(zip, part);
-                var cell = document.Descendants(s + "c").Single(node => (string?)node.Attribute("r") == address);
-                var element = Assert.IsType<XElement>(cell.Element(s + (changed == "content" ? "v" : "f")));
-                Assert.Contains(token, element.Value, StringComparison.Ordinal);
-                element.Value = element.Value.Replace(token, replacement, StringComparison.Ordinal);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/selected.xml", "worksheet", document);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.NotEmpty(ContentExpectations.Check(path, expected, changed));
-            Assert.Empty(ContentExpectations.Check(path, expected, changed == "content" ? "calculations" : "content"));
-        });
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, token, replacement, changed);
 
     [Theory]
     [InlineData("CORREL([.B1:.C1])", ConversionFailure.InvalidInput)]

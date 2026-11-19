@@ -14,7 +14,7 @@ public sealed class SpreadsheetBusinessDayIntlIntentTests(BusinessDayIntlFixture
     [InlineData("F13", "WORKDAY.INTL(_xlpm.o.origin,_xlpm.o.remaining,_xlpm.o.week)", "WORKDAY.INTL(_xlpm.o.origin,_xlpm.o.remaining,1)", "calculations")]
     [InlineData("F10", "754.25", "-1", "content")]
     public Task AliasesCheckRoundingRangedInputsAndCachesIndependently(string address, string authored, string replacement, string affected)
-        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, address, authored, replacement, affected);
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, authored, replacement, affected);
 }
 
 public sealed class SpreadsheetBusinessDayIntlTests

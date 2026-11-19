@@ -13,7 +13,7 @@ public sealed class SpreadsheetSubtotalIntentTests(SubtotalFixture fixture) : IC
     [InlineData("C9", "$B$2:$B$6", "$B$3:$B$6", "calculations")]
     [InlineData("B9", "909", "42", "content")]
     public Task FormulaAndCacheChangesAreIndependent(string cell, string before, string after, string intent)
-        => SpreadsheetPairedStatisticsTests.CheckMutation(fixture, cell, before, after, intent);
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, before, after, intent);
 }
 
 public sealed class SpreadsheetSubtotalTests
