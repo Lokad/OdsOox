@@ -885,6 +885,489 @@
         "D42": {
           "type": "number",
           "value": "1.3125"
+        },
+        "A43": {
+          "type": "string",
+          "value": "be-BY"
+        },
+        "B43": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C43": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "BYN"
+        },
+        "D43": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A44": {
+          "type": "string",
+          "value": "bg-BG"
+        },
+        "B44": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C44": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "BGN"
+        },
+        "D44": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A45": {
+          "type": "string",
+          "value": "bs-Cyrl-BA"
+        },
+        "B45": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C45": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "BAM"
+        },
+        "D45": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A46": {
+          "type": "string",
+          "value": "bs-Latn-BA"
+        },
+        "B46": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C46": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "BAM"
+        },
+        "D46": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A47": {
+          "type": "string",
+          "value": "cs-CZ"
+        },
+        "B47": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C47": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "CZK"
+        },
+        "D47": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A48": {
+          "type": "string",
+          "value": "el-GR"
+        },
+        "B48": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C48": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D48": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A49": {
+          "type": "string",
+          "value": "et-EE"
+        },
+        "B49": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C49": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D49": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A50": {
+          "type": "string",
+          "value": "hr-BA"
+        },
+        "B50": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C50": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "BAM"
+        },
+        "D50": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A51": {
+          "type": "string",
+          "value": "hr-HR"
+        },
+        "B51": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C51": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D51": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A52": {
+          "type": "string",
+          "value": "hu-HU"
+        },
+        "B52": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C52": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "HUF"
+        },
+        "D52": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A53": {
+          "type": "string",
+          "value": "lt-LT"
+        },
+        "B53": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C53": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D53": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A54": {
+          "type": "string",
+          "value": "lv-LV"
+        },
+        "B54": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C54": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D54": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A55": {
+          "type": "string",
+          "value": "mk-MK"
+        },
+        "B55": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C55": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "MKD"
+        },
+        "D55": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A56": {
+          "type": "string",
+          "value": "pl-PL"
+        },
+        "B56": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C56": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "PLN"
+        },
+        "D56": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A57": {
+          "type": "string",
+          "value": "ro-MD"
+        },
+        "B57": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C57": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "MDL"
+        },
+        "D57": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A58": {
+          "type": "string",
+          "value": "ro-RO"
+        },
+        "B58": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C58": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "RON"
+        },
+        "D58": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A59": {
+          "type": "string",
+          "value": "ru-MD"
+        },
+        "B59": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C59": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "MDL"
+        },
+        "D59": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A60": {
+          "type": "string",
+          "value": "ru-RU"
+        },
+        "B60": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C60": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "RUB"
+        },
+        "D60": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A61": {
+          "type": "string",
+          "value": "sk-SK"
+        },
+        "B61": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C61": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D61": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A62": {
+          "type": "string",
+          "value": "sl-SI"
+        },
+        "B62": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C62": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "EUR"
+        },
+        "D62": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A63": {
+          "type": "string",
+          "value": "sq-AL"
+        },
+        "B63": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C63": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "ALL"
+        },
+        "D63": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A64": {
+          "type": "string",
+          "value": "tr-TR"
+        },
+        "B64": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C64": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "TRY"
+        },
+        "D64": {
+          "type": "number",
+          "value": "1.3125"
+        },
+        "A65": {
+          "type": "string",
+          "value": "uk-UA"
+        },
+        "B65": {
+          "type": "number",
+          "value": "45316",
+          "sourceType": "date",
+          "sourceValue": "2024-01-25"
+        },
+        "C65": {
+          "type": "number",
+          "value": "1234.5678",
+          "sourceType": "currency",
+          "sourceValue": "1234.5678",
+          "currency": "UAH"
+        },
+        "D65": {
+          "type": "number",
+          "value": "1.3125"
         }
       }
     },
@@ -1016,7 +1499,76 @@
         "D41": 2064,
         "B42": 2067,
         "C42": 2067,
-        "D42": 2067
+        "D42": 2067,
+        "B43": 1059,
+        "C43": 1059,
+        "D43": 1059,
+        "B44": 1026,
+        "C44": 1026,
+        "D44": 1026,
+        "B45": 8218,
+        "C45": 8218,
+        "D45": 8218,
+        "B46": 5146,
+        "C46": 5146,
+        "D46": 5146,
+        "B47": 1029,
+        "C47": 1029,
+        "D47": 1029,
+        "B48": 1032,
+        "C48": 1032,
+        "D48": 1032,
+        "B49": 1061,
+        "C49": 1061,
+        "D49": 1061,
+        "B50": 4122,
+        "C50": 4122,
+        "D50": 4122,
+        "B51": 1050,
+        "C51": 1050,
+        "D51": 1050,
+        "B52": 1038,
+        "C52": 1038,
+        "D52": 1038,
+        "B53": 1063,
+        "C53": 1063,
+        "D53": 1063,
+        "B54": 1062,
+        "C54": 1062,
+        "D54": 1062,
+        "B55": 1071,
+        "C55": 1071,
+        "D55": 1071,
+        "B56": 1045,
+        "C56": 1045,
+        "D56": 1045,
+        "B57": 2072,
+        "C57": 2072,
+        "D57": 2072,
+        "B58": 1048,
+        "C58": 1048,
+        "D58": 1048,
+        "B59": 2073,
+        "C59": 2073,
+        "D59": 2073,
+        "B60": 1049,
+        "C60": 1049,
+        "D60": 1049,
+        "B61": 1051,
+        "C61": 1051,
+        "D61": 1051,
+        "B62": 1060,
+        "C62": 1060,
+        "D62": 1060,
+        "B63": 1052,
+        "C63": 1052,
+        "D63": 1052,
+        "B64": 1055,
+        "C64": 1055,
+        "D64": 1055,
+        "B65": 1058,
+        "C65": 1058,
+        "D65": 1058
       }
     },
     "fractions": {
@@ -1269,6 +1821,144 @@
           "denominator": 16
         },
         "D42": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D43": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D44": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D45": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D46": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D47": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D48": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D49": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D50": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D51": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D52": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D53": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D54": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D55": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D56": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D57": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D58": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D59": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D60": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D61": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D62": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D63": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D64": {
+          "integerDigits": 0,
+          "grouping": false,
+          "numeratorDigits": 1,
+          "denominator": 16
+        },
+        "D65": {
           "integerDigits": 0,
           "grouping": false,
           "numeratorDigits": 1,

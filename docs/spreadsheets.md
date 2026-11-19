@@ -79,18 +79,21 @@ the stored number with a rounded display value.
 
 Supported pictures include digit padding/grouping, optional decimals, ordinary scientific notation,
 quoted literals, Gregorian fields, localized month/day names, clock/elapsed fields, AM/PM,
-percentage scaling and text placeholders. Native locale tags support da-DK, de-AT, de-CH, de-DE,
-de-LI, de-LU, en-AU, en-CA, en-GB, en-US, es-419, es-ES, es-MX, fi-FI, fo-FO, fr-029, fr-BE, fr-CA,
-fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA, fr-MC, fr-ML, fr-RE, fr-SN, is-IS, it-CH,
-it-IT, ja-JP, ko-KR, nb-NO, nl-BE, nl-NL, nn-NO, pt-BR, pt-PT, sv-FI, sv-SE, zh-CN, zh-HK, zh-MO,
-zh-SG and zh-TW. Serbian supports explicit Cyrillic and Latin scripts in BA, ME and RS.
+percentage scaling and text placeholders. Native locale tags support be-BY, bg-BG, cs-CZ, da-DK,
+de-AT, de-CH, de-DE, de-LI, de-LU, el-GR, en-AU, en-CA, en-GB, en-US, es-419, es-ES, es-MX,
+et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,
+fr-MC, fr-ML, fr-RE, fr-SN, hr-BA, hr-HR, hu-HU, is-IS, it-CH, it-IT, ja-JP, ko-KR, lt-LT, lv-LV,
+mk-MK, nb-NO, nl-BE, nl-NL, nn-NO, pl-PL, pt-BR, pt-PT, ro-MD, ro-RO, ru-MD, ru-RU, sk-SK, sl-SI,
+sq-AL, sv-FI, sv-SE, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. Bosnian supports explicit
+Cyrillic and Latin scripts in BA. Serbian supports both scripts in BA, ME and RS.
 Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
 In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
 numeric era years, including padding and mixed Gregorian years. Other calendars require diagnosed loss.
 Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for
-es-419, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE and both Serbian scripts in BA.
+bs-Cyrl-BA, es-419, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian
+scripts in BA.
 Decimal/group separators and AM/PM captions can follow the editor's regional settings.
 Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,

@@ -52,6 +52,7 @@ public sealed class SpreadsheetTaggedFormatTests(TaggedFormatsFixture fixture) :
     [InlineData("ZH-HANT-hk", """number:language="zh" number:script="Hant" number:country="HK" """)]
     [InlineData("zh-Hant-MO", """number:language="zh" number:country="MO" """)]
     [InlineData("zh-Hans-SG", """number:language="zh" number:country="SG" """)]
+    [InlineData("bs-Cyrl-BA", """number:language="bs" number:script="Cyrl" number:country="BA" """)]
     [InlineData(" \t en-GB ", """number:language="en" number:country="GB" """)]
     public async Task EquivalentLocaleSyntaxProducesIdenticalWorkbooks(string tag, string components)
     {
@@ -146,6 +147,7 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
     [InlineData("canadian-french")]
     [InlineData("swiss-italian")]
     [InlineData("belgian-dutch")]
+    [InlineData("bosnian-cyrillic")]
     [InlineData("fractions")]
     [InlineData("content")]
     public Task RegionalFormatAndValueChecksAreIndependent(string intent) => fixture.WithCopyAsync((path, expected) =>
@@ -173,6 +175,7 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
                     "canadian-french" => ("[$-C0C]", "[$-40C]"),
                     "swiss-italian" => ("[$-810]", "[$-410]"),
                     "belgian-dutch" => ("[$-813]", "[$-413]"),
+                    "bosnian-cyrillic" => ("[$-201A]", "[$-141A]"),
                     _ => ("[$-416]", "[$-816]")
                 };
                 var code = document.Descendants(S + "numFmt").Single(node => Code(node).StartsWith(source, StringComparison.Ordinal) && Code(node).EndsWith("/16", StringComparison.Ordinal));
