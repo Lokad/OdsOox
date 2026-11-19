@@ -43,21 +43,27 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("min", "-8")]
     [InlineData("max", null)]
     public Task ChangingLiveAxisBoundsFailsOnlyLayout(string endpoint, string? replacement)
-        => ChangeLiveAxisLayoutAsync("xl/charts/chart1.xml", endpoint, replacement, "The chart axis bounds differ.");
+        => ChangeLiveAxisLayoutAsync("xl/charts/chart1.xml", "valAx", endpoint, replacement, "The chart axis bounds differ.");
 
     [Theory]
     [InlineData("2")]
     [InlineData(null)]
     public Task ChangingLiveLogarithmicScaleFailsOnlyLayout(string? replacement)
-        => ChangeLiveAxisLayoutAsync("xl/charts/chart2.xml", "logBase", replacement, "The chart logarithmic scale differs.");
+        => ChangeLiveAxisLayoutAsync("xl/charts/chart2.xml", "valAx", "logBase", replacement, "The chart logarithmic scale differs.");
 
-    private Task ChangeLiveAxisLayoutAsync(string part, string property, string? replacement, string expectedMessage)
+    [Theory]
+    [InlineData("xl/charts/chart1.xml", "catAx")]
+    [InlineData("xl/charts/chart2.xml", "valAx")]
+    public Task ChangingLiveAxisDirectionFailsOnlyLayout(string part, string axis)
+        => ChangeLiveAxisLayoutAsync(part, axis, "orientation", "minMax", "The chart axis direction differs.");
+
+    private Task ChangeLiveAxisLayoutAsync(string part, string axis, string property, string? replacement, string expectedMessage)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
             {
                 var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                var value = chart.Descendants(C + property).Single();
+                var value = chart.Descendants(C + axis).Single().Descendants(C + property).Single();
                 if (replacement is null) { value.Remove(); }
                 else { value.SetAttributeValue("val", replacement); }
                 NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/scaled.xml", "chart", chart);
@@ -137,6 +143,14 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         Assert.Equal(fixture.CopyOutput(), output.ToArray());
     }
 
+    [Fact]
+    public async Task ExplicitForwardDirectionUsesTheDefaultNativeLayout()
+    {
+        using var input = await AlterAxisAsync((_, style) => style.SetAttributeValue(OdfChart + "reverse-direction", "0"));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        Assert.Equal(fixture.CopyOutput(), output.ToArray());
+    }
+
     [Theory]
     [InlineData("vertical")]
     [InlineData("stacked")]
@@ -163,6 +177,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("missing", "no qualified local automatic style", "col")]
     [InlineData("hole-size", "hole size", "bar")]
     [InlineData("three-dimensional", "three-dimensional", "bar")]
+    [InlineData("reverse-direction", "Cartesian axis style", "bar")]
     public async Task UnrepresentablePlotPropertiesRequireDiagnosedLoss(string condition, string diagnostic, string orientation)
     {
         using var source = await AlterPlotAsync((plot, properties) =>
@@ -210,6 +225,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("minimum", "-2,5", ConversionFailure.InvalidInput)]
     [InlineData("maximum", "Infinity", ConversionFailure.InvalidInput)]
     [InlineData("logarithmic", "yes", ConversionFailure.InvalidInput)]
+    [InlineData("reverse-direction", "2", ConversionFailure.InvalidInput)]
     [InlineData("gap-width", "-1", ConversionFailure.UnsupportedContent)]
     [InlineData("gap-width", "501", ConversionFailure.UnsupportedContent)]
     [InlineData("overlap", "-101", ConversionFailure.UnsupportedContent)]

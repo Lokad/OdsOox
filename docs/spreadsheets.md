@@ -557,7 +557,8 @@ Plain titles, four legend positions, major value gridlines and drawing anchors s
 Numeric axes preserve independent finite minimum and maximum bounds, including fractions on
 percentage stacks. They support linear and base-10 logarithmic scales. Missing endpoints stay
 automatic. Non-finite endpoints, nonpositive logarithmic endpoints, equal or inverted bounds,
-and numeric scaling on category axes require loss permission.
+and numeric scaling on category axes require loss permission. Cartesian axes preserve direction
+independently of scaling. Circular direction changes require loss permission.
 Automatic layouts ignore the corresponding cached coordinates and dimensions. A complete manual
 rectangle within the authored chart viewport maps to native plot layout. A `chart:coordinate-region`
 sets the inner rectangle and takes precedence over the outer `chart:plot-area` rectangle.

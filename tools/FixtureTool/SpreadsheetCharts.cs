@@ -111,6 +111,8 @@ internal static class SpreadsheetCharts
                     : plot?.Element(c + "catAx");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
+                    "The chart axis direction differs.");
                 Require(BoundsMatch(firstAxis, "xBounds") && BoundsMatch(verticalAxis, "yBounds"),
                     "The chart axis bounds differ.");
                 Require(LogarithmicScaleMatches(firstAxis, "xLogarithmic") && LogarithmicScaleMatches(verticalAxis, "yLogarithmic"),
@@ -131,6 +133,12 @@ internal static class SpreadsheetCharts
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
                         && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"
                             : Value(axis, "tickLblPos") == "none");
+                bool DirectionMatches(XElement? axis, string key)
+                {
+                    var orientation = Value(axis?.Element(c + "scaling"), "orientation");
+                    return spec.TryGetProperty(key, out var reversed) && reversed.GetBoolean()
+                        ? orientation == "maxMin" : orientation is null or "minMax";
+                }
                 bool BoundsMatch(XElement? axis, string key)
                 {
                     var scaling = axis?.Element(c + "scaling");
@@ -171,8 +179,6 @@ internal static class SpreadsheetCharts
                         && ((int?)nativePlot.Element(c + "gapWidth")?.Attribute("val") ?? 150) == desiredGap
                         && Value(category, "axPos") == (horizontal ? "l" : "b")
                         && Value(verticalAxis, "axPos") == (horizontal ? "b" : "l")
-                        && Value(category?.Element(c + "scaling"), "orientation") is null or "minMax"
-                        && Value(verticalAxis?.Element(c + "scaling"), "orientation") is null or "minMax"
                         && Value(verticalAxis, "crossBetween") == "between" && AxesMatch(category, verticalAxis)
                         && (!spec.TryGetProperty("fill", out var fill) || nativePlot.Elements(c + "ser").All(series =>
                             (string?)series.Element(c + "spPr")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")

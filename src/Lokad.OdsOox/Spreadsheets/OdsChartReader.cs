@@ -15,7 +15,7 @@ internal enum BarGrouping { Clustered, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
-internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels, ChartAxisScale Scale);
+internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels, bool Reversed, ChartAxisScale Scale);
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, BarPlot Bar,
@@ -35,10 +35,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
     [Flags]
-    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4 }
+    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis }
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
-    private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, int? GapWidth, int? Overlap,
+    private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
     {
         public StyleUse UsedBy { get; set; }
@@ -190,16 +190,16 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
                     bar = new(vertical == true, grouping, null, null);
                 }
-                definition = new(hole, bar, ReadBoolean("display-label"), ReadInteger("gap-width", 0, 500),
+                definition = new(hole, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"), ReadInteger("gap-width", 0, 500),
                     ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode(),
                     new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale());
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
-                    (Chart, "display-label"), (Chart, "gap-width"), (Chart, "overlap"),
+                    (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
                     (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, default, default)))
+            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, null, default, default)))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
@@ -313,6 +313,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var bars = kind == SpreadsheetChartKind.Bar;
         var circular = pie || doughnut;
         bool? xLabels = null, yLabels = null;
+        var xReversed = false;
+        var yReversed = false;
         ChartAxisScale xScale = default, yScale = default;
         int? gapWidth = null, overlap = null;
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
@@ -407,8 +409,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars, xScale),
-            new(grid, yLabels ?? !bars, yScale), holeSize, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells,
+        return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars, xReversed, xScale),
+            new(grid, yLabels ?? !bars, yReversed, yScale), holeSize, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells,
             blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -427,18 +429,22 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         {
             if (styles is null) { return; }
             var unbound = false;
-            var numericAxes = scatter ? StyleUse.XAxis | StyleUse.YAxis : StyleUse.YAxis;
+            var numericAxes = scatter ? StyleUse.Axes : StyleUse.YAxis;
             foreach (var style in styles.Values)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var use = style.UsedBy;
+                if (circular && style.Reversed.HasValue)
+                { context.Unsupported("Circular chart slice and ring direction is omitted."); }
                 if (use == StyleUse.None) { unbound = true; continue; }
                 if (style.HoleSize.HasValue && (!doughnut || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("A doughnut hole size requires a doughnut plot style."); }
                 if (style.Bar.HasValue && (!bars || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
-                if (style.ShowLabels.HasValue && (use & (StyleUse.XAxis | StyleUse.YAxis)) == 0)
+                if (style.ShowLabels.HasValue && (use & StyleUse.Axes) == 0)
                 { context.Unsupported("Chart label visibility requires an axis style."); }
+                if (!circular && style.Reversed.HasValue && (use & StyleUse.Axes) == 0)
+                { context.Unsupported("Chart axis direction requires a Cartesian axis style."); }
                 if ((style.GapWidth.HasValue || style.Overlap.HasValue) && (!bars || !use.HasFlag(StyleUse.YAxis)))
                 { context.Unsupported("Bar spacing requires a bar or column value-axis style."); }
                 if ((style.IncludeHiddenCells.HasValue || style.BlankMode.HasValue) && !use.HasFlag(StyleUse.Plot))
@@ -510,11 +516,13 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     if (dimension == "x")
                     {
                         xLabels = style?.ShowLabels;
+                        xReversed = style?.Reversed == true;
                         if (scatter) { xScale = style?.Scale ?? default; }
                     }
                     else
                     {
                         yLabels = style?.ShowLabels;
+                        yReversed = style?.Reversed == true;
                         yScale = style?.Scale ?? default;
                         if (bars) { gapWidth = style?.GapWidth; overlap = style?.Overlap; }
                     }
