@@ -1,0 +1,184 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Thai dates",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "B1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "C1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "D1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "E1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "F1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "G1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "H1": {
+          "type": "number",
+          "value": "61",
+          "sourceType": "date",
+          "sourceValue": "1900-03-01"
+        },
+        "A2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "B2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "D2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "E2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "F2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "G2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "H2": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "B3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "C3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "D3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "E3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "F3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "G3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "H3": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        }
+      }
+    },
+    "formats": {
+      "sheet": "Thai dates",
+      "dateFormats": {
+        "A1": "[$-101041E]yyyy\"/\"mm\"/\"dd",
+        "B1": "[$-107041E]yyyy\"/\"mm\"/\"dd",
+        "C1": "[$-D01041E]yyyy\"/\"mm\"/\"dd",
+        "D1": "[$-D07041E]yyyy\"/\"mm\"/\"dd",
+        "E1": "[$-107041E]yy\"/\"mm\"/\"dd",
+        "F1": "[$-107041E]yyyy\"/\"mm\"/\"dd",
+        "G1": "[$-107041E]dddd\" / \"mmmm\" / \"yyyy",
+        "H1": "[$-101041E]yyyy\"/\"mm\"/\"dd",
+        "A2": "[$-101041E]yyyy\"/\"mm\"/\"dd",
+        "B2": "[$-107041E]yyyy\"/\"mm\"/\"dd",
+        "C2": "[$-D01041E]yyyy\"/\"mm\"/\"dd",
+        "D2": "[$-D07041E]yyyy\"/\"mm\"/\"dd",
+        "E2": "[$-107041E]yy\"/\"mm\"/\"dd",
+        "F2": "[$-107041E]yyyy\"/\"mm\"/\"dd",
+        "G2": "[$-107041E]dddd\" / \"mmmm\" / \"yyyy",
+        "H2": "[$-101041E]yyyy\"/\"mm\"/\"dd",
+        "A3": "[$-101041E]yyyy\"/\"mm\"/\"dd",
+        "B3": "[$-107041E]yyyy\"/\"mm\"/\"dd",
+        "C3": "[$-D01041E]yyyy\"/\"mm\"/\"dd",
+        "D3": "[$-D07041E]yyyy\"/\"mm\"/\"dd",
+        "E3": "[$-107041E]yy\"/\"mm\"/\"dd",
+        "F3": "[$-107041E]yyyy\"/\"mm\"/\"dd",
+        "G3": "[$-107041E]dddd\" / \"mmmm\" / \"yyyy",
+        "H3": "[$-101041E]yyyy\"/\"mm\"/\"dd"
+      }
+    }
+  },
+  "license": "MIT. Original calendar, numeral and date-value controls."
+}

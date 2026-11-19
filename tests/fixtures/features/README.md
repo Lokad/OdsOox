@@ -142,6 +142,7 @@ Names below use the suffix `.ods.xml`.
 | paired-squares | Three live sums of squares with shape, mixed-type and error checks |
 | typed-statistics | Seven live aggregates with text, logical values, blanks and independent saved caches |
 | japanese-era-dates | Short and long Japanese era names and years across transitions, with separate cell-value and format checks |
+| thai-calendar-dates | Thai Buddhist and Gregorian dates in Western and Thai digits, with separate cell-value and format checks |
 | subtotal | All 22 operation codes, nested subtotals, disjoint ranges, and independent cache and formula checks |
 | order-statistics | SMALL/LARGE rank rounding, coercion, errors and live data/rank edits; caches and calculations checked separately in `order-statistics-expectations.json` |
 | trailing-blanks | Explicit Word-compatible trailing spaces; original whitespace and native underlining/wrapping policies checked separately |

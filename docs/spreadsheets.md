@@ -84,13 +84,16 @@ de-AT, de-CH, de-DE, de-LI, de-LU, el-GR, en-AU, en-CA, en-GB, en-US, es-419, es
 et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,
 fr-MC, fr-ML, fr-RE, fr-SN, hr-BA, hr-HR, hu-HU, is-IS, it-CH, it-IT, ja-JP, ko-KR, lt-LT, lv-LV,
 mk-MK, nb-NO, nl-BE, nl-NL, nn-NO, pl-PL, pt-BR, pt-PT, ro-MD, ro-RO, ru-MD, ru-RU, sk-SK, sl-SI,
-sq-AL, sv-FI, sv-SE, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. Bosnian supports explicit
+sq-AL, sv-FI, sv-SE, th-TH, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. Bosnian supports explicit
 Cyrillic and Latin scripts in BA. Serbian supports both scripts in BA, ME and RS.
 Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
 In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
-numeric era years, including padding and mixed Gregorian years. Other calendars require diagnosed loss.
+numeric era years, including padding and mixed Gregorian years.
+Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixing
+Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
+Other calendar and numeral systems require diagnosed fallback.
 Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for
 bs-Cyrl-BA, es-419, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian
 scripts in BA.

@@ -10,6 +10,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Style = OdsStyleReader.Style;
     private const string UsEnglishLocale = "409";
     private const string JapaneseLocale = "411";
+    private const string ThaiLocale = "41E";
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
     {
@@ -30,17 +31,23 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var name = xml.Reader.GetAttribute("name", Style);
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
         var locale = ReadLocale(xml.Reader);
+        var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
+        var thaiDigits = ReadThaiDigits(xml.Reader, thaiDate);
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
         if (formatSource is not (null or "fixed")) { context.Unsupported("Language-selected short/long date and time fields are not implemented."); }
         xml.CheckAttributes((Style, "name"), (Number, "language"), (Number, "country"), (Number, "script"), (Number, "rfc-language-tag"),
-            (Number, "automatic-order"), (Number, "truncate-on-overflow"), (Number, "format-source"));
+            (Number, "automatic-order"), (Number, "truncate-on-overflow"), (Number, "format-source"),
+            (Number, "transliteration-format"), (Number, "transliteration-language"), (Number, "transliteration-country"), (Number, "transliteration-style"));
         var tokens = new List<(string Code, char Field)>();
         var characters = 0;
         var percent = false;
         var numericFields = 0;
         var omittedFields = false;
+        var buddhistField = false;
+        var buddhistYear = false;
+        var gregorianYear = false;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -134,6 +141,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         };
                         var calendar = xml.Reader.GetAttribute("calendar", Number);
                         var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
+                        var buddhist = calendar == "buddhist" && thaiDate && element is "year" or "month" or "day" or "day-of-week";
                         if (element == "era" && !japaneseEra)
                         {
                             context.Unsupported("An era field requires the explicit Japanese calendar and a ja-JP date style; the field is omitted.");
@@ -141,8 +149,14 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
-                        if (!japaneseEra && calendar is not (null or "gregorian"))
+                        if (!japaneseEra && !buddhist && calendar is not (null or "gregorian"))
                         { context.Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
+                        if (thaiDate)
+                        {
+                            buddhistField |= buddhist;
+                            buddhistYear |= element == "year" && buddhist;
+                            gregorianYear |= element == "year" && !buddhist;
+                        }
                         var textual = Boolean(xml.Reader.GetAttribute("textual", Number), false);
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), 0, 7);
                         var code = element switch
@@ -187,6 +201,22 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var elapsed = !truncate && kind == NumberFormatKind.Time
             ? tokens.Any(t => t.Field == 'h') ? 'h' : tokens.Any(t => t.Field == 'm') ? 'm' : 's' : '\0';
         if (elapsed != '\0' && tokens.Any(t => t.Field == 'a')) { context.Unsupported("Elapsed time combined with AM/PM has no preservation mapping."); }
+        var hasDateField = kind == NumberFormatKind.Date && tokens.Any(t => t.Field is 'y' or 'M' or 'd');
+        if (thaiDate && hasDateField)
+        {
+            // Thai Buddhist and Gregorian dates share month and day fields. An
+            // extended XLSX locale selects a calendar for the entire picture.
+            if (buddhistYear && gregorianYear)
+            { context.Unsupported("The date style combines Buddhist and Gregorian years; Gregorian years are used in lossy mode."); }
+            locale = (thaiDigits, buddhistField && !gregorianYear) switch
+            {
+                (true, true) => "D07041E",
+                (true, false) => "D01041E",
+                (false, true) => "107041E",
+                _ => "101041E"
+            };
+        }
+        else if (thaiDigits) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
         var result = new StringBuilder();
         if (locale is not null && tokens.Count != 0) { result.Append("[$-").Append(locale).Append(']'); }
         var nextFields = new char[tokens.Count];
@@ -217,7 +247,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
         if (result.Length > 255) { Limit(); }
         var outputKind = kind.Value;
-        if (kind == NumberFormatKind.Date && !tokens.Any(t => t.Field is 'y' or 'M' or 'd')) { outputKind = NumberFormatKind.Time; }
+        if (kind == NumberFormatKind.Date && !hasDateField) { outputKind = NumberFormatKind.Time; }
         if (elapsed != '\0') { outputKind = NumberFormatKind.ElapsedTime; }
         if (numericFields == 0 && tokens.All(t => t.Field == '\0')) { outputKind = omittedFields ? NumberFormatKind.Number : NumberFormatKind.Literal; }
         formats.Add(new(scope, name), result.Length == 0 ? omittedFields ? "General" : ";;;" : result.ToString(), outputKind);
@@ -242,6 +272,21 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             literal.Append('"');
             Add(literal.ToString(), '\0');
         }
+    }
+
+    private bool ReadThaiDigits(XmlReader reader, bool thaiDate)
+    {
+        var format = reader.GetAttribute("transliteration-format", Number);
+        // ODF ignores the remaining transliteration attributes when the digit is absent.
+        if (format is null) { return false; }
+        var language = reader.GetAttribute("transliteration-language", Number);
+        var country = reader.GetAttribute("transliteration-country", Number);
+        var style = reader.GetAttribute("transliteration-style", Number);
+        var thai = language is null && country is null
+            || string.Equals(language, "th", StringComparison.OrdinalIgnoreCase) && string.Equals(country, "TH", StringComparison.OrdinalIgnoreCase);
+        if (thaiDate && thai && style is null or "short" && format is "1" or "\u0e51") { return format == "\u0e51"; }
+        context.Unsupported("This numeral transliteration has no qualified mapping; Western digits are used.");
+        return false;
     }
 
     private string ReadFraction(XmlPart xml)
@@ -436,6 +481,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "sr-latn-rs" => "241A",
             "sv-fi" => "81D",
             "sv-se" => "41D",
+            "th-th" => ThaiLocale,
             "tr-tr" => "41F",
             "uk-ua" => "422",
             "zh-cn" or "zh-hans-cn" => "804",
