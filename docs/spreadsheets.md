@@ -243,7 +243,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, GEOMEAN, HARMEAN, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
+| Aggregation | SUM, AVERAGE, GEOMEAN, HARMEAN, TRIMMEAN, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -295,6 +295,12 @@ and propagate sample errors before checking the numeric domain. Direct logicals 
 direct text gives `#VALUE!`. Native `LET` formulas retain rectangular arrays, ranges and
 explicit reference unions. Three-dimensional samples and unions embedded in another expression
 require diagnosed omission.
+`TRIMMEAN(data;cutoff)` removes an equal number of values from each end of the sample.
+The cutoff is scalar and must be at least zero and below one. Live cutoffs use `LET`
+to check that bound before evaluating the sample. Ranges, rectangular constants and
+reference unions stay live, including unions across sheets. Three-dimensional samples
+and area-valued cutoffs require loss permission. Direct text coercion, referenced logicals
+and empty-sample errors can differ between editors. The saved cache is preserved.
 `STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared

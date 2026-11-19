@@ -1372,6 +1372,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "trimmed-mean",
+    "family": "ods",
+    "source": "tests/fixtures/features/trimmed-mean.ods.xml",
+    "expectations": "tests/fixtures/features/trimmed-mean-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "trailing-blanks",
     "family": "odt",
     "source": "tests/fixtures/features/trailing-blanks.odt.xml",

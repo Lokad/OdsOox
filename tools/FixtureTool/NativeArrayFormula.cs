@@ -91,7 +91,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
+                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
 
@@ -362,6 +362,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 List<double> numbers = [];
                 if (CollectNumbers(call.Arguments.Skip(1).Take(1), row, column, numbers) is { } error) { return error; }
                 return Rank(call.Name, numbers, sought, direction != 0);
+            }
+            if (call.Name == "TRIMMEAN")
+            {
+                if (call.Arguments.Length != 2) { throw new FormatException("TRIMMEAN requires a sample and a cutoff."); }
+                List<double> numbers = [];
+                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers) is { } error) { return error; }
+                var fraction = Evaluate(call.Arguments[1], row, column);
+                if (fraction.Error is not null) { return fraction; }
+                if (!Number(fraction, out var cutoff)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (numbers.Count == 0 || cutoff is < 0 or >= 1) { return FormulaScalar.Failure("#NUM!"); }
+                numbers.Sort();
+                var trim = (int)Math.Floor(numbers.Count * cutoff / 2);
+                var length = numbers.Count - 2 * trim;
+                var sum = numbers.Skip(trim).Take(length).Sum();
+                return double.IsFinite(sum) ? FormulaScalar.Numeric(sum / length) : FormulaScalar.Failure("#NUM!");
             }
             if (IsQuantile(call.Name))
             {

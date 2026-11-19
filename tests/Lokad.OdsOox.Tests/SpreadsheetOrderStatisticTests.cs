@@ -14,6 +14,9 @@ public sealed class SpreadsheetOrderStatisticTests
     [InlineData("LARGE([$First.$B$1:$Last.$F$1];2)", "LARGE('First:Last'!$B$1:$F$1,ROUNDUP(2,0))")]
     [InlineData("SMALL([.B1:.F1];SUM([.H1:.H2]))", "SMALL(B1:F1,INT(SUM(H1:H2)))")]
     [InlineData("LARGE([.B1:.F1];SMALL([.H1:.H2];1))", "LARGE(B1:F1,ROUNDUP(SMALL(H1:H2,INT(1)),0))")]
+    [InlineData("TRIMMEAN(([.B1:.C1]~[.E1:.F1]);0.5)", "TRIMMEAN((B1:C1,E1:F1),0.5)")]
+    [InlineData("TRIMMEAN([.B1:.F1]![.C1:.E1];0.5)", "TRIMMEAN(B1:F1 C1:E1,0.5)")]
+    [InlineData("TRIMMEAN({1;2|3;4};0.5)", "TRIMMEAN({1,2;3,4},0.5)")]
     public async Task ArgumentsRetainGroupingAndScalarReductions(string source, string expected)
     {
         using var input = Source(source);
@@ -27,6 +30,7 @@ public sealed class SpreadsheetOrderStatisticTests
     [Theory]
     [InlineData("SMALL")]
     [InlineData("LARGE")]
+    [InlineData("TRIMMEAN")]
     public async Task ExactlyTwoNonemptyArgumentsAreRequired(string function)
     {
         foreach (var arguments in new[] { "", "1", ";1", "1;", "1;2;3", "1;;2" })
@@ -50,7 +54,7 @@ public sealed class SpreadsheetOrderStatisticTests
     [InlineData("[$First.H1:$Last.H1]")]
     public async Task ArrayRanksHaveAnExplicitLossPolicy(string rank)
     {
-        foreach (var function in new[] { "SMALL", "LARGE" })
+        foreach (var function in new[] { "SMALL", "LARGE", "TRIMMEAN" })
         {
             foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
             {
@@ -68,6 +72,13 @@ public sealed class SpreadsheetOrderStatisticTests
                 Assert.NotEmpty(sink.Diagnostics); Assert.Equal(0, budget.Current);
             }
         }
+    }
+
+    [Fact]
+    public async Task TrimmedMeanRequiresLossPermissionForThreeDimensionalSamples()
+    {
+        using var input = Source("TRIMMEAN([$First.A1:$Last.A5];0.5)");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
 
     [Theory]

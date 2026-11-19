@@ -153,7 +153,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
             if (c == '{' && InnermostMappedCall() is { } statistic
                 && (IsMean(statistic.Name) || IsStatisticDataArgument(statistic)
-                    && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name))))
+                    && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
@@ -312,8 +312,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
         var consumer = InnermostMappedCall();
         if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
-            && consumer is not null && IsPairedStatistic(consumer.Name))
-        { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
+            && consumer is not null)
+        {
+            if (IsPairedStatistic(consumer.Name))
+            { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
+            if (consumer is { Name: "TRIMMEAN", Arguments.Count: 0 })
+            { return UnsupportedReference("TRIMMEAN does not have a mapping for a sample spanning multiple worksheets."); }
+        }
         if (InScalarStatisticArgument() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
@@ -453,7 +458,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" || IsMean(name);
     private static bool IsMean(string name) => name is "GEOMEAN" or "HARMEAN";
-    private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE" || IsQuantile(name);
+    private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE" or "TRIMMEAN" || IsQuantile(name);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "COM.MICROSOFT.PERCENTILE.INC" or "COM.MICROSOFT.QUARTILE.INC"
         or "COM.MICROSOFT.PERCENTILE.EXC" or "COM.MICROSOFT.QUARTILE.EXC";

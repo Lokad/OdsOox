@@ -175,6 +175,7 @@ internal sealed partial class OpenFormula
             if (call.Arguments.Count != 2) { Invalid(); }
             var rank = TokenText(call.Arguments[1]);
             if (IsQuantile(call.Name)) { return CompileQuantile(call, rank); }
+            if (call.Name == "TRIMMEAN") { return CompileTrimmedMean(call, rank); }
             // ODF rounds before checking the rank bounds. Native SMALL/LARGE can reject
             // the original fractional value first, even when its rounded rank is valid.
             var expression = call.Name + "(" + TokenText(call.Arguments[0]) + ","
@@ -184,6 +185,24 @@ internal sealed partial class OpenFormula
         }
         var function = call.Name == "SKEWP" ? "_xlfn.SKEW.P" : call.Name;
         return function + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
+    }
+
+    private string CompileTrimmedMean(MappedCall call, string fraction)
+    {
+        var sample = TokenText(call.Arguments[0]);
+        if (TryFiniteNumber(Argument(call.Arguments[1]), out var value) && value is >= 0 and < 1)
+        {
+            var expression = $"TRIMMEAN({sample},{fraction})";
+            CheckNesting(expression, call.Name);
+            return expression;
+        }
+
+        // The source checks the cutoff before the sample. Excel can return a sample
+        // error first, even when the cutoff is invalid.
+        var cutoff = "_xlpm.trim" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".p";
+        var formula = new StatisticFormula(this, call);
+        formula.Bind(cutoff, $"({fraction})*1");
+        return formula.Finish($"IF(OR({cutoff}<0,{cutoff}>=1),#NUM!,TRIMMEAN({sample},{cutoff}))");
     }
 
     private string CompileQuantile(MappedCall call, string rank)

@@ -1,0 +1,137 @@
+{
+  "license": "MIT; trimmed arithmetic means, independently specified live edits and stale caches.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Trimmed mean",
+      "sheetCount": 2,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type":"number","value":"1"},
+        "B1": {"type":"number","value":"0.4"},
+        "C1": {"type":"number","value":"987.125"},
+        "A2": {"type":"number","value":"2"},
+        "B2": {"type":"string","value":"bad"},
+        "C2": {"type":"number","value":"987.125"},
+        "A3": {"type":"number","value":"4"},
+        "B3": {"type":"blank","value":""},
+        "C3": {"type":"number","value":"987.125"},
+        "A4": {"type":"number","value":"8"},
+        "B4": {"type":"error","value":"#DIV/0!"},
+        "C4": {"type":"number","value":"987.125"},
+        "A5": {"type":"number","value":"40"},
+        "B5": {"type":"string","value":"0.4"},
+        "C5": {"type":"number","value":"987.125"},
+        "A6": {"type":"number","value":"3"},
+        "B6": {"type":"boolean","value":"0"},
+        "C6": {"type":"number","value":"987.125"},
+        "A7": {"type":"number","value":"9"},
+        "B7": {"type":"number","value":"1"},
+        "C7": {"type":"number","value":"987.125"},
+        "A8": {"type":"number","value":"35"},
+        "B8": {"type":"number","value":"0.2"},
+        "C8": {"type":"number","value":"987.125"},
+        "A9": {"type":"error","value":"#N/A"},
+        "B9": {"type":"number","value":"0.2"},
+        "C9": {"type":"number","value":"987.125"},
+        "A10": {"type":"blank","value":""},
+        "C10": {"type":"number","value":"987.125"},
+        "A11": {"type":"boolean","value":"1"},
+        "C11": {"type":"number","value":"987.125"},
+        "A12": {"type":"string","value":"4"},
+        "C12": {"type":"number","value":"987.125"},
+        "A13": {"type":"blank","value":""},
+        "C13": {"type":"number","value":"987.125"},
+        "A14": {"type":"blank","value":""},
+        "C14": {"type":"number","value":"987.125"},
+        "C15": {"type":"number","value":"987.125"},
+        "C16": {"type":"number","value":"987.125"},
+        "C17": {"type":"number","value":"987.125"},
+        "C18": {"type":"number","value":"987.125"},
+        "C19": {"type":"number","value":"987.125"},
+        "C20": {"type":"number","value":"987.125"},
+        "C21": {"type":"number","value":"987.125"},
+        "C22": {"type":"number","value":"987.125"},
+        "C23": {"type":"number","value":"987.125"},
+        "C24": {"type":"number","value":"987.125"}
+      }
+    },
+    "calculations": {
+      "sheet": "Trimmed mean",
+      "calculations": {
+        "maxUlps": 4,
+        "data": [{"sheet":"Trimmed mean","bounds":[1,1,14,2]},{"sheet":"Aux Data","bounds":[2,2,3,2]}],
+        "cases": [
+          {"cell":"C1","type":"number","value":"11","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]}]},
+          {"cell":"C2","type":"number","value":"11","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]}]},
+          {"cell":"C3","type":"number","value":"4.666666666666667","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]}],
+            "probes": [
+              {"type":"number","value":"10.666666666666666","changes":[{"sheet":"Trimmed mean","cell":"A2","type":"number","value":"20"}]}
+            ]
+          },
+          {"cell":"C4","type":"number","value":"4","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]}]},
+          {"cell":"C5","type":"number","value":"4.666666666666667","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]},{"sheet":"Trimmed mean","bounds":[1,2,1,2]}],
+            "probes": [
+              {"type":"number","value":"11","changes":[{"sheet":"Trimmed mean","cell":"B1","type":"number","value":"0.1"}]},
+              {"type":"error","value":"#NUM!","changes":[{"sheet":"Trimmed mean","cell":"B1","type":"number","value":"1.02"}]},
+              {"type":"number","value":"4","changes":[{"sheet":"Trimmed mean","cell":"B1","type":"number","value":"0.8"}]},
+              {"type":"number","value":"2.3333333333333335","changes":[{"sheet":"Trimmed mean","cell":"A5","type":"number","value":"-6"}]},
+              {"type":"number","value":"4.666666666666667","changes":[{"sheet":"Trimmed mean","cell":"B1","type":"string","value":"0.4"}]}
+            ]
+          },
+          {"cell":"C6","type":"error","value":"#NUM!","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]}]},
+          {"cell":"C7","type":"error","value":"#NUM!","ranges":[{"sheet":"Trimmed mean","bounds":[8,1,9,1]},{"sheet":"Trimmed mean","bounds":[7,2,7,2]}],
+            "probes": [
+              {"type":"error","value":"#N/A","changes":[{"sheet":"Trimmed mean","cell":"B7","type":"number","value":"0.5"}]},
+              {"type":"number","value":"20","changes":[{"sheet":"Trimmed mean","cell":"B7","type":"number","value":"0.5"},{"sheet":"Trimmed mean","cell":"A9","type":"number","value":"5"}]}
+            ]
+          },
+          {"cell":"C8","type":"error","value":"#DIV/0!","ranges":[{"sheet":"Trimmed mean","bounds":[8,1,9,1]},{"sheet":"Trimmed mean","bounds":[4,2,4,2]}],
+            "probes": [
+              {"type":"error","value":"#N/A","changes":[{"sheet":"Trimmed mean","cell":"B4","type":"number","value":"0.5"}]}
+            ]
+          },
+          {"cell":"C9","type":"error","value":"#NUM!","ranges":[{"sheet":"Trimmed mean","bounds":[13,1,14,1]}],
+            "probes": [
+              {"type":"number","value":"20","changes":[{"sheet":"Trimmed mean","cell":"A14","type":"number","value":"20"}]}
+            ]
+          },
+          {"cell":"C10","type":"number","value":"4","ranges":[]},
+          {"cell":"C11","type":"number","value":"1","ranges":[]},
+          {"cell":"C12","type":"error","value":"#NUM!","ranges":[{"sheet":"Trimmed mean","bounds":[10,1,12,1]}],
+            "probes": [
+              {"type":"number","value":"0","changes":[{"sheet":"Trimmed mean","cell":"A10","type":"number","value":"0"}]}
+            ]
+          },
+          {"cell":"C13","type":"number","value":"3","ranges":[]},
+          {"cell":"C14","type":"number","value":"16.333333333333332","ranges":[]},
+          {"cell":"C15","type":"number","value":"16.333333333333332","ranges":[]},
+          {"cell":"C16","type":"number","value":"5","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,2,1]},{"sheet":"Trimmed mean","bounds":[4,1,5,1]}],
+            "probes": [
+              {"type":"number","value":"24","changes":[{"sheet":"Trimmed mean","cell":"A2","type":"number","value":"100"}]}
+            ]
+          },
+          {"cell":"C17","type":"number","value":"2.3333333333333335","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,4,1]},{"sheet":"Trimmed mean","bounds":[1,1,1,1]}],
+            "probes": [
+              {"type":"number","value":"7.333333333333333","changes":[{"sheet":"Trimmed mean","cell":"A1","type":"number","value":"10"}]}
+            ]
+          },
+          {"cell":"C18","type":"number","value":"3.5","ranges":[{"sheet":"Trimmed mean","bounds":[2,1,3,1]},{"sheet":"Aux Data","bounds":[2,2,3,2]}],
+            "probes": [
+              {"type":"number","value":"14","changes":[{"sheet":"Aux Data","cell":"B3","type":"number","value":"24"}]}
+            ]
+          },
+          {"cell":"C19","type":"number","value":"4.666666666666667","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]},{"sheet":"Trimmed mean","bounds":[5,2,5,2]}]},
+          {"cell":"C20","type":"number","value":"11","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]},{"sheet":"Trimmed mean","bounds":[3,2,3,2]}]},
+          {"cell":"C21","type":"error","value":"#VALUE!","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]},{"sheet":"Trimmed mean","bounds":[2,2,2,2]}]},
+          {"cell":"C22","type":"number","value":"4.25","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,6,1]},{"sheet":"Trimmed mean","bounds":[8,2,9,2]}],
+            "probes": [
+              {"type":"number","value":"3.5","changes":[{"sheet":"Trimmed mean","cell":"B8","type":"number","value":"0.6"}]}
+            ]
+          },
+          {"cell":"C23","type":"number","value":"11","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]},{"sheet":"Trimmed mean","bounds":[6,2,6,2]}]},
+          {"cell":"C24","type":"error","value":"#N/A","ranges":[]}
+        ]
+      }
+    }
+  }
+}
