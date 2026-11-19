@@ -20,6 +20,7 @@
       <style:graphic-properties svg:stroke-color="#2266ab"/>
     </style:style>
     <style:style style:name="SeriesWarm" style:family="chart">
+      <style:chart-properties chart:data-label-number="value" chart:data-label-series="true" chart:label-position="top"/>
       <style:graphic-properties draw:stroke="solid" svg:stroke-color="#bc3c20" svg:stroke-width="0.5mm" svg:stroke-opacity="75%"/>
     </style:style>
     <style:style style:name="SeriesHidden" style:family="chart">

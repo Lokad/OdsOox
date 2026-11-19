@@ -12,7 +12,10 @@
     <style:style style:name="y" style:family="chart" style:data-style-name="GeneralTicks">
       <style:chart-properties chart:link-data-style-to-source="true" chart:display-label="true" style:direction="ttb" chart:tick-marks-major-outer="false" chart:tick-marks-minor-inner="true" chart:interval-major="6" chart:interval-minor-divisor="3"/>
     </style:style>
-    <style:style style:name="TrialDark" style:family="chart"><style:graphic-properties svg:stroke-color="#003a51"/></style:style>
+    <style:style style:name="TrialDark" style:family="chart">
+      <style:chart-properties chart:data-label-number="value" chart:label-position="right"/>
+      <style:graphic-properties svg:stroke-color="#003a51"/>
+    </style:style>
     <style:style style:name="TrialWide" style:family="chart"><style:graphic-properties svg:stroke-width="0.6mm" svg:stroke-opacity=".52"/></style:style>
     <style:style style:name="TrialHidden" style:family="chart"><style:graphic-properties draw:stroke="none"/></style:style>
     <style:style style:name="TrialTransparent" style:family="chart"><style:graphic-properties svg:stroke-width="0.3mm" svg:stroke-opacity="0%"/></style:style>

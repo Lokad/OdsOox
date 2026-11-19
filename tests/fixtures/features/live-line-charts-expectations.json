@@ -48,6 +48,7 @@
         {
           "kind": "line",
           "name": "Labeled trend",
+          "dataLabels": [{"fields": ["value", "series"], "position": "t"}, null],
           "seriesPaint": [
             { "stroke": { "width": 18000, "color": "BC3C20", "opacity": 75000 } },
             { "stroke": { "width": 0 } }

@@ -117,6 +117,7 @@ internal static class SpreadsheetCharts
                     "The chart plot layout differs.");
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
                 Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
+                Require(DataLabelsMatch(), "The chart data labels differ.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
@@ -169,6 +170,40 @@ internal static class SpreadsheetCharts
                     var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "spPr")).ToArray();
                     var expected = paint.EnumerateArray().ToArray();
                     return actual.Length == expected.Length && actual.Zip(expected).All(pair => ShapePaintMatches(pair.First, pair.Second));
+                }
+
+                bool DataLabelsMatch()
+                {
+                    if (!spec.TryGetProperty("dataLabels", out var labels)) { return true; }
+                    var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "dLbls")).ToArray();
+                    var expected = labels.EnumerateArray().ToArray();
+                    return nativePlot.Element(c + "dLbls") is null && actual.Length == expected.Length
+                        && actual.Zip(expected).All(pair => SeriesMatches(pair.First, pair.Second));
+
+                    bool SeriesMatches(XElement? native, JsonElement definition)
+                    {
+                        if (definition.ValueKind == JsonValueKind.Null) { return native is null; }
+                        if (native is null || !LabelMatches(native, definition)) { return false; }
+                        var points = native.Elements(c + "dLbl").ToArray();
+                        if (!definition.TryGetProperty("points", out var entries)) { return points.Length == 0; }
+                        var overrides = entries.EnumerateArray().ToArray();
+                        return points.Length == overrides.Length && points.Zip(overrides).All(pair =>
+                            Value(pair.First, "idx") == pair.Second.GetProperty("index").GetRawText() && LabelMatches(pair.First, pair.Second));
+                    }
+
+                    bool LabelMatches(XElement label, JsonElement definition)
+                    {
+                        var fields = definition.GetProperty("fields").EnumerateArray().Select(field => field.GetString()).ToHashSet();
+                        return Value(label, "dLblPos") == (definition.TryGetProperty("position", out var position) ? position.GetString() : null)
+                            && label.Element(c + "separator")?.Value == (definition.TryGetProperty("separator", out var separator) ? separator.GetString() : " ")
+                            && label.Element(c + "tx") is null && label.Element(c + "numFmt") is null && Value(label, "delete") is null or "0" or "false"
+                            && FlagMatches("showVal", "value") && FlagMatches("showPercent", "percent")
+                            && FlagMatches("showCatName", "category") && FlagMatches("showSerName", "series")
+                            && FlagMatches("showLegendKey", "legendKey");
+
+                        bool FlagMatches(string element, string field) =>
+                            (Value(label, element) is "1" or "true") == fields.Contains(field);
+                    }
                 }
 
                 bool CircularSeriesMatches()
@@ -373,7 +408,7 @@ internal static class SpreadsheetCharts
         XDocument Part(string path)
         {
             using var stream = (zip.GetEntry(path) ?? throw new InvalidDataException(path)).Open();
-            return XDocument.Load(stream);
+            return XDocument.Load(stream, LoadOptions.PreserveWhitespace);
         }
         void Require(bool condition, string error)
         {

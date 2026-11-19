@@ -3,7 +3,7 @@
   <office:automatic-styles>
     <style:style style:name="RingLayout" style:family="chart"><style:chart-properties chart:reverse-direction="true" chart:angle-offset="45"/></style:style>
     <style:style style:name="SeriesDefaults" style:family="chart">
-      <style:chart-properties chart:pie-offset="12"/>
+      <style:chart-properties chart:pie-offset="12" chart:data-label-number="value" chart:data-label-text="true"/>
       <style:graphic-properties draw:fill="solid" draw:fill-color="#3873AE" draw:opacity="65%" draw:stroke="solid" svg:stroke-color="#DA9000" svg:stroke-width="1.2mm" svg:stroke-opacity="70%"/>
     </style:style>
     <style:style style:name="ForecastDefaults" style:family="chart">
@@ -26,6 +26,9 @@
     <style:style style:name="Tint" style:family="chart">
       <style:graphic-properties draw:fill="solid" draw:fill-color="#CA83AB" draw:opacity="50%"/>
     </style:style>
+    <style:style style:name="HideLabel" style:family="chart">
+      <style:chart-properties chart:data-label-number="none"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:ring" svg:width="12cm" svg:height="8cm" xlink:href=".." xlink:type="simple">
@@ -36,7 +39,7 @@
         <chart:axis chart:dimension="x" chart:style-name="RingLayout"><chart:categories table:cell-range-address="'Ring data'.A2:A5"/></chart:axis>
         <chart:axis chart:dimension="y" chart:style-name="RingLayout"/>
         <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.B2:B5" chart:label-cell-address="'Ring data'.B1" chart:style-name="SeriesDefaults">
-          <chart:data-point/>
+          <chart:data-point chart:style-name="HideLabel"/>
           <chart:data-point chart:style-name="OffsetSlice"/>
           <chart:data-point chart:style-name="Highlighted"/>
         </chart:series>

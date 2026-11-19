@@ -40,6 +40,10 @@
       "sheet": "Dashboard",
       "chartLayout": [
         { "name": "Clustered bars", "kind": "bar", "grouping": "clustered", "grid": true, "legend": "r",
+          "dataLabels": [
+            {"fields": ["value", "category"], "position": "outEnd"},
+            {"fields": [], "position": "inEnd", "points": [{"index": 1, "fields": ["value", "series"], "position": "inEnd", "separator": " – "}]}
+          ],
           "seriesPaint": [
             { "fill": { "color": "B24390", "opacity": 60000 }, "stroke": { "width": 14400, "color": "222233", "opacity": 75000 } },
             { "fill": {}, "stroke": { "width": 0 } }

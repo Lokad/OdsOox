@@ -603,6 +603,11 @@ gaps for lines and continuous lines across blanks for scatter. Bars, pies and do
 Charts include hidden cells by default and honor a plot style that excludes them.
 Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
+Data labels can show the linked value, category, series name and legend key. Pies and doughnuts
+also show percentages. Series and point settings can override plot defaults, including
+individual hidden labels and custom plain-text separators. Label positions follow the native
+options for each plot. Unsupported positions, custom label content and number formats for
+data labels require loss permission.
 Chart and Cartesian axis titles accept one plain paragraph or a single worksheet cell link.
 A linked title retains any saved paragraph as its cache. Calc may show the cached text without
 following the link. A multi-cell binding omits the title with loss permission. Title styling

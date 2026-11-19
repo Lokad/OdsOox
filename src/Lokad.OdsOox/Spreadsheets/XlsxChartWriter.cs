@@ -118,6 +118,7 @@ internal static class XlsxChartWriter
                 await Value("symbol", "none").ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
+            await DataLabelsAsync(series).ConfigureAwait(false);
             if (series.XCoordinates is { } xCoordinates)
             {
                 await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
@@ -331,6 +332,7 @@ internal static class XlsxChartWriter
 
             async Task PointRunAsync(ChartPointRun run)
             {
+                if (!needsPointFills && run.Fill == default && run.Stroke == default && run.SliceOffset is null) { return; }
                 // An offset-only point can pick up the series RGB in place of its automatic category color.
                 var hasPaint = hasSeriesPaint || run.Fill != default || run.Stroke != default;
                 var fill = run.Fill with
@@ -355,6 +357,44 @@ internal static class XlsxChartWriter
                     }
                     await End().ConfigureAwait(false);
                 }
+            }
+        }
+
+        async Task DataLabelsAsync(ChartSeries series)
+        {
+            if (series.DataLabel == default && (series.Points is null || !series.Points.Any(point => point.DataLabel != default))) { return; }
+            await Start("dLbls").ConfigureAwait(false);
+            foreach (var run in series.Points ?? [])
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var label = run.DataLabel.Inherit(series.DataLabel);
+                if (label == series.DataLabel) { continue; }
+                for (var index = run.Start; index < run.Start + run.Count; index++)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await Start("dLbl").ConfigureAwait(false);
+                    await Value("idx", Number(index)).ConfigureAwait(false);
+                    await LabelPropertiesAsync(label).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+            }
+            await LabelPropertiesAsync(series.DataLabel).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+
+            async Task LabelPropertiesAsync(ChartDataLabel label)
+            {
+                if (label.Position is { } position) { await Value("dLblPos", position).ConfigureAwait(false); }
+                var fields = label.Fields.GetValueOrDefault();
+                await Value("showLegendKey", Enabled(ChartLabelFields.LegendKey)).ConfigureAwait(false);
+                await Value("showVal", Enabled(ChartLabelFields.Value)).ConfigureAwait(false);
+                await Value("showCatName", Enabled(ChartLabelFields.Category)).ConfigureAwait(false);
+                await Value("showSerName", Enabled(ChartLabelFields.Series)).ConfigureAwait(false);
+                await Value("showPercent", Enabled(ChartLabelFields.Percent)).ConfigureAwait(false);
+                await Start("separator").ConfigureAwait(false);
+                await writer.WriteStringAsync(label.Separator ?? " ").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+
+                string Enabled(ChartLabelFields field) => fields.HasFlag(field) ? "1" : "0";
             }
         }
 

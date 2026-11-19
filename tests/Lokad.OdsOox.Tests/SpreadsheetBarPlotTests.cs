@@ -48,6 +48,37 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         });
 
     [Theory]
+    [InlineData("data-label-number", "value-and-percentage", "percentages")]
+    [InlineData("label-position", "top-right", "position")]
+    public async Task UnqualifiedLabelSettingsRequireLossPermission(string attribute, string value, string diagnostic)
+    {
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "content.xml";
+            var source = SpreadsheetConversionTests.ReadXml(zip, part);
+            var plotStyle = source.Descendants(Style + "style").First(node => (string?)node.Attribute(Style + "name") == "Plot");
+            plotStyle.Element(Style + "chart-properties")!.SetAttributeValue(OdfChart + attribute, value);
+            SpreadsheetChartTests.Write(zip, part, source);
+        }, Source);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("data-label " + diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(package, "xl/charts/chart1.xml");
+        var labels = chart.Descendants(C + "dLbls").First();
+        Assert.Equal("1", (string?)labels.Element(C + "showVal")?.Attribute("val"));
+        Assert.Equal("1", (string?)labels.Element(C + "showCatName")?.Attribute("val"));
+        Assert.Equal("0", (string?)labels.Element(C + "showPercent")?.Attribute("val"));
+        Assert.Equal(attribute == "label-position" ? null : "outEnd", (string?)labels.Element(C + "dLblPos")?.Attribute("val"));
+    }
+
+    [Theory]
     [InlineData("gradient", "Non-solid chart fills")]
     [InlineData("none", "cannot retain its fill color or opacity")]
     public async Task FillFallbackKeepsTheSeriesOutlineAndValues(string fill, string message)

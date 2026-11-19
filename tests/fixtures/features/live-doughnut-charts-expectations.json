@@ -50,6 +50,7 @@
           "legend": "r",
           "grid": false,
           "firstSliceAngle": "45",
+          "dataLabels": [null, {"fields": ["value", "category"], "points": [{"index": 0, "fields": []}]}],
           "seriesPaint": [
             {"stroke": {"color": "5F7766", "width": 27000, "opacity": 80000}},
             {"fill": {"color": "3873AE", "opacity": 65000}, "stroke": {"color": "DA9000", "width": 43200, "opacity": 70000}}

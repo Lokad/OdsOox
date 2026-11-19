@@ -1087,6 +1087,9 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
     [InlineData("series-offset", "layout")]
     [InlineData("point-offset", "layout")]
     [InlineData("series-paint", "layout")]
+    [InlineData("label-caption", "layout")]
+    [InlineData("label-index", "layout")]
+    [InlineData("label-separator", "layout")]
     public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -1114,6 +1117,13 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             {
                 document.Descendants(C + "ser").Single().Element(C + "spPr")?.Element(A + "ln")?.SetAttributeValue("w", "36000");
             }
+            else if (mutation is "label-caption" or "label-index" or "label-separator")
+            {
+                var caption = document.Descendants(C + "dLbl").First();
+                if (mutation == "label-caption") { caption.Element(C + "showPercent")!.SetAttributeValue("val", "0"); }
+                else if (mutation == "label-index") { caption.Element(C + "idx")!.SetAttributeValue("val", "0"); }
+                else { caption.Element(C + "separator")!.Value = ", "; }
+            }
             else
             {
                 var point = document.Descendants(C + "dPt").First(node => node.Element(C + "spPr")?.Element(A + "solidFill") is not null);
@@ -1126,7 +1136,9 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
         foreach (var intent in new[] { "bindings", "layout", "content", "metadata" })
         {
             var differences = ContentExpectations.Check(path, expected, intent);
-            if (intent == changed) { Assert.NotEmpty(differences); }
+            if (intent == changed && mutation.StartsWith("label-", StringComparison.Ordinal))
+            { Assert.Equal("The chart data labels differ.", Assert.Single(differences)); }
+            else if (intent == changed) { Assert.NotEmpty(differences); }
             else { Assert.Empty(differences); }
         }
     });
