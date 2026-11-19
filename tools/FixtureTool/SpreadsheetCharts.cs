@@ -91,6 +91,7 @@ internal static class SpreadsheetCharts
                 Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
                 var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
                 var combo = kind == "column-line";
+                var radar = kind == "radar";
                 var primaryLines = combo ? spec.GetProperty("lineSeriesCount").GetInt32() : 0;
                 var secondaryLines = spec.TryGetProperty("secondaryLineSeriesCount", out var lineCount) ? lineCount.GetInt32() : 0;
                 if (plots.Length != 1 + (primaryLines > 0 ? 1 : 0) + (secondaryLines > 0 ? 1 : 0))
@@ -99,6 +100,9 @@ internal static class SpreadsheetCharts
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
                     : plot?.Element(c + "valAx");
                 var grouping = spec.TryGetProperty("grouping", out var expectedGrouping) ? expectedGrouping.GetString() : null;
+                var firstAxis = kind == "scatter"
+                    ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
+                    : plot?.Element(c + "catAx");
                 var layoutMatches = kind switch
                 {
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
@@ -109,13 +113,11 @@ internal static class SpreadsheetCharts
                         && Value(verticalAxis, "crossBetween") == "midCat",
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
                         && ScatterAxesMatch() && StraightSeries(nativePlot),
+                    "radar" => RadarLayoutMatches(),
                     "pie" => CircularLayoutMatches("pieChart"),
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
                 };
-                var firstAxis = kind == "scatter"
-                    ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
-                    : plot?.Element(c + "catAx");
                 Require(GridMatches(firstAxis, "majorGridlines", "xGrid")
                     && GridMatches(firstAxis, "minorGridlines", "xMinorGrid")
                     && GridMatches(verticalAxis, "majorGridlines", "grid") && GridMatches(verticalAxis, "minorGridlines", "yMinorGrid"),
@@ -125,7 +127,7 @@ internal static class SpreadsheetCharts
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
-                if (combo || kind is "line" or "scatter")
+                if (combo || kind is "line" or "scatter" || radar && spec.GetProperty("radarStyle").GetString() == "marker")
                 { Require(MarkersMatch(combo ? plots.Skip(1) : plots), "The chart markers differ."); }
                 Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
                 Require(DataLabelsMatch(), "The chart data labels differ.");
@@ -140,7 +142,7 @@ internal static class SpreadsheetCharts
                 Require(AxisNumberFormatMatches(firstAxis, "xNumberFormat", null)
                     && AxisNumberFormatMatches(verticalAxis, "yNumberFormat", grouping == "percentStacked" ? "0%" : null),
                     "The chart axis number format differs.");
-                Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
+                Require(DirectionMatches(firstAxis, "xReversed", radar) && DirectionMatches(verticalAxis, "yReversed", false),
                     "The chart axis direction differs.");
                 Require(CrossingMatches(firstAxis, "xCrossing") && CrossingMatches(verticalAxis, "yCrossing"),
                     "The chart axis crossing differs.");
@@ -448,11 +450,11 @@ internal static class SpreadsheetCharts
                         hasTicks && ticks.TryGetProperty(name, out var mark) ? mark.GetString() : defaultValue;
                     double? ExpectedUnit(string name) => hasTicks && ticks.TryGetProperty(name, out var unit) ? unit.GetDouble() : null;
                 }
-                bool DirectionMatches(XElement? axis, string key)
+                bool DirectionMatches(XElement? axis, string key, bool invert)
                 {
                     var orientation = Value(axis?.Element(c + "scaling"), "orientation");
-                    return spec.TryGetProperty(key, out var reversed) && reversed.GetBoolean()
-                        ? orientation == "maxMin" : orientation is null or "minMax";
+                    var reversed = spec.TryGetProperty(key, out var setting) && setting.GetBoolean();
+                    return reversed != invert ? orientation == "maxMin" : orientation is null or "minMax";
                 }
                 bool AxisNumberFormatMatches(XElement? axis, string key, string? defaultCode) =>
                     NumberFormatMatches(axis, spec.TryGetProperty(key, out var expected) ? expected.GetString() : defaultCode, false);
@@ -543,7 +545,7 @@ internal static class SpreadsheetCharts
                         && OverlayMatches(plots[^1], categories[1], secondary, secondaryLines)
                         && TitleMatches(secondary.Element(c + "title"), "secondaryTitle")
                         && BoundsMatch(secondary, "secondaryBounds") && TicksMatch(secondary, "secondaryTicks")
-                        && CrossingMatches(secondary, "secondaryCrossing") && DirectionMatches(secondary, "secondaryReversed")
+                        && CrossingMatches(secondary, "secondaryCrossing") && DirectionMatches(secondary, "secondaryReversed", false)
                         && LabelVisibilityMatches(secondary, "secondaryLabels") && LabelPositionMatches(secondary, "secondaryLabelPosition")
                         && LabelTextMatches(secondary, "secondaryLabelText")
                         && GridMatches(secondary, "majorGridlines", "secondaryGrid")
@@ -557,6 +559,14 @@ internal static class SpreadsheetCharts
                 }
 
                 bool StraightSeries(XElement group) => group.Elements(c + "ser").All(series => Value(series, "smooth") == "0");
+                bool RadarLayoutMatches()
+                {
+                    var style = spec.GetProperty("radarStyle").GetString();
+                    return nativePlot.Name == c + "radarChart" && Value(nativePlot, "radarStyle") == style
+                        && Value(firstAxis, "axPos") == "b" && Value(verticalAxis, "axPos") == "l"
+                        && Value(verticalAxis, "crossBetween") == "midCat" && AxesMatch(nativePlot, firstAxis, verticalAxis)
+                        && (style != "filled" || plotSeries.All(series => series.Element(c + "marker") is null));
+                }
                 bool ScatterAxesMatch()
                 {
                     var axes = plot?.Elements(c + "valAx").ToArray() ?? [];

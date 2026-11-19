@@ -616,7 +616,8 @@ source/native rendering may differ even when coordinates survive. Elliptical arc
 mixing open/closed contours, empty paths and groups remain outside this path profile.
 
 Inline and manifest-declared charts map to editable bars and columns, areas, straight lines, XY scatter,
-2-D pies and doughnuts. Bars and columns require a category range and equally sized value ranges.
+radar, 2-D pies and doughnuts. Bars, columns and radar charts require a category range and equally sized
+value ranges.
 A local automatic plot style sets horizontal or vertical bars and clustered, stacked or percentage
 grouping. Percentage grouping takes precedence over ordinary stacking and uses a percent scale.
 Bars use the unstyled source's light blue fill and keep the series paint for negative values.
@@ -626,6 +627,9 @@ The default gap is 100%. Three-dimensional plots and spacing outside the native 
 loss permission. Area plots support overlapping, stacked and percentage series with solid fills
 and outlines. Their categories sit at tick marks. Empty cells default to zero. Overlapping areas
 can use gaps. Rotated areas, gaps in stacked areas and spanning empty cells require loss permission.
+Radar series preserve solid outlines, marker visibility and point overrides, and solid fill and opacity
+for filled radar. Category and value directions are independent. Stacked radar, radar axis titles
+and blank-cell policies other than gaps require loss permission.
 Clustered or stacked columns followed by ordinary lines can share one category and value axis
 pair. The combination preserves worksheet ranges, paint and line markers. An explicit series
 attachment can name the primary value axis. Line series after the primary series can name a

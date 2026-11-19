@@ -65,6 +65,7 @@ internal static class XlsxChartWriter
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
         var area = chart.Kind == SpreadsheetChartKind.Area;
+        var radar = chart.Kind is SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar;
         var circular = chart.IsCircular;
         var horizontal = chart.Bar.Horizontal;
         var categories = chart.Categories is { } range ? Formula(range) : null;
@@ -77,7 +78,9 @@ internal static class XlsxChartWriter
         { await WritePlotAsync(SpreadsheetChartKind.Line, secondary.FirstLineSeries, chart.Series.Count, true).ConfigureAwait(false); }
         if (!circular)
         {
-            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", chart.XAxis).ConfigureAwait(false);
+            // OOXML radar categories advance in the opposite angular direction.
+            var categoryAxis = radar ? chart.XAxis with { Reversed = !chart.XAxis.Reversed } : chart.XAxis;
+            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", categoryAxis).ConfigureAwait(false);
             await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.YAxis).ConfigureAwait(false);
         }
         if (chart.SecondaryAxis is { } alternate)
@@ -109,12 +112,14 @@ internal static class XlsxChartWriter
         {
             var line = kind == SpreadsheetChartKind.Line;
             var bars = kind == SpreadsheetChartKind.Bar;
+            var radar = kind is SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar;
             var grouping = kind == chart.Kind ? chart.Grouping : ChartGrouping.Standard;
             await Start(kind switch
             {
                 SpreadsheetChartKind.Line => "lineChart",
                 SpreadsheetChartKind.Area => "areaChart",
                 SpreadsheetChartKind.Scatter => "scatterChart",
+                SpreadsheetChartKind.Radar or SpreadsheetChartKind.FilledRadar => "radarChart",
                 SpreadsheetChartKind.Pie => "pieChart",
                 SpreadsheetChartKind.Doughnut => "doughnutChart",
                 _ => "barChart"
@@ -123,6 +128,11 @@ internal static class XlsxChartWriter
             {
                 // Series settings control line and marker visibility independently of the scatter mode.
                 await Value("scatterStyle", chart.Smooth ? "smoothMarker" : "lineMarker").ConfigureAwait(false);
+            }
+            else if (radar)
+            {
+                // Per-series symbols retain independent marker visibility in the marker plot.
+                await Value("radarStyle", kind == SpreadsheetChartKind.FilledRadar ? "filled" : "marker").ConfigureAwait(false);
             }
             else if (circular)
             {
@@ -152,7 +162,7 @@ internal static class XlsxChartWriter
                 else { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
                 // Use the same ODF series paint for either sign.
                 if (bars) { await Value("invertIfNegative", "0").ConfigureAwait(false); }
-                if (line || scatter)
+                if (line || scatter || kind == SpreadsheetChartKind.Radar)
                 {
                     showsMarkers |= series.Marker.Symbol is not null;
                     await MarkerAsync(series.Marker).ConfigureAwait(false);
@@ -344,7 +354,7 @@ internal static class XlsxChartWriter
 
         async Task SeriesPaintAsync(ChartSeries series, SpreadsheetChartKind kind)
         {
-            var area = kind == SpreadsheetChartKind.Area;
+            var area = kind is SpreadsheetChartKind.Area or SpreadsheetChartKind.FilledRadar;
             var bars = kind == SpreadsheetChartKind.Bar;
             if (area && series.Fill == default && series.Stroke == default) { return; }
             await Start("spPr").ConfigureAwait(false);
@@ -438,7 +448,7 @@ internal static class XlsxChartWriter
                     _ => "autoZero"
                 }).ConfigureAwait(false);
             }
-            if (!scatter && kind == "valAx") { await Value("crossBetween", line || area ? "midCat" : "between").ConfigureAwait(false); }
+            if (!scatter && kind == "valAx") { await Value("crossBetween", line || area || radar ? "midCat" : "between").ConfigureAwait(false); }
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);

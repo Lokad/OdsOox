@@ -1582,6 +1582,13 @@
     "intents": ["content", "bindings", "layout"]
   },
   {
+    "name": "live-radar-charts",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-radar-charts.ods.xml",
+    "expectations": "tests/fixtures/features/live-radar-charts-expectations.json",
+    "intents": ["content", "bindings", "layout"]
+  },
+  {
     "name": "secondary-column-line-chart",
     "family": "ods",
     "source": "tests/fixtures/features/secondary-column-line-chart.ods.xml",

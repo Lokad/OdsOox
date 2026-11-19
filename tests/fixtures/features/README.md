@@ -85,6 +85,7 @@ Names below use the suffix `.ods.xml`.
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
 | live-bar-plots | Clustered bars, stacked columns and percentage bars with live ranges, bar spacing and independent tick labels |
 | live-area-charts | Overlapping, stacked and percentage areas with live worksheet ranges and native paint |
+| live-radar-charts | Radar with lines, markers or filled polygons, live worksheet ranges and independent axis directions |
 | stacked-line-charts | Native line stacks with live worksheet ranges and an explicit zero policy for empty cells |
 | live-column-line-chart | Clustered columns and two editable lines on shared axes, including a named axis attachment and a marker |
 | stacked-column-line-chart | Stacked columns with ordinary lines on shared axes and distinct live ranges |

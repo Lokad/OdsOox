@@ -1,0 +1,342 @@
+{
+  "license": "MIT. Authored worksheet-linked radar lines, markers and filled radar.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Scores",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "Axis"
+        },
+        "B1": {
+          "type": "string",
+          "value": "Series One"
+        },
+        "C1": {
+          "type": "string",
+          "value": "Series Two"
+        },
+        "A2": {
+          "type": "string",
+          "value": "Alpha"
+        },
+        "B2": {
+          "type": "number",
+          "value": "2"
+        },
+        "C2": {
+          "type": "number",
+          "value": "8"
+        },
+        "A3": {
+          "type": "string",
+          "value": "Bravo"
+        },
+        "B3": {
+          "type": "number",
+          "value": "9"
+        },
+        "C3": {
+          "type": "number",
+          "value": "3"
+        },
+        "A4": {
+          "type": "string",
+          "value": "Charlie"
+        },
+        "B4": {
+          "type": "number",
+          "value": "4"
+        },
+        "C4": {
+          "type": "number",
+          "value": "7"
+        },
+        "A5": {
+          "type": "string",
+          "value": "Delta"
+        },
+        "B5": {
+          "type": "number",
+          "value": "6"
+        },
+        "C5": {
+          "type": "number",
+          "value": "1"
+        }
+      }
+    },
+    "bindings": {
+      "sheet": "Scores",
+      "chartBindings": [
+        {
+          "series": [
+            {
+              "label": "'Scores'!$B$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$B$2:$B$5"
+            },
+            {
+              "label": "'Scores'!$C$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$C$2:$C$5"
+            }
+          ]
+        },
+        {
+          "series": [
+            {
+              "label": "'Scores'!$B$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$B$2:$B$5"
+            },
+            {
+              "label": "'Scores'!$C$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$C$2:$C$5"
+            }
+          ]
+        },
+        {
+          "series": [
+            {
+              "label": "'Scores'!$B$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$B$2:$B$5"
+            },
+            {
+              "label": "'Scores'!$C$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$C$2:$C$5"
+            }
+          ]
+        },
+        {
+          "series": [
+            {
+              "label": "'Scores'!$B$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$B$2:$B$5"
+            },
+            {
+              "label": "'Scores'!$C$1",
+              "categories": "'Scores'!$A$2:$A$5",
+              "values": "'Scores'!$C$2:$C$5"
+            }
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "sheet": "Scores",
+      "chartLayout": [
+        {
+          "name": "Radar lines",
+          "kind": "radar",
+          "radarStyle": "marker",
+          "xReversed": false,
+          "yReversed": false,
+          "grid": {
+            "color": "B3B3B3",
+            "width": 0
+          },
+          "xLabels": true,
+          "yLabels": true,
+          "seriesPaint": [
+            {
+              "stroke": {
+                "color": "004586",
+                "width": 28800
+              }
+            },
+            {
+              "stroke": {
+                "color": "FF420E",
+                "width": 28800
+              }
+            }
+          ],
+          "title": null,
+          "legend": null,
+          "altTitle": null,
+          "description": null,
+          "anchor": "absoluteAnchor",
+          "position": [
+            180000,
+            1440000
+          ],
+          "size": [
+            4320000,
+            2160000
+          ]
+        },
+        {
+          "name": "Marked radar",
+          "kind": "radar",
+          "radarStyle": "marker",
+          "xReversed": true,
+          "yReversed": false,
+          "grid": {
+            "color": "B3B3B3",
+            "width": 0
+          },
+          "xLabels": true,
+          "yLabels": true,
+          "seriesPaint": [
+            {
+              "stroke": {
+                "color": "004586",
+                "width": 28800
+              }
+            },
+            {
+              "stroke": {
+                "color": "FF420E",
+                "width": 28800
+              }
+            }
+          ],
+          "title": null,
+          "legend": null,
+          "altTitle": null,
+          "description": null,
+          "anchor": "absoluteAnchor",
+          "position": [
+            180000,
+            4140000
+          ],
+          "size": [
+            4320000,
+            2160000
+          ],
+          "seriesMarkers": [
+            {
+              "symbol": "square",
+              "size": 7,
+              "fill": {
+                "color": "004586"
+              },
+              "points": [
+                {
+                  "index": 1,
+                  "symbol": "circle",
+                  "size": 7,
+                  "fill": {
+                    "color": "004586"
+                  }
+                }
+              ]
+            },
+            {
+              "symbol": "diamond",
+              "size": 7,
+              "fill": {
+                "color": "FF420E"
+              }
+            }
+          ]
+        },
+        {
+          "name": "Filled radar",
+          "kind": "radar",
+          "radarStyle": "filled",
+          "xReversed": false,
+          "yReversed": true,
+          "grid": {
+            "color": "B3B3B3",
+            "width": 0
+          },
+          "xLabels": true,
+          "yLabels": true,
+          "seriesPaint": [
+            {
+              "fill": {
+                "color": "004586",
+                "opacity": 65000
+              },
+              "stroke": {
+                "width": 0
+              }
+            },
+            {
+              "fill": {
+                "color": "FF420E"
+              },
+              "stroke": {
+                "width": 0
+              }
+            }
+          ],
+          "title": null,
+          "legend": null,
+          "altTitle": null,
+          "description": null,
+          "anchor": "absoluteAnchor",
+          "position": [
+            180000,
+            6840000
+          ],
+          "size": [
+            4320000,
+            2160000
+          ]
+        },
+        {
+          "name": "Radar points",
+          "kind": "radar",
+          "radarStyle": "marker",
+          "xReversed": true,
+          "yReversed": true,
+          "grid": {
+            "color": "B3B3B3",
+            "width": 0
+          },
+          "xLabels": true,
+          "yLabels": true,
+          "seriesPaint": [
+            {
+              "stroke": {
+                "width": 0
+              }
+            },
+            {
+              "stroke": {
+                "width": 0
+              }
+            }
+          ],
+          "title": null,
+          "legend": null,
+          "altTitle": null,
+          "description": null,
+          "anchor": "absoluteAnchor",
+          "position": [
+            180000,
+            9540000
+          ],
+          "size": [
+            4320000,
+            2160000
+          ],
+          "seriesMarkers": [
+            {
+              "symbol": "square",
+              "size": 7,
+              "fill": {
+                "color": "99CCFF"
+              }
+            },
+            {
+              "symbol": "diamond",
+              "size": 7,
+              "fill": {
+                "color": "99CCFF"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
