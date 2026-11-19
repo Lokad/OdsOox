@@ -95,7 +95,7 @@ public static class PrintStoryExpectations
             if (++i == text.Length) { errors.Add("A print command is incomplete."); break; }
             var command = text[i];
             if (command == '&') { literal.Append('&'); continue; }
-            if (command is 'P' or 'N' or 'A' or 'F' or 'Z') { literal.Append('{').Append(command).Append('}'); continue; }
+            if (command is 'P' or 'N' or 'A' or 'F' or 'Z' or 'D' or 'T') { literal.Append('{').Append(command).Append('}'); continue; }
             Flush();
             if (command is 'L' or 'C' or 'R')
             { fonts[region] = font; region = command; font = fonts.GetValueOrDefault(region) ?? new("Arial", 10, false, false, "none", false, "000000"); }

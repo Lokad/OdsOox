@@ -136,9 +136,10 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
                 {
                     Flush();
                     if (font.HasVariants && code is not ("&P" or "&N"))
-                    { context.Unsupported("Script-specific fonts for a dynamic sheet/file print field have no native font selector; Latin formatting is retained."); }
+                    { context.Unsupported("Script-specific fonts for a dynamic print field have no native font selector; Latin formatting is retained."); }
                     Format(font.Latin); Add(code); textScript = TextScript.Latin;
-                    content = true; hasText = true; lastWasField = true; await xml.SkipElementAsync().ConfigureAwait(false);
+                    content = true; hasText = true; lastWasField = code is not ("&D" or "&T");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
                 }
                 // Lossy fields keep their literal cache through this same streaming loop.
             }
@@ -150,15 +151,26 @@ internal sealed class OdsPrintStoryReader(SpreadsheetStyles styles, IMemoryBudge
         var r = xml.Reader; string? code = null; var supported = true;
         if (r.NamespaceURI == Text)
         {
-            code = r.LocalName switch { "page-number" => "&P", "page-count" => "&N", "sheet-name" => "&A", "file-name" => "&F", _ => null };
+            code = r.LocalName switch
+            {
+                "page-number" => "&P",
+                "page-count" => "&N",
+                "sheet-name" => "&A",
+                "file-name" => "&F",
+                "date" => "&D",
+                "time" => "&T",
+                _ => null,
+            };
         }
         if (code is null) { context.Unsupported("This print field or inline element retains only its literal cache."); return null; }
+        var clockField = code is "&D" or "&T";
         if (r.MoveToFirstAttribute())
         {
             do
             {
                 if (r.NamespaceURI == "http://www.w3.org/2000/xmlns/") { continue; }
                 if (r.NamespaceURI == Text && r.LocalName == "fixed") { if (Boolean(r.Value)) { supported = false; } }
+                else if (clockField) { supported = false; }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-format" && r.Value == "1") { }
                 else if (r.NamespaceURI == Style && r.LocalName == "num-letter-sync" && !Boolean(r.Value)) { }
                 else if (r.NamespaceURI == Text && r.LocalName == "select-page" && r.Value == "current") { }

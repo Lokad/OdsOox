@@ -45,7 +45,7 @@
         <text:p text:style-name="Header">Even footer</text:p>
       </style:footer-left>
       <style:footer-first>
-        <text:p text:style-name="Header">First footer</text:p>
+        <text:p text:style-name="Header">First footer <text:date text:fixed="false">1900-01-01</text:date><text:s/><text:time>00:00:00</text:time></text:p>
       </style:footer-first>
     </style:master-page>
     <style:master-page style:name="Shared" style:page-layout-name="Page">

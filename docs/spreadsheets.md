@@ -695,16 +695,15 @@ permission: standard attributes remain but Excel ignores them, and SDK/XSD valid
 Side-specific layouts, automatic master sequences and independent print-only display/graphics
 policies are unsupported. No pagination is calculated.
 
-Printed headers/footers retain left/center/right regions, multiline rich text and live page/count/
-sheet/file fields with first/even variants. Missing variants inherit ordinary content; explicit
-empties stay empty. Fixed areas/gaps reserve margins. Rich text supports native font/effect/color
-commands; fractional sizes need rounding permission. Fixed/adjusted/unmapped fields retain diagnosed
-caches. Script fonts on live sheet/file names require diagnosed Latin fallback; page/count fields
-use Latin digits. Automatic text color requires diagnosed fixed-color fallback. Date/time pictures,
-images/tables, dynamic heights/spacing, borders/backgrounds and other
-layout effects are unsupported. Empty header/footer background-image resets are accepted; image
-sources or image controls require diagnosed omission. Encoded stories must fit 255 UTF-16 units
-without truncation.
+Printed headers/footers retain left/center/right regions, multiline rich text and first/even
+variants. Missing variants inherit ordinary content. Explicit empties stay empty. Fixed areas
+and gaps reserve margins. Page number/count, sheet name, file name/path and unformatted current
+date/time stay live. Fixed, formatted, adjusted and unmapped fields, and date/time fields with
+explicit values, retain their caches with a warning in lossy mode. Script-specific fonts on live
+names and date/time require Latin fallback.
+Fractional font sizes and automatic text color also require loss permission. Images and tables,
+dynamic sizing and spacing, borders and backgrounds are unsupported. Empty background-image
+resets are accepted. Encoded stories must fit 255 UTF-16 units.
 
 Calc settings map ordered workbook/worksheet views: active/selected sheets/cells, scroll origins,
 frozen axes, percentage zoom, preview mode and grid/header/zero/outline/tab flags. Frozen counts

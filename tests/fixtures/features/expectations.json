@@ -2154,7 +2154,7 @@
             "firstFooter": [
               {
                 "region": "C",
-                "text": "First footer",
+                "text": "First footer {D} {T}",
                 "font": "Arial",
                 "size": 10,
                 "bold": false,

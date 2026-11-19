@@ -72,7 +72,12 @@ public sealed class SpreadsheetHeaderTests
     [InlineData("<text:page-number style:num-format=\"i\">cached</text:page-number>")]
     [InlineData("<text:page-count text:fixed=\"true\">cached</text:page-count>")]
     [InlineData("<text:file-name text:display=\"name\">cached</text:file-name>")]
-    [InlineData("<text:date>cached</text:date>")]
+    [InlineData("<text:date text:fixed=\"true\">cached</text:date>")]
+    [InlineData("<text:date style:data-style-name=\"DateFormat\">cached</text:date>")]
+    [InlineData("<text:date text:date-value=\"2001-02-03\">cached</text:date>")]
+    [InlineData("<text:time text:time-adjust=\"PT1H\">cached</text:time>")]
+    [InlineData("<text:time text:time-value=\"12:00:00\">cached</text:time>")]
+    [InlineData("<text:title>cached</text:title>")]
     public async Task UnrepresentableFieldsRequireLossPermissionAndRetainTheirCache(string field)
     {
         using var input = Source("<style:header><text:p>" + field + "</text:p></style:header>", Geometry, "");
@@ -97,6 +102,7 @@ public sealed class SpreadsheetHeaderTests
     [InlineData("<style:header/><style:header/>")]
     [InlineData("<style:header><text:p>x</text:p><style:region-right/></style:header>")]
     [InlineData("<style:header style:display=\"maybe\"/>")]
+    [InlineData("<style:header><text:p><text:time text:fixed=\"maybe\"/></text:p></style:header>")]
     public async Task MalformedStoriesFailAndRefund(string story)
     { using var input = Source(story, Geometry, ""); await SpreadsheetPrintTests.Reject(input, ConversionFailure.InvalidInput); }
 

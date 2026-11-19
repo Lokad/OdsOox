@@ -14,6 +14,8 @@ public sealed class SpreadsheetHeaderIntentTests(SpreadsheetHeaderIntentFixture 
     [InlineData("text")]
     [InlineData("field")]
     [InlineData("field-literal")]
+    [InlineData("date-literal")]
+    [InlineData("time-literal")]
     [InlineData("region")]
     [InlineData("font")]
     [InlineData("size")]
@@ -42,6 +44,8 @@ public sealed class SpreadsheetHeaderIntentTests(SpreadsheetHeaderIntentFixture 
                     case "text": header.Value = header.Value.Replace("Left", "Lost", StringComparison.Ordinal); break;
                     case "field": header.Value = header.Value.Replace("&P", "&N", StringComparison.Ordinal); break;
                     case "field-literal": header.Value = header.Value.Replace("&P", "{P}", StringComparison.Ordinal); break;
+                    case "date-literal": ReplaceFooterField("&D", "1900-01-01"); break;
+                    case "time-literal": ReplaceFooterField("&T", "00:00:00"); break;
                     case "region": header.Value = header.Value.Replace("&L", "&R", StringComparison.Ordinal); break;
                     case "font": header.Value = header.Value.Replace("Arial", "Calibri", StringComparison.Ordinal); break;
                     case "size": header.Value = header.Value.Replace("&12", "&11", StringComparison.Ordinal); break;
@@ -61,6 +65,11 @@ public sealed class SpreadsheetHeaderIntentTests(SpreadsheetHeaderIntentFixture 
                 { NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/worksheets/alternate-header.xml", "worksheet", doc); }
                 else { Write(part, doc); }
                 void Write(string name, XDocument xml) { zip.GetEntry(name)?.Delete(); using var stream = zip.CreateEntry(name).Open(); xml.Save(stream); }
+                void ReplaceFooterField(string command, string literal)
+                {
+                    var footer = h.Element(s + "firstFooter") ?? throw new InvalidDataException();
+                    footer.Value = footer.Value.Replace(command, literal, StringComparison.Ordinal);
+                }
             }
             Assert.Empty(TargetValidation.Validate(path)); Assert.NotEmpty(ContentExpectations.Check(path, expectations, "print-headers"));
         });
