@@ -591,8 +591,8 @@ Bars use the unstyled source's light blue fill. The local value-axis style can s
 gap from 0% through 500% and overlap from −100% through 100%, relative to one bar width.
 The default gap is 100%. Three-dimensional plots and spacing outside the native range require
 loss permission. Area plots support overlapping, stacked and percentage series with solid fills
-and outlines. Their categories sit at tick marks. Empty cells default to zero and can use gaps.
-Rotated areas and spanning empty cells require loss permission.
+and outlines. Their categories sit at tick marks. Empty cells default to zero. Overlapping areas
+can use gaps. Rotated areas, gaps in stacked areas and spanning empty cells require loss permission.
 Cartesian axes control tick-label visibility and position independently. Visible
 labels can sit beside the axis or outside either end of the perpendicular scale, including on
 reversed scales. Bars and columns hide tick labels by default. The `near-axis-other-side` setting

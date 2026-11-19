@@ -29,23 +29,24 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             "bindings", "layout", "The live chart values reference differs.");
 
     [Fact]
-    public async Task AuthoredAreaGapsAndExplicitDefaultOrientationRemainLive()
+    public async Task OverlappingAreaGapsAndExplicitDefaultOrientationRemainLive()
     {
-        using var source = await ChangePlotStyleAsync("treat-empty-cells", "leave-gap", explicitDefaultOrientation: true);
+        using var source = await ChangePlotStyleAsync("treat-empty-cells", "leave-gap", unstacked: true);
         using var output = await SpreadsheetFormulaTests.Convert(source);
         await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart2.xml");
         Assert.Equal("gap", (string?)chart.Descendants(C + "dispBlanksAs").Single().Attribute("val"));
-        Assert.Equal("stacked", (string?)chart.Descendants(C + "grouping").Single().Attribute("val"));
+        Assert.Equal("standard", (string?)chart.Descendants(C + "grouping").Single().Attribute("val"));
     }
 
     [Theory]
     [InlineData("treat-empty-cells", "ignore", "An area chart cannot span empty cells.")]
+    [InlineData("treat-empty-cells", "leave-gap", "A stacked area chart uses zero for empty cells in XLSX.")]
     [InlineData("vertical", "true", "A rotated area chart uses horizontal categories in XLSX.")]
     public async Task AreaFallbackRequiresLossPermissionAndKeepsLiveSeries(string name, string value, string message)
     {
-        using var source = await ChangePlotStyleAsync(name, value, explicitDefaultOrientation: false);
+        using var source = await ChangePlotStyleAsync(name, value, unstacked: false);
         await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
         source.Position = 0;
         using var output = new MemoryStream();
@@ -73,14 +74,18 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
             Assert.Equal(message, Assert.Single(ContentExpectations.Check(path, expected, damagedIntent)));
         });
 
-    private static Task<MemoryStream> ChangePlotStyleAsync(string name, string value, bool explicitDefaultOrientation)
+    private static Task<MemoryStream> ChangePlotStyleAsync(string name, string value, bool unstacked)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {
             const string part = "Area2/content.xml";
             var chart = SpreadsheetConversionTests.ReadXml(zip, part);
             var plot = chart.Descendants(Style + "style").Single(e => (string?)e.Attribute(Style + "name") == "Plot");
             var properties = plot.Elements(Style + "chart-properties").Single();
-            if (explicitDefaultOrientation) { properties.SetAttributeValue(Chart + "vertical", "false"); }
+            if (unstacked)
+            {
+                properties.SetAttributeValue(Chart + "stacked", "false");
+                properties.SetAttributeValue(Chart + "vertical", "false");
+            }
             properties.SetAttributeValue(Chart + name, value);
             SpreadsheetChartTests.Write(zip, part, chart);
         }, Source);
