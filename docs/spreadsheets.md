@@ -628,8 +628,8 @@ loss permission. Area plots support overlapping, stacked and percentage series w
 and outlines. Their categories sit at tick marks. Empty cells default to zero. Overlapping areas
 can use gaps. Rotated areas, gaps in stacked areas and spanning empty cells require loss permission.
 Radar series preserve solid outlines, marker visibility and point overrides, and solid fill and opacity
-for filled radar. Category and value directions are independent. Stacked radar, radar axis titles
-and blank-cell policies other than gaps require loss permission.
+for filled radar. Category and value directions are independent. Empty cells use the selected gap, zero
+or span policy. Stacked radar and radar axis titles require loss permission.
 Clustered or stacked columns followed by ordinary lines can share one category and value axis
 pair. The combination preserves worksheet ranges, paint and line markers. An explicit series
 attachment can name the primary value axis. Line series after the primary series can name a

@@ -808,7 +808,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         { xml.Unsupported("An area chart cannot span empty cells. Blank cells use zero."); }
                         else if (area && mode == ChartBlankMode.Gap && grouping != ChartGrouping.Standard)
                         { xml.Unsupported("A stacked area chart uses zero for empty cells in XLSX."); }
-                        else if (connected || area || mode == ChartBlankMode.Gap) { blankMode = mode; }
+                        else if (connected || area || radar || mode == ChartBlankMode.Gap) { blankMode = mode; }
                         else { xml.Unsupported("This plot has no qualified mapping for the chart treat-empty-cells policy. Blank cells use gaps."); }
                     }
                 }

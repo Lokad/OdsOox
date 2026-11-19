@@ -32,6 +32,31 @@ public sealed class SpreadsheetRadarChartTests(SpreadsheetRadarChartFixture fixt
             "bindings", "layout", "The live chart values reference differs.");
 
     [Theory]
+    [InlineData(2, "use-zero", "zero")]
+    [InlineData(3, "ignore", "span")]
+    public async Task NondefaultRadarBlankPoliciesPreserveWorksheetBindings(int index, string policy, string nativePolicy)
+    {
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var part = $"Radar{index}/content.xml";
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            XNamespace office = "urn:oasis:names:tc:opendocument:xmlns:office:1.0";
+            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+            chart.Descendants(office + "automatic-styles").Single().Add(
+                new XElement(style + "style", new XAttribute(style + "name", "Blanks"), new XAttribute(style + "family", "chart"),
+                    new XElement(style + "chart-properties", new XAttribute(OdfChart + "treat-empty-cells", policy))));
+            chart.Descendants(OdfChart + "plot-area").Single().SetAttributeValue(OdfChart + "style-name", "Blanks");
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, Source);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chartPart = SpreadsheetConversionTests.ReadXml(package, $"xl/charts/chart{index}.xml");
+        Assert.Equal(nativePolicy, (string?)chartPart.Descendants(C + "dispBlanksAs").Single().Attribute("val"));
+        Assert.Equal("'Scores'!$B$2:$B$5", chartPart.Descendants(C + "val").First().Descendants(C + "f").Single().Value);
+    }
+
+    [Theory]
     [InlineData(false)]
     [InlineData(true)]
     public async Task WithoutMatchingSpokesOnlyLossyConversionCanOmitTheRadarChart(bool removeCategories)
