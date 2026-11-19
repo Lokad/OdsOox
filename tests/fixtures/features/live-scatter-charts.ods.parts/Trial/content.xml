@@ -7,10 +7,10 @@
     </number:number-style>
     <number:number-style style:name="GeneralTicks"><number:number number:min-integer-digits="1"/></number:number-style>
     <style:style style:name="x" style:family="chart" style:data-style-name="TrialSeconds">
-      <style:chart-properties chart:link-data-style-to-source="false" chart:display-label="true" style:rotation-angle="270"/>
+      <style:chart-properties chart:link-data-style-to-source="false" chart:display-label="true" style:rotation-angle="270" chart:tick-marks-minor-inner="true" chart:tick-marks-minor-outer="true" chart:interval-major="3.5" chart:interval-minor-divisor="7"/>
     </style:style>
     <style:style style:name="y" style:family="chart" style:data-style-name="GeneralTicks">
-      <style:chart-properties chart:link-data-style-to-source="true" chart:display-label="true" style:direction="ttb"/>
+      <style:chart-properties chart:link-data-style-to-source="true" chart:display-label="true" style:direction="ttb" chart:tick-marks-major-outer="false" chart:tick-marks-minor-inner="true" chart:interval-major="6" chart:interval-minor-divisor="3"/>
     </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
@@ -21,10 +21,12 @@
         <chart:axis chart:dimension="x" chart:style-name="x">
           <chart:title table:cell-range="'XY data'.A1"><text:p>Earlier trial times</text:p></chart:title>
           <chart:grid chart:class="major"/>
+          <chart:grid chart:class="minor"/>
         </chart:axis>
         <chart:axis chart:dimension="y" chart:style-name="y">
           <chart:title><text:p>Response 🧮</text:p></chart:title>
           <chart:grid chart:class="major"/>
+          <chart:grid chart:class="minor"/>
         </chart:axis>
         <chart:series chart:class="chart:scatter" chart:values-cell-range-address="'XY data'.B2:B4" chart:label-cell-address="'XY data'.B1">
           <chart:domain table:cell-range-address="'XY data'.A2:A4"/>

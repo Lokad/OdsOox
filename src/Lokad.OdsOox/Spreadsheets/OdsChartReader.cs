@@ -16,16 +16,21 @@ internal enum BarGrouping { Clustered, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal enum ChartCrossingKind { Automatic, Minimum, Maximum, Value }
 internal enum ChartLabelPosition { NearAxis, OutsideStart, OutsideEnd, OtherSide, Hidden }
+[Flags]
+internal enum ChartGridlines { None = 0, Major = 1, Minor = 2 }
+internal enum ChartTickMark { None, Inside, Outside, Cross }
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
 internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double Value);
 internal readonly record struct ChartLabelText(int? Rotation, bool? Stacked);
-internal readonly record struct ChartAxis(bool MajorGrid, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
+internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
+internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
     ChartAxisCrossing Crossing)
 {
     public string? NumberFormat { get; init; }
     public ChartTitle? Title { get; init; }
     public ChartLabelText LabelText { get; init; }
+    public ChartTicks Ticks { get; init; }
 }
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
@@ -49,6 +54,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis }
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
+    private readonly record struct TickStyle(ChartTickMark? Major, ChartTickMark? Minor, bool? MarksAtLabels,
+        double? MajorInterval, int? MinorDivisor);
     private sealed record ChartStyle(int? HoleSize, double? AngleOffset, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
     {
@@ -56,6 +63,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public ChartAxisCrossing Crossing { get; init; }
         public ChartLabelPosition? LabelPosition { get; init; }
         public ChartLabelText LabelText { get; init; }
+        public TickStyle Ticks { get; init; }
         public string? DataStyle { get; set; }
         public bool? LinkNumberFormat { get; init; }
     }
@@ -228,13 +236,17 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     Crossing = ReadCrossing(),
                     LabelPosition = ReadLabelPosition(),
                     LabelText = ReadLabelText(),
+                    Ticks = ReadTicks(),
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
                     (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"),
-                    (Chart, "link-data-style-to-source"), (Style, "rotation-angle"), (Style, "direction"));
+                    (Chart, "link-data-style-to-source"), (Style, "rotation-angle"), (Style, "direction"),
+                    (Chart, "tick-marks-major-inner"), (Chart, "tick-marks-major-outer"), (Chart, "tick-marks-minor-inner"),
+                    (Chart, "tick-marks-minor-outer"), (Chart, "tick-mark-position"), (Chart, "interval-major"),
+                    (Chart, "interval-minor-divisor"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
             definition ??= new(null, null, null, null, null, null, null, null, null, default, default);
@@ -337,6 +349,50 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
         }
 
+        TickStyle ReadTicks()
+        {
+            var major = Mark(ReadBoolean("tick-marks-major-inner"), ReadBoolean("tick-marks-major-outer"));
+            var minor = Mark(ReadBoolean("tick-marks-minor-inner"), ReadBoolean("tick-marks-minor-outer"));
+            bool? atLabels = null;
+            if (reader.GetAttribute("tick-mark-position", Chart) is { } position)
+            {
+                switch (position.AsSpan().Trim(" \t\r\n"))
+                {
+                    case "at-axis": atLabels = false; break;
+                    case "at-labels" or "at-labels-and-axis": atLabels = true; break;
+                    default: context.Invalid("The chart tick-mark-position requires at-axis, at-labels or at-labels-and-axis."); break;
+                }
+            }
+            double? interval = null;
+            if (reader.GetAttribute("interval-major", Chart) is { } value)
+            {
+                if (!OdfLexical.TryDouble(value.AsSpan().Trim(" \t\r\n"), out var distance))
+                { context.Invalid("The chart interval-major requires an XML double."); }
+                if (double.IsFinite(distance) && distance > 0) { interval = distance; }
+                else { xml.Unsupported("A chart major interval must be finite and positive. Automatic spacing is used."); }
+            }
+            int? divisor = null;
+            if (reader.GetAttribute("interval-minor-divisor", Chart) is { } count)
+            {
+                var digits = count.AsSpan().Trim(" \t\r\n");
+                if (digits.StartsWith("+")) { digits = digits[1..]; }
+                if (digits.IsEmpty || digits.IndexOfAnyExceptInRange('0', '9') >= 0 || digits.IndexOfAnyExcept('0') < 0)
+                { context.Invalid("The chart interval-minor-divisor requires a positive integer."); }
+                if (int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var parsed)) { divisor = parsed; }
+                else { xml.Unsupported("The chart minor interval divisor exceeds the supported integer range. Automatic spacing is used."); }
+            }
+            return new(major, minor, atLabels, interval, divisor);
+
+            static ChartTickMark? Mark(bool? inner, bool? outer) => (inner, outer) switch
+            {
+                (null, null) => null,
+                (true, true) => ChartTickMark.Cross,
+                (true, _) => ChartTickMark.Inside,
+                (_, true) => ChartTickMark.Outside,
+                _ => ChartTickMark.None
+            };
+        }
+
         ChartBlankMode? ReadBlankMode()
         {
             switch (reader.GetAttribute("treat-empty-cells", Chart))
@@ -407,8 +463,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var xAxis = false;
         var yAxis = false;
         var categoriesSeen = false;
-        var grid = false;
-        var horizontalGrid = false;
+        var xGrid = ChartGridlines.None;
+        var yGrid = ChartGridlines.None;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
         var connected = kind is SpreadsheetChartKind.Line or SpreadsheetChartKind.Scatter;
@@ -521,10 +577,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var xFormat = scatter ? AxisFormat(xAxisStyle, null) : null;
         var yFormat = circular ? null : AxisFormat(yAxisStyle, bar.Grouping == BarGrouping.PercentStacked ? "0%" : null);
         return new(kind, categories, series, title, legend,
-            new(horizontalGrid, xReversed, xLabels, xScale, xCrossing)
-            { NumberFormat = xFormat, Title = xTitle, LabelText = xAxisStyle?.LabelText ?? default },
-            new(grid, yReversed, yLabels, yScale, yCrossing)
-            { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default }, holeSize, firstSliceAngle,
+            new(xGrid, xReversed, xLabels, xScale, xCrossing)
+            { NumberFormat = xFormat, Title = xTitle, LabelText = xAxisStyle?.LabelText ?? default, Ticks = AxisTicks(xAxisStyle, scatter) },
+            new(yGrid, yReversed, yLabels, yScale, yCrossing)
+            { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default, Ticks = AxisTicks(yAxisStyle, true) }, holeSize, firstSliceAngle,
             bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -554,6 +610,37 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 return ChartLabelPosition.NearAxis;
             }
             return position;
+        }
+
+        ChartTicks AxisTicks(ChartStyle? style, bool numeric)
+        {
+            var ticks = style?.Ticks ?? default;
+            // The native default can show cross marks for both intervals.
+            var marks = new ChartTicks(ticks.Major ?? ChartTickMark.Outside, ticks.Minor ?? ChartTickMark.None, null, null);
+            if (style is null) { return marks; }
+            if ((marks.Major != ChartTickMark.None || marks.Minor != ChartTickMark.None)
+                && (ticks.MarksAtLabels ?? (style.Crossing.Kind != ChartCrossingKind.Automatic))
+                && style.LabelPosition is ChartLabelPosition.OutsideStart or ChartLabelPosition.OutsideEnd)
+            { context.Unsupported("Chart tick marks at detached labels have no native mapping. Marks use the axis line."); }
+            if (ticks.MajorInterval is null && ticks.MinorDivisor is null) { return marks; }
+            if (!numeric || style.Scale.Logarithmic)
+            {
+                context.Unsupported("Fixed chart intervals require a linear numeric axis. Automatic spacing is used.");
+                return marks;
+            }
+            if (ticks.MinorDivisor is not { } divisor) { return marks with { MajorUnit = ticks.MajorInterval }; }
+            if (ticks.MajorInterval is not { } interval)
+            {
+                context.Unsupported("A chart minor interval divisor requires a fixed major interval. Automatic spacing is used.");
+                return marks;
+            }
+            var minor = interval / divisor;
+            if (minor == 0)
+            {
+                context.Unsupported("The chart minor interval is below the native positive range. Automatic minor spacing is used.");
+                return marks with { MajorUnit = interval };
+            }
+            return marks with { MajorUnit = interval, MinorUnit = minor };
         }
 
         string? AxisFormat(ChartStyle? style, string? defaultCode)
@@ -604,6 +691,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Chart axis-label-position requires a Cartesian axis style."); }
                 if (style.LabelText != default && (circular || use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("Chart label rotation and stacking are supported on Cartesian axes only."); }
+                if (style.Ticks != default && (circular || (use & StyleUse.Axes) == 0))
+                { context.Unsupported("Chart tick marks and intervals require a Cartesian axis style."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
@@ -729,9 +818,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
                     }
-                    else if (!circular && (!isX || scatter) && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major")
+                    else if (!circular && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major" or "minor")
                     {
-                        if (isX) { Once(ref horizontalGrid); } else { Once(ref grid); }
+                        var flag = reader.GetAttribute("class", Chart) == "minor" ? ChartGridlines.Minor : ChartGridlines.Major;
+                        if (((isX ? xGrid : yGrid) & flag) != 0) { context.Invalid("A chart grid is duplicated on one axis."); }
+                        if (isX) { xGrid |= flag; } else { yGrid |= flag; }
                         xml.CheckAttributes((Chart, "class"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart grid child content is unsupported.")).ConfigureAwait(false);
                     }

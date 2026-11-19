@@ -92,7 +92,6 @@ internal static class SpreadsheetCharts
                 var verticalAxis = kind == "scatter"
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
                     : plot?.Element(c + "valAx");
-                Require((verticalAxis?.Element(c + "majorGridlines") is not null) == spec.GetProperty("grid").GetBoolean(), "The chart major grid differs.");
                 var layoutMatches = kind switch
                 {
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
@@ -108,6 +107,10 @@ internal static class SpreadsheetCharts
                 var firstAxis = kind == "scatter"
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
                     : plot?.Element(c + "catAx");
+                Require(GridMatches(firstAxis, "majorGridlines", "xGrid")
+                    && GridMatches(firstAxis, "minorGridlines", "xMinorGrid")
+                    && GridMatches(verticalAxis, "majorGridlines", "grid") && GridMatches(verticalAxis, "minorGridlines", "yMinorGrid"),
+                    "The chart gridlines differ.");
                 Require(TitleMatches(firstAxis?.Element(c + "title"), "xTitle"), "The chart X axis title differs.");
                 Require(TitleMatches(verticalAxis?.Element(c + "title"), "yTitle"), "The chart Y axis title differs.");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
@@ -116,6 +119,8 @@ internal static class SpreadsheetCharts
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
                     "The chart axis label orientation differs.");
+                Require(TicksMatch(firstAxis, "xTicks") && TicksMatch(verticalAxis, "yTicks"),
+                    "The chart axis marks or intervals differ.");
                 var percentage = spec.TryGetProperty("grouping", out var barGrouping) && barGrouping.GetString() == "percentStacked";
                 Require(NumberFormatMatches(firstAxis, "xNumberFormat", null)
                     && NumberFormatMatches(verticalAxis, "yNumberFormat", percentage ? "0%" : null),
@@ -182,6 +187,21 @@ internal static class SpreadsheetCharts
                     if (text?.Element(a + "bodyPr") is not { } body) { return false; }
                     return (int?)body.Attribute("rot") == (orientation.TryGetProperty("rotation", out var rotation) ? rotation.GetInt32() : null)
                         && (string?)body.Attribute("vert") == (orientation.TryGetProperty("vertical", out var vertical) ? vertical.GetString() : null);
+                }
+                bool GridMatches(XElement? axis, string element, string key)
+                    => (axis?.Element(c + element) is not null) == (spec.TryGetProperty(key, out var value) && value.GetBoolean());
+                bool TicksMatch(XElement? axis, string key)
+                {
+                    var hasTicks = spec.TryGetProperty(key, out var ticks);
+                    if (axis is null) { return !hasTicks; }
+                    return Value(axis, "majorTickMark") == ExpectedMark("major", "out")
+                        && Value(axis, "minorTickMark") == ExpectedMark("minor", "none")
+                        && (double?)axis.Element(c + "majorUnit")?.Attribute("val") == ExpectedUnit("majorUnit")
+                        && (double?)axis.Element(c + "minorUnit")?.Attribute("val") == ExpectedUnit("minorUnit");
+
+                    string? ExpectedMark(string name, string defaultValue) =>
+                        hasTicks && ticks.TryGetProperty(name, out var mark) ? mark.GetString() : defaultValue;
+                    double? ExpectedUnit(string name) => hasTicks && ticks.TryGetProperty(name, out var unit) ? unit.GetDouble() : null;
                 }
                 bool DirectionMatches(XElement? axis, string key)
                 {
@@ -260,9 +280,7 @@ internal static class SpreadsheetCharts
                 {
                     var axes = plot?.Elements(c + "valAx").ToArray() ?? [];
                     var horizontalAxis = axes.FirstOrDefault(axis => Value(axis, "axPos") == "b");
-                    return axes.Length == 2 && plot?.Element(c + "catAx") is null
-                        && AxesMatch(horizontalAxis, verticalAxis)
-                        && (horizontalAxis?.Element(c + "majorGridlines") is not null) == spec.GetProperty("xGrid").GetBoolean();
+                    return axes.Length == 2 && plot?.Element(c + "catAx") is null && AxesMatch(horizontalAxis, verticalAxis);
                 }
                 bool AxesMatch(XElement? first, XElement? second)
                     => Value(first, "axId") is { } firstId && Value(second, "axId") is { } secondId && firstId != secondId

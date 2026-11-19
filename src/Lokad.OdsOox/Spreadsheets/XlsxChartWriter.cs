@@ -253,7 +253,8 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
-            if (axis.MajorGrid) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (axis.Gridlines.HasFlag(ChartGridlines.Major)) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (axis.Gridlines.HasFlag(ChartGridlines.Minor)) { await Start("minorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
             if (axis.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
             if (axis.NumberFormat is { } numberFormat)
             {
@@ -262,6 +263,8 @@ internal static class XlsxChartWriter
                 await writer.WriteAttributeStringAsync(null, "sourceLinked", null, "0").ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }
+            await TickMarkAsync("majorTickMark", axis.Ticks.Major).ConfigureAwait(false);
+            await TickMarkAsync("minorTickMark", axis.Ticks.Minor).ConfigureAwait(false);
             // Excel and Calc interpret low and high on the perpendicular scale, including reversed scales.
             await Value("tickLblPos", axis.LabelPosition switch
             {
@@ -297,8 +300,18 @@ internal static class XlsxChartWriter
                 }).ConfigureAwait(false);
             }
             if (!scatter && kind == "valAx") { await Value("crossBetween", line ? "midCat" : "between").ConfigureAwait(false); }
+            if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
+            if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
+
+        Task TickMarkAsync(string name, ChartTickMark mark) => Value(name, mark switch
+        {
+            ChartTickMark.Inside => "in",
+            ChartTickMark.Outside => "out",
+            ChartTickMark.Cross => "cross",
+            _ => "none"
+        });
     }
 
     private static string Formula(ChartRange range)

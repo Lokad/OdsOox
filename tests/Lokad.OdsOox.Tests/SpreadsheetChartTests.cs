@@ -378,7 +378,12 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
                 var axis = doc.Descendants(OdfChart + "axis").Single(node => (string?)node.Attribute(OdfChart + "dimension") == dimension);
                 var properties = SpreadsheetChartTests.StyleProperties(doc, axis, dimension);
                 properties.SetAttributeValue(OdfChart + field, number);
-                if (logarithmic) { properties.SetAttributeValue(OdfChart + "logarithmic", "true"); }
+                if (logarithmic)
+                {
+                    properties.SetAttributeValue(OdfChart + "logarithmic", "true");
+                    properties.SetAttributeValue(OdfChart + "interval-major", null);
+                    properties.SetAttributeValue(OdfChart + "interval-minor-divisor", null);
+                }
                 if (xReversed && dimension == "x") { properties.SetAttributeValue(OdfChart + "reverse-direction", "1"); }
             }
             SpreadsheetChartTests.Write(zip, part, doc);
@@ -445,6 +450,79 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
         => AxisStyleMutationFailsOnlyChartLayout(chart => chart.Descendants(C + "valAx").Elements(C + "txPr").Elements(A + "bodyPr")
             .Single(body => body.Attribute(property) is not null).SetAttributeValue(property, value),
             "The chart axis label orientation differs.");
+
+    [Theory]
+    [InlineData("majorTickMark", "none", "The chart axis marks or intervals differ.")]
+    [InlineData("minorUnit", "0.75", "The chart axis marks or intervals differ.")]
+    [InlineData("minorGridlines", null, "The chart gridlines differ.")]
+    public Task ChangingTicksOrMinorGridFailsOnlyChartLayout(string element, string? value, string difference)
+        => AxisStyleMutationFailsOnlyChartLayout(chart =>
+        {
+            var property = chart.Descendants(C + "valAx").First().Element(C + element)!;
+            if (value is null) { property.Remove(); }
+            else { property.SetAttributeValue("val", value); }
+        }, difference);
+
+    [Theory]
+    [InlineData("automatic", ConversionFailure.UnsupportedContent, "requires a fixed major interval")]
+    [InlineData("logarithmic", ConversionFailure.UnsupportedContent, "require a linear numeric axis")]
+    [InlineData("explicit detached", ConversionFailure.UnsupportedContent, "at detached labels")]
+    [InlineData("implicit detached", ConversionFailure.UnsupportedContent, "at detached labels")]
+    [InlineData("bad divisor", ConversionFailure.InvalidInput, "requires a positive integer")]
+    [InlineData("bad interval", ConversionFailure.InvalidInput, "requires an XML double")]
+    public async Task TickAxisFallbackFollowsLossPolicy(string change, ConversionFailure kind, string message)
+    {
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "Trial/content.xml";
+            var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            var properties = SpreadsheetChartTests.StyleProperties(doc, doc.Descendants(OdfChart + "axis").First(), "x");
+            switch (change)
+            {
+                case "automatic": properties.SetAttributeValue(OdfChart + "interval-major", null); break;
+                case "logarithmic": properties.SetAttributeValue(OdfChart + "logarithmic", "true"); break;
+                case "explicit detached":
+                case "implicit detached":
+                    properties.SetAttributeValue(OdfChart + "axis-label-position", "outside-end");
+                    properties.SetAttributeValue(OdfChart + "axis-position", "0");
+                    if (change == "explicit detached") { properties.SetAttributeValue(OdfChart + "tick-mark-position", "at-labels"); }
+                    break;
+                case "bad divisor": properties.SetAttributeValue(OdfChart + "interval-minor-divisor", "0"); break;
+                case "bad interval": properties.SetAttributeValue(OdfChart + "interval-major", "3,5"); break;
+            }
+            SpreadsheetChartTests.Write(zip, part, doc);
+        }, "live-scatter-charts.ods.xml");
+
+        foreach (var handling in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            source.Position = 0;
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            Task Convert() => SpreadsheetConverter.ConvertAsync(source, output, new(handling), budget, sink, CancellationToken.None);
+            if (handling == UnsupportedContentHandling.Strict || kind == ConversionFailure.InvalidInput)
+            {
+                var error = await Assert.ThrowsAsync<ConversionException>(Convert);
+                Assert.Equal(kind, error.Failure);
+                Assert.Contains(message, error.Diagnostic.Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                await Convert();
+                Assert.Contains(message, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+                using var native = new ZipArchive(output, ZipArchiveMode.Read);
+                var chart = SpreadsheetConversionTests.ReadXml(native, "xl/charts/chart1.xml");
+                var x = chart.Descendants(C + "valAx").First();
+                Assert.Equal("out", (string?)x.Element(C + "majorTickMark")?.Attribute("val"));
+                Assert.Equal("cross", (string?)x.Element(C + "minorTickMark")?.Attribute("val"));
+                var detached = change is "explicit detached" or "implicit detached";
+                Assert.Equal(detached ? "high" : "nextTo", (string?)x.Element(C + "tickLblPos")?.Attribute("val"));
+                Assert.Equal(detached ? 3.5 : (double?)null, (double?)x.Element(C + "majorUnit")?.Attribute("val"));
+                Assert.Equal(detached ? 0.5 : (double?)null, (double?)x.Element(C + "minorUnit")?.Attribute("val"));
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
 
     private Task AxisStyleMutationFailsOnlyChartLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
     {
