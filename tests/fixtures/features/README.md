@@ -81,6 +81,7 @@ Names below use the suffix `.ods.xml`.
 | live-area-charts | Overlapping, stacked and percentage areas with live worksheet ranges and native paint |
 | stacked-line-charts | Native line stacks with live worksheet ranges and an explicit zero policy for empty cells |
 | live-column-line-chart | Clustered columns and two editable lines on shared axes, including a named axis attachment and a marker |
+| stacked-column-line-chart | Stacked columns with ordinary lines on shared axes and distinct live ranges |
 | live-line-charts | Live ranges and titles, optional categories, blank and hidden-cell policies, and a linear trendline |
 | live-scatter-charts | Numeric XY axes, shared and independent ranges, unequal vector lengths, and six editable trendline types |
 | live-chart-error-bars | Independent X and Y error ranges on a separate sheet, fixed and percentage bars, and signed directions |

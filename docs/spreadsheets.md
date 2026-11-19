@@ -593,10 +593,10 @@ The default gap is 100%. Three-dimensional plots and spacing outside the native 
 loss permission. Area plots support overlapping, stacked and percentage series with solid fills
 and outlines. Their categories sit at tick marks. Empty cells default to zero. Overlapping areas
 can use gaps. Rotated areas, gaps in stacked areas and spanning empty cells require loss permission.
-Clustered columns followed by line series can share one category and value axis pair. The
-combination preserves each series' worksheet ranges, paint and line markers. An explicit series
-attachment can name the primary value axis. Horizontal, stacked and interleaved combinations
-require loss permission and omit the chart. Secondary axes are unsupported.
+Clustered or stacked columns followed by ordinary lines can share one category and value axis
+pair. The combination preserves worksheet ranges, paint and line markers. An explicit series
+attachment can name the primary value axis. Horizontal, percentage-stacked and interleaved
+combinations require loss permission and omit the chart. Secondary axes are unsupported.
 Cartesian axes control tick-label visibility and position independently. Visible
 labels can sit beside the axis or outside either end of the perpendicular scale, including on
 reversed scales. Bars and columns hide tick labels by default. The `near-axis-other-side` setting

@@ -1354,11 +1354,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var compatibleSeries = overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
             if (!compatibleSeries || attachedAxis is not null && (!bars || attachedAxis != primaryValueAxisName))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
-            if (overlay && (horizontalBars || grouping != ChartGrouping.Standard || series.Count == 0)
+            if (overlay && (horizontalBars || grouping == ChartGrouping.PercentStacked || series.Count == 0)
                 || !overlay && lineSeriesStart.HasValue)
             {
                 valid = false;
-                await OmitAsync(xml, "A column and line chart requires clustered columns followed by lines on the primary axis.").ConfigureAwait(false);
+                await OmitAsync(xml, "A column and line chart requires clustered or stacked columns followed by lines on the primary axis.").ConfigureAwait(false);
                 return;
             }
             var seriesConnected = connected || overlay;
@@ -1370,7 +1370,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 : lineVisibility.HasValue ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null);
             var fill = seriesStyle is null || overlay || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
-            var supportsTrendlinesAndValueErrors = scatter || (line || bars) && grouping == ChartGrouping.Standard;
+            var supportsTrendlinesAndValueErrors = overlay || scatter || (line || bars) && grouping == ChartGrouping.Standard;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
             var marker = seriesConnected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);

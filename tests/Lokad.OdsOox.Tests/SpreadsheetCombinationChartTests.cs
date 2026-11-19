@@ -7,8 +7,12 @@ namespace Lokad.OdsOox.Tests;
 public sealed class SpreadsheetCombinationChartFixture() : SemanticFeatureFixture("live-column-line-chart.ods.xml",
     "features/live-column-line-chart-expectations.json", ["content", "bindings", "layout"]);
 
-public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChartFixture fixture)
-    : IClassFixture<SpreadsheetCombinationChartFixture>
+public sealed class SpreadsheetStackedColumnLineChartFixture() : SemanticFeatureFixture("stacked-column-line-chart.ods.xml",
+    "features/stacked-column-line-chart-expectations.json", ["content", "bindings", "layout"]);
+
+public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChartFixture fixture,
+    SpreadsheetStackedColumnLineChartFixture stacked) : IClassFixture<SpreadsheetCombinationChartFixture>,
+    IClassFixture<SpreadsheetStackedColumnLineChartFixture>
 {
     private const string Source = "live-column-line-chart.ods.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
@@ -26,9 +30,14 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
                 .Descendants(C + "f").Single().Value = "'Chart data'!$B$2:$B$4",
             "bindings", "layout", "The live chart values reference differs.");
 
+    [Fact]
+    public Task UnstackingTheColumnsFailsOnlyLayout()
+        => ChangeLiveChart(stacked, chart => chart.Descendants(C + "barChart").Single().Element(C + "grouping")!.SetAttributeValue("val", "clustered"),
+            "layout", "bindings", "The chart plot layout differs.");
+
     [Theory]
     [InlineData("vertical")]
-    [InlineData("stacked")]
+    [InlineData("percentage")]
     [InlineData("attached-axis")]
     [InlineData("order")]
     public async Task UnqualifiedCombinationsRequireLossPermission(string change)
@@ -61,7 +70,7 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
         var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Part == "Chart1/content.xml" &&
-            diagnostic.Message.Contains(change == "attached-axis" ? "explicit alternate axes" : "clustered columns followed by lines",
+            diagnostic.Message.Contains(change == "attached-axis" ? "explicit alternate axes" : "clustered or stacked columns followed by lines",
                 StringComparison.Ordinal));
         Assert.Equal(0, budget.Current);
         await SpreadsheetFormulaTests.Validate(output);
@@ -70,6 +79,9 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
     }
 
     private Task ChangeLiveChart(Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
+        => ChangeLiveChart(fixture, change, damagedIntent, survivingIntent, message);
+
+    private static Task ChangeLiveChart(SemanticFeatureFixture fixture, Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
