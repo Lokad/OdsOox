@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private const int MaxFormulaLength = 8192;
+    private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
     private readonly List<Token> tokens = [];
     private readonly List<Frame> frames = [];
     private int characters;
@@ -80,6 +81,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileCalendarIf(call),
                         "IFNA" => CompileIfNa(call),
+                        TextJoin => CompileTextJoin(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -121,9 +123,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     op += source[position++];
                 }
+                var consumer = c is '~' or ':' or '!' ? InnermostMappedCall() : null;
+                if (consumer is { Name: TextJoin })
+                { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (c == '~')
                 {
-                    var consumer = InnermostMappedCall();
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
                     if (consumer is { } businessDay && IsBusinessDayFunction(businessDay.Name))
                     { return Unsupported(businessDay.Name + " has no qualified mapping for reference unions; this formula is omitted."); }
@@ -253,12 +257,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var ifNa = function == "IFNA";
-                if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !ifNa) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
+                var mappedNative = function is "IFNA" or TextJoin;
+                if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
                 var calendarIf = function == "IF" && InCalendarComposition();
-                var call = matching || aggregate || dateTime || calendarIf || subtotal || ifNa ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
+                var call = matching || aggregate || dateTime || calendarIf || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -423,7 +427,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS") && call.Arguments.Count == 4) { Invalid(); }
+            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or TextJoin)
+                && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
         if (!frame.Function || !frame.Union) { return; }

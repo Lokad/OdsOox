@@ -26,12 +26,14 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=IF(TRUE();;)", "IF(TRUE(),,)")]
     [InlineData("of:=NoW()+today()", "NOW()+TODAY()")]
     [InlineData("of:=iFnA([.A1];\"missing\")", "_xlfn.IFNA(A1,\"missing\")")]
+    [InlineData("of:=com.microsoft.textjoin([.A5:.B5];[.D1];[.A1:.B3];\" tail\")", "_xlfn.TEXTJOIN(A5:B5,D1,A1:B3,\" tail\")")]
     [InlineData("of:=IFERROR([#REF!];#N/A)", "IFERROR(#REF!,#N/A)")]
     [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
     [InlineData("of:=SUM([.$1:.$3])", "SUM($1:$3)")]
     [InlineData("of:=['Data O''Brien'.$B2]+[$Other.C$3]", "'Data O''Brien'!$B2+'Other'!C$3")]
     [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
     [InlineData("of:=Tax_Rate+$$Tax_Rate+'Other'.$$'Tax_Rate'", "Tax_Rate+Tax_Rate+'Other'!Tax_Rate")]
+    [MemberData(nameof(TextJoinAtNativeArity))]
     public async Task TokensPreserveOperatorsReferencesStringsAndArgumentBoundaries(string source, string expected)
     {
         using var input = Input(Cell(source, "float", "5"), "");
@@ -120,6 +122,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=IFNA(NA())")]
     [InlineData("of:=IFNA(;1)")]
     [InlineData("of:=IFNA(NA();1;2)")]
+    [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE())""")]
+    [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";;"item")""")]
+    [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE();)""")]
     [InlineData("of:=NOW(;)")]
     [InlineData("of:=1+")]
     [InlineData("of:=1 2")]
@@ -145,11 +150,15 @@ public sealed class SpreadsheetFormulaTests
     [Theory]
     [InlineData("of:=MYSTERY(1)", "Unsupported formula function: MYSTERY.")]
     [InlineData("of:=IFNA([.A1:.A2];1)", "IFNA arguments require scalar values")]
+    [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";[.C1:.C2];[.A1:.B3])""", "arguments require scalar values")]
+    [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE();[.A1]~[.B1])""", "Explicit reference operators")]
+    [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE();[$First.$A$1:$Last.$B$2])""", "area spanning multiple worksheets")]
     [InlineData("of:=COM.MICROSOFT.FOO()", "Unsupported formula function: COM.MICROSOFT.FOO.")]
     [InlineData("other:=SUM(1)", "formula namespace")]
     [InlineData("of:=['file:///unread.ods'#$Sheet.A1]", "External formula references")]
     [InlineData("of:={1;2|3;4}", "array or label")]
     [InlineData("of:='Label'", "Quoted labels")]
+    [MemberData(nameof(TextJoinBeyondNativeArity))]
     public async Task UnsupportedFormulaKeepsItsCacheOnlyWithAnExplicitLossWarning(string formula, string message)
     {
         using var input = Input(Cell(formula, "float", "5"), "");
@@ -168,6 +177,15 @@ public sealed class SpreadsheetFormulaTests
         Assert.Equal(ConversionFailure.UnsupportedContent, error.Failure);
         Assert.Equal("A1", error.Diagnostic.Cell);
     }
+
+    public static IEnumerable<object[]> TextJoinBeyondNativeArity() =>
+        [[TextJoinWithArguments(253), "XLSX limit of 252 text arguments"]];
+
+    public static IEnumerable<object[]> TextJoinAtNativeArity() =>
+        [[TextJoinWithArguments(252), "_xlfn.TEXTJOIN(\"\",TRUE()," + string.Join(',', Enumerable.Repeat("\"x\"", 252)) + ")"]];
+
+    private static string TextJoinWithArguments(int count) =>
+        "of:=COM.MICROSOFT.TEXTJOIN(\"\";TRUE();" + string.Join(';', Enumerable.Repeat("\"x\"", count)) + ")";
 
     [Fact]
     public async Task RepeatedFormulaContentEqualsExplicitlyExpandedCellsWithoutDroppingCaches()
@@ -216,6 +234,24 @@ public sealed class SpreadsheetFormulaTests
     }
     internal static XElement[] Cells(ZipArchive zip) => Read(zip, "xl/worksheets/sheet1.xml").Descendants(S + "c").ToArray();
     internal static XDocument Read(ZipArchive zip, string name) => SpreadsheetConversionTests.ReadXml(zip, name);
+
+    internal static void AssertMutationFailsOnlyIntent(string path, string expectations, string address, string field, string replacement, string affectedIntent)
+    {
+        const string part = "xl/worksheets/sheet1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var xml = Read(zip, part);
+            var cell = xml.Descendants(S + "c").Single(c => (string?)c.Attribute("r") == address);
+            var element = cell.Element(S + field) ?? throw new InvalidDataException();
+            element.Value = replacement;
+            zip.GetEntry(part)?.Delete();
+            using var stream = zip.CreateEntry(part).Open();
+            xml.Save(stream);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.NotEmpty(ContentExpectations.Check(path, expectations, affectedIntent));
+        Assert.Empty(ContentExpectations.Check(path, expectations, affectedIntent == "content" ? "calculations" : "content"));
+    }
     internal static async Task Validate(MemoryStream output)
     {
         var path = Path.Combine(Path.GetTempPath(), "OdsOox-formula-" + Guid.NewGuid().ToString("N") + ".xlsx");

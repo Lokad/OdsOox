@@ -1,6 +1,3 @@
-using System.IO.Compression;
-using Lokad.OdsOox.FixtureTool;
-
 namespace Lokad.OdsOox.Tests;
 
 public sealed class ErrorFallbackFixture() : SemanticFeatureFixture("error-fallback.ods.xml", "features/error-fallback-expectations.json", ["content", "calculations"]);
@@ -14,21 +11,5 @@ public sealed class ErrorFallbackIntentTests(ErrorFallbackFixture fixture) : ICl
     [InlineData("C1", "v", "7", "content")]
     public Task SchemaValidEditsDistinguishFallbackBehaviorFromSavedValues(string address, string field, string replacement, string affectedIntent) =>
         fixture.WithCopyAsync((path, expectations) =>
-        {
-            const string part = "xl/worksheets/sheet1.xml";
-            var s = SpreadsheetPrintTests.S;
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                var xml = SpreadsheetConversionTests.ReadXml(zip, part);
-                var cell = xml.Descendants(s + "c").Single(c => (string?)c.Attribute("r") == address);
-                var element = cell.Element(s + field) ?? throw new InvalidDataException();
-                element.Value = replacement;
-                zip.GetEntry(part)?.Delete();
-                using var stream = zip.CreateEntry(part).Open();
-                xml.Save(stream);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.NotEmpty(ContentExpectations.Check(path, expectations, affectedIntent));
-            Assert.Empty(ContentExpectations.Check(path, expectations, affectedIntent == "content" ? "calculations" : "content"));
-        });
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, address, field, replacement, affectedIntent));
 }

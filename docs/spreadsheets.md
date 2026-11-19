@@ -253,6 +253,11 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 `IFNA` keeps a live scalar fallback for `#N/A` and propagates other errors. Both arguments
 are required. Direct area arguments require loss permission.
 
+Calc's `COM.MICROSOFT.TEXTJOIN` maps to native `TEXTJOIN` with a scalar skip-empty flag and
+up to 252 text arguments. Delimiters and text may come from rectangular ranges. Reference
+unions and three-dimensional ranges require loss permission. Recalculation follows the
+consumer's text coercion and result-length limits.
+
 `SUMPRODUCT` evaluates each argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,
 including numeric text, contribute zero. Errors propagate, including when another factor is zero.

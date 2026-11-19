@@ -304,6 +304,22 @@ internal sealed partial class OpenFormula
         return "_xlfn.IFNA(" + Argument(call.Arguments[0]) + "," + Argument(call.Arguments[1]) + ")";
     }
 
+    private string? CompileTextJoin(MappedCall call)
+    {
+        if (call.Arguments.Count < 3 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
+        if (call.Arguments.Count > 254)
+        { return UnsupportedReference("TEXTJOIN exceeds the XLSX limit of 252 text arguments."); }
+        if (!ScalarArgument(call, call.Arguments[1])) { return null; }
+        foreach (var argument in call.Arguments)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var (start, end) = Unwrap(argument);
+            if (end == start + 1 && tokens[start].Area is { } area && !SameWorksheet(area))
+            { return UnsupportedReference("TEXTJOIN has no qualified mapping for an area spanning multiple worksheets."); }
+        }
+        return "_xlfn.TEXTJOIN(" + string.Join(',', call.Arguments.Select(Argument)) + ")";
+    }
+
     private bool ScalarArguments(MappedCall call)
     {
         foreach (var argument in call.Arguments)

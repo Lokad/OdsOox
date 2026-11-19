@@ -1619,5 +1619,12 @@
     "source": "tests/fixtures/features/error-fallback.ods.xml",
     "expectations": "tests/fixtures/features/error-fallback-expectations.json",
     "intents": ["content", "calculations"]
+  },
+  {
+    "name": "text-join",
+    "family": "ods",
+    "source": "tests/fixtures/features/text-join.ods.xml",
+    "expectations": "tests/fixtures/features/text-join-expectations.json",
+    "intents": ["content", "calculations"]
   }
 ]

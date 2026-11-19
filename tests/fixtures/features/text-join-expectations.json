@@ -1,0 +1,66 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Join",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": { "type": "string", "value": "north" },
+        "B1": { "type": "string", "value": "β" },
+        "C1": { "type": "boolean", "value": "1" },
+        "D1": { "type": "string", "value": "saved row" },
+        "A2": { "type": "string", "value": "" },
+        "B2": { "type": "blank", "value": "" },
+        "C2": { "type": "missing-cache", "value": "" },
+        "D2": { "type": "string", "value": "saved delimiters" },
+        "A3": { "type": "string", "value": "γ" },
+        "B3": { "type": "string", "value": "🧮" },
+        "C3": { "type": "blank", "value": "" },
+        "D3": { "type": "string", "value": "saved combined text" },
+        "D4": { "type": "string", "value": "saved error case" },
+        "A5": { "type": "string", "value": "/" },
+        "B5": { "type": "string", "value": ";" },
+        "D5": { "type": "string", "value": "saved nested text" },
+        "D6": { "type": "string", "value": "saved empty case" }
+      }
+    },
+    "calculations": {
+      "sheet": "Join",
+      "calculations": {
+        "data": [{ "sheet": "Join", "bounds": [1, 1, 5, 3] }],
+        "cases": [
+          { "cell": "D1", "type": "string", "value": "north;β;γ;🧮;tail",
+            "ranges": [{ "sheet": "Join", "bounds": [5, 2, 5, 2] }, { "sheet": "Join", "bounds": [1, 3, 1, 3] }, { "sheet": "Join", "bounds": [1, 1, 3, 2] }],
+            "probes": [
+              { "type": "string", "value": "north;β;;;γ;🧮;tail", "changes": [{ "sheet": "Join", "cell": "C1", "type": "boolean", "value": "false" }] },
+              { "type": "string", "value": "north:β:new:γ:🧮:tail", "changes": [{ "sheet": "Join", "cell": "B5", "type": "string", "value": ":" }, { "sheet": "Join", "cell": "B2", "type": "string", "value": "new" }] }
+            ] },
+          { "cell": "D2", "type": "string", "value": "north/β;γ/🧮;tail",
+            "ranges": [{ "sheet": "Join", "bounds": [5, 1, 5, 2] }, { "sheet": "Join", "bounds": [1, 1, 3, 2] }],
+            "probes": [
+              { "type": "string", "value": "north>β;γ>tail", "changes": [{ "sheet": "Join", "cell": "A5", "type": "string", "value": ">" }, { "sheet": "Join", "cell": "B3", "type": "blank" }] }
+            ] },
+          { "cell": "D3", "type": "string", "value": "north42Ω",
+            "ranges": [{ "sheet": "Join", "bounds": [3, 3, 3, 3] }, { "sheet": "Join", "bounds": [1, 1, 1, 1] }],
+            "probes": [
+              { "type": "string", "value": "north 42 Ω", "changes": [{ "sheet": "Join", "cell": "C3", "type": "string", "value": " " }] }
+            ] },
+          { "cell": "D4", "type": "error", "value": "#N/A",
+            "ranges": [{ "sheet": "Join", "bounds": [1, 1, 1, 1] }, { "sheet": "Join", "bounds": [2, 3, 2, 3] }],
+            "probes": [
+              { "type": "string", "value": "north-recovered", "changes": [{ "sheet": "Join", "cell": "C2", "type": "string", "value": "recovered" }] }
+            ] },
+          { "cell": "D5", "type": "string", "value": "north|β[X",
+            "ranges": [{ "sheet": "Join", "bounds": [1, 1, 1, 2] }],
+            "probes": [
+              { "type": "string", "value": "north|south[X", "changes": [{ "sheet": "Join", "cell": "B1", "type": "string", "value": "south" }] }
+            ] },
+          { "cell": "D6", "type": "string", "value": ",, ,",
+            "ranges": [{ "sheet": "Join", "bounds": [2, 2, 2, 2] }],
+            "probes": [
+              { "type": "string", "value": ",0, ,", "changes": [{ "sheet": "Join", "cell": "B2", "type": "number", "value": "0" }] }
+            ] }
+        ]
+      }
+    }
+  }
+}

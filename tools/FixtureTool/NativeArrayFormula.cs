@@ -52,6 +52,48 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         Binding? bindings = null;
         return Evaluate(node, 0, 0);
 
+        FormulaScalar TextJoin(Node[] arguments)
+        {
+            List<string> delimiters = [];
+            foreach (var value in Values(arguments[0]))
+            {
+                if (value.Error is not null) { return value; }
+                delimiters.Add(Text(value));
+            }
+            var flag = Evaluate(arguments[1], 0, 0);
+            if (flag.Error is not null) { return flag; }
+            if (!Number(flag, out var skip))
+            {
+                if (!bool.TryParse(flag.Text, out var logical)) { return FormulaScalar.Failure("#VALUE!"); }
+                skip = logical ? 1 : 0;
+            }
+            var text = new StringBuilder();
+            var joined = 0;
+            foreach (var argument in arguments.Skip(2))
+            {
+                foreach (var value in Values(argument))
+                {
+                    if (value.Error is not null) { return value; }
+                    var entry = Text(value);
+                    if (skip != 0 && entry.Length == 0) { continue; }
+                    var delimiter = joined == 0 ? "" : delimiters[(joined - 1) % delimiters.Count];
+                    if ((long)text.Length + delimiter.Length + entry.Length > 32767) { return FormulaScalar.Failure("#VALUE!"); }
+                    text.Append(delimiter).Append(entry);
+                    joined++;
+                }
+            }
+            return FormulaScalar.String(text.ToString());
+
+            IEnumerable<FormulaScalar> Values(Node argument)
+            {
+                var size = Shape(argument) ?? throw new FormatException("A native TEXTJOIN argument must have rectangular dimensions.");
+                for (var y = 0; y < size.Rows; y++)
+                {
+                    for (var x = 0; x < size.Columns; x++) { yield return Evaluate(argument, y, x); }
+                }
+            }
+        }
+
         FormulaScalar AggregateArray(Node[] expressions, bool average)
         {
             if (expressions.Length == 0) { throw new FormatException("An array aggregate needs at least one argument."); }
@@ -91,7 +133,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
+                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
+                or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
@@ -236,6 +279,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
             }
             var call = (Call)value;
+            if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
+            { return TextJoin(call.Arguments); }
             if (call.Name is "NETWORKDAYS.INTL" or "WORKDAY.INTL")
             {
                 if (call.Arguments.Length is < 3 or > 4) { throw new FormatException("Unexpected workday count arity."); }
