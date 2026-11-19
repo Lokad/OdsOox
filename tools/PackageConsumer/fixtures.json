@@ -882,6 +882,13 @@
     "intents": ["rolling-date-validation"]
   },
   {
+    "name": "live-clock-offsets",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-clock-offsets.ods.xml",
+    "expectations": "tests/fixtures/features/live-clock-offsets-expectations.json",
+    "intents": ["entry", "offsets", "rules"]
+  },
+  {
     "name": "validation-operands",
     "family": "ods",
     "source": "tests/fixtures/features/validation-operands.ods.xml",

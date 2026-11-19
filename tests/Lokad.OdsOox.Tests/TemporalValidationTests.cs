@@ -66,7 +66,8 @@ public sealed class TemporalValidationTests
     [InlineData("cell-content-is-date() and cell-content-is-between(61,60)")]
     [InlineData("cell-content-is-date() and cell-content-is-not-between(60,61)")]
     [InlineData("cell-content-is-date() and cell-content() >= DATE(2024;1;1)")]
-    [InlineData("cell-content-is-date() and cell-content() >= TODAY()+[.B1]")]
+    [InlineData("cell-content-is-date() and cell-content() >= TODAY()+[.B1:.B2]")]
+    [InlineData("cell-content-is-date() and cell-content() >= TODAY()+[.B1]+1")]
     [InlineData("cell-content-is-date() and cell-content() >= TODAY()*0")]
     [InlineData("cell-content-is-time() and cell-content() < \"12:00\"")]
     [InlineData("cell-content-is-date() andcell-content() = 61")]
@@ -90,11 +91,13 @@ public sealed class TemporalValidationTests
         }
     }
 
-    [Fact]
-    public async Task ClockBoundsRequireTheDefaultEpoch()
+    [Theory]
+    [InlineData("TODAY()")]
+    [InlineData("TODAY()+[.B1]")]
+    public async Task ClockBoundsRequireTheDefaultEpoch(string bound)
     {
         const string settings = "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>";
-        var rule = SpreadsheetValidationTests.Rule("of:cell-content-is-date() and cell-content()>=TODAY()", "", "");
+        var rule = SpreadsheetValidationTests.Rule("of:cell-content-is-date() and cell-content()>=" + bound, "", "");
         using var input = SpreadsheetStyleTests.Package("", "", settings + "<table:content-validations>" + rule + "</table:content-validations>"
             + SpreadsheetValidationTests.Table("<table:table-row><table:table-cell table:content-validation-name=\"Rule\" office:value-type=\"float\" office:value=\"50000\"/></table:table-row>"));
         using var output = new MemoryStream(); using var budget = new TrackingBudget(8 * 1024 * 1024);

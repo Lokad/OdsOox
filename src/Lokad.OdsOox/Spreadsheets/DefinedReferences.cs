@@ -12,6 +12,19 @@ internal sealed partial class OpenFormula
         public bool FixedAxes => (Column == 0 || FixedColumn) && (Row == 0 || FixedRow);
     }
 
+    internal readonly record struct LocalValidationOffset(int Row, int Column, bool FixedRow, bool FixedColumn)
+    {
+        public string Formula(string caller)
+        {
+            if (FixedRow && FixedColumn) { return "$" + XlsxWriter.ColumnName(Column) + "$" + Row.ToString(CultureInfo.InvariantCulture); }
+            // Native rule formulas are relative to the first validated cell. Anchor
+            // each axis explicitly so repeated bindings can rebase independently.
+            var row = ReferenceAxis(Row, FixedRow, "ROW(" + caller + ")", 1_048_576);
+            var column = ReferenceAxis(Column, FixedColumn, "COLUMN(" + caller + ")", 16_384);
+            return "INDEX($A$1:$XFD$1048576," + row + "," + column + ")";
+        }
+    }
+
     private string? NamedReference(ReferenceEnd first, ReferenceEnd last, bool range)
     {
         // These references are offsets from the authored base, evaluated at each name use.
@@ -59,25 +72,22 @@ internal sealed partial class OpenFormula
         var depth = 1 + Math.Max(Depth(endpoint.Row, endpoint.FixedRow, origin.Row),
             Depth(endpoint.Column, endpoint.FixedColumn, origin.Column));
         if (functions + depth > 64) { Limit("A rebased named reference exceeds the XLSX 64-function nesting bound."); }
-        var row = Axis(endpoint.Row, endpoint.FixedRow, origin.Row, "ROW", 1_048_576);
-        var column = Axis(endpoint.Column, endpoint.FixedColumn, origin.Column, "COLUMN", 16_384);
+        // An explicit zero-offset reference retains caller context inside a name.
+        var fixedRow = endpoint.FixedRow || endpoint.Row == 0;
+        var fixedColumn = endpoint.FixedColumn || endpoint.Column == 0;
+        var row = ReferenceAxis(fixedRow ? endpoint.Row : endpoint.Row - origin.Row, fixedRow, "ROW(!$A1)", 1_048_576);
+        var column = ReferenceAxis(fixedColumn ? endpoint.Column : endpoint.Column - origin.Column, fixedColumn, "COLUMN(!A$1)", 16_384);
         return "INDEX(" + sheet + "$A$1:$XFD$1048576," + row + "," + column + ")";
 
         static int Depth(int coordinate, bool fixedAxis, int origin) => coordinate == 0 || fixedAxis ? 0 : coordinate == origin ? 1 : 2;
+    }
 
-        static string Axis(int coordinate, bool fixedAxis, int origin, string function, int upper)
-        {
-            if (coordinate == 0 || fixedAxis) { return coordinate.ToString(CultureInfo.InvariantCulture); }
-            var offset = coordinate - origin;
-            // Explicit zero-offset references also retain the caller in array contexts
-            // such as list validation; argumentless ROW/COLUMN can lose that context.
-            // MS-XLSX 2.2.2.5 excludes local-cell-reference in name formulas;
-            // the bang-reference production retains the caller worksheet.
-            var call = function == "ROW" ? "ROW(!$A1)" : "COLUMN(!A$1)";
-            if (offset == 0) { return call; }
-            var expression = call + (offset > 0 ? "+" : "") + offset.ToString(CultureInfo.InvariantCulture);
-            var outside = offset > 0 ? ">" + upper.ToString(CultureInfo.InvariantCulture) : "<1";
-            return "IF(" + expression + outside + "," + (upper + 1).ToString(CultureInfo.InvariantCulture) + "," + expression + ")";
-        }
+    private static string ReferenceAxis(int coordinateOrOffset, bool fixedAxis, string caller, int upper)
+    {
+        if (fixedAxis) { return coordinateOrOffset.ToString(CultureInfo.InvariantCulture); }
+        if (coordinateOrOffset == 0) { return caller; }
+        var expression = caller + (coordinateOrOffset > 0 ? "+" : "") + coordinateOrOffset.ToString(CultureInfo.InvariantCulture);
+        var outside = coordinateOrOffset > 0 ? ">" + upper.ToString(CultureInfo.InvariantCulture) : "<1";
+        return "IF(" + expression + outside + "," + (upper + 1).ToString(CultureInfo.InvariantCulture) + "," + expression + ")";
     }
 }

@@ -109,6 +109,12 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         return compiler.Translate(source, OpenFormula.Namespace, 0, false, null)?.Expression;
     }
 
+    public OpenFormula.LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis)
+    {
+        Admit();
+        return compiler.ReadLocalValidationOffset(source, basis);
+    }
+
     public bool TryValidationBase(string? source, out string? sheet)
     {
         Admit();

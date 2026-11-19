@@ -157,6 +157,10 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             {
                 case "ROW" when arguments.Count == 0: return NameValue.Numeric(row);
                 case "COLUMN" when arguments.Count == 0: return NameValue.Numeric(column);
+                case "ROW" when arguments is [{ Area: { } rowCell }] && rowCell.Top == rowCell.Bottom && rowCell.Left == rowCell.Right:
+                    return NameValue.Numeric(rowCell.Top);
+                case "COLUMN" when arguments is [{ Area: { } columnCell }] && columnCell.Top == columnCell.Bottom && columnCell.Left == columnCell.Right:
+                    return NameValue.Numeric(columnCell.Left);
                 case "IF" when arguments.Count == 3:
                     if (arguments[0].Error is not null) { return arguments[0]; }
                     if (arguments[0].Boolean is { } condition) { return condition ? arguments[1] : arguments[2]; }

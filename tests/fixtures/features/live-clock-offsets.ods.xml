@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2"
+    office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:content-validations>
+      <table:content-validation table:name="Window" table:condition="of:cell-content-is-date() and cell-content-is-between(TODAY(),TODAY()+[.$C1])" table:base-cell-address="$Entry.$A$1"/>
+      <table:content-validation table:name="Recent" table:condition="of:cell-content-is-date() and cell-content()&gt;=NOW()-[.$C$2]" table:allow-empty-cell="false"/>
+      <table:content-validation table:name="Cross" table:condition="of:cell-content-is-date() and cell-content()&gt;=NOW()-[$'Clock, inputs'.$A$1]" table:allow-empty-cell="false" table:base-cell-address="$Entry.$D$2"/>
+      <table:content-validation table:name="Named" table:condition="of:cell-content-is-date() and cell-content()&lt;=TODAY()+GraceDays" table:allow-empty-cell="false" table:base-cell-address="$Entry.$D$4"/>
+      <table:content-validation table:name="Shifted" table:condition="of:cell-content-is-date() and cell-content()&gt;=TODAY()+[.F7]" table:allow-empty-cell="false" table:base-cell-address="$Entry.$D$8"/>
+    </table:content-validations>
+    <table:table table:name="Entry">
+      <table:table-column table:number-columns-repeated="6"/>
+      <table:table-row>
+        <table:table-cell table:content-validation-name="Window" office:value-type="date" office:date-value="2024-01-01"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:content-validation-name="Recent" office:value-type="date" office:date-value="2024-01-01T12:00:00"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="0.25"/>
+        <table:table-cell table:content-validation-name="Cross" office:value-type="date" office:date-value="2024-01-01T12:00:00"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:content-validation-name="Window" office:value-type="date" office:date-value="2024-01-01"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="4"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell table:content-validation-name="Named" office:value-type="date" office:date-value="2024-01-01"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell table:content-validation-name="Shifted" office:value-type="date" office:date-value="2024-01-01"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="5"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:number-columns-repeated="3"/>
+        <table:table-cell table:content-validation-name="Shifted" office:value-type="date" office:date-value="2024-01-01"/>
+      </table:table-row>
+    </table:table>
+    <table:table table:name="Clock, inputs">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:content-validation-name="Window" office:value-type="date" office:date-value="2024-01-01"/>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="6"/>
+      </table:table-row>
+    </table:table>
+    <table:named-expressions>
+      <table:named-range table:name="GraceDays" table:cell-range-address="$'Clock, inputs'.$A$2"/>
+    </table:named-expressions>
+  </office:spreadsheet></office:body>
+</office:document-content>

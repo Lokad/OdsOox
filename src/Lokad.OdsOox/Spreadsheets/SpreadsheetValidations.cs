@@ -5,6 +5,7 @@ namespace Lokad.OdsOox;
 
 internal abstract record ValidationOperand;
 internal sealed record InlineValidationOperand(string Value) : ValidationOperand;
+internal sealed record ClockValidationOperand(string Clock, char Operator, OpenFormula.LocalValidationOffset Offset) : ValidationOperand;
 internal sealed record ReferencedValidationOperand(ValidationSource Source) : ValidationOperand;
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second);
 internal sealed record ValidationMessage(bool Display, string Title, string Text, string Style);
@@ -94,9 +95,15 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 { context.Invalid("Unexpected text outside a validation message."); }
             }
         }
-        Retain(name.Length + (long)((condition?.First as InlineValidationOperand)?.Value.Length ?? 0)
-            + ((condition?.Second as InlineValidationOperand)?.Value.Length ?? 0));
+        Retain(name.Length + (long)OperandLength(condition?.First) + OperandLength(condition?.Second));
         rules.Add(name, new(condition, allowEmpty, help, error, displayList != "none"));
+
+        static int OperandLength(ValidationOperand? operand) => operand switch
+        {
+            InlineValidationOperand inline => inline.Value.Length,
+            ClockValidationOperand clock => clock.Clock.Length,
+            _ => 0
+        };
     }
 
     private ValidationCondition? Compile(string? source, string? basis, XmlReader reader, bool allowEmpty)
@@ -165,14 +172,28 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
                 return new InlineValidationOperand(value.ToString());
             }
-            if (type == "date" && IsClockDateBound(value))
+            var kind = type == "date" ? ValidationFormulaKind.CellReference : ValidationFormulaKind.ScalarExpression;
+            if (type == "date" && TryClockDateOffset(value, out var clock, out var sign, out var offset))
             {
-                var expression = formulas.CompileInlineValidationFormula(value.ToString());
-                if (expression is null) { return null; }
-                Bound(expression.Length, 255, "A validation operand exceeds the native formula bound.");
-                return new InlineValidationOperand(expression);
+                if (offset.IsEmpty || Number(offset, "decimal"))
+                {
+                    var expression = formulas.CompileInlineValidationFormula(value.ToString());
+                    if (expression is null) { return null; }
+                    Bound(expression.Length, 255, "A validation operand exceeds the native formula bound.");
+                    return new InlineValidationOperand(expression);
+                }
+                var bracketed = IsBracketedValidationReference(offset);
+                if (bracketed && offset.StartsWith("[.", StringComparison.Ordinal) && offset[2..^1].IndexOfAny(':', '#') < 0)
+                {
+                    var local = formulas.ReadLocalValidationOffset(offset[1..^1].ToString(), basis);
+                    if (local is not { } cell) { return null; }
+                    var expression = formulas.CompileInlineValidationFormula(clock.ToString());
+                    return expression is not null ? new ClockValidationOperand(expression, sign, cell) : null;
+                }
+                if (bracketed || offset.Length <= 255 && OpenFormula.IsName(offset.ToString()))
+                { kind = ValidationFormulaKind.ScalarExpression; }
             }
-            var reference = CompileReference(value, basis, type == "date" ? ValidationFormulaKind.CellReference : ValidationFormulaKind.ScalarExpression);
+            var reference = CompileReference(value, basis, kind);
             return reference is null ? null : new ReferencedValidationOperand(reference);
         }
 
@@ -236,16 +257,21 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
             CultureInfo.InvariantCulture, out var number) && double.IsFinite(number) && (type != "date" || number >= 61);
     }
 
-    private bool IsClockDateBound(ReadOnlySpan<char> value)
+    private static bool TryClockDateOffset(ReadOnlySpan<char> value, out ReadOnlySpan<char> clock, out char sign, out ReadOnlySpan<char> offset)
     {
+        clock = []; sign = default; offset = [];
         var opening = value.IndexOf('(');
         if (opening < 0 || !(value[..opening].Equals("TODAY", StringComparison.OrdinalIgnoreCase)
             || value[..opening].Equals("NOW", StringComparison.OrdinalIgnoreCase))) { return false; }
         var close = value.IndexOf(')');
         if (close <= opening || !value[(opening + 1)..close].Trim().IsEmpty) { return false; }
-        var offset = value[(close + 1)..].Trim();
-        // The clock and constant day offset have no caller or name dependencies.
-        return offset.IsEmpty || (offset[0] is '+' or '-' && Number(offset[1..].Trim(), "decimal"));
+        clock = value[..(close + 1)];
+        var suffix = value[(close + 1)..].Trim();
+        if (suffix.IsEmpty) { return true; }
+        if (suffix[0] is not ('+' or '-')) { return false; }
+        sign = suffix[0];
+        offset = suffix[1..].Trim();
+        return !offset.IsEmpty;
     }
 
     private async Task<ValidationMessage> ReadMessageAsync(XmlPart xml, bool error)
