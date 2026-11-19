@@ -75,6 +75,7 @@ public sealed class SpreadsheetNativeErrorTests
     [InlineData("", "Err:502", "#VALUE!")] [InlineData("", "Err:504", "#VALUE!")]
     [InlineData("", "Err:508", "#VALUE!")] [InlineData("", "Err:509", "#VALUE!")]
     [InlineData("", "Err:510", "#VALUE!")] [InlineData("", "Err:511", "#VALUE!")]
+    [InlineData("", "Err:518", "#N/A")]
     [InlineData("", "Err:522", "#VALUE!")]
     [InlineData("", "#ADDIN?", "#NAME?")] [InlineData("", "#MACRO?", "#NAME?")]
     [InlineData("#REF!", "Err:502", "#REF!")]

@@ -447,7 +447,8 @@ mode clears load/full/save recalculation requests and retains stored caches. The
 marker still sets the cell calculate flag. For a Calc string marked `calcext:value-type="error"`,
 an empty or absent `office:string-value` takes the error token from the cell paragraph. A
 nonempty scalar takes precedence. Lossy conversion reports and maps Calc's `Err:502`, `Err:504`,
-`Err:508`–`Err:511` and `Err:522` to `#VALUE!`, and `#ADDIN?` and `#MACRO?` to `#NAME?`.
+`Err:508`–`Err:511` and `Err:522` to `#VALUE!`, `Err:518` to `#N/A`, and
+`#ADDIN?` and `#MACRO?` to `#NAME?`.
 Unrecognized error tokens fail under both policies.
 
 ## Links, pictures and notes

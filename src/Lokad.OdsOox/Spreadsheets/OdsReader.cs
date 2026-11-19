@@ -496,6 +496,7 @@ internal sealed class OdsReader(OdfPackage package, XlsxWriter writer, SheetName
                 var mappedError = value switch
                 {
                     "Err:502" or "Err:504" or "Err:508" or "Err:509" or "Err:510" or "Err:511" or "Err:522" => "#VALUE!",
+                    "Err:518" => "#N/A",
                     "#ADDIN?" or "#MACRO?" => "#NAME?",
                     _ => null
                 };
