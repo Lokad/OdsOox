@@ -52,6 +52,8 @@
           "title": "Quarterly trend",
           "xTitle": "Quarter  測試",
           "yTitle": { "formula": "'Trend data'!$B$1", "cache": "Previous _x0041_ plan" },
+          "xLabelText": { "rotation": -1950000 },
+          "yLabelText": { "rotation": 2685000, "vertical": "horz" },
           "description": "Two trends with worksheet labels.",
           "altTitle": "Labeled trend chart",
           "legend": "b",

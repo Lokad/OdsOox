@@ -270,6 +270,19 @@ internal static class XlsxChartWriter
                 ChartLabelPosition.OutsideEnd => "high",
                 _ => "nextTo"
             }).ConfigureAwait(false);
+            if (axis.LabelText != default)
+            {
+                await Start("txPr").ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "bodyPr", A).ConfigureAwait(false);
+                if (axis.LabelText.Rotation is { } rotation)
+                { await writer.WriteAttributeStringAsync(null, "rot", null, Number(rotation)).ConfigureAwait(false); }
+                if (axis.LabelText.Stacked is { } stacked)
+                { await writer.WriteAttributeStringAsync(null, "vert", null, stacked ? "wordArtVert" : "horz").ConfigureAwait(false); }
+                await End().ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "p", A).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
             await Value("crossAx", cross).ConfigureAwait(false);
             // Excel and Calc apply this setting to the line of the axis that owns it.
             if (axis.Crossing.Kind == ChartCrossingKind.Value)

@@ -50,6 +50,8 @@
           "title": "Responses by trial",
           "xTitle": { "formula": "'XY data'!$A$1", "cache": "Earlier trial times" },
           "yTitle": "Response 🧮",
+          "xLabelText": { "rotation": 5400000 },
+          "yLabelText": { "vertical": "wordArtVert" },
           "description": "Four series on two independent X ranges.",
           "altTitle": "Trial response chart",
           "legend": "b",

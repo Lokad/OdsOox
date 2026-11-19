@@ -19,11 +19,13 @@ internal enum ChartLabelPosition { NearAxis, OutsideStart, OutsideEnd, OtherSide
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
 internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double Value);
+internal readonly record struct ChartLabelText(int? Rotation, bool? Stacked);
 internal readonly record struct ChartAxis(bool MajorGrid, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
     ChartAxisCrossing Crossing)
 {
     public string? NumberFormat { get; init; }
     public ChartTitle? Title { get; init; }
+    public ChartLabelText LabelText { get; init; }
 }
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
@@ -53,6 +55,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public StyleUse UsedBy { get; set; }
         public ChartAxisCrossing Crossing { get; init; }
         public ChartLabelPosition? LabelPosition { get; init; }
+        public ChartLabelText LabelText { get; init; }
         public string? DataStyle { get; set; }
         public bool? LinkNumberFormat { get; init; }
     }
@@ -208,7 +211,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
                 if (definition is not null) { context.Invalid("A chart style has duplicate chart properties."); }
                 var hole = reader.GetAttribute("hole-size", Chart) is { } value ? ReadHoleSize(xml, value) : null;
-                var offset = reader.GetAttribute("angle-offset", Chart) is { } angle ? ReadAngleOffset(angle) : (double?)null;
+                var offset = reader.GetAttribute("angle-offset", Chart) is { } angle ? ReadAngle("angle-offset", angle) : (double?)null;
                 var vertical = ReadBoolean("vertical");
                 var stacked = ReadBoolean("stacked");
                 var percentage = ReadBoolean("percentage");
@@ -224,13 +227,14 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 {
                     Crossing = ReadCrossing(),
                     LabelPosition = ReadLabelPosition(),
+                    LabelText = ReadLabelText(),
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
                     (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"),
-                    (Chart, "link-data-style-to-source"));
+                    (Chart, "link-data-style-to-source"), (Style, "rotation-angle"), (Style, "direction"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
             definition ??= new(null, null, null, null, null, null, null, null, null, default, default);
@@ -273,6 +277,32 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 case "outside-end": return ChartLabelPosition.OutsideEnd;
                 default: context.Invalid("The chart axis-label-position requires near-axis, near-axis-other-side, outside-start or outside-end."); return null;
             }
+        }
+
+        ChartLabelText ReadLabelText()
+        {
+            bool? stacked = null;
+            switch (reader.GetAttribute("direction", Style))
+            {
+                case null: break;
+                case "ltr": stacked = false; break;
+                case "ttb": stacked = true; break;
+                default: context.Invalid("The chart style:direction requires ltr or ttb."); break;
+            }
+            if (reader.GetAttribute("rotation-angle", Style) is not { } source) { return new(null, stacked); }
+            var degrees = Math.IEEERemainder(ReadAngle("style:rotation-angle", source), 360);
+            if (stacked == true && degrees != 0)
+            {
+                xml.Unsupported("A stacked chart label cannot retain its rotation. Stacking is preserved.");
+                return new(null, stacked);
+            }
+            if (Math.Abs(degrees) > 90)
+            {
+                xml.Unsupported("A chart label rotation beyond 90 degrees has no qualified native mapping. The default rotation is used.");
+                return new(null, stacked);
+            }
+            // DrawingML uses clockwise 1/60000 degrees. ODF angles are counterclockwise.
+            return new((int)Math.Round(-degrees * 60000, MidpointRounding.AwayFromZero), stacked);
         }
 
         ChartAxisScale ReadScale()
@@ -350,11 +380,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         return hole;
     }
 
-    private double ReadAngleOffset(string value)
+    private double ReadAngle(string property, string value)
     {
         context.CancellationToken.ThrowIfCancellationRequested();
         if (!OdfLexical.TryAngle(value.AsSpan().Trim(" \t\r\n"), out var number, out var fullTurn))
-        { context.Invalid("The chart angle-offset requires a finite ODF angle."); }
+        { context.Invalid("The chart " + property + " requires a finite ODF angle."); }
         var remainder = number % fullTurn;
         return fullTurn switch { 360 => remainder, 400 => remainder * 9 / 10, _ => remainder / fullTurn * 360 };
     }
@@ -491,8 +521,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var xFormat = scatter ? AxisFormat(xAxisStyle, null) : null;
         var yFormat = circular ? null : AxisFormat(yAxisStyle, bar.Grouping == BarGrouping.PercentStacked ? "0%" : null);
         return new(kind, categories, series, title, legend,
-            new(horizontalGrid, xReversed, xLabels, xScale, xCrossing) { NumberFormat = xFormat, Title = xTitle },
-            new(grid, yReversed, yLabels, yScale, yCrossing) { NumberFormat = yFormat, Title = yTitle }, holeSize, firstSliceAngle,
+            new(horizontalGrid, xReversed, xLabels, xScale, xCrossing)
+            { NumberFormat = xFormat, Title = xTitle, LabelText = xAxisStyle?.LabelText ?? default },
+            new(grid, yReversed, yLabels, yScale, yCrossing)
+            { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default }, holeSize, firstSliceAngle,
             bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -570,6 +602,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported(circular ? "Circular chart axis label visibility is omitted." : "Chart label visibility requires an axis style."); }
                 if (style.LabelPosition.HasValue && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported("Chart axis-label-position requires a Cartesian axis style."); }
+                if (style.LabelText != default && (circular || use.HasFlag(StyleUse.Plot)))
+                { context.Unsupported("Chart label rotation and stacking are supported on Cartesian axes only."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }

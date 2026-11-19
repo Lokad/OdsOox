@@ -114,6 +114,8 @@ internal static class SpreadsheetCharts
                     "The chart plot layout differs.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
+                Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
+                    "The chart axis label orientation differs.");
                 var percentage = spec.TryGetProperty("grouping", out var barGrouping) && barGrouping.GetString() == "percentStacked";
                 Require(NumberFormatMatches(firstAxis, "xNumberFormat", null)
                     && NumberFormatMatches(verticalAxis, "yNumberFormat", percentage ? "0%" : null),
@@ -172,6 +174,14 @@ internal static class SpreadsheetCharts
                         "outside-end" => native == "high",
                         _ => false
                     };
+                }
+                bool LabelTextMatches(XElement? axis, string key)
+                {
+                    var text = axis?.Element(c + "txPr");
+                    if (!spec.TryGetProperty(key, out var orientation)) { return text is null; }
+                    if (text?.Element(a + "bodyPr") is not { } body) { return false; }
+                    return (int?)body.Attribute("rot") == (orientation.TryGetProperty("rotation", out var rotation) ? rotation.GetInt32() : null)
+                        && (string?)body.Attribute("vert") == (orientation.TryGetProperty("vertical", out var vertical) ? vertical.GetString() : null);
                 }
                 bool DirectionMatches(XElement? axis, string key)
                 {

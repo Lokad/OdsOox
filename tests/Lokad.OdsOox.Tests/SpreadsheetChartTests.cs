@@ -353,8 +353,10 @@ public sealed class SpreadsheetScatterChartFixture() : SemanticFeatureFixture("l
 public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture fixture) : IClassFixture<SpreadsheetScatterChartFixture>
 {
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 
     [Fact]
     public Task ScatterAxesKeepSeparateNumericBounds() => AssertScatterAxesAsync(" -.5E+1 ", -5, false, false);
@@ -432,20 +434,101 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
     [Theory]
     [InlineData("formatCode", "0.0")]
     [InlineData("sourceLinked", "1")]
-    public Task ChangingAxisCodeOrLinkFailsOnlyChartLayout(string property, string value) => fixture.WithCopyAsync((path, expected) =>
+    public Task ChangingAxisCodeOrLinkFailsOnlyChartLayout(string property, string value)
+        => AxisStyleMutationFailsOnlyChartLayout(chart => chart.Descendants(C + "numFmt").Single().SetAttributeValue(property, value),
+            "The chart axis number format differs.");
+
+    [Theory]
+    [InlineData("rot", "-5400000")]
+    [InlineData("vert", "vert")]
+    public Task ChangingLabelDirectionOrRotationFailsOnlyChartLayout(string property, string value)
+        => AxisStyleMutationFailsOnlyChartLayout(chart => chart.Descendants(C + "valAx").Elements(C + "txPr").Elements(A + "bodyPr")
+            .Single(body => body.Attribute(property) is not null).SetAttributeValue(property, value),
+            "The chart axis label orientation differs.");
+
+    private Task AxisStyleMutationFailsOnlyChartLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
             var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-            chart.Descendants(C + "numFmt").Single().SetAttributeValue(property, value);
+            change(chart);
             NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/formatted.xml", "chart", chart);
         }
         Assert.Empty(TargetValidation.Validate(path));
         Assert.Empty(ContentExpectations.Check(path, expected, "content"));
         Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-        Assert.Equal("The chart axis number format differs.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+        Assert.Equal(difference, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
     });
+
+    [Theory]
+    [InlineData("-50grad", "ltr", false, 2700000, "horz")]
+    [InlineData("360deg", null, true, 0, null)]
+    [InlineData("1.5707963267948966rad", null, true, -5400000, null)]
+    public async Task TickLabelRotationUsesSignedUnitsAndSurvivesVisibility(string angle, string? direction, bool visible,
+        int nativeAngle, string? nativeDirection)
+    {
+        using var source = await ChangeLabelTextAsync(angle, direction, visible);
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var target = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
+        var x = chart.Descendants(C + "valAx").First();
+        var body = x.Element(C + "txPr")?.Element(A + "bodyPr");
+        Assert.Equal(nativeAngle, (int?)body?.Attribute("rot"));
+        Assert.Equal(nativeDirection, (string?)body?.Attribute("vert"));
+        Assert.Equal(visible ? "nextTo" : "none", (string?)x.Element(C + "tickLblPos")?.Attribute("val"));
+        Assert.Equal("wordArtVert", (string?)chart.Descendants(C + "valAx").Last().Element(C + "txPr")?.Element(A + "bodyPr")?.Attribute("vert"));
+    }
+
+    [Theory]
+    [InlineData("120", null, ConversionFailure.UnsupportedContent, "beyond 90 degrees", null)]
+    [InlineData("12.5", "ttb", ConversionFailure.UnsupportedContent, "Stacking is preserved", "wordArtVert")]
+    [InlineData("bad", null, ConversionFailure.InvalidInput, "finite ODF angle", null)]
+    [InlineData("10", "rtl", ConversionFailure.InvalidInput, "ltr or ttb", null)]
+    public async Task UnsupportedLabelOrientationsNeverLookLikeSuccessfulStrictConversion(string angle, string? direction,
+        ConversionFailure kind, string message, string? fallback)
+    {
+        using var source = await ChangeLabelTextAsync(angle, direction, true);
+        foreach (var handling in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            source.Position = 0;
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            Task Convert() => SpreadsheetConverter.ConvertAsync(source, output, new(handling), budget, sink, CancellationToken.None);
+            if (handling == UnsupportedContentHandling.Strict || kind == ConversionFailure.InvalidInput)
+            {
+                var error = await Assert.ThrowsAsync<ConversionException>(Convert);
+                Assert.Equal(kind, error.Failure);
+                Assert.Contains(message, error.Diagnostic.Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                await Convert();
+                Assert.Contains(message, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+                using var target = new ZipArchive(output, ZipArchiveMode.Read);
+                var x = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml").Descendants(C + "valAx").First();
+                var body = x.Element(C + "txPr")?.Element(A + "bodyPr");
+                Assert.Null(body?.Attribute("rot"));
+                Assert.Equal(fallback, (string?)body?.Attribute("vert"));
+                Assert.Equal("nextTo", (string?)x.Element(C + "tickLblPos")?.Attribute("val"));
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
+    private static Task<MemoryStream> ChangeLabelTextAsync(string rotation, string? direction, bool visible) =>
+        SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "Trial/content.xml";
+            var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            var properties = SpreadsheetChartTests.StyleProperties(doc, doc.Descendants(OdfChart + "axis").First(), "x");
+            properties.SetAttributeValue(Style + "rotation-angle", rotation);
+            properties.SetAttributeValue(Style + "direction", direction);
+            properties.SetAttributeValue(OdfChart + "display-label", visible ? "true" : "false");
+            SpreadsheetChartTests.Write(zip, part, doc);
+        }, "live-scatter-charts.ods.xml");
 
     [Theory]
     [InlineData("true", "TrialSeconds", "alternate fixed number format", null)]

@@ -572,6 +572,10 @@ labels can sit beside the axis or outside either end of the perpendicular scale,
 reversed scales. Bars and columns hide tick labels by default. The `near-axis-other-side` setting
 requires loss permission and uses the usual side. Hidden labels stay hidden. An authored alternate
 position for hidden labels requires loss permission.
+Tick labels preserve their orientation independently of visibility. Whole turns normalize to
+the same orientation. Rotations within ±90° quantize to 1/60000 degree. Larger rotations use the
+default with loss permission. Stacked text keeps its direction and requires loss permission for
+a simultaneous nonzero rotation.
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
 Lines and scatter plots accept unequal range lengths and use straight blue strokes without markers.
