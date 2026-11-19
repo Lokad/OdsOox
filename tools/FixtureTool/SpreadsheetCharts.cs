@@ -153,8 +153,7 @@ internal static class SpreadsheetCharts
                     if (tx?.Elements().SingleOrDefault() is not { } text) { return false; }
                     if (expectedTitle.ValueKind == JsonValueKind.String)
                     {
-                        return text.Name == c + "rich"
-                            && string.Concat(text.Descendants(a + "t").Select(node => node.Value)) == expectedTitle.GetString();
+                        return PlainChartTextMatches(text, expectedTitle.GetString());
                     }
                     if (text.Name != c + "strRef" || text.Element(c + "f")?.Value != expectedTitle.GetProperty("formula").GetString())
                     { return false; }
@@ -164,6 +163,11 @@ internal static class SpreadsheetCharts
                     return Value(cache, "ptCount") == "1" && points is [var point] && (string?)point.Attribute("idx") == "0"
                         && point.Element(c + "v") is { } value && ContentExpectations.DecodeXstring(value.Value) == saved.GetString();
                 }
+
+                bool PlainChartTextMatches(XElement? rich, string? expectedText) =>
+                    rich is not null && rich.Name == c + "rich" && !rich.Descendants(a + "fld").Any()
+                    && string.Concat(rich.Descendants(a + "t").Select(node => node.Value)) == expectedText;
+
                 bool SeriesPaintMatches()
                 {
                     if (!spec.TryGetProperty("seriesPaint", out var paint)) { return true; }
@@ -196,9 +200,14 @@ internal static class SpreadsheetCharts
                         var fields = definition.GetProperty("fields").EnumerateArray().Select(field => field.GetString()).ToHashSet();
                         var code = definition.TryGetProperty("numberFormat", out var format) ? format.GetString() : null;
                         var linked = definition.TryGetProperty("sourceLinked", out var link) && link.GetBoolean();
-                        return Value(label, "dLblPos") == (definition.TryGetProperty("position", out var position) ? position.GetString() : null)
+                        var text = label.Element(c + "tx");
+                        var textMatches = definition.TryGetProperty("text", out var caption)
+                            ? PlainChartTextMatches(text?.Elements().SingleOrDefault(), caption.GetString()) : text is null;
+                        var layout = label.Element(c + "layout");
+                        return textMatches && OffsetMatches(layout, definition)
+                            && Value(label, "dLblPos") == (definition.TryGetProperty("position", out var position) ? position.GetString() : null)
                             && label.Element(c + "separator")?.Value == (definition.TryGetProperty("separator", out var separator) ? separator.GetString() : " ")
-                            && label.Element(c + "tx") is null && Value(label, "delete") is null or "0" or "false"
+                            && Value(label, "delete") is null or "0" or "false"
                             && NumberFormatMatches(label, code, linked)
                             && FlagMatches("showVal", "value") && FlagMatches("showPercent", "percent")
                             && FlagMatches("showCatName", "category") && FlagMatches("showSerName", "series")
@@ -206,6 +215,15 @@ internal static class SpreadsheetCharts
 
                         bool FlagMatches(string element, string field) =>
                             (Value(label, element) is "1" or "true") == fields.Contains(field);
+                    }
+
+                    bool OffsetMatches(XElement? layout, JsonElement definition)
+                    {
+                        if (!definition.TryGetProperty("offset", out var offset)) { return layout is null; }
+                        var bounds = layout?.Element(c + "manualLayout");
+                        return (Value(bounds, "xMode") ?? "factor") == "factor" && (Value(bounds, "yMode") ?? "factor") == "factor"
+                            && (double?)bounds?.Element(c + "x")?.Attribute("val") == offset[0].GetDouble()
+                            && (double?)bounds?.Element(c + "y")?.Attribute("val") == offset[1].GetDouble();
                     }
                 }
 

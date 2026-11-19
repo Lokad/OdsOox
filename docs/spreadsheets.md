@@ -608,8 +608,11 @@ also show percentages. Series and point settings can override plot defaults, inc
 individual hidden labels and custom plain-text separators. Label positions follow the native
 options for each plot. Value-only and percentage-only numeric captions preserve compatible
 chart-local formats and source linkage, including point overrides. A label showing both numbers
-uses default formats with loss permission when a format was authored. Unsupported positions and
-custom label content also require loss permission.
+uses default formats with loss permission when a format was authored. A plain custom caption
+replaces the automatic caption. Repeated captions and series defaults become editable point
+text for the current range. Calc's paired point offsets from −1 to 1 preserve relative label
+placement. Absolute label coordinates, rich formatting and dynamic label fields require
+loss permission.
 Chart and Cartesian axis titles accept one plain paragraph or a single worksheet cell link.
 A linked title retains any saved paragraph as its cache. Calc may show the cached text without
 following the link. A multi-cell binding omits the title with loss permission. Title styling

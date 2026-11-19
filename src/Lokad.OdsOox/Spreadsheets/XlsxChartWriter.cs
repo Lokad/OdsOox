@@ -217,16 +217,21 @@ internal static class XlsxChartWriter
             }
             else
             {
-                await Start("rich").ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "bodyPr", A).ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "p", A).ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "r", A).ConfigureAwait(false);
-                await writer.WriteElementStringAsync("a", "t", A, title.Text ?? "").ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
+                await RichChartTextAsync(title.Text ?? "").ConfigureAwait(false);
             }
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
+
+        async Task RichChartTextAsync(string text)
+        {
+            await Start("rich").ConfigureAwait(false);
+            await writer.WriteStartElementAsync("a", "bodyPr", A).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await writer.WriteStartElementAsync("a", "p", A).ConfigureAwait(false);
+            await writer.WriteStartElementAsync("a", "r", A).ConfigureAwait(false);
+            await writer.WriteElementStringAsync("a", "t", A, text).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
@@ -359,26 +364,55 @@ internal static class XlsxChartWriter
 
         async Task DataLabelsAsync(ChartSeries series)
         {
-            if (!series.DataLabel.HasCaptionSettings
+            var seriesLabel = series.DataLabel;
+            if (!seriesLabel.HasCaptionSettings
                 && (series.Points is null || !series.Points.Any(point => point.DataLabel.HasCaptionSettings))) { return; }
             await Start("dLbls").ConfigureAwait(false);
-            var inheritsNumberFormat = series.DataLabel.NumberFormat is not null;
+            // Native custom text belongs to an individual point label, including series-wide ODF defaults.
+            var hasDefaultText = seriesLabel.Text is not null;
+            var inheritsNumberFormat = seriesLabel.NumberFormat is not null;
+            var next = 0;
             foreach (var run in series.Points ?? [])
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                var label = run.DataLabel.Inherit(series.DataLabel);
-                if (label == series.DataLabel) { continue; }
-                for (var index = run.Start; index < run.Start + run.Count; index++)
+                if (hasDefaultText) { await PointLabelsAsync(next, run.Start, seriesLabel).ConfigureAwait(false); }
+                var label = run.DataLabel.Inherit(seriesLabel);
+                next = run.Start + run.Count;
+                if (hasDefaultText || label != seriesLabel)
+                { await PointLabelsAsync(run.Start, next, label).ConfigureAwait(false); }
+            }
+            if (hasDefaultText) { await PointLabelsAsync(next, series.Values.Count, seriesLabel).ConfigureAwait(false); }
+            await LabelPropertiesAsync(seriesLabel, false).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+
+            async Task PointLabelsAsync(int start, int end, ChartDataLabel label)
+            {
+                for (var index = start; index < end; index++)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     await Start("dLbl").ConfigureAwait(false);
                     await Value("idx", Number(index)).ConfigureAwait(false);
+                    if (label.ManualOffset is { } offset)
+                    {
+                        await Start("layout").ConfigureAwait(false);
+                        await Start("manualLayout").ConfigureAwait(false);
+                        await Value("xMode", "factor").ConfigureAwait(false);
+                        await Value("yMode", "factor").ConfigureAwait(false);
+                        await Value("x", XmlConvert.ToString(offset.X)).ConfigureAwait(false);
+                        await Value("y", XmlConvert.ToString(offset.Y)).ConfigureAwait(false);
+                        await End().ConfigureAwait(false);
+                        await End().ConfigureAwait(false);
+                    }
+                    if (label.Text is { } text)
+                    {
+                        await Start("tx").ConfigureAwait(false);
+                        await RichChartTextAsync(text).ConfigureAwait(false);
+                        await End().ConfigureAwait(false);
+                    }
                     await LabelPropertiesAsync(label, inheritsNumberFormat).ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
             }
-            await LabelPropertiesAsync(series.DataLabel, false).ConfigureAwait(false);
-            await End().ConfigureAwait(false);
 
             async Task LabelPropertiesAsync(ChartDataLabel label, bool inheritsNumberFormat)
             {
@@ -392,7 +426,7 @@ internal static class XlsxChartWriter
                     await NumberFormatAsync(label.Numbers == ChartLabelFields.Percent ? "0%" : "General", true).ConfigureAwait(false);
                 }
                 if (label.Position is { } position) { await Value("dLblPos", position).ConfigureAwait(false); }
-                var fields = label.Fields.GetValueOrDefault();
+                var fields = label.DisplayFields;
                 await Value("showLegendKey", Enabled(ChartLabelFields.LegendKey)).ConfigureAwait(false);
                 await Value("showVal", Enabled(ChartLabelFields.Value)).ConfigureAwait(false);
                 await Value("showCatName", Enabled(ChartLabelFields.Category)).ConfigureAwait(false);

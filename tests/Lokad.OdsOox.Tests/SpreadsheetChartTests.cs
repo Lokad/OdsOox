@@ -1092,6 +1092,7 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
     [InlineData("label-separator", "layout")]
     [InlineData("label-number-format", "layout")]
     [InlineData("label-source-link", "layout")]
+    [InlineData("label-text", "layout")]
     public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -1121,10 +1122,12 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             }
             else if (mutation.StartsWith("label-", StringComparison.Ordinal))
             {
-                var caption = document.Descendants(C + "dLbl").First();
+                var index = mutation == "label-text" ? "0" : "1";
+                var caption = document.Descendants(C + "dLbl").Single(point => (string?)point.Element(C + "idx")?.Attribute("val") == index);
                 if (mutation == "label-caption") { caption.Element(C + "showPercent")!.SetAttributeValue("val", "0"); }
-                else if (mutation == "label-index") { caption.Element(C + "idx")!.SetAttributeValue("val", "0"); }
+                else if (mutation == "label-index") { caption.Element(C + "idx")!.SetAttributeValue("val", "4"); }
                 else if (mutation == "label-separator") { caption.Element(C + "separator")!.Value = ", "; }
+                else if (mutation == "label-text") { caption.Descendants(A + "t").Single().Value = "Forecast revised"; }
                 else
                 {
                     var format = Assert.IsType<XElement>(caption.Element(C + "numFmt"));
@@ -1150,6 +1153,48 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             else { Assert.Empty(differences); }
         }
     });
+
+    [Theory]
+    [InlineData("-0.12", "+1.8e-1", true)]
+    [InlineData("-1.01", "0.18", false)]
+    [InlineData("-0.12", null, false)]
+    public async Task ManualPointLabelsPreserveSignedOffsetsOrDiagnoseLoss(string x, string? y, bool supported)
+    {
+        using var source = await WithRegionalPieAsync(chart =>
+        {
+            XNamespace extension = "urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0";
+            var point = chart.Descendants(OdfChart + "data-point").First();
+            point.SetAttributeValue(extension + "custom-label-pos-x", x);
+            point.SetAttributeValue(extension + "custom-label-pos-y", y);
+        });
+        if (!supported)
+        {
+            await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+            source.Position = 0;
+        }
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        var policy = supported ? UnsupportedContentHandling.Strict : UnsupportedContentHandling.AllowLossy;
+        await SpreadsheetConverter.ConvertAsync(source, output, new(policy), budget, diagnostics, CancellationToken.None);
+        if (supported) { Assert.Empty(diagnostics.Diagnostics); }
+        else { Assert.Contains("requires both coordinates", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal); }
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var label = chart.Descendants(C + "dLbl").Single(point => (string?)point.Element(C + "idx")?.Attribute("val") == "0");
+        Assert.Equal("Forecast  revised", label.Descendants(A + "t").Single().Value);
+        var layout = label.Element(C + "layout")?.Element(C + "manualLayout");
+        if (supported)
+        {
+            Assert.Equal("factor", (string?)layout?.Element(C + "xMode")?.Attribute("val"));
+            Assert.Equal("factor", (string?)layout?.Element(C + "yMode")?.Attribute("val"));
+            Assert.Equal("-0.12", (string?)layout?.Element(C + "x")?.Attribute("val"));
+            Assert.Equal("0.18", (string?)layout?.Element(C + "y")?.Attribute("val"));
+        }
+        else { Assert.Null(layout); }
+    }
 
     [Theory]
     [InlineData(false)]

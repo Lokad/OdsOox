@@ -26,7 +26,7 @@
       <chart:plot-area>
         <chart:axis chart:dimension="x"><chart:categories table:cell-range-address="'Pie data'.A2:A5"/></chart:axis>
         <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Pie data'.B2:B5" chart:label-cell-address="'Pie data'.B1" chart:style-name="SeriesDefaults">
-          <chart:data-point/>
+          <chart:data-point><chart:data-label><text:p><text:span>Forecast<text:s text:c="2"/>revised</text:span></text:p></chart:data-label></chart:data-point>
           <chart:data-point chart:style-name="Highlighted" chart:repeated="2"/>
           <chart:data-point chart:style-name="Clear"/>
         </chart:series>

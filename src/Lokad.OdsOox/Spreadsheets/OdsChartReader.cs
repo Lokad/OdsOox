@@ -39,11 +39,15 @@ internal readonly record struct ChartLabelFormats(string? Value, string? Percent
     public ChartLabelFormats Inherit(ChartLabelFormats parent) =>
         new(Value ?? parent.Value, Percent ?? parent.Percent, SourceLinked ?? parent.SourceLinked);
 }
+internal readonly record struct ChartLabelOffset(double X, double Y);
 internal readonly record struct ChartDataLabel(ChartLabelFields? Fields, string? Position, string? Separator)
 {
     public ChartLabelFormats Formats { get; init; }
-    public ChartLabelFields Numbers => Fields.GetValueOrDefault() & (ChartLabelFields.Value | ChartLabelFields.Percent);
-    public bool HasCaptionSettings => Fields.HasValue || Position is not null || Separator is not null;
+    public string? Text { get; init; }
+    public ChartLabelOffset? ManualOffset { get; init; }
+    public ChartLabelFields DisplayFields => Text is null ? Fields.GetValueOrDefault() : ChartLabelFields.None;
+    public ChartLabelFields Numbers => DisplayFields & (ChartLabelFields.Value | ChartLabelFields.Percent);
+    public bool HasCaptionSettings => Fields.HasValue || Position is not null || Separator is not null || Text is not null || ManualOffset.HasValue;
 
     public string? NumberFormat => Numbers switch
     {
@@ -54,7 +58,7 @@ internal readonly record struct ChartDataLabel(ChartLabelFields? Fields, string?
 
     public ChartDataLabel Inherit(ChartDataLabel parent) =>
         new(Fields ?? parent.Fields, Position ?? parent.Position, Separator ?? parent.Separator)
-        { Formats = Formats.Inherit(parent.Formats) };
+        { Formats = Formats.Inherit(parent.Formats), Text = Text ?? parent.Text, ManualOffset = ManualOffset };
 }
 internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
 internal readonly record struct ChartStroke(string? Color, long? Width, int? Opacity, bool? Visible);
@@ -82,6 +86,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
 {
     private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private const string Draw = OdsDrawingReader.Draw;
+    private const string Loext = DocumentTheme.SourceNamespace;
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
@@ -259,7 +264,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
-            estimate = checked(estimate + 512 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
+            estimate = checked(estimate + 544 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
             xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"), (Style, "percentage-data-style-name"));
             ChartStyle? definition = null;
@@ -786,8 +791,31 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         {
             var label = BindDataLabel(BindStyle(StyleUse.Label, "chart data label"));
             xml.CheckAttributes((Chart, "style-name"));
-            await ChildrenAsync(xml, () => OmitAsync(xml, "Custom chart data-label content is omitted.")).ConfigureAwait(false);
-            return label;
+            var text = await ReadChartParagraphAsync(xml, "data label", Admit).ConfigureAwait(false);
+            return label with { Text = text };
+        }
+
+        ChartLabelOffset? ReadLabelOffset()
+        {
+            var x = Coordinate("custom-label-pos-x");
+            var y = Coordinate("custom-label-pos-y");
+            if (!x.HasValue && !y.HasValue) { return null; }
+            if (x is not { } dx || y is not { } dy || !double.IsFinite(dx) || !double.IsFinite(dy)
+                || Math.Abs(dx) > 1 || Math.Abs(dy) > 1)
+            {
+                xml.Unsupported("A chart data-label offset requires both coordinates between -1 and 1. The default position is used.");
+                return null;
+            }
+            return new(dx, dy);
+
+            double? Coordinate(string name)
+            {
+                if (reader.GetAttribute(name, Loext) is not { } source) { return null; }
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (!OdfLexical.TryDouble(source.AsSpan().Trim(" \t\r\n"), out var value))
+                { context.Invalid("A chart data-label offset requires an XML double."); }
+                return value;
+            }
         }
 
         ChartStroke ReadStroke(StrokeStyle style)
@@ -1152,7 +1180,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     var withinRange = Math.Min(count, (values?.Count ?? 0) - pointIndex);
                     var pointStyle = BindStyle(StyleUse.Point, "chart data point");
                     var pointLabel = BindDataLabel(pointStyle);
-                    xml.CheckAttributes((Chart, "repeated"), (Chart, "style-name"));
+                    var manualOffset = ReadLabelOffset();
+                    xml.CheckAttributes((Chart, "repeated"), (Chart, "style-name"), (Loext, "custom-label-pos-x"), (Loext, "custom-label-pos-y"));
                     var pointLabelSeen = false;
                     await ChildrenAsync(xml, async () =>
                     {
@@ -1161,7 +1190,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                         Once(ref pointLabelSeen);
                         pointLabel = (await ReadDataLabelAsync().ConfigureAwait(false)).Inherit(pointLabel);
                     }).ConfigureAwait(false);
-                    AddPointStyle(pointStyle, pointLabel, count, withinRange);
+                    AddPointStyle(pointStyle, pointLabel with { ManualOffset = manualOffset }, count, withinRange);
                     pointIndex += withinRange;
                 }
                 else if (xml.Is(Chart, "data-label"))
@@ -1209,7 +1238,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { xml.Unsupported("A chart point inheriting no fill cannot retain its own fill color or opacity."); }
                 if (outline.Visible is null && stroke.Visible == false && (outline.Color is not null || outline.Opacity.HasValue))
                 { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
-                Admit(400);
+                Admit(448);
                 (points ??= []).Add(new(pointIndex, withinRange, area, outline, offset) { DataLabel = pointLabel });
             }
 

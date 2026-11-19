@@ -52,6 +52,7 @@
           "grid": false,
           "firstSliceAngle": "0",
           "dataLabels": [{"fields": ["value", "percent", "category", "series", "legendKey"], "position": "outEnd", "separator": " | ", "points": [
+            {"index": 0, "fields": [], "position": "outEnd", "separator": " | ", "text": "Forecast  revised"},
             {"index": 1, "fields": ["percent"], "position": "inEnd", "separator": " | ", "numberFormat": "0.00%"},
             {"index": 2, "fields": ["percent"], "position": "inEnd", "separator": " | ", "numberFormat": "0.00%"},
             {"index": 3, "fields": [], "position": "outEnd", "separator": " | "}
@@ -76,6 +77,12 @@
           "legend": "b",
           "grid": false,
           "firstSliceAngle": "120",
+          "dataLabels": [{"fields": [], "points": [
+            {"index": 0, "fields": [], "text": "Baseline"},
+            {"index": 1, "fields": [], "text": "Baseline"},
+            {"index": 2, "fields": [], "text": "Estimate & review"},
+            {"index": 3, "fields": [], "text": "Estimate & review"}
+          ]}],
           "seriesPoints": [{"points": [{"index": 1, "offset": 31}]}],
           "anchor": "absoluteAnchor",
           "position": [360000, 3960000],
