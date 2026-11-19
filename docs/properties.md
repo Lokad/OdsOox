@@ -29,6 +29,13 @@ Malformed values fail. Unknown properties, templates and reload links have no ma
 strict conversion fails and lossy conversion warns about omissions. Package preservation does
 not certify every editor's timestamp or numeric-property domain.
 
+## Editor save settings
+
+`ApplyUserData=true` uses the native default of recording the editor's identity on save.
+`SaveVersionOnClose=false` uses the native default of saving without creating an automatic
+in-file version. The opposite values require loss permission. Authored metadata is preserved
+independently. Existing version archives require diagnosed omission.
+
 ## RDF package inventory
 
 Optional `manifest.rdf`, declared as `application/rdf+xml`, supports `rdf:RDF`/`rdf:Description`

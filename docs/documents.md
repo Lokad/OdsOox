@@ -46,8 +46,7 @@ require loss permission.
 Writer's empty database names and command and command type zero are defaults. Nonempty names or
 commands and nonzero command types require loss permission. Database fields retain their cached
 display with loss permission.
-`ApplyUserData=true` uses the native default of recording the editor's identity on save.
-`false` requires loss permission. Authored metadata is preserved independently.
+See [editor save settings](properties.md#editor-save-settings) for user attribution and versions.
 Word-compatible trailing blanks use native defaults; `wrapTrailSpaces` changes line breaking
 and cannot preserve Writer-specific trailing-space alignment and underlining.
 

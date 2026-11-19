@@ -187,7 +187,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         var type = name switch
         {
             "AutoCalculate" or "ShowPageBreaks" or "ShowGrid" or "ShowZeroValues" or "HasColumnRowHeaders"
-                or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" => "boolean",
+                or "HasSheetTabs" or "IsOutlineSymbolsSet" or "LoadReadonly" or "ApplyUserData" or "SaveVersionOnClose" => "boolean",
             "GridColor" or "ModifyPasswordHash" => "int",
             "LinkUpdateMode" => "short",
             _ => null
@@ -244,6 +244,7 @@ internal sealed class SpreadsheetSettings(IMemoryBudget budget, ConversionContex
         if (name == "ShowPageBreaks") { PageBreakGuides = value; return; }
         if (name == "LoadReadonly") { ReadOnlyRecommended = value; return; }
         if (name == "ApplyUserData") { OdfSettings.CheckApplyUserData(value, context); return; }
+        if (name == "SaveVersionOnClose") { OdfSettings.CheckSaveVersionOnClose(value, context); return; }
         defaults ??= new();
         switch (name)
         {

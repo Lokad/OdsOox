@@ -28,6 +28,12 @@ internal static class OdfSettings
         { context.Unsupported("ApplyUserData=false suppresses recording the editor's identity on save and has no equivalent native mapping."); }
     }
 
+    public static void CheckSaveVersionOnClose(bool enabled, ConversionContext context)
+    {
+        if (enabled)
+        { context.Unsupported("SaveVersionOnClose=true requests an automatic in-file version on close; that policy has no native mapping and is omitted."); }
+    }
+
     public static async Task ReadPrintSettingAsync(XmlPart xml, IMemoryBudget budget, ConversionContext context, PrintSetting setting)
     {
         var name = xml.Reader.GetAttribute("name", Config);

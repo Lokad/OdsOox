@@ -145,6 +145,54 @@ public sealed class SettingsDiagnosticTests
         Assert.Equal(1, sink.Count);
     }
 
+    [Theory]
+    [InlineData(false, "false", false)]
+    [InlineData(true, " 0 ", false)]
+    [InlineData(false, " 1 ", true)]
+    [InlineData(true, "true", true)]
+    public async Task SaveVersionOnCloseRetainsTheNativeDefaultAndDiagnosesTheActivePolicy(bool document, string value, bool active)
+    {
+        using var baseline = Source(document, Group(""));
+        var expected = await Convert(document, baseline, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None);
+        using var source = Source(document, Group(Item("SaveVersionOnClose", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        if (!active)
+        {
+            Assert.Equal(expected, await Convert(document, source, UnsupportedContentHandling.Strict, sink, CancellationToken.None));
+            Assert.Empty(sink.Diagnostics);
+            return;
+        }
+
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(document, source, UnsupportedContentHandling.Strict, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        Assert.Contains("SaveVersionOnClose=true", failure.Diagnostic.Message, StringComparison.Ordinal);
+        source.Position = 0;
+        var lossy = new SpreadsheetConversionTests.DiagnosticSink();
+        Assert.Equal(expected, await Convert(document, source, UnsupportedContentHandling.AllowLossy, lossy, CancellationToken.None));
+        Assert.Equal(failure.Diagnostic.Message, Assert.Single(lossy.Diagnostics).Message);
+    }
+
+    [Theory]
+    [InlineData(false, "string", "false", false)]
+    [InlineData(true, "string", "false", false)]
+    [InlineData(false, "boolean", "disabled", false)]
+    [InlineData(true, "boolean", "disabled", false)]
+    [InlineData(false, "boolean", "false", true)]
+    [InlineData(true, "boolean", "false", true)]
+    public async Task SaveVersionOnCloseRequiresOneTypedBooleanUnderEitherPolicy(bool document, string type, string value, bool duplicate)
+    {
+        var item = Item("SaveVersionOnClose", type, value);
+        using var source = Source(document, Group(duplicate ? item + item : item));
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            source.Position = 0;
+            var failure = await Assert.ThrowsAsync<ConversionException>(() => Convert(document, source, policy, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.InvalidInput, failure.Failure);
+            Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        }
+    }
+
     private static string Item(string name, string type, string value) => new XElement(C + "config-item", new XAttribute(C + "name", name), new XAttribute(C + "type", type), value).ToString();
     private static string Group(string items) => "<c:config-item-set xmlns:alias=\"" + C + "\" xmlns:v=\"http://openoffice.org/2004/office\" c:name=\"v:configuration-settings\">" + items + "</c:config-item-set>";
     private static MemoryStream Source(bool document, string groups)
