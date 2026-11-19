@@ -10,9 +10,11 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
 }
 
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates);
-internal enum SpreadsheetChartKind { Column, Line, Scatter, Pie, Doughnut }
+internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
+internal enum BarGrouping { Clustered, Stacked, PercentStacked }
+internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    string? Title, string? LegendPosition, bool MajorGrid, bool HorizontalMajorGrid, int? HoleSize) : SpreadsheetDrawingContent
+    string? Title, string? LegendPosition, bool MajorGrid, bool HorizontalMajorGrid, int? HoleSize, BarPlot Bar) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
 }
@@ -26,6 +28,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
+    private readonly record struct PlotStyle(int? HoleSize, BarPlot? Bar);
     private long bytes;
     public long RetainedBytes => bytes;
 
@@ -99,7 +102,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         xml.CheckAttributes((Office, "version"), (Office, "mimetype"));
         var hasBody = false;
         var hasAutomaticStyles = false;
-        Dictionary<string, int?>? plotStyles = null;
+        Dictionary<string, PlotStyle>? plotStyles = null;
         IMemoryReservation? styleMemory = null;
         SpreadsheetChartContent? result = null;
         try { await ChildrenAsync(xml, ReadDocumentChildAsync).ConfigureAwait(false); }
@@ -142,10 +145,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         }
     }
 
-    private async Task<Dictionary<string, int?>> ReadPlotStylesAsync(XmlPart xml, IMemoryReservation scratch)
+    private async Task<Dictionary<string, PlotStyle>> ReadPlotStylesAsync(XmlPart xml, IMemoryReservation scratch)
     {
         xml.CheckAttributes();
-        var styles = new Dictionary<string, int?>(StringComparer.Ordinal);
+        var styles = new Dictionary<string, PlotStyle>(StringComparer.Ordinal);
         var reader = xml.Reader;
         var estimate = scratch.Bytes;
         await ChildrenAsync(xml, async () =>
@@ -159,18 +162,35 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             xml.CheckAttributes((Style, "name"), (Style, "family"));
             var properties = false;
             int? hole = null;
+            BarPlot? bar = null;
             await ChildrenAsync(xml, async () =>
             {
                 if (!xml.Is(Style, "chart-properties"))
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
                 Once(ref properties);
                 if (reader.GetAttribute("hole-size", Chart) is { } value) { hole = ReadHoleSize(xml, value); }
-                xml.CheckAttributes((Chart, "hole-size"));
+                var vertical = ReadBoolean("vertical");
+                var stacked = ReadBoolean("stacked");
+                var percentage = ReadBoolean("percentage");
+                if (vertical.HasValue || stacked.HasValue || percentage.HasValue)
+                {
+                    var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
+                    bar = new(vertical == true, grouping);
+                }
+                xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, hole)) { context.Invalid("An automatic chart style name is duplicated."); }
+            if (!styles.TryAdd(name, new(hole, bar))) { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
+
+        bool? ReadBoolean(string name)
+        {
+            if (reader.GetAttribute(name, Chart) is not { } value) { return null; }
+            if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result))
+            { context.Invalid("The chart " + name + " property requires an XML Boolean."); }
+            return result;
+        }
     }
 
     private int? ReadHoleSize(XmlPart xml, string value)
@@ -190,12 +210,12 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         return hole;
     }
 
-    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, int?>? plotStyles)
+    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, PlotStyle>? plotStyles)
     {
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
-        { await OmitAsync(xml, "Only worksheet-linked column, line, scatter, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        { await OmitAsync(xml, "Only worksheet-linked bar, column, line, scatter, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         string? title = null, legend = null;
         var plot = false;
@@ -210,23 +230,39 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var scatter = kind == SpreadsheetChartKind.Scatter;
         var pie = kind == SpreadsheetChartKind.Pie;
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
+        var bars = kind == SpreadsheetChartKind.Bar;
         var circular = pie || doughnut;
-        if (!doughnut && plotStyles is { Count: > 0 }) { xml.Unsupported("Automatic plot styles are qualified only for doughnut charts."); }
+        if (!doughnut && !bars && plotStyles is { Count: > 0 })
+        { xml.Unsupported("Automatic plot styles are qualified only for bar, column and doughnut charts."); }
+        if (doughnut && plotStyles?.Values.Any(style => style.Bar.HasValue) == true)
+        { xml.Unsupported("Bar and column plot properties are omitted from a doughnut chart."); }
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
         var localTable = false;
         List<ChartSeries> series = [];
         ChartRange? categories = null;
         ChartRange? sharedDomain = null;
         int? holeSize = null;
+        BarPlot bar = default;
+        var styleBound = false;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
             {
                 Once(ref plot);
-                if (doughnut && reader.GetAttribute("style-name", Chart) is { } styleName)
+                if ((doughnut || bars) && reader.GetAttribute("style-name", Chart) is { } styleName)
                 {
-                    if (plotStyles is null || !plotStyles.TryGetValue(styleName, out holeSize))
-                    { xml.Unsupported("The doughnut plot has no qualified local automatic style. The default hole is used."); }
+                    if (plotStyles is null || !plotStyles.TryGetValue(styleName, out var style))
+                    { xml.Unsupported("The plot has no qualified local automatic style. The plot defaults are used."); }
+                    else
+                    {
+                        styleBound = true;
+                        if (doughnut) { holeSize = style.HoleSize; }
+                        else
+                        {
+                            if (style.HoleSize.HasValue) { xml.Unsupported("A doughnut hole size is omitted from a bar or column plot."); }
+                            bar = style.Bar.GetValueOrDefault();
+                        }
+                    }
                     xml.CheckAttributes((Chart, "style-name"));
                 }
                 else { xml.CheckAttributes(); }
@@ -261,6 +297,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
         }).ConfigureAwait(false);
 
+        if (bars && plotStyles is { } styles && styles.Count > (styleBound ? 1 : 0))
+        { context.Unsupported("Unbound bar or column plot styles are omitted."); }
+
         if (localTable && !worksheetLinked)
         {
             context.Unsupported("The chart's local data table has no worksheet binding. The chart is omitted.");
@@ -271,9 +310,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             context.Unsupported("A chart requires a plot and valid worksheet bindings. The chart is omitted.");
             return null;
         }
-        if (kind == SpreadsheetChartKind.Column && (categories is not { } data || series.Any(value => value.Values.Count != data.Count)))
+        if (bars && (categories is not { } data || series.Any(value => value.Values.Count != data.Count)))
         {
-            context.Unsupported("A column chart requires one category range and equally sized worksheet series. The chart is omitted.");
+            context.Unsupported("A bar or column chart requires one category range and equally sized worksheet series. The chart is omitted.");
             return null;
         }
         if (pie && series.Count != 1)
@@ -288,7 +327,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        return new(kind, categories, series, title, legend, grid, horizontalGrid, holeSize);
+        return new(kind, categories, series, title, legend, grid, horizontalGrid, holeSize, bar);
 
         async Task PlotChildAsync()
         {
@@ -450,7 +489,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         if (reader.LookupNamespace(split < 0 ? "" : value[..split]) != Chart) { return null; }
         return value.AsSpan(split + 1) switch
         {
-            "bar" => SpreadsheetChartKind.Column,
+            "bar" => SpreadsheetChartKind.Bar,
             "line" => SpreadsheetChartKind.Line,
             "scatter" => SpreadsheetChartKind.Scatter,
             "circle" => SpreadsheetChartKind.Pie,

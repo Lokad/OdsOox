@@ -1,0 +1,51 @@
+{
+  "license": "MIT. Project-authored chart orientation, grouping, range bindings and worksheet expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Chart data",
+      "sheetCount": 2,
+      "cells": {
+        "A1": { "type": "string", "value": "Quarter" },
+        "B1": { "type": "string", "value": "Planned" },
+        "C1": { "type": "string", "value": "Actual" },
+        "A2": { "type": "string", "value": "Q1" },
+        "B2": { "type": "number", "value": "10" },
+        "C2": { "type": "number", "value": "8" },
+        "A3": { "type": "string", "value": "Q2" },
+        "B3": { "type": "number", "value": "12" },
+        "C3": { "type": "number", "value": "13" },
+        "A4": { "type": "string", "value": "Q3" },
+        "B4": { "type": "number", "value": "15" },
+        "C4": { "type": "number", "value": "14" }
+      }
+    },
+    "bindings": {
+      "sheet": "Dashboard",
+      "chartBindings": [
+        { "series": [
+          { "label": "'Chart data'!$B$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$B$2:$B$4" },
+          { "label": "'Chart data'!$C$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$C$2:$C$4" }
+        ] },
+        { "series": [
+          { "label": "'Chart data'!$B$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$B$2:$B$4" },
+          { "label": "'Chart data'!$C$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$C$2:$C$4" }
+        ] },
+        { "series": [
+          { "label": "'Chart data'!$B$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$B$2:$B$4" },
+          { "label": "'Chart data'!$C$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$C$2:$C$4" }
+        ] }
+      ]
+    },
+    "layout": {
+      "sheet": "Dashboard",
+      "chartLayout": [
+        { "name": "Clustered bars", "kind": "bar", "grouping": "clustered", "fill": "99CCFF", "grid": true, "legend": "r",
+          "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 360000], "size": [4320000, 2160000] },
+        { "name": "Stacked columns", "kind": "column", "grouping": "stacked", "fill": "99CCFF", "grid": true, "legend": "r",
+          "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 2880000], "size": [4320000, 2160000] },
+        { "name": "Percentage bars", "kind": "bar", "grouping": "percentStacked", "fill": "99CCFF", "grid": true, "legend": "r",
+          "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 5400000], "size": [4320000, 2160000] }
+      ]
+    }
+  }
+}

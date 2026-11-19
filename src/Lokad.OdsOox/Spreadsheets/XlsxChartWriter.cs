@@ -63,6 +63,8 @@ internal static class XlsxChartWriter
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
         var circular = chart.IsCircular;
+        var horizontal = chart.Bar.Horizontal;
+        var grouping = chart.Bar.Grouping;
         await Start(chart.Kind switch
         {
             SpreadsheetChartKind.Line => "lineChart",
@@ -80,10 +82,19 @@ internal static class XlsxChartWriter
         {
             await Value("varyColors", "1").ConfigureAwait(false);
         }
+        else if (line)
+        {
+            await Value("grouping", "standard").ConfigureAwait(false);
+        }
         else
         {
-            if (!line) { await Value("barDir", "col").ConfigureAwait(false); }
-            await Value("grouping", line ? "standard" : "clustered").ConfigureAwait(false);
+            await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false);
+            await Value("grouping", grouping switch
+            {
+                BarGrouping.Stacked => "stacked",
+                BarGrouping.PercentStacked => "percentStacked",
+                _ => "clustered"
+            }).ConfigureAwait(false);
         }
         var categories = chart.Categories is { } range ? Formula(range) : null;
         for (var i = 0; i < chart.Series.Count; i++)
@@ -95,19 +106,8 @@ internal static class XlsxChartWriter
             await Value("idx", index).ConfigureAwait(false);
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            if (scatter)
-            {
-                await Start("spPr").ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "solidFill", A).ConfigureAwait(false);
-                // Match the unstyled ODF scatter stroke without depending on a workbook theme.
-                await writer.WriteStartElementAsync("a", "srgbClr", A).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "val", null, "99CCFF").ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
-            }
+            if (scatter || horizontal || grouping != BarGrouping.Clustered)
+            { await DefaultSeriesPaintAsync().ConfigureAwait(false); }
             if (line || scatter)
             {
                 await Start("marker").ConfigureAwait(false);
@@ -139,14 +139,15 @@ internal static class XlsxChartWriter
         }
         else
         {
+            if (grouping != BarGrouping.Clustered) { await Value("overlap", "100").ConfigureAwait(false); }
             await Value("axId", "1").ConfigureAwait(false);
             await Value("axId", "2").ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
         if (!circular)
         {
-            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", "b", chart.HorizontalMajorGrid).ConfigureAwait(false);
-            await AxisAsync("valAx", "2", "1", "l", chart.MajorGrid).ConfigureAwait(false);
+            await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", chart.HorizontalMajorGrid).ConfigureAwait(false);
+            await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.MajorGrid).ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
         if (chart.LegendPosition is { } legend)
@@ -176,6 +177,19 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
+        async Task DefaultSeriesPaintAsync()
+        {
+            // Preserve the unstyled ODF paint without a workbook theme.
+            await Start("spPr").ConfigureAwait(false);
+            if (scatter) { await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false); }
+            await writer.WriteStartElementAsync("a", "solidFill", A).ConfigureAwait(false);
+            await writer.WriteStartElementAsync("a", "srgbClr", A).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "val", null, "99CCFF").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+            if (scatter) { await End().ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+        }
         async Task AxisAsync(string kind, string id, string cross, string position, bool grid)
         {
             await Start(kind).ConfigureAwait(false);
@@ -186,6 +200,13 @@ internal static class XlsxChartWriter
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
             if (grid) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (kind == "valAx" && grouping == BarGrouping.PercentStacked)
+            {
+                await Start("numFmt").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "formatCode", null, "0%").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "sourceLinked", null, "0").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
             await Value("tickLblPos", "nextTo").ConfigureAwait(false);
             await Value("crossAx", cross).ConfigureAwait(false);
             await Value("crosses", "autoZero").ConfigureAwait(false);

@@ -536,8 +536,12 @@ reduce larger source dimensions. Calc can rebase contours and ignore declared di
 source/native rendering may differ even when coordinates survive. Elliptical arcs, filled paths
 mixing open/closed contours, empty paths and groups remain outside this path profile.
 
-Inline and manifest-declared charts map to editable clustered columns, straight lines, XY scatter,
-2-D pies and doughnuts. Columns require a category range and equally sized value ranges.
+Inline and manifest-declared charts map to editable bars and columns, straight lines, XY scatter,
+2-D pies and doughnuts. Bars and columns require a category range and equally sized value ranges.
+A local automatic plot style sets horizontal or vertical bars and clustered, stacked or percentage
+grouping. Percentage grouping takes precedence over ordinary stacking and labels the value axis in
+percent. Horizontal and stacked plots use the unstyled source's light blue series fill.
+Three-dimensional plots and custom bar spacing require loss permission.
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
 Lines and scatter plots accept unequal range lengths and use straight lines without markers.

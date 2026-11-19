@@ -1477,6 +1477,17 @@
     ]
   },
   {
+    "name": "live-bar-plots",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-bar-plots.ods.xml",
+    "expectations": "tests/fixtures/features/live-bar-plots-expectations.json",
+    "intents": [
+      "content",
+      "bindings",
+      "layout"
+    ]
+  },
+  {
     "name": "live-line-charts",
     "family": "ods",
     "source": "tests/fixtures/features/live-line-charts.ods.xml",
