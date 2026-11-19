@@ -558,7 +558,7 @@ Numeric axes preserve independent finite minimum and maximum bounds, including f
 percentage stacks. They support linear and base-10 logarithmic scales. Missing endpoints stay
 automatic. Non-finite endpoints, nonpositive logarithmic endpoints, equal or inverted bounds,
 and numeric scaling on category axes require loss permission. Cartesian axes preserve direction
-independently of scaling. Circular direction changes require loss permission.
+independently of scaling.
 Automatic layouts ignore the corresponding cached coordinates and dimensions. A complete manual
 rectangle within the authored chart viewport maps to native plot layout. A `chart:coordinate-region`
 sets the inner rectangle and takes precedence over the outer `chart:plot-area` rectangle.
@@ -569,7 +569,10 @@ value range per ring, including Calc's `chart:circle` series inside `chart:ring`
 An automatic plot style can set a whole-percentage hole from 10% through 90%. Without a size,
 the hole uses one band's width, rounded to a whole percentage.
 Defaults below 10% require loss permission. Both plots accept optional category labels and use
-workbook theme colors. Slice direction follows the consuming editor's native rules. Other chart
+workbook theme colors. An authored clockwise direction uses native slice order. An explicit
+counterclockwise direction requires loss permission and uses clockwise slices. With no direction
+axis, slices use the native default. Doughnut ring direction preserves which series sits outside
+while keeping the worksheet references live. Other chart
 styles, chart-local data, other plot types, external workbooks and replacement images require loss
 permission.
 

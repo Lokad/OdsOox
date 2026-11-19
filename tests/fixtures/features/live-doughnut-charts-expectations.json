@@ -27,8 +27,8 @@
       "chartBindings": [
         {
           "series": [
-            {"label": "'Ring data'!$B$1", "categories": "'Ring data'!$A$2:$A$5", "values": "'Ring data'!$B$2:$B$5"},
-            {"label": "'Ring data'!$C$1", "categories": "'Ring data'!$A$2:$A$5", "values": "'Ring data'!$C$2:$C$5"}
+            {"label": "'Ring data'!$C$1", "categories": "'Ring data'!$A$2:$A$5", "values": "'Ring data'!$C$2:$C$5"},
+            {"label": "'Ring data'!$B$1", "categories": "'Ring data'!$A$2:$A$5", "values": "'Ring data'!$B$2:$B$5"}
           ]
         },
         {

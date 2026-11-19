@@ -114,10 +114,11 @@ internal static class XlsxChartWriter
             }).ConfigureAwait(false);
         }
         var categories = chart.Categories is { } range ? Formula(range) : null;
+        var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
         for (var i = 0; i < chart.Series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            var series = chart.Series[i];
+            var series = chart.Series[reverseRings ? chart.Series.Count - 1 - i : i];
             await Start("ser").ConfigureAwait(false);
             var index = Number(i);
             await Value("idx", index).ConfigureAwait(false);

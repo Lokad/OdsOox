@@ -387,29 +387,69 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     private const string Forecast = "ForecastRing/content.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 
     [Fact]
     public async Task CircularDirectionRequiresLossPermission()
     {
-        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        using var input = await WithRingDirectionAsync("y", "false");
+        await AssertCircularAxisLossAsync(input, "Counterclockwise circular slices");
+    }
+
+    [Theory]
+    [InlineData("false")]
+    [InlineData(null)]
+    public async Task ForwardRingOrderKeepsTheFirstSeriesInside(string? direction)
+    {
+        using var input = await WithRingDirectionAsync("x", direction);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal(["'Ring data'!$B$2:$B$5", "'Ring data'!$C$2:$C$5"], chart.Descendants(C + "val").Descendants(C + "f").Select(f => f.Value));
+        Assert.Equal(["'Ring data'!$B$1", "'Ring data'!$C$1"], chart.Descendants(C + "tx").Descendants(C + "f").Select(f => f.Value));
+    }
+
+    [Theory]
+    [InlineData("display-label", "false", "axis label visibility")]
+    [InlineData("minimum", "0", "numeric axis style")]
+    public async Task CircularDirectionStylesDiagnoseUnmappedProperties(string property, string value, string message)
+    {
+        using var input = await WithRegionalChartAsync(doc => doc.Descendants(Style + "chart-properties").Single()
+            .SetAttributeValue(OdfChart + property, value));
+        await AssertCircularAxisLossAsync(input, message);
+    }
+
+    private static Task<MemoryStream> WithRingDirectionAsync(string dimension, string? direction)
+        => WithRegionalChartAsync(doc =>
+        {
+            var axis = doc.Descendants(OdfChart + "axis").Single(node => (string?)node.Attribute(OdfChart + "dimension") == dimension);
+            const string name = "TestDirection";
+            axis.SetAttributeValue(OdfChart + "style-name", direction is null ? null : name);
+            if (direction is null) { return; }
+            var styles = doc.Descendants(Style + "style").Single().Parent ?? throw new InvalidDataException();
+            styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", name), new XAttribute(Style + "family", "chart"),
+                new XElement(Style + "chart-properties", new XAttribute(OdfChart + "reverse-direction", direction))));
+        });
+
+    private static Task<MemoryStream> WithRegionalChartAsync(Action<XDocument> change)
+        => SpreadsheetChartTests.AlterAsync(zip =>
         {
             var doc = SpreadsheetConversionTests.ReadXml(zip, Regional);
-            var root = doc.Root ?? throw new InvalidDataException();
-            XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
-            const string name = "ReverseRings";
-            root.AddFirst(new XElement(root.Name.Namespace + "automatic-styles", new XElement(style + "style",
-                new XAttribute(style + "name", name), new XAttribute(style + "family", "chart"),
-                new XElement(style + "chart-properties", new XAttribute(OdfChart + "reverse-direction", "true")))));
-            doc.Descendants(OdfChart + "axis").Single().SetAttributeValue(OdfChart + "style-name", name);
+            change(doc);
             SpreadsheetChartTests.Write(zip, Regional, doc);
         }, Source);
+
+    private async Task AssertCircularAxisLossAsync(MemoryStream input, string message)
+    {
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
         input.Position = 0;
         using var output = new MemoryStream();
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
-        Assert.Contains(diagnostics.Diagnostics, item => item.Part == Regional && item.Message.Contains("Circular chart slice and ring direction", StringComparison.Ordinal));
+        var warning = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Regional, warning.Part);
+        Assert.Contains(message, warning.Message, StringComparison.Ordinal);
         Assert.Equal(fixture.CopyOutput(), output.ToArray());
         Assert.Equal(0, budget.Current);
     }

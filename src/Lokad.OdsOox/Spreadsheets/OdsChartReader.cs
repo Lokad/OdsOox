@@ -429,22 +429,20 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         {
             if (styles is null) { return; }
             var unbound = false;
-            var numericAxes = scatter ? StyleUse.Axes : StyleUse.YAxis;
+            var numericAxes = circular ? StyleUse.None : scatter ? StyleUse.Axes : StyleUse.YAxis;
             foreach (var style in styles.Values)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
                 var use = style.UsedBy;
-                if (circular && style.Reversed.HasValue)
-                { context.Unsupported("Circular chart slice and ring direction is omitted."); }
                 if (use == StyleUse.None) { unbound = true; continue; }
                 if (style.HoleSize.HasValue && (!doughnut || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("A doughnut hole size requires a doughnut plot style."); }
                 if (style.Bar.HasValue && (!bars || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
-                if (style.ShowLabels.HasValue && (use & StyleUse.Axes) == 0)
-                { context.Unsupported("Chart label visibility requires an axis style."); }
-                if (!circular && style.Reversed.HasValue && (use & StyleUse.Axes) == 0)
-                { context.Unsupported("Chart axis direction requires a Cartesian axis style."); }
+                if (style.ShowLabels.HasValue && (circular || (use & StyleUse.Axes) == 0))
+                { context.Unsupported(circular ? "Circular chart axis label visibility is omitted." : "Chart label visibility requires an axis style."); }
+                if (style.Reversed.HasValue && (use & StyleUse.Axes) == 0)
+                { context.Unsupported(circular ? "Circular chart direction requires an axis style." : "Chart axis direction requires a Cartesian axis style."); }
                 if ((style.GapWidth.HasValue || style.Overlap.HasValue) && (!bars || !use.HasFlag(StyleUse.YAxis)))
                 { context.Unsupported("Bar spacing requires a bar or column value-axis style."); }
                 if ((style.IncludeHiddenCells.HasValue || style.BlankMode.HasValue) && !use.HasFlag(StyleUse.Plot))
@@ -503,34 +501,43 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 var dimension = reader.GetAttribute("dimension", Chart);
                 if (dimension is not ("x" or "y"))
                 { valid = false; await OmitAsync(xml, "A non-Cartesian chart axis is unsupported.").ConfigureAwait(false); return; }
-                if (circular && dimension == "y")
-                { await OmitAsync(xml, "A value axis has no native pie or doughnut chart mapping.").ConfigureAwait(false); return; }
-                if (dimension == "x") { Once(ref xAxis); } else { Once(ref yAxis); }
+                var isX = dimension == "x";
+                if (isX) { Once(ref xAxis); } else { Once(ref yAxis); }
                 var axisType = reader.GetAttribute("axis-type", Chart);
-                if (axisType is not (null or "auto" or "text") || axisType == "text" && (scatter || dimension == "y"))
-                { valid = false; await OmitAsync(xml, "A non-category or nonnumeric chart axis is unsupported.").ConfigureAwait(false); return; }
-                if (circular) { xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type")); }
+                if (axisType is not (null or "auto" or "text") || axisType == "text" && (scatter || !isX))
+                {
+                    if (!circular || isX) { valid = false; }
+                    await OmitAsync(xml, "A non-category or nonnumeric chart axis is unsupported.").ConfigureAwait(false);
+                    return;
+                }
+                var style = BindStyle(isX ? StyleUse.XAxis : StyleUse.YAxis, "axis");
+                if (circular)
+                {
+                    if (isX) { xReversed = doughnut && style?.Reversed == true; }
+                    else if (style?.Reversed != true)
+                    {
+                        xml.Unsupported(style?.Reversed == false
+                            ? "Counterclockwise circular slices have no native live mapping. Clockwise order is used."
+                            : "A circular value axis requires an explicit clockwise direction.");
+                    }
+                }
+                else if (isX)
+                {
+                    xLabels = style?.ShowLabels;
+                    xReversed = style?.Reversed == true;
+                    if (scatter) { xScale = style?.Scale ?? default; }
+                }
                 else
                 {
-                    var style = BindStyle(dimension == "x" ? StyleUse.XAxis : StyleUse.YAxis, "axis");
-                    if (dimension == "x")
-                    {
-                        xLabels = style?.ShowLabels;
-                        xReversed = style?.Reversed == true;
-                        if (scatter) { xScale = style?.Scale ?? default; }
-                    }
-                    else
-                    {
-                        yLabels = style?.ShowLabels;
-                        yReversed = style?.Reversed == true;
-                        yScale = style?.Scale ?? default;
-                        if (bars) { gapWidth = style?.GapWidth; overlap = style?.Overlap; }
-                    }
-                    xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"));
+                    yLabels = style?.ShowLabels;
+                    yReversed = style?.Reversed == true;
+                    yScale = style?.Scale ?? default;
+                    if (bars) { gapWidth = style?.GapWidth; overlap = style?.Overlap; }
                 }
+                xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"));
                 await ChildrenAsync(xml, async () =>
                 {
-                    if (dimension == "x" && xml.Is(Chart, "categories"))
+                    if (isX && xml.Is(Chart, "categories"))
                     {
                         Once(ref categoriesSeen);
                         if (scatter)
@@ -543,9 +550,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                         xml.CheckAttributes((Table, "cell-range-address"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart categories must be a worksheet range.")).ConfigureAwait(false);
                     }
-                    else if ((dimension == "y" || scatter) && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major")
+                    else if (!circular && (!isX || scatter) && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major")
                     {
-                        if (dimension == "x") { Once(ref horizontalGrid); } else { Once(ref grid); }
+                        if (isX) { Once(ref horizontalGrid); } else { Once(ref grid); }
                         xml.CheckAttributes((Chart, "class"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart grid child content is unsupported.")).ConfigureAwait(false);
                     }
