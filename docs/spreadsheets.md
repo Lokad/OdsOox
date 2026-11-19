@@ -241,8 +241,8 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
-| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
+| Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
+| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
@@ -322,6 +322,9 @@ referenced logicals and empty-sample errors can differ between editors. The save
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared
 deviations. Both use the same sequence and coercion rules and return zero for a singleton.
+`STDEVA`, `STDEVPA`, `VARA`, `VARPA`, `AVERAGEA`, `MINA` and `MAXA` include referenced
+text as zero and logicals as 1/0. They omit empty cells. Text literals also map to zero,
+and the formulas accept rectangular constants, ranges and reference unions.
 `SKEW` and `SKEWP` use sample and population skewness and require three numbers.
 `SKEWP` maps to Excel's `SKEW.P`. `KURT` calculates sample-adjusted excess kurtosis
 and requires four numbers. Excel returns `#DIV/0!` for inadequate counts or zero spread.

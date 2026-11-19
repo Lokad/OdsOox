@@ -1,0 +1,179 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Authored data. The saved results are intentionally stale. -->
+<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Results">
+        <table:table-column table:number-columns-repeated="8"/>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mixed rectangle"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.A1:.C4])" office:value-type="float" office:value="211"/>
+          <table:table-cell table:formula="of:=MINA([Data.A1:.C4])" office:value-type="float" office:value="212"/>
+          <table:table-cell table:formula="of:=MAXA([Data.A1:.C4])" office:value-type="float" office:value="213"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.A1:.C4])" office:value-type="float" office:value="214"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.A1:.C4])" office:value-type="float" office:value="215"/>
+          <table:table-cell table:formula="of:=VARA([Data.A1:.C4])" office:value-type="float" office:value="216"/>
+          <table:table-cell table:formula="of:=VARPA([Data.A1:.C4])" office:value-type="float" office:value="217"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="text as zero"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.A1:.B1])" office:value-type="float" office:value="221"/>
+          <table:table-cell table:formula="of:=MINA([Data.A1:.B1])" office:value-type="float" office:value="222"/>
+          <table:table-cell table:formula="of:=MAXA([Data.A1:.B1])" office:value-type="float" office:value="223"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.A1:.B1])" office:value-type="float" office:value="224"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.A1:.B1])" office:value-type="float" office:value="225"/>
+          <table:table-cell table:formula="of:=VARA([Data.A1:.B1])" office:value-type="float" office:value="226"/>
+          <table:table-cell table:formula="of:=VARPA([Data.A1:.B1])" office:value-type="float" office:value="227"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="negative and text"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.A2:.B2])" office:value-type="float" office:value="231"/>
+          <table:table-cell table:formula="of:=MINA([Data.A2:.B2])" office:value-type="float" office:value="232"/>
+          <table:table-cell table:formula="of:=MAXA([Data.A2:.B2])" office:value-type="float" office:value="233"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.A2:.B2])" office:value-type="float" office:value="234"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.A2:.B2])" office:value-type="float" office:value="235"/>
+          <table:table-cell table:formula="of:=VARA([Data.A2:.B2])" office:value-type="float" office:value="236"/>
+          <table:table-cell table:formula="of:=VARPA([Data.A2:.B2])" office:value-type="float" office:value="237"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="single logical"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.A3])" office:value-type="float" office:value="241"/>
+          <table:table-cell table:formula="of:=MINA([Data.A3])" office:value-type="float" office:value="242"/>
+          <table:table-cell table:formula="of:=MAXA([Data.A3])" office:value-type="float" office:value="243"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.A3])" office:value-type="float" office:value="244"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.A3])" office:value-type="float" office:value="245"/>
+          <table:table-cell table:formula="of:=VARA([Data.A3])" office:value-type="float" office:value="246"/>
+          <table:table-cell table:formula="of:=VARPA([Data.A3])" office:value-type="float" office:value="247"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="empty range"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.E2:.E4])" office:value-type="float" office:value="251"/>
+          <table:table-cell table:formula="of:=MINA([Data.E2:.E4])" office:value-type="float" office:value="252"/>
+          <table:table-cell table:formula="of:=MAXA([Data.E2:.E4])" office:value-type="float" office:value="253"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.E2:.E4])" office:value-type="float" office:value="254"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.E2:.E4])" office:value-type="float" office:value="255"/>
+          <table:table-cell table:formula="of:=VARA([Data.E2:.E4])" office:value-type="float" office:value="256"/>
+          <table:table-cell table:formula="of:=VARPA([Data.E2:.E4])" office:value-type="float" office:value="257"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="literal numeric text"/>
+          <table:table-cell table:formula='of:=AVERAGEA(("8");2)' office:value-type="float" office:value="261"/>
+          <table:table-cell table:formula='of:=MINA(("8");2)' office:value-type="float" office:value="262"/>
+          <table:table-cell table:formula='of:=MAXA(("8");2)' office:value-type="float" office:value="263"/>
+          <table:table-cell table:formula='of:=STDEVA(("8");2)' office:value-type="float" office:value="264"/>
+          <table:table-cell table:formula='of:=STDEVPA(("8");2)' office:value-type="float" office:value="265"/>
+          <table:table-cell table:formula='of:=VARA(("8");2)' office:value-type="float" office:value="266"/>
+          <table:table-cell table:formula='of:=VARPA(("8");2)' office:value-type="float" office:value="267"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="literal plain text"/>
+          <table:table-cell table:formula='of:=AVERAGEA("word";2)' office:value-type="float" office:value="271"/>
+          <table:table-cell table:formula='of:=MINA("word";2)' office:value-type="float" office:value="272"/>
+          <table:table-cell table:formula='of:=MAXA("word";2)' office:value-type="float" office:value="273"/>
+          <table:table-cell table:formula='of:=STDEVA("word";2)' office:value-type="float" office:value="274"/>
+          <table:table-cell table:formula='of:=STDEVPA("word";2)' office:value-type="float" office:value="275"/>
+          <table:table-cell table:formula='of:=VARA("word";2)' office:value-type="float" office:value="276"/>
+          <table:table-cell table:formula='of:=VARPA("word";2)' office:value-type="float" office:value="277"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="literal empty text"/>
+          <table:table-cell table:formula='of:=AVERAGEA("";2)' office:value-type="float" office:value="281"/>
+          <table:table-cell table:formula='of:=MINA("";2)' office:value-type="float" office:value="282"/>
+          <table:table-cell table:formula='of:=MAXA("";2)' office:value-type="float" office:value="283"/>
+          <table:table-cell table:formula='of:=STDEVA("";2)' office:value-type="float" office:value="284"/>
+          <table:table-cell table:formula='of:=STDEVPA("";2)' office:value-type="float" office:value="285"/>
+          <table:table-cell table:formula='of:=VARA("";2)' office:value-type="float" office:value="286"/>
+          <table:table-cell table:formula='of:=VARPA("";2)' office:value-type="float" office:value="287"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="dynamic scalar text or number"/>
+          <table:table-cell table:formula='of:=AVERAGEA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="291"/>
+          <table:table-cell table:formula='of:=MINA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="292"/>
+          <table:table-cell table:formula='of:=MAXA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="293"/>
+          <table:table-cell table:formula='of:=STDEVA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="294"/>
+          <table:table-cell table:formula='of:=STDEVPA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="295"/>
+          <table:table-cell table:formula='of:=VARA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="296"/>
+          <table:table-cell table:formula='of:=VARPA(IF([Data.E1];"8";7);2)' office:value-type="float" office:value="297"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="mixed array constant"/>
+          <table:table-cell table:formula='of:=AVERAGEA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="301"/>
+          <table:table-cell table:formula='of:=MINA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="302"/>
+          <table:table-cell table:formula='of:=MAXA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="303"/>
+          <table:table-cell table:formula='of:=STDEVA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="304"/>
+          <table:table-cell table:formula='of:=STDEVPA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="305"/>
+          <table:table-cell table:formula='of:=VARA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="306"/>
+          <table:table-cell table:formula='of:=VARPA({2;3|"5";"x"};TRUE())' office:value-type="float" office:value="307"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="error cell"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.D2:.D4])" office:value-type="float" office:value="311"/>
+          <table:table-cell table:formula="of:=MINA([Data.D2:.D4])" office:value-type="float" office:value="312"/>
+          <table:table-cell table:formula="of:=MAXA([Data.D2:.D4])" office:value-type="float" office:value="313"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.D2:.D4])" office:value-type="float" office:value="314"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.D2:.D4])" office:value-type="float" office:value="315"/>
+          <table:table-cell table:formula="of:=VARA([Data.D2:.D4])" office:value-type="float" office:value="316"/>
+          <table:table-cell table:formula="of:=VARPA([Data.D2:.D4])" office:value-type="float" office:value="317"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="empty text cell"/>
+          <table:table-cell table:formula="of:=AVERAGEA([Data.B3];2)" office:value-type="float" office:value="321"/>
+          <table:table-cell table:formula="of:=MINA([Data.B3];2)" office:value-type="float" office:value="322"/>
+          <table:table-cell table:formula="of:=MAXA([Data.B3];2)" office:value-type="float" office:value="323"/>
+          <table:table-cell table:formula="of:=STDEVA([Data.B3];2)" office:value-type="float" office:value="324"/>
+          <table:table-cell table:formula="of:=STDEVPA([Data.B3];2)" office:value-type="float" office:value="325"/>
+          <table:table-cell table:formula="of:=VARA([Data.B3];2)" office:value-type="float" office:value="326"/>
+          <table:table-cell table:formula="of:=VARPA([Data.B3];2)" office:value-type="float" office:value="327"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="string" office:string-value="disjoint union"/>
+          <table:table-cell table:formula="of:=AVERAGEA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="331"/>
+          <table:table-cell table:formula="of:=MINA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="332"/>
+          <table:table-cell table:formula="of:=MAXA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="333"/>
+          <table:table-cell table:formula="of:=STDEVA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="334"/>
+          <table:table-cell table:formula="of:=STDEVPA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="335"/>
+          <table:table-cell table:formula="of:=VARA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="336"/>
+          <table:table-cell table:formula="of:=VARPA(([Data.A1:.B1]~[Data.A3:.B3]))" office:value-type="float" office:value="337"/>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="Data">
+        <table:table-column table:number-columns-repeated="6"/>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="6"/>
+          <table:table-cell office:value-type="string" office:string-value="8"/>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell office:value-type="float" office:value="3"/>
+          <table:table-cell office:value-type="float" office:value="1"/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="-4"/>
+          <table:table-cell office:value-type="string" office:string-value="word"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell table:formula='of:=CONCATENATE("")' office:value-type="string" office:string-value=""/>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+          <table:table-cell office:value-type="float" office:value="0"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="false"/>
+          <table:table-cell/>
+          <table:table-cell office:value-type="float" office:value="5"/>
+          <table:table-cell table:formula="of:=NA()"/>
+          <table:table-cell/>
+          <table:table-cell/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

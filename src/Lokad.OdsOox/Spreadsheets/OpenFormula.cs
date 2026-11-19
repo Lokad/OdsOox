@@ -177,7 +177,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (c == '{' && InnermostMappedCall() is { } statistic
-                && (IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IsStatisticDataArgument(statistic)
+                && (IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
                     && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
@@ -492,7 +492,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     { public bool Function => Opening >= 0; }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
-        or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" || IsMean(name);
+        or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" || IsMean(name) || IncludesTextAndLogicals(name);
+    private static bool IncludesTextAndLogicals(string name) => name is "AVERAGEA" or "MINA" or "MAXA" or "STDEVA" or "STDEVPA" or "VARA" or "VARPA";
     private static bool IsMean(string name) => name is "GEOMEAN" or "HARMEAN";
     private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE" or "TRIMMEAN" || IsQuantile(name);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"

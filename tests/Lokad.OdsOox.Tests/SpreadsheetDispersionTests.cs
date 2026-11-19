@@ -6,7 +6,8 @@ namespace Lokad.OdsOox.Tests;
 
 public sealed class SpreadsheetDispersionTests
 {
-    private static readonly string[] Functions = ["STDEV", "STDEVP", "VAR", "VARP", "AVEDEV", "DEVSQ", "SKEW", "SKEWP", "KURT"];
+    private static readonly string[] Functions = ["STDEV", "STDEVP", "VAR", "VARP", "AVEDEV", "DEVSQ", "SKEW", "SKEWP", "KURT",
+        "AVERAGEA", "MINA", "MAXA", "STDEVA", "STDEVPA", "VARA", "VARPA"];
 
     [Theory]
     [InlineData("STDEV")]
@@ -18,6 +19,8 @@ public sealed class SpreadsheetDispersionTests
     [InlineData("SKEW")]
     [InlineData("SKEWP")]
     [InlineData("KURT")]
+    [InlineData("AVERAGEA")]
+    [InlineData("VARPA")]
     public async Task RequiredSequenceArgumentsCannotBeEmpty(string function)
     {
         foreach (var arguments in new[] { "", ";1", "1;", "1;;2" })
@@ -79,14 +82,14 @@ public sealed class SpreadsheetDispersionTests
             </table:table-row></table:table>
             <table:named-expressions>
             <table:named-range table:name="Values" table:cell-range-address="$Statistics.$B$1:.$D$1"/>
-            <table:named-expression table:name="Spread" table:expression="of:=STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)+SKEW(Values)+SKEWP(Values)+KURT(Values)"/>
+            <table:named-expression table:name="Spread" table:expression="of:=STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)+SKEW(Values)+SKEWP(Values)+KURT(Values)+VARPA(Values)"/>
             </table:named-expressions>
             """);
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var s = SpreadsheetPrintTests.S;
             var names = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").ToDictionary(n => (string?)n.Attribute("name") ?? "");
-            Assert.Equal("STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)+SKEW(Values)+_xlfn.SKEW.P(Values)+KURT(Values)", names["Spread"].Value);
+            Assert.Equal("STDEV(Values)+STDEVP(Values)+VAR(Values)+VARP(Values)+AVEDEV(Values)+DEVSQ(Values)+SKEW(Values)+_xlfn.SKEW.P(Values)+KURT(Values)+VARPA(Values)", names["Spread"].Value);
             Assert.Equal("'Statistics'!$B$1:$D$1", names["Values"].Value);
             var cell = SpreadsheetPrintTests.Sheet(zip).Descendants(s + "c").Single(n => (string?)n.Attribute("r") == "A1");
             Assert.Equal("Spread", cell.Element(s + "f")?.Value); Assert.Equal("987.125", cell.Element(s + "v")?.Value);
@@ -95,6 +98,20 @@ public sealed class SpreadsheetDispersionTests
 
     private static MemoryStream Source(string expression)
         => SpreadsheetFormulaTests.Input(SpreadsheetFormulaTests.Cell("of:=" + expression, "float", "987.125"), "");
+}
+
+public sealed class TypedStatisticsFixture() : SemanticFeatureFixture("typed-statistics.ods.xml",
+    "features/typed-statistics-expectations.json", ["content", "calculations"]);
+
+public sealed class SpreadsheetTypedStatisticsTests(TypedStatisticsFixture fixture) : IClassFixture<TypedStatisticsFixture>
+{
+    [Theory]
+    [InlineData("C12", "MINA(", "MIN(", "calculations")]
+    [InlineData("E10", "STDEVA(", "STDEVPA(", "calculations")]
+    [InlineData("B6", "AVERAGEA(0,2)", "AVERAGEA(8,2)", "calculations")]
+    [InlineData("B1", "211", "99", "content")]
+    public Task DistinguishesSampleMembershipDispersionAndSavedValues(string address, string token, string replacement, string changed)
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, address, token, replacement, changed);
 }
 
 public sealed class DistributionShapeFixture() : SemanticFeatureFixture("distribution-shape.ods.xml",

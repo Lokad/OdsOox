@@ -35,7 +35,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         or "_XLFN.PERCENTILE.INC" or "_XLFN.PERCENTILE.EXC" or "_XLFN.QUARTILE.INC" or "_XLFN.QUARTILE.EXC";
     private static bool IsRank(string name) => name is "RANK" or "_XLFN.RANK.EQ" or "_XLFN.RANK.AVG";
     private static bool IsSequenceStatistic(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
-        or "AVEDEV" or "DEVSQ" or "SKEW" or "_XLFN.SKEW.P" or "KURT";
+        or "AVEDEV" or "DEVSQ" or "SKEW" or "_XLFN.SKEW.P" or "KURT" || IsTypedStatistic(name);
+    private static bool IsTypedStatistic(string name) => name is "AVERAGEA" or "MINA" or "MAXA" or "STDEVA" or "STDEVPA" or "VARA" or "VARPA";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
         or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
     private static bool IsExtendedLookup(string name) => name is "_XLFN.XMATCH" or "_XLFN.XLOOKUP";
@@ -285,13 +286,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
         }
 
-        FormulaScalar? CollectNumbers(IEnumerable<Node> arguments, int row, int column, List<double> numbers)
+        FormulaScalar? CollectNumbers(IEnumerable<Node> arguments, int row, int column, List<double> numbers, bool includeTextAndLogicals)
         {
             foreach (var item in arguments)
             {
                 if (item is ReferenceUnion group)
                 {
-                    if (CollectNumbers(group.Members, row, column, numbers) is { } error) { return error; }
+                    if (CollectNumbers(group.Members, row, column, numbers, includeTextAndLogicals) is { } error) { return error; }
                 }
                 else if (Shape(item) is { } size && (item is Reference or Matrix || size != (1, 1)))
                 {
@@ -302,6 +303,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                             var scalar = Evaluate(item, y, x);
                             if (scalar.Error is not null) { return scalar; }
                             if (scalar.Number is { } number) { numbers.Add(number); }
+                            else if (includeTextAndLogicals && !scalar.Blank) { numbers.Add(scalar.Logical is true ? 1 : 0); }
                         }
                     }
                 }
@@ -309,8 +311,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 {
                     var scalar = Evaluate(item, row, column);
                     if (scalar.Error is not null) { return scalar; }
-                    if (!Number(scalar, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
-                    numbers.Add(number);
+                    if (includeTextAndLogicals)
+                    {
+                        if (!scalar.Blank) { numbers.Add(scalar.Number ?? (scalar.Logical is true ? 1 : 0)); }
+                    }
+                    else
+                    {
+                        if (!Number(scalar, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                        numbers.Add(number);
+                    }
                 }
             }
             return null;
@@ -424,7 +433,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name is "SUM" or "SUMSQ")
             {
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments, row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
                 var total = call.Name == "SUMSQ" ? numbers.Sum(number => number * number) : numbers.Sum();
                 return double.IsFinite(total) ? FormulaScalar.Numeric(total) : FormulaScalar.Failure("#NUM!");
             }
@@ -477,7 +486,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (rank.Error is not null) { return rank; }
                 if (!Number(rank, out var k)) { return FormulaScalar.Failure("#VALUE!"); }
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
                 // Native bounds precede fractional rank rounding; the source compiler must
                 // make the source rounding explicit before this call is reached.
                 if (k < 1 || k > numbers.Count) { return FormulaScalar.Failure("#NUM!"); }
@@ -495,14 +504,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (!Number(needle, out var sought) || !Number(order, out var direction)) { return FormulaScalar.Failure("#VALUE!"); }
                 if (call.Arguments[1] is Constant { Value.Text: not null }) { return FormulaScalar.Failure("#VALUE!"); }
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments.Skip(1).Take(1), row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments.Skip(1).Take(1), row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
                 return Rank(call.Name, numbers, sought, direction != 0);
             }
             if (call.Name == "TRIMMEAN")
             {
                 if (call.Arguments.Length != 2) { throw new FormatException("TRIMMEAN requires a sample and a cutoff."); }
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
                 var fraction = Evaluate(call.Arguments[1], row, column);
                 if (fraction.Error is not null) { return fraction; }
                 if (!Number(fraction, out var cutoff)) { return FormulaScalar.Failure("#VALUE!"); }
@@ -520,17 +529,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (selector.Error is not null) { return selector; }
                 if (!Number(selector, out var fraction)) { return FormulaScalar.Failure("#VALUE!"); }
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments.Take(1), row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
                 return Quantile(call.Name, numbers, fraction);
             }
             if (IsSequenceStatistic(call.Name))
             {
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments, row, column, numbers, IsTypedStatistic(call.Name)) is { } error) { return error; }
+                if (call.Name is "MINA" or "MAXA")
+                { return FormulaScalar.Numeric(numbers.Count == 0 ? 0 : call.Name == "MINA" ? numbers.Min() : numbers.Max()); }
+                if (call.Name == "AVERAGEA")
+                { return numbers.Count == 0 ? FormulaScalar.Failure("#DIV/0!") : FormulaScalar.Numeric(numbers.Average()); }
                 if (call.Name is "SKEW" or "_XLFN.SKEW.P" or "KURT") { return DistributionShape(call.Name, numbers); }
                 if (call.Name != "MEDIAN")
                 {
-                    var divisor = numbers.Count - (call.Name is "STDEV" or "VAR" ? 1 : 0);
+                    var divisor = numbers.Count - (call.Name is "STDEV" or "STDEVA" or "VAR" or "VARA" ? 1 : 0);
                     if (numbers.Count == 0 || divisor == 0) { return FormulaScalar.Failure("#DIV/0!"); }
                     // Center before scaling to retain close large values without overflowing
                     // the differences or squaring huge magnitudes. The runtime only translates.
@@ -550,7 +563,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         statistic = call.Name switch
                         {
                             "DEVSQ" => scale * (scale * squares),
-                            "VAR" or "VARP" => scale * (scale * (squares / divisor)),
+                            "VAR" or "VARP" or "VARA" or "VARPA" => scale * (scale * (squares / divisor)),
                             _ => scale * Math.Sqrt(squares / divisor)
                         };
                     }
@@ -565,7 +578,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name is "MIN" or "MAX")
             {
                 List<double> numbers = [];
-                if (CollectNumbers(call.Arguments, row, column, numbers) is { } error) { return error; }
+                if (CollectNumbers(call.Arguments, row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
                 return FormulaScalar.Numeric(numbers.Count == 0 ? 0 : call.Name == "MIN" ? numbers.Min() : numbers.Max());
             }
             if (call.Name is "AND" or "OR")

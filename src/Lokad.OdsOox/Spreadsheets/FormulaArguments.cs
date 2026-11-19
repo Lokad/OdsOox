@@ -184,7 +184,15 @@ internal sealed partial class OpenFormula
             return expression;
         }
         var function = call.Name == "SKEWP" ? "_xlfn.SKEW.P" : call.Name;
-        return function + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
+        var arguments = IncludesTextAndLogicals(call.Name) ? call.Arguments.Select(TypedArgument) : call.Arguments.Select(TokenText);
+        return function + "(" + string.Join(',', arguments) + ")";
+
+        string TypedArgument((int Start, int End) argument)
+        {
+            // Calc counts a literal string as zero, even if the string spells a number.
+            var (start, end) = Unwrap(argument);
+            return end == start + 1 && tokens[start].Text.StartsWith('"') ? "0" : TokenText(argument);
+        }
     }
 
     private string CompileQuantile(MappedCall call, string rank)
