@@ -86,8 +86,7 @@ internal static class SpreadsheetCharts
                 Pair(frame.Parent?.Element(x + "pos"), "x", "y", "position");
                 Pair(frame.Parent?.Element(x + "ext"), "cx", "cy", "size");
                 var title = chart?.Element(c + "title");
-                Require((title is null ? null : string.Concat(title.Descendants(a + "t").Select(node => node.Value)))
-                    == spec.GetProperty("title").GetString(), "The chart title differs.");
+                Require(TitleMatches(title, "title"), "The chart title differs.");
                 Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
                 var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
                 var verticalAxis = kind == "scatter"
@@ -109,6 +108,8 @@ internal static class SpreadsheetCharts
                 var firstAxis = kind == "scatter"
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "b")
                     : plot?.Element(c + "catAx");
+                Require(TitleMatches(firstAxis?.Element(c + "title"), "xTitle"), "The chart X axis title differs.");
+                Require(TitleMatches(verticalAxis?.Element(c + "title"), "yTitle"), "The chart Y axis title differs.");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
@@ -134,6 +135,25 @@ internal static class SpreadsheetCharts
                 Require(includesHiddenCells ? nativeVisibility is "0" or "false" : nativeVisibility is null or "1" or "true",
                     "The chart hidden-cell policy differs.");
                 Require((Value(chart, "dispBlanksAs") ?? "gap") == expectedBlanks, "The chart blank-cell policy differs.");
+                bool TitleMatches(XElement? native, string key)
+                {
+                    if (!spec.TryGetProperty(key, out var expectedTitle) || expectedTitle.ValueKind == JsonValueKind.Null)
+                    { return native is null; }
+                    var tx = native?.Element(c + "tx");
+                    if (tx?.Elements().SingleOrDefault() is not { } text) { return false; }
+                    if (expectedTitle.ValueKind == JsonValueKind.String)
+                    {
+                        return text.Name == c + "rich"
+                            && string.Concat(text.Descendants(a + "t").Select(node => node.Value)) == expectedTitle.GetString();
+                    }
+                    if (text.Name != c + "strRef" || text.Element(c + "f")?.Value != expectedTitle.GetProperty("formula").GetString())
+                    { return false; }
+                    var cache = text.Element(c + "strCache");
+                    if (!expectedTitle.TryGetProperty("cache", out var saved)) { return cache is null; }
+                    var points = cache?.Elements(c + "pt").Take(2).ToArray();
+                    return Value(cache, "ptCount") == "1" && points is [var point] && (string?)point.Attribute("idx") == "0"
+                        && point.Element(c + "v") is { } value && ContentExpectations.DecodeXstring(value.Value) == saved.GetString();
+                }
                 bool StrokeMatches() => nativePlot.Elements(c + "ser").All(series =>
                     (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
                     == spec.GetProperty("stroke").GetString());

@@ -388,6 +388,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 || style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none") || style.Shape.Shadow.Resolve(context) is not null)
             { context.Unsupported("Unmapped chart frame effects are omitted."); }
             if (chart.Categories is { } categories) { sheets.RequireChartSource(categories.Sheet); }
+            if (chart.Title?.Source is { } titleSource) { sheets.RequireChartSource(titleSource.Sheet); }
+            if (chart.XAxis.Title?.Source is { } xTitleSource) { sheets.RequireChartSource(xTitleSource.Sheet); }
+            if (chart.YAxis.Title?.Source is { } yTitleSource) { sheets.RequireChartSource(yTitleSource.Sheet); }
             foreach (var series in chart.Series)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();

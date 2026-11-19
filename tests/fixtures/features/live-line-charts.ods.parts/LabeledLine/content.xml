@@ -5,8 +5,14 @@
       <chart:title><text:p>Quarterly trend</text:p></chart:title>
       <chart:legend chart:legend-position="bottom"/>
       <chart:plot-area>
-        <chart:axis chart:dimension="x"><chart:categories table:cell-range-address="'Trend data'.A2:A3"/></chart:axis>
-        <chart:axis chart:dimension="y"><chart:grid chart:class="major"/></chart:axis>
+        <chart:axis chart:dimension="x">
+          <chart:title><text:p>Quarter<text:s text:c="2"/><text:span>測試</text:span></text:p></chart:title>
+          <chart:categories table:cell-range-address="'Trend data'.A2:A3"/>
+        </chart:axis>
+        <chart:axis chart:dimension="y">
+          <chart:title table:cell-range="'Trend data'.B1"><text:p>Previous _x0041_ plan</text:p></chart:title>
+          <chart:grid chart:class="major"/>
+        </chart:axis>
         <chart:series chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1"/>
         <chart:series chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
       </chart:plot-area>

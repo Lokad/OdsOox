@@ -18,8 +18,14 @@
       <chart:title><text:p>Responses by trial</text:p></chart:title>
       <chart:legend chart:legend-position="bottom"/>
       <chart:plot-area>
-        <chart:axis chart:dimension="x" chart:style-name="x"><chart:grid chart:class="major"/></chart:axis>
-        <chart:axis chart:dimension="y" chart:style-name="y"><chart:grid chart:class="major"/></chart:axis>
+        <chart:axis chart:dimension="x" chart:style-name="x">
+          <chart:title table:cell-range="'XY data'.A1"><text:p>Earlier trial times</text:p></chart:title>
+          <chart:grid chart:class="major"/>
+        </chart:axis>
+        <chart:axis chart:dimension="y" chart:style-name="y">
+          <chart:title><text:p>Response 🧮</text:p></chart:title>
+          <chart:grid chart:class="major"/>
+        </chart:axis>
         <chart:series chart:class="chart:scatter" chart:values-cell-range-address="'XY data'.B2:B4" chart:label-cell-address="'XY data'.B1">
           <chart:domain table:cell-range-address="'XY data'.A2:A4"/>
         </chart:series>

@@ -574,7 +574,11 @@ gaps for lines and continuous lines across blanks for scatter. Bars, pies and do
 Charts include hidden cells by default and honor a plot style that excludes them.
 Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
-Plain titles, four legend positions, major value gridlines and drawing anchors survive.
+Chart and Cartesian axis titles accept one plain paragraph or a single worksheet cell link.
+A linked title retains any saved paragraph as its cache. Calc may show the cached text without
+following the link. A multi-cell binding omits the title with loss permission. Title styling
+and manual positioning also require loss permission.
+Four legend positions, major value gridlines and drawing anchors survive.
 Numeric axes preserve independent finite minimum and maximum bounds, including fractions on
 percentage stacks. They support linear and base-10 logarithmic scales. Missing endpoints stay
 automatic. Non-finite endpoints, nonpositive logarithmic endpoints, equal or inverted bounds,

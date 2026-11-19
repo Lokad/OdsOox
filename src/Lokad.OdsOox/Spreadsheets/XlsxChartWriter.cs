@@ -42,22 +42,7 @@ internal static class XlsxChartWriter
     {
         await Start("chartSpace").ConfigureAwait(false);
         await Start("chart").ConfigureAwait(false);
-        if (chart.Title is { } title)
-        {
-            await Start("title").ConfigureAwait(false);
-            await Start("tx").ConfigureAwait(false);
-            await Start("rich").ConfigureAwait(false);
-            await writer.WriteStartElementAsync("a", "bodyPr", A).ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await writer.WriteStartElementAsync("a", "p", A).ConfigureAwait(false);
-            await writer.WriteStartElementAsync("a", "r", A).ConfigureAwait(false);
-            await writer.WriteElementStringAsync("a", "t", A, title).ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-        }
+        if (chart.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
         else { await Value("autoTitleDeleted", "1").ConfigureAwait(false); }
         await Start("plotArea").ConfigureAwait(false);
         if (chart.ManualLayout is { } layout)
@@ -206,6 +191,43 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
+        async Task TitleAsync(ChartTitle title)
+        {
+            await Start("title").ConfigureAwait(false);
+            await Start("tx").ConfigureAwait(false);
+            if (title.Source is { } source)
+            {
+                await Start("strRef").ConfigureAwait(false);
+                await writer.WriteElementStringAsync("c", "f", C, Formula(source)).ConfigureAwait(false);
+                if (title.Text is { } cached)
+                {
+                    await Start("strCache").ConfigureAwait(false);
+                    await Value("ptCount", "1").ConfigureAwait(false);
+                    await Start("pt").ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "idx", null, "0").ConfigureAwait(false);
+                    await Start("v").ConfigureAwait(false);
+                    await XlsxWriter.WriteTextAsync(writer, cached).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                await End().ConfigureAwait(false);
+            }
+            else
+            {
+                await Start("rich").ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "bodyPr", A).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "p", A).ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "r", A).ConfigureAwait(false);
+                await writer.WriteElementStringAsync("a", "t", A, title.Text ?? "").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
         async Task DefaultSeriesPaintAsync()
         {
             // Preserve the unstyled ODF paint without a workbook theme.
@@ -232,6 +254,7 @@ internal static class XlsxChartWriter
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
             if (axis.MajorGrid) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (axis.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
             if (axis.NumberFormat is { } numberFormat)
             {
                 await Start("numFmt").ConfigureAwait(false);

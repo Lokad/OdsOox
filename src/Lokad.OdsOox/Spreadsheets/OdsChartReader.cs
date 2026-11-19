@@ -10,6 +10,7 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
 }
 
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates);
+internal sealed record ChartTitle(string? Text, ChartRange? Source);
 internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
@@ -22,10 +23,11 @@ internal readonly record struct ChartAxis(bool MajorGrid, bool Reversed, ChartLa
     ChartAxisCrossing Crossing)
 {
     public string? NumberFormat { get; init; }
+    public ChartTitle? Title { get; init; }
 }
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
+    ChartTitle? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
     bool IncludeHiddenCells, ChartBlankMode BlankMode) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
@@ -367,7 +369,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         var chartWidth = reader.GetAttribute("width", Svg);
         var chartHeight = reader.GetAttribute("height", Svg);
-        string? title = null, legend = null;
+        ChartTitle? title = null, xTitle = null, yTitle = null;
+        string? legend = null;
         var plot = false;
         var titleSeen = false;
         var legendSeen = false;
@@ -438,15 +441,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             else if (xml.Is(Chart, "title"))
             {
                 Once(ref titleSeen);
-                xml.CheckAttributes();
-                var paragraph = false;
-                await ChildrenAsync(xml, async () =>
-                {
-                    if (!xml.Is(OdfPackage.Text, "p") || paragraph)
-                    { await OmitAsync(xml, "Only a single plain chart title paragraph is supported.").ConfigureAwait(false); return; }
-                    paragraph = true;
-                    title = await TextAsync(xml).ConfigureAwait(false);
-                }).ConfigureAwait(false);
+                title = await ReadTitleAsync(xml, sheet).ConfigureAwait(false);
             }
             else if (xml.Is(Chart, "legend"))
             {
@@ -496,8 +491,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var xFormat = scatter ? AxisFormat(xAxisStyle, null) : null;
         var yFormat = circular ? null : AxisFormat(yAxisStyle, bar.Grouping == BarGrouping.PercentStacked ? "0%" : null);
         return new(kind, categories, series, title, legend,
-            new(horizontalGrid, xReversed, xLabels, xScale, xCrossing) { NumberFormat = xFormat },
-            new(grid, yReversed, yLabels, yScale, yCrossing) { NumberFormat = yFormat }, holeSize, firstSliceAngle,
+            new(horizontalGrid, xReversed, xLabels, xScale, xCrossing) { NumberFormat = xFormat, Title = xTitle },
+            new(grid, yReversed, yLabels, yScale, yCrossing) { NumberFormat = yFormat, Title = yTitle }, holeSize, firstSliceAngle,
             bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -678,9 +673,16 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     if (bars) { gapWidth = style?.GapWidth; overlap = style?.Overlap; }
                 }
                 xml.CheckAttributes((Chart, "dimension"), (Chart, "name"), (Chart, "axis-type"), (Chart, "style-name"));
+                var axisTitleSeen = false;
                 await ChildrenAsync(xml, async () =>
                 {
-                    if (isX && xml.Is(Chart, "categories"))
+                    if (!circular && xml.Is(Chart, "title"))
+                    {
+                        Once(ref axisTitleSeen);
+                        var axisTitle = await ReadTitleAsync(xml, sheet).ConfigureAwait(false);
+                        if (isX) { xTitle = axisTitle; } else { yTitle = axisTitle; }
+                    }
+                    else if (isX && xml.Is(Chart, "categories"))
                     {
                         Once(ref categoriesSeen);
                         if (scatter)
@@ -781,7 +783,29 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         return new(firstSheet, a, b);
     }
 
-    private async Task<string> TextAsync(XmlPart xml)
+    private async Task<ChartTitle?> ReadTitleAsync(XmlPart xml, string sheet)
+    {
+        var address = xml.Reader.GetAttribute("cell-range", Table);
+        var source = Range(address, sheet);
+        if (address is not null && source is not { Count: 1 })
+        {
+            await OmitAsync(xml, "A chart title binding requires a single worksheet cell. The title is omitted.").ConfigureAwait(false);
+            return null;
+        }
+        xml.CheckAttributes((Table, "cell-range"));
+        string? text = null;
+        await ChildrenAsync(xml, async () =>
+        {
+            if (!xml.Is(OdfPackage.Text, "p") || text is not null)
+            { await OmitAsync(xml, "Only a single chart title paragraph is supported.").ConfigureAwait(false); return; }
+            text = await TitleTextAsync(xml).ConfigureAwait(false);
+        }).ConfigureAwait(false);
+        if (text is null && source is null) { return null; }
+        Admit(128);
+        return new(text, source);
+    }
+
+    private async Task<string> TitleTextAsync(XmlPart xml)
     {
         xml.CheckAttributes();
         var output = new StringBuilder();
@@ -791,7 +815,17 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             while (await xml.ReadAsync().ConfigureAwait(false))
             {
                 if (xml.Reader.NodeType == XmlNodeType.EndElement && xml.Reader.Depth == depth) { break; }
-                if (xml.Reader.NodeType == XmlNodeType.Element)
+                if (xml.Is(OdfPackage.Text, "span")) { xml.CheckAttributes(); }
+                else if (xml.Is(OdfPackage.Text, "s"))
+                {
+                    var spaces = OdsTextTokens.Repetitions(xml.Reader.GetAttribute("c", OdfPackage.Text),
+                        Array.MaxLength - output.Length, context);
+                    xml.CheckAttributes((OdfPackage.Text, "c"));
+                    await xml.ConsumeEmptyAsync().ConfigureAwait(false);
+                    Admit(spaces * 8L);
+                    output.Append(' ', spaces);
+                }
+                else if (xml.Reader.NodeType == XmlNodeType.Element)
                 { await OmitAsync(xml, "Rich chart title content is omitted.").ConfigureAwait(false); }
                 else if (xml.Reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA or XmlNodeType.Whitespace or XmlNodeType.SignificantWhitespace)
                 {

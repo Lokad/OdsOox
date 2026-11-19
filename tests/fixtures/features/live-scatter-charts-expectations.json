@@ -48,6 +48,8 @@
           "kind": "scatter",
           "name": "Trial response",
           "title": "Responses by trial",
+          "xTitle": { "formula": "'XY data'!$A$1", "cache": "Earlier trial times" },
+          "yTitle": "Response 🧮",
           "description": "Four series on two independent X ranges.",
           "altTitle": "Trial response chart",
           "legend": "b",

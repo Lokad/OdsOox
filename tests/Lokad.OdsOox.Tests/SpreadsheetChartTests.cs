@@ -230,6 +230,10 @@ public sealed class SpreadsheetLineChartFixture() : SemanticFeatureFixture("live
 public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixture) : IClassFixture<SpreadsheetLineChartFixture>
 {
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
+    private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+    private static readonly XNamespace Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
 
     [Theory]
     [InlineData("bindings")]
@@ -267,6 +271,80 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
             else { Assert.Empty(differences); }
         }
     });
+
+    [Theory]
+    [InlineData("formula", "Y")]
+    [InlineData("cache", "Y")]
+    [InlineData("literal", "X")]
+    public Task ChangingTitleFailsOnlyChartLayout(string change, string axis) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/charts/chart1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var category = chart.Descendants(C + "catAx").Single().Element(C + "title")!;
+            var value = chart.Descendants(C + "valAx").Single().Element(C + "title")!;
+            switch (change)
+            {
+                case "formula": value.Descendants(C + "f").Single().Value = "'Trend data'!$C$1"; break;
+                case "cache": value.Descendants(C + "v").Single().Value = "Wrong saved title"; break;
+                case "literal": category.Descendants(A + "t").Single().Value = "Wrong quarter label"; break;
+            }
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", chart);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+        Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
+        Assert.Equal($"The chart {axis} axis title differs.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+    });
+
+    [Theory]
+    [InlineData("range", ConversionFailure.UnsupportedContent, "single worksheet cell")]
+    [InlineData("list", ConversionFailure.UnsupportedContent, "single worksheet cell")]
+    [InlineData("style", ConversionFailure.UnsupportedContent, "style-name")]
+    [InlineData("missing-sheet", ConversionFailure.InvalidInput, "absent from the workbook")]
+    [InlineData("duplicate", ConversionFailure.InvalidInput, "more than once")]
+    public async Task AxisTitlesFollowChartLossPolicy(string change, ConversionFailure kind, string message)
+    {
+        const string part = "LabeledLine/content.xml";
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var axes = chart.Descendants(OdfChart + "axis").ToArray();
+            var valueTitle = axes[1].Element(OdfChart + "title")!;
+            switch (change)
+            {
+                case "range": valueTitle.SetAttributeValue(Table + "cell-range", "'Trend data'.B1:C1"); break;
+                case "list": valueTitle.SetAttributeValue(Table + "cell-range", "'Trend data'.B1 'Trend data'.C1"); break;
+                case "style": axes[0].Descendants(Text + "span").Single().SetAttributeValue(Text + "style-name", "Emphasis"); break;
+                case "missing-sheet": valueTitle.SetAttributeValue(Table + "cell-range", "'Missing data'.B1"); break;
+                case "duplicate": valueTitle.AddAfterSelf(new XElement(valueTitle)); break;
+            }
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, "live-line-charts.ods.xml");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() =>
+            SpreadsheetConversionTests.Convert(input, output, budget, sink, CancellationToken.None));
+        Assert.Equal(kind, failure.Failure);
+        Assert.Contains(sink.Diagnostics, diagnostic => diagnostic.Message.Contains(message, StringComparison.Ordinal));
+        Assert.Equal(0, budget.Current);
+        if (kind != ConversionFailure.UnsupportedContent) { return; }
+
+        input.Position = 0;
+        output.SetLength(0);
+        sink = new();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Equal(0, budget.Current);
+        Assert.Contains(message, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var converted = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var native = SpreadsheetConversionTests.ReadXml(converted, "xl/charts/chart1.xml");
+        Assert.Equal("Quarter  測試", native.Descendants(C + "catAx").Single().Descendants(A + "t").Single().Value);
+        var yTitle = native.Descendants(C + "valAx").Single().Element(C + "title");
+        if (change == "style") { Assert.Equal("'Trend data'!$B$1", yTitle?.Descendants(C + "f").Single().Value); }
+        else { Assert.Null(yTitle); }
+    }
 }
 
 public sealed class SpreadsheetScatterChartFixture() : SemanticFeatureFixture("live-scatter-charts.ods.xml",

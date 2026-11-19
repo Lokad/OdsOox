@@ -77,8 +77,8 @@ Names below use the suffix `.ods.xml`.
 | tagged-formats | BCP 47 macroregions and explicit Serbian and Chinese scripts, with separate locale and value checks |
 | live-column-charts | Embedded column chart with forward cross-sheet ranges, separate layout and binding checks, and an authored manifest |
 | live-bar-plots | Clustered bars, stacked columns and percentage bars with live ranges, bar spacing and independent tick labels |
-| live-line-charts | Straight lines with live ranges, optional categories, and independent blank and hidden-cell policies |
-| live-scatter-charts | Numeric XY scatter chart with shared and independent X ranges, unequal vector lengths, and separate layout and binding checks |
+| live-line-charts | Straight lines with live ranges, optional categories, editable and worksheet-linked titles, and separate blank and hidden-cell policies |
+| live-scatter-charts | Numeric XY axes with titles, shared and independent X ranges, and unequal vector lengths |
 | live-pie-charts | Worksheet-linked pies with independent cell, binding, layout and metadata checks |
 | live-doughnut-charts | Inherited rings and Calc's explicit circle series, with live ranges, optional labels, hole size and automatic plot layout |
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |
