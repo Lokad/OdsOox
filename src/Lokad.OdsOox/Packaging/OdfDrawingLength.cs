@@ -6,20 +6,24 @@ internal static class OdfDrawingLength
 {
     private const long MaxCoordinate = 27273042316900;
     private const long MinCoordinate = -27273042329600;
+    private const string ImageLength = "An image length";
 
     public static long? Read(string value, bool negative, ConversionContext context)
     {
         if (TryReadValue(value, context, out var result))
         {
-            if (result < MinCoordinate || result > MaxCoordinate) { Limit(context); }
+            if (result < MinCoordinate || result > MaxCoordinate) { Limit(context, ImageLength); }
             return Round(result, negative, context);
         }
         context.Unsupported("Relative or unknown image lengths have no qualified mapping; intrinsic sizes or zero offsets are used.");
         return null;
     }
 
+    public static bool TryReadValue(string value, ConversionContext context, out decimal result)
+        => TryReadValue(value, context, out result, ImageLength);
+
     // Geometry derived from several lengths must be rounded after the derivation.
-    public static bool TryReadValue(string? value, ConversionContext context, out decimal result, string subject = "An image length")
+    public static bool TryReadValue(string? value, ConversionContext context, out decimal result, string subject)
     {
         var text = value.AsSpan().Trim();
         var factor = OdfLexical.LengthUnit(text) switch
@@ -50,6 +54,6 @@ internal static class OdfDrawingLength
         return (long)decimal.Round(value, 0, MidpointRounding.AwayFromZero);
     }
 
-    private static void Limit(ConversionContext context, string subject = "An image length")
+    private static void Limit(ConversionContext context, string subject)
         => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, subject + " exceeds the native coordinate range.");
 }
