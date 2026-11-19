@@ -10,6 +10,18 @@ public sealed class TextLanguageTests
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private static readonly XNamespace Fo = "urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0";
     private static string Expectations => Path.Combine(AppContext.BaseDirectory, "fixtures/features/language-expectations.json");
+    private const string GraphicLabel = """
+        <text:p><draw:rect draw:name="Label" text:anchor-type="as-char" svg:width="2cm" svg:height="1cm">
+          <text:p>Label</text:p>
+        </draw:rect></text:p>
+        """;
+    private const string ParagraphDefaults = """
+        <style:default-style style:family="paragraph">
+          <style:text-properties fo:language="en" fo:country="GB" style:language-asian="ja" style:country-asian="JP"
+            style:language-complex="he" style:country-complex="IL"/>
+        </style:default-style>
+        """;
+    private const string LatinNone = """fo:language="none" fo:country="none" """;
 
     [Fact]
     public async Task AuthoredThreeScriptLanguagesHaveIndependentResolvedNativeIntent()
@@ -66,6 +78,69 @@ public sealed class TextLanguageTests
             + "<style:style style:name=\"C\" style:family=\"text\"><style:text-properties " + prefix + "language" + suffix + "=\"fr\" " + prefix + "country" + suffix + "=\"CA\"/></style:style>", "");
         using var zip = new ZipArchive(new MemoryStream(await TextDocumentConversionTests.ConvertBytes(input)));
         Assert.All(Read(zip, "word/document.xml").Descendants(W + "r").Where(run => run.Element(W + "t") is not null), run => Assert.Equal("de-CH-1996", Language(run, attribute)));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DefaultGraphicNonePairsUseInheritedLanguageWithLossPermission(bool includeLabel)
+    {
+        var body = "<text:p>Keep</text:p>" + (includeLabel ? GraphicLabel : "");
+        using var baseline = TextDocumentConversionTests.Package(body, "", GraphicDefaults(""));
+        using var source = TextDocumentConversionTests.Package(body, "", GraphicDefaults(LatinNone
+            + """style:language-asian="none" style:country-asian="none" style:language-complex="none" style:country-complex="none" """));
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict,
+            new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("styles.xml", strict.Diagnostic.Part);
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var native = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), native);
+        Assert.Collection(sink.Diagnostics,
+            diagnostic => CheckOmittedGraphicLanguage(diagnostic, "Latin"),
+            diagnostic => CheckOmittedGraphicLanguage(diagnostic, "East Asian"),
+            diagnostic => CheckOmittedGraphicLanguage(diagnostic, "complex-script"));
+        await Inspect(native, _ => { });
+    }
+
+    [Fact]
+    public async Task DefaultGraphicNonePairKeepsValidOtherSlotsAndFullTagPrecedence()
+    {
+        const string retained = """
+            style:rfc-language-tag-asian="zh-Hant-TW" style:language-asian="none" style:country-asian="none"
+            style:language-complex="ar" style:country-complex="EG"
+            """;
+        using var source = TextDocumentConversionTests.Package(GraphicLabel, "", GraphicDefaults(LatinNone + retained));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        CheckOmittedGraphicLanguage(Assert.Single(sink.Diagnostics), "Latin");
+        using var zip = new ZipArchive(new MemoryStream(output));
+        var textbox = Assert.Single(Read(zip, "word/document.xml").Descendants(W + "txbxContent"));
+        var label = Assert.Single(textbox.Descendants(W + "r"), run => TextDocumentConversionTests.Text(run) == "Label");
+        Assert.Equal("en-GB", Language(label, "val"));
+        Assert.Equal("zh-Hant-TW", Language(label, "eastAsia"));
+        Assert.Equal("ar-EG", Language(label, "bidi"));
+    }
+
+    [Theory]
+    [InlineData("style:default-style", """style:family="paragraph" """, LatinNone)]
+    [InlineData("style:style", """style:family="graphic" style:name="Named" """, LatinNone)]
+    [InlineData("style:default-style", """style:family="graphic" """, """fo:language="none" """)]
+    [InlineData("style:default-style", """style:family="graphic" """, """fo:country="none" """)]
+    [InlineData("style:default-style", """style:family="graphic" """, """fo:language="inherit" fo:country="none" """)]
+    [InlineData("style:default-style", """style:family="graphic" """, LatinNone + """fo:script="Latn" """)]
+    public async Task GraphicLanguageExceptionStillRejectsUnqualifiedValues(string element, string family, string attributes)
+    {
+        using var source = TextDocumentConversionTests.Package("<text:p>Keep</text:p>", "",
+            $"<office:styles><{element} {family}><style:text-properties {attributes}/></{element}></office:styles>");
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            source.Position = 0;
+            var error = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, policy, new SpreadsheetConversionTests.DiagnosticSink()));
+            Assert.Equal(ConversionFailure.InvalidInput, error.Failure);
+            Assert.Equal("styles.xml", error.Diagnostic.Part);
+        }
     }
 
     [Theory]
@@ -261,6 +336,24 @@ public sealed class TextLanguageTests
     }
 
     private static string ParagraphStyle(string attributes) => "<style:style style:name=\"P\" style:family=\"paragraph\"><style:text-properties " + attributes + "/></style:style>";
+    private static string GraphicDefaults(string attributes) => $"""
+        <office:styles>
+          {ParagraphDefaults}
+          <style:default-style style:family="graphic">
+            <style:graphic-properties draw:fill="solid" draw:fill-color="#eeeeee" draw:stroke="none"/>
+            <style:text-properties fo:font-weight="bold" {attributes}/>
+          </style:default-style>
+        </office:styles>
+        """;
+
+    private static void CheckOmittedGraphicLanguage(ConversionDiagnostic diagnostic, string slot)
+    {
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
+        Assert.Equal(ConversionDiagnosticCode.UnsupportedContent, diagnostic.Code);
+        Assert.Equal("styles.xml", diagnostic.Part);
+        Assert.Contains(slot + " language and country", diagnostic.Message, StringComparison.Ordinal);
+    }
+
     private static string? Language(XElement run, string attribute) => (string?)run.Element(W + "rPr")?.Element(W + "lang")?.Attribute(W + attribute);
     private static async Task<byte[]> Convert(Stream input, UnsupportedContentHandling policy, SpreadsheetConversionTests.DiagnosticSink sink)
     {

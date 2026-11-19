@@ -215,6 +215,8 @@ Text language metadata maps Latin, East Asian and complex-script slots independe
 precedence over legacy components, including inherited ones. Parsing checks lexical forms, without
 consulting a platform locale or language registry. Active country/script metadata without a language
 code or full tag requires diagnosed omission; shared numbering labels need a complete locale.
+Writer's paired `none` language and country values on the default graphic style require loss
+permission and fall back to inherited language when no script code or full tag is supplied.
 This retains metadata without certifying proofing, shaping or identical editor language selection.
 
 Font selections inherit independently through paragraphs, spans, cells, notes, stories and list

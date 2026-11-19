@@ -131,7 +131,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
                 {
                     if (seenText) { context.Invalid("Text properties are duplicated."); }
                     seenText = true;
-                    (run, aliases, textHyphenation) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault, family == "paragraph");
+                    (run, aliases, textHyphenation) = ReadText(xml, document, scope == TextStyleScope.Named && !isDefault,
+                        family == "paragraph", defaultGraphic: false);
                     await ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
                 else if (family == "paragraph" && xml.Is(Style, "paragraph-properties"))
@@ -153,7 +154,8 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             new WordStyleFormat(run, paragraph) { ListStyle = list is null || family != "paragraph" ? null : new(document, list), DefaultOutline = defaultOutline, MasterPage = master }, aliases, document, isDefault);
     }
 
-    public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(XmlPart xml, bool document, bool relativeSizes, bool paragraph)
+    public (WordRunFormat Format, TextFontAliases Aliases, WordHyphenation Hyphenation) ReadText(
+        XmlPart xml, bool document, bool relativeSizes, bool paragraph, bool defaultGraphic)
     {
         var hyphenation = new WordHyphenation();
         if (xml.Reader.GetAttribute("hyphenate", Fo) is { } automaticHyphenation)
@@ -180,8 +182,9 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             Hidden = ReadHidden(xml.Reader),
             Size = FontSize(xml.Reader, "", relativeSizes), AsianSize = FontSize(xml.Reader, "-asian", relativeSizes),
             ComplexSize = FontSize(xml.Reader, "-complex", relativeSizes),
-            LatinLanguage = TextLanguage.Read(xml.Reader, "", context), AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", context),
-            ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", context)
+            LatinLanguage = TextLanguage.Read(xml.Reader, "", defaultGraphic, context),
+            AsianLanguage = TextLanguage.Read(xml.Reader, "-asian", defaultGraphic, context),
+            ComplexLanguage = TextLanguage.Read(xml.Reader, "-complex", defaultGraphic, context)
         };
         var opacity = xml.Reader.GetAttribute("opacity", Loext);
         var legacyOpacity = xml.Reader.GetAttribute("opacity", Draw);

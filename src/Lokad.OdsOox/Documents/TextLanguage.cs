@@ -20,7 +20,7 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
         { context.Unsupported("A text language requires a language code or full tag after inheritance; unresolved country/script metadata is omitted."); }
     }
 
-    public static TextLanguage Read(XmlReader reader, string suffix, ConversionContext context)
+    public static TextLanguage Read(XmlReader reader, string suffix, bool defaultGraphic, ConversionContext context)
     {
         var ns = suffix.Length == 0 ? OdtStyleReader.Fo : OdtStyleReader.Style;
         var code = Token(reader.GetAttribute("language" + suffix, ns));
@@ -32,6 +32,13 @@ internal readonly record struct TextLanguage(string? Code, string? Script, strin
             if (!OdfLexical.IsLanguageTag(tag)) { context.Invalid("A text language tag is invalid."); }
             // ODF permits implementation-dependent legacy fallbacks beside an authoritative full tag.
             return new(code, script, country, tag);
+        }
+        // Writer can save paired none values on the default graphic style.
+        if (defaultGraphic && code == "none" && country == "none" && script is null)
+        {
+            var slot = suffix switch { "-asian" => "East Asian", "-complex" => "complex-script", _ => "Latin" };
+            context.Unsupported($"The default graphic style's {slot} language and country are both none. Inherited language is used in the target.");
+            return default;
         }
         if (code is not null && (code.Length is < 2 or > 8 || !Letters(code))) { context.Invalid("A text language code is invalid."); }
         if (string.Equals(code, "none", StringComparison.OrdinalIgnoreCase) || string.Equals(code, "inherit", StringComparison.OrdinalIgnoreCase))
