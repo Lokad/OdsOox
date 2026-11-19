@@ -16,14 +16,14 @@ internal enum BarGrouping { Clustered, Stacked, PercentStacked }
 internal enum ChartBlankMode { Gap, Span, Zero }
 internal enum ChartCrossingKind { Automatic, Minimum, Maximum, Value }
 internal enum ChartLabelPosition { NearAxis, OutsideStart, OutsideEnd, OtherSide, Hidden }
-[Flags]
-internal enum ChartGridlines { None = 0, Major = 1, Minor = 2 }
 internal enum ChartTickMark { None, Inside, Outside, Cross }
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
 internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double Value);
 internal readonly record struct ChartLabelText(int? Rotation, bool? Stacked);
 internal readonly record struct ChartTicks(ChartTickMark Major, ChartTickMark Minor, double? MajorUnit, double? MinorUnit);
+internal readonly record struct ChartGridStroke(string? Color, long? Width, int? Opacity, bool? Visible);
+internal readonly record struct ChartGridlines(ChartGridStroke? Major, ChartGridStroke? Minor);
 internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
     ChartAxisCrossing Crossing)
 {
@@ -45,17 +45,19 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
 internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, IMemoryReservation memory, long retained, ConversionContext context)
 {
     private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
+    private const string Draw = OdsDrawingReader.Draw;
     private const string Office = OdfPackage.Office;
     private const string Table = OdfPackage.Table;
     private const string Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
     [Flags]
-    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis }
+    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis, Grid = 8 }
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
     private readonly record struct TickStyle(ChartTickMark? Major, ChartTickMark? Minor, bool? MarksAtLabels,
         double? MajorInterval, int? MinorDivisor);
+    private readonly record struct StrokeStyle(string? Kind, string? Color, string? Width, string? Opacity);
     private sealed record ChartStyle(int? HoleSize, double? AngleOffset, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
     {
@@ -64,6 +66,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public ChartLabelPosition? LabelPosition { get; init; }
         public ChartLabelText LabelText { get; init; }
         public TickStyle Ticks { get; init; }
+        public StrokeStyle Stroke { get; set; }
+        public ChartGridStroke? GridStroke { get; set; }
         public string? DataStyle { get; set; }
         public bool? LinkNumberFormat { get; init; }
     }
@@ -209,12 +213,26 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             var name = reader.GetAttribute("name", Style);
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
-            estimate = checked(estimate + 256 + (name.Length + (dataStyle?.Length ?? 0)) * 8L);
+            estimate = checked(estimate + 352 + (name.Length + (dataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
             xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"));
             ChartStyle? definition = null;
+            StrokeStyle? stroke = null;
             await ChildrenAsync(xml, async () =>
             {
+                if (xml.Is(Style, "graphic-properties"))
+                {
+                    if (stroke.HasValue) { context.Invalid("A chart style has duplicate graphic properties."); }
+                    var properties = new StrokeStyle(reader.GetAttribute("stroke", Draw), reader.GetAttribute("stroke-color", Svg),
+                        reader.GetAttribute("stroke-width", Svg), reader.GetAttribute("stroke-opacity", Svg));
+                    estimate = checked(estimate + ((properties.Kind?.Length ?? 0L) + (properties.Color?.Length ?? 0L)
+                        + (properties.Width?.Length ?? 0L) + (properties.Opacity?.Length ?? 0L)) * 2);
+                    context.Grow(scratch, estimate);
+                    stroke = properties;
+                    xml.CheckAttributes((Draw, "stroke"), (Svg, "stroke-color"), (Svg, "stroke-width"), (Svg, "stroke-opacity"));
+                    await ChildrenAsync(xml, () => OmitAsync(xml, "This chart graphic style property is omitted.")).ConfigureAwait(false);
+                    return;
+                }
                 if (!xml.Is(Style, "chart-properties"))
                 { await OmitAsync(xml, "This chart style property group is omitted.").ConfigureAwait(false); return; }
                 if (definition is not null) { context.Invalid("A chart style has duplicate chart properties."); }
@@ -251,6 +269,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }).ConfigureAwait(false);
             definition ??= new(null, null, null, null, null, null, null, null, null, default, default);
             definition.DataStyle = dataStyle;
+            definition.Stroke = stroke.GetValueOrDefault();
             if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
@@ -463,8 +482,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var xAxis = false;
         var yAxis = false;
         var categoriesSeen = false;
-        var xGrid = ChartGridlines.None;
-        var yGrid = ChartGridlines.None;
+        ChartGridlines xGrid = default, yGrid = default;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
         var connected = kind is SpreadsheetChartKind.Line or SpreadsheetChartKind.Scatter;
@@ -595,6 +613,54 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             return style;
         }
 
+        ChartGridStroke ReadGridStroke(StrokeStyle style)
+        {
+            bool? visible = null;
+            switch (style.Kind?.Trim())
+            {
+                case null: break;
+                case "none": visible = false; break;
+                case "solid": visible = true; break;
+                case "dash":
+                    xml.Unsupported("Dashed chart strokes use a solid line.");
+                    visible = true;
+                    break;
+                default: context.Invalid("A chart stroke requires none, solid or dash."); break;
+            }
+            string? color = null;
+            if (style.Color is { } sourceColor && !OdfLexical.TryRgbColor(sourceColor, out color))
+            { context.Invalid("A chart stroke color requires an RGB value."); }
+            long? width = null;
+            if (style.Width is { } sourceWidth)
+            {
+                if (!OdfDrawingLength.TryReadValue(sourceWidth, context, out var length, "The chart stroke width"))
+                { xml.Unsupported("The chart stroke width requires an absolute length. A hairline is used."); }
+                else
+                {
+                    if (length < 0) { context.Invalid("A chart stroke width must be nonnegative."); }
+                    if (length > 20116800)
+                    { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The chart stroke exceeds the native width bound."); }
+                    width = OdfDrawingLength.Round(length, false, context);
+                }
+            }
+            var opacity = style.Opacity is { } sourceOpacity ? ReadStrokeOpacity(sourceOpacity) : (int?)null;
+            if (visible == false && (color is not null || opacity.HasValue))
+            { xml.Unsupported("A chart stroke with no fill cannot retain its color or opacity."); }
+            return new(color, width, opacity, visible);
+        }
+
+        int ReadStrokeOpacity(string value)
+        {
+            var text = value.AsSpan().Trim(" \t\r\n");
+            if (text.EndsWith("%")) { return OdfOpacity.Read(value, context); }
+            if (!OdfLexical.TryDouble(text, out var fraction) || !double.IsFinite(fraction) || fraction < 0 || fraction > 1)
+            { context.Invalid("A chart stroke opacity requires a number from zero to one or a percentage."); }
+            var alpha = (int)Math.Round(fraction * 100000, MidpointRounding.AwayFromZero);
+            if (alpha / 100000.0 != fraction)
+            { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "Opacity precision exceeds the native one-thousandth of a percent."); }
+            return alpha;
+        }
+
         ChartLabelPosition AxisLabels(ChartStyle? style)
         {
             var position = style?.LabelPosition ?? ChartLabelPosition.NearAxis;
@@ -693,6 +759,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Chart label rotation and stacking are supported on Cartesian axes only."); }
                 if (style.Ticks != default && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported("Chart tick marks and intervals require a Cartesian axis style."); }
+                if (style.Stroke != default && (use & ~StyleUse.Grid) != 0)
+                { context.Unsupported("Chart stroke formatting is supported on gridlines only."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
@@ -820,10 +888,14 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     }
                     else if (!circular && xml.Is(Chart, "grid") && reader.GetAttribute("class", Chart) is null or "major" or "minor")
                     {
-                        var flag = reader.GetAttribute("class", Chart) == "minor" ? ChartGridlines.Minor : ChartGridlines.Major;
-                        if (((isX ? xGrid : yGrid) & flag) != 0) { context.Invalid("A chart grid is duplicated on one axis."); }
-                        if (isX) { xGrid |= flag; } else { yGrid |= flag; }
-                        xml.CheckAttributes((Chart, "class"));
+                        var minor = reader.GetAttribute("class", Chart) == "minor";
+                        var grids = isX ? xGrid : yGrid;
+                        if ((minor ? grids.Minor : grids.Major).HasValue) { context.Invalid("A chart grid is duplicated on one axis."); }
+                        var style = BindStyle(StyleUse.Grid, "chart gridline");
+                        var stroke = style is null ? default : style.GridStroke ??= ReadGridStroke(style.Stroke);
+                        grids = minor ? grids with { Minor = stroke } : grids with { Major = stroke };
+                        if (isX) { xGrid = grids; } else { yGrid = grids; }
+                        xml.CheckAttributes((Chart, "class"), (Chart, "style-name"));
                         await ChildrenAsync(xml, () => OmitAsync(xml, "Chart grid child content is unsupported.")).ConfigureAwait(false);
                     }
                     else { await OmitAsync(xml, "This chart axis setting is omitted.").ConfigureAwait(false); }

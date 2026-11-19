@@ -233,11 +233,7 @@ internal static class XlsxChartWriter
             // Preserve the unstyled ODF paint without a workbook theme.
             await Start("spPr").ConfigureAwait(false);
             if (!bars) { await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false); }
-            await writer.WriteStartElementAsync("a", "solidFill", A).ConfigureAwait(false);
-            await writer.WriteStartElementAsync("a", "srgbClr", A).ConfigureAwait(false);
-            await writer.WriteAttributeStringAsync(null, "val", null, "99CCFF").ConfigureAwait(false);
-            await End().ConfigureAwait(false);
-            await End().ConfigureAwait(false);
+            await DrawingShapeWriter.WriteSolidAsync(writer, "99CCFF", 100000).ConfigureAwait(false);
             if (!bars) { await End().ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
@@ -253,8 +249,8 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
-            if (axis.Gridlines.HasFlag(ChartGridlines.Major)) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
-            if (axis.Gridlines.HasFlag(ChartGridlines.Minor)) { await Start("minorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
+            if (axis.Gridlines.Major is { } majorGrid) { await GridlineAsync("majorGridlines", majorGrid).ConfigureAwait(false); }
+            if (axis.Gridlines.Minor is { } minorGrid) { await GridlineAsync("minorGridlines", minorGrid).ConfigureAwait(false); }
             if (axis.Title is { } title) { await TitleAsync(title).ConfigureAwait(false); }
             if (axis.NumberFormat is { } numberFormat)
             {
@@ -302,6 +298,32 @@ internal static class XlsxChartWriter
             if (!scatter && kind == "valAx") { await Value("crossBetween", line ? "midCat" : "between").ConfigureAwait(false); }
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+        }
+
+        async Task GridlineAsync(string name, ChartGridStroke stroke)
+        {
+            await Start(name).ConfigureAwait(false);
+            if (stroke != default)
+            {
+                await Start("spPr").ConfigureAwait(false);
+                await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "w", null, Number(stroke.Width ?? 0)).ConfigureAwait(false);
+                if (stroke.Visible == false)
+                {
+                    await writer.WriteStartElementAsync("a", "noFill", A).ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                else
+                {
+                    await DrawingShapeWriter.WriteSolidAsync(writer, stroke.Color ?? "000000", stroke.Opacity ?? 100000).ConfigureAwait(false);
+                    await writer.WriteStartElementAsync("a", "prstDash", A).ConfigureAwait(false);
+                    await writer.WriteAttributeStringAsync(null, "val", null, "solid").ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+                await End().ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
             await End().ConfigureAwait(false);
         }
 

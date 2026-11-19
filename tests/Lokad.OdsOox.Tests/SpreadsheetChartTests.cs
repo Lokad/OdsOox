@@ -234,6 +234,9 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
     private static readonly XNamespace Text = "urn:oasis:names:tc:opendocument:xmlns:text:1.0";
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+    private static readonly XNamespace Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
 
     [Theory]
     [InlineData("bindings")]
@@ -276,27 +279,102 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     [InlineData("formula", "Y")]
     [InlineData("cache", "Y")]
     [InlineData("literal", "X")]
-    public Task ChangingTitleFailsOnlyChartLayout(string change, string axis) => fixture.WithCopyAsync((path, expected) =>
+    public Task ChangingTitleFailsOnlyChartLayout(string change, string axis) => Chart1MutationFailsOnlyLayout(chart =>
+    {
+        var category = chart.Descendants(C + "catAx").Single().Element(C + "title")!;
+        var value = chart.Descendants(C + "valAx").Single().Element(C + "title")!;
+        switch (change)
+        {
+            case "formula": value.Descendants(C + "f").Single().Value = "'Trend data'!$C$1"; break;
+            case "cache": value.Descendants(C + "v").Single().Value = "Wrong saved title"; break;
+            case "literal": category.Descendants(A + "t").Single().Value = "Wrong quarter label"; break;
+        }
+    }, $"The chart {axis} axis title differs.");
+
+    [Theory]
+    [InlineData("ln", "w", "36000")]
+    [InlineData("srgbClr", "val", "2266AB")]
+    [InlineData("alpha", "val", "45000")]
+    public Task ChangingGridStrokeFailsOnlyChartLayout(string element, string attribute, string value) => Chart1MutationFailsOnlyLayout(chart =>
+    {
+        var grid = chart.Descendants(C + "catAx").Single().Element(C + "majorGridlines")!;
+        grid.Descendants(A + element).Single().SetAttributeValue(attribute, value);
+    }, "The chart gridlines differ.");
+
+    private Task Chart1MutationFailsOnlyLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
             var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-            var category = chart.Descendants(C + "catAx").Single().Element(C + "title")!;
-            var value = chart.Descendants(C + "valAx").Single().Element(C + "title")!;
-            switch (change)
-            {
-                case "formula": value.Descendants(C + "f").Single().Value = "'Trend data'!$C$1"; break;
-                case "cache": value.Descendants(C + "v").Single().Value = "Wrong saved title"; break;
-                case "literal": category.Descendants(A + "t").Single().Value = "Wrong quarter label"; break;
-            }
+            change(chart);
             NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", chart);
         }
         Assert.Empty(TargetValidation.Validate(path));
         Assert.Empty(ContentExpectations.Check(path, expected, "content"));
         Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-        Assert.Equal($"The chart {axis} axis title differs.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+        Assert.Equal(difference, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
     });
+
+    [Theory]
+    [InlineData("dash", ConversionFailure.UnsupportedContent, "Dashed chart strokes")]
+    [InlineData("dormant color", ConversionFailure.UnsupportedContent, "cannot retain its color or opacity")]
+    [InlineData("axis stroke", ConversionFailure.UnsupportedContent, "supported on gridlines only")]
+    [InlineData("opacity precision", ConversionFailure.UnsupportedInput, "Opacity precision exceeds")]
+    public async Task GridStrokeFallbackFollowsLossPolicy(string change, ConversionFailure failure, string message)
+    {
+        const string part = "LabeledLine/content.xml";
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            XElement FindStyle(string name) => chart.Descendants(Style + "style").Single(style => (string?)style.Attribute(Style + "name") == name);
+            var wide = FindStyle("WideGrid").Element(Style + "graphic-properties")!;
+            switch (change)
+            {
+                case "dash": wide.SetAttributeValue(Draw + "stroke", "dash"); break;
+                case "dormant color":
+                    FindStyle("HiddenGrid").Element(Style + "graphic-properties")!.SetAttributeValue(Svg + "stroke-color", "#313131");
+                    break;
+                case "axis stroke":
+                    var axisStroke = new XElement(wide);
+                    axisStroke.SetAttributeValue(Svg + "stroke-opacity", ".123456");
+                    FindStyle("CategoryLabels").Add(axisStroke);
+                    break;
+                case "opacity precision": wide.SetAttributeValue(Svg + "stroke-opacity", ".123456"); break;
+            }
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, "live-line-charts.ods.xml");
+
+        foreach (var handling in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            input.Position = 0;
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(32 * 1024 * 1024);
+            var sink = new SpreadsheetConversionTests.DiagnosticSink();
+            Task Convert() => SpreadsheetConverter.ConvertAsync(input, output, new(handling), budget, sink, CancellationToken.None);
+            if (handling == UnsupportedContentHandling.Strict || failure != ConversionFailure.UnsupportedContent)
+            {
+                var error = await Assert.ThrowsAsync<ConversionException>(Convert);
+                Assert.Equal(failure, error.Failure);
+                Assert.Contains(message, error.Diagnostic.Message, StringComparison.Ordinal);
+            }
+            else
+            {
+                await Convert();
+                Assert.Contains(message, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+                using var target = new ZipArchive(output, ZipArchiveMode.Read);
+                var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
+                var x = chart.Descendants(C + "catAx").Single();
+                Assert.Null(x.Element(C + "spPr"));
+                var grid = x.Element(C + "majorGridlines")!;
+                Assert.Equal("C82F19", (string?)grid.Descendants(A + "srgbClr").Single().Attribute("val"));
+                Assert.Equal("solid", (string?)grid.Descendants(A + "prstDash").Single().Attribute("val"));
+                var hidden = chart.Descendants(C + "valAx").Single().Element(C + "majorGridlines")!;
+                Assert.NotNull(hidden.Descendants(A + "noFill").SingleOrDefault());
+            }
+            Assert.Equal(0, budget.Current);
+        }
+    }
 
     [Theory]
     [InlineData("range", ConversionFailure.UnsupportedContent, "single worksheet cell")]

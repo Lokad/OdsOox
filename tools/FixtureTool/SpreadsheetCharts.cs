@@ -189,7 +189,21 @@ internal static class SpreadsheetCharts
                         && (string?)body.Attribute("vert") == (orientation.TryGetProperty("vertical", out var vertical) ? vertical.GetString() : null);
                 }
                 bool GridMatches(XElement? axis, string element, string key)
-                    => (axis?.Element(c + element) is not null) == (spec.TryGetProperty(key, out var value) && value.GetBoolean());
+                {
+                    var grid = axis?.Element(c + element);
+                    if (!spec.TryGetProperty(key, out var expected) || expected.ValueKind == JsonValueKind.False) { return grid is null; }
+                    var properties = grid?.Element(c + "spPr");
+                    if (expected.ValueKind == JsonValueKind.True) { return grid is not null && properties is null; }
+                    if (properties?.Element(a + "ln") is not { } stroke || (int?)stroke.Attribute("w") != expected.GetProperty("width").GetInt32())
+                    { return false; }
+                    if (!expected.TryGetProperty("color", out var rgb)) { return stroke.Element(a + "noFill") is not null; }
+                    var color = stroke.Element(a + "solidFill")?.Element(a + "srgbClr");
+                    return (string?)color?.Attribute("val") == rgb.GetString()
+                        && ((int?)color?.Element(a + "alpha")?.Attribute("val") ?? 100000)
+                            == (expected.TryGetProperty("opacity", out var alpha) ? alpha.GetInt32() : 100000)
+                        && stroke.Element(a + "custDash") is null
+                        && ((string?)stroke.Element(a + "prstDash")?.Attribute("val") is null or "solid");
+                }
                 bool TicksMatch(XElement? axis, string key)
                 {
                     var hasTicks = spec.TryGetProperty(key, out var ticks);

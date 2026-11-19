@@ -578,8 +578,10 @@ default with loss permission. Stacked text keeps its direction and requires loss
 a simultaneous nonzero rotation.
 
 Cartesian axes preserve major and minor grid visibility and inward, outward, crossing or absent
-tick marks. Marks at detached labels require loss permission and move to the axis line. Linear
-numeric axes preserve fixed major intervals and derive minor spacing from the major interval and
+tick marks. Local gridline styles preserve solid RGB strokes, absolute widths, opacity and no
+stroke. Dash patterns require loss permission and use solid strokes. Marks at detached labels
+require loss permission and move to the axis line. Linear numeric axes preserve fixed major
+intervals and derive minor spacing from the major interval and
 minor divisor. A minor divisor with automatic major spacing and fixed intervals on category or
 logarithmic axes require loss permission and use automatic spacing.
 
