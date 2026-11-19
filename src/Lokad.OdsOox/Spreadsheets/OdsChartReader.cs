@@ -13,7 +13,9 @@ internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRa
 {
     public ChartStroke Stroke { get; init; }
     public ChartFill Fill { get; init; }
+    public IReadOnlyList<ChartPointRun>? PointPaint { get; init; }
 }
+internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fill, ChartStroke Stroke);
 internal sealed record ChartTitle(string? Text, ChartRange? Source);
 internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
@@ -57,7 +59,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
     [Flags]
-    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis, Grid = 8, Series = 16 }
+    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis, Grid = 8, Series = 16, Point = 32 }
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
     private readonly record struct TickStyle(ChartTickMark? Major, ChartTickMark? Minor, bool? MarksAtLabels,
@@ -670,17 +672,17 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 case "none": visible = false; break;
                 case "solid": visible = true; break;
                 case "gradient" or "hatch" or "bitmap":
-                    xml.Unsupported("Non-solid chart series fills use a solid fallback.");
+                    xml.Unsupported("Non-solid chart fills use a solid fallback.");
                     visible = true;
                     break;
-                default: context.Invalid("A chart series fill has an invalid kind."); break;
+                default: context.Invalid("A chart fill has an invalid kind."); break;
             }
             string? color = null;
             if (style.Color is { } sourceColor && !OdfLexical.TryRgbColor(sourceColor, out color))
             { context.Invalid("A chart fill color requires an RGB value."); }
             var opacity = style.Opacity is { } sourceOpacity ? OdfOpacity.Read(sourceOpacity, context) : (int?)null;
             if (visible == false && (color is not null || opacity.HasValue))
-            { xml.Unsupported("A chart series with no fill cannot retain its fill color or opacity."); }
+            { xml.Unsupported("A chart shape with no fill cannot retain its fill color or opacity."); }
             return new(color, opacity, visible);
         }
 
@@ -794,10 +796,13 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Chart label rotation and stacking are supported on Cartesian axes only."); }
                 if (style.Ticks != default && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported("Chart tick marks and intervals require a Cartesian axis style."); }
-                if (style.Graphic.Stroke != default && (use & ~(StyleUse.Grid | StyleUse.Series)) != 0)
-                { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series."); }
-                if (style.Graphic.Fill != default && (!bars || (use & ~StyleUse.Series) != 0))
-                { context.Unsupported("Chart fill formatting requires a bar or column series."); }
+                if (style.Graphic.Stroke != default && (use & ~(StyleUse.Grid | StyleUse.Series | StyleUse.Point)) != 0)
+                { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular data points."); }
+                var filledShapes = bars ? StyleUse.Series : circular ? StyleUse.Point : StyleUse.None;
+                if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
+                { context.Unsupported("Chart fill formatting requires a bar or column series or a circular data point."); }
+                if (circular && use.HasFlag(StyleUse.Series) && style.Graphic.Stroke != default)
+                { context.Unsupported("Circular chart series strokes are omitted."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
@@ -947,16 +952,16 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             var compatibleSeries = seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
             if (!compatibleSeries || reader.GetAttribute("attached-axis", Chart) is not null)
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
-            var seriesStyle = circular ? null : BindStyle(StyleUse.Series, "chart series");
-            if (circular && reader.GetAttribute("style-name", Chart) is not null)
-            { xml.Unsupported("Circular chart series styles are omitted."); }
-            var stroke = seriesStyle is null ? default : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke);
+            var seriesStyle = BindStyle(StyleUse.Series, "chart series");
+            var stroke = circular || seriesStyle is null ? default : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke);
             var fill = !bars || seriesStyle is null ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
             var domainSeen = false;
             ChartRange? domain = null;
+            List<ChartPointRun>? pointPaint = null;
+            var pointIndex = 0;
             xml.CheckAttributes((Chart, "class"), (Chart, "values-cell-range-address"), (Chart, "label-cell-address"), (Chart, "style-name"));
             await ChildrenAsync(xml, async () =>
             {
@@ -973,7 +978,15 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 }
                 else if (xml.Is(Chart, "data-point"))
                 {
-                    xml.CheckAttributes((Chart, "repeated"));
+                    if (circular)
+                    {
+                        var count = OdsTextTokens.Repetitions(reader.GetAttribute("repeated", Chart), int.MaxValue, context);
+                        var withinRange = Math.Min(count, (values?.Count ?? 0) - pointIndex);
+                        AddPointPaint(count, withinRange);
+                        pointIndex += withinRange;
+                        xml.CheckAttributes((Chart, "repeated"), (Chart, "style-name"));
+                    }
+                    else { xml.CheckAttributes((Chart, "repeated")); }
                     await ChildrenAsync(xml, () => OmitAsync(xml, "Chart data-point properties are omitted.")).ConfigureAwait(false);
                 }
                 else
@@ -990,7 +1003,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
             Admit(512);
-            series.Add(new(range, label, xCoordinates) { Stroke = stroke, Fill = fill });
+            series.Add(new(range, label, xCoordinates) { Stroke = stroke, Fill = fill, PointPaint = pointPaint });
+
+            void AddPointPaint(int count, int withinRange)
+            {
+                if (BindStyle(StyleUse.Point, "chart data point") is not { } style) { return; }
+                var area = style.NativeFill ??= ReadFill(style.Graphic.Fill);
+                var outline = style.NativeStroke ??= ReadStroke(style.Graphic.Stroke);
+                if (area == default && outline == default) { return; }
+                if (withinRange < count) { xml.Unsupported("Chart point paint outside the worksheet value range is omitted."); }
+                if (withinRange == 0) { return; }
+                Admit(320);
+                (pointPaint ??= []).Add(new(pointIndex, withinRange, area, outline));
+            }
         }
     }
 

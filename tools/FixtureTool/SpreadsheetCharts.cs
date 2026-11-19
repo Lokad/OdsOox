@@ -116,6 +116,7 @@ internal static class SpreadsheetCharts
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
+                Require(PointPaintMatches(), "The chart point paint differs.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
@@ -167,15 +168,33 @@ internal static class SpreadsheetCharts
                     if (!spec.TryGetProperty("seriesPaint", out var paint)) { return true; }
                     var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "spPr")).ToArray();
                     var expected = paint.EnumerateArray().ToArray();
-                    return actual.Length == expected.Length && actual.Zip(expected).All(pair => SeriesMatches(pair.First, pair.Second));
+                    return actual.Length == expected.Length && actual.Zip(expected).All(pair => ShapePaintMatches(pair.First, pair.Second));
+                }
 
-                    bool SeriesMatches(XElement? item, JsonElement expected)
+                bool PointPaintMatches()
+                {
+                    if (!spec.TryGetProperty("pointPaint", out var paint)) { return true; }
+                    var actual = nativePlot.Elements(c + "ser").ToArray();
+                    var expected = paint.EnumerateArray().ToArray();
+                    return actual.Length == expected.Length && actual.Zip(expected).All(pair => PointsMatch(pair.First, pair.Second));
+
+                    bool PointsMatch(XElement series, JsonElement points)
                     {
-                        var stroke = item?.Element(a + "ln");
-                        return (expected.TryGetProperty("stroke", out var line) ? LinePaintMatches(stroke, line) : stroke is null)
-                            && (expected.TryGetProperty("fill", out var area) ? FillPaintMatches(item, area)
-                                : item?.Element(a + "solidFill") is null && item?.Element(a + "noFill") is null);
+                        var native = series.Elements(c + "dPt").ToArray();
+                        var definitions = points.EnumerateArray().ToArray();
+                        return native.Length == definitions.Length && native.Zip(definitions).All(pair =>
+                            (int?)pair.First.Element(c + "idx")?.Attribute("val") == pair.Second.GetProperty("index").GetInt32()
+                            && ShapePaintMatches(pair.First.Element(c + "spPr"), pair.Second));
                     }
+                }
+
+                bool ShapePaintMatches(XElement? item, JsonElement expected)
+                {
+                    var stroke = item?.Element(a + "ln");
+                    return (expected.TryGetProperty("stroke", out var line) ? LinePaintMatches(stroke, line) : stroke is null)
+                        && (expected.TryGetProperty("fill", out var area) ? FillPaintMatches(item, area)
+                            : item?.Elements().Any(child => child.Name.Namespace == a
+                                && child.Name.LocalName is "solidFill" or "noFill" or "gradFill" or "pattFill" or "blipFill" or "grpFill") != true);
                 }
                 bool LabelVisibilityMatches(XElement? axis, string key)
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
@@ -216,11 +235,25 @@ internal static class SpreadsheetCharts
                         && FillPaintMatches(line, expected);
                 bool FillPaintMatches(XElement? container, JsonElement expected)
                 {
-                    if (!expected.TryGetProperty("color", out var rgb)) { return container?.Element(a + "noFill") is not null; }
-                    var color = container?.Element(a + "solidFill")?.Element(a + "srgbClr");
-                    return (string?)color?.Attribute("val") == rgb.GetString()
-                        && ((int?)color?.Element(a + "alpha")?.Attribute("val") ?? 100000)
-                            == (expected.TryGetProperty("opacity", out var alpha) ? alpha.GetInt32() : 100000);
+                    var solid = container?.Element(a + "solidFill");
+                    XElement? color;
+                    if (expected.TryGetProperty("color", out var rgb))
+                    {
+                        color = solid?.Element(a + "srgbClr");
+                        if ((string?)color?.Attribute("val") != rgb.GetString()) { return false; }
+                    }
+                    else if (expected.TryGetProperty("scheme", out var scheme))
+                    {
+                        color = solid?.Element(a + "schemeClr");
+                        if ((string?)color?.Attribute("val") != scheme.GetString()
+                            || (int?)color?.Element(a + "shade")?.Attribute("val") != Transform("shade")
+                            || (int?)color?.Element(a + "tint")?.Attribute("val") != Transform("tint")) { return false; }
+                    }
+                    else { return container?.Element(a + "noFill") is not null; }
+                    return ((int?)color?.Element(a + "alpha")?.Attribute("val") ?? 100000)
+                        == (expected.TryGetProperty("opacity", out var alpha) ? alpha.GetInt32() : 100000);
+
+                    int? Transform(string name) => expected.TryGetProperty(name, out var value) ? value.GetInt32() : null;
                 }
                 bool TicksMatch(XElement? axis, string key)
                 {

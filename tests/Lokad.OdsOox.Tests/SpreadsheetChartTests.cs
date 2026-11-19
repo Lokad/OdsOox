@@ -884,7 +884,7 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
             const string name = "TestDirection";
             axis.SetAttributeValue(OdfChart + "style-name", direction is null ? null : name);
             if (direction is null) { return; }
-            var styles = doc.Descendants(Style + "style").Single().Parent ?? throw new InvalidDataException();
+            var styles = doc.Descendants(Style + "chart-properties").Single().Parent?.Parent ?? throw new InvalidDataException();
             styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", name), new XAttribute(Style + "family", "chart"),
                 new XElement(Style + "chart-properties", new XAttribute(OdfChart + "reverse-direction", direction))));
         });
@@ -1068,14 +1068,19 @@ public sealed class SpreadsheetPieChartFixture() : SemanticFeatureFixture("live-
 public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture) : IClassFixture<SpreadsheetPieChartFixture>
 {
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace OdfMeta = "urn:oasis:names:tc:opendocument:xmlns:meta:1.0";
+    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private const string Regional = "RegionalPie/content.xml";
     private const string PieMetadata = "RegionalPie/meta.xml";
 
     [Theory]
     [InlineData("categories", "bindings")]
     [InlineData("angle", "layout")]
     [InlineData("color", "layout")]
+    [InlineData("point-index", "layout")]
+    [InlineData("point-opacity", "layout")]
     public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -1086,10 +1091,16 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             {
                 document.Descendants(C + "cat").Single().Descendants(C + "f").Single().Value = "'Pie data'!$A$2:$A$4";
             }
-            else
+            else if (mutation is "angle" or "color")
             {
                 var property = mutation == "angle" ? "firstSliceAng" : "varyColors";
                 document.Descendants(C + property).Single().SetAttributeValue("val", mutation == "angle" ? "45" : "0");
+            }
+            else
+            {
+                var point = document.Descendants(C + "dPt").First();
+                if (mutation == "point-index") { point.Element(C + "idx")?.SetAttributeValue("val", "0"); }
+                else { point.Descendants(A + "alpha").First().SetAttributeValue("val", "54000"); }
             }
             NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
         }
@@ -1101,6 +1112,79 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             else { Assert.Empty(differences); }
         }
     });
+
+    [Fact]
+    public async Task ZeroPointRepetitionIsInvalid()
+    {
+        using var source = await WithRegionalPieAsync(chart => chart.Descendants(OdfChart + "data-point").First()
+            .SetAttributeValue(OdfChart + "repeated", "0"));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task PaintBeyondTheValueRangeRequiresLossPermission()
+    {
+        using var source = await WithRegionalPieAsync(chart =>
+        {
+            var dataPoints = chart.Descendants(OdfChart + "data-point").ToArray();
+            dataPoints[1].SetAttributeValue(OdfChart + "repeated", int.MaxValue);
+            dataPoints[2].Remove();
+            chart.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Clear").Remove();
+        });
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        var warning = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Regional, warning.Part);
+        Assert.Contains("outside the worksheet value range", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var series = Assert.Single(target.Descendants(C + "ser"));
+        Assert.Equal("'Pie data'!$B$2:$B$5", series.Element(C + "val")?.Element(C + "numRef")?.Element(C + "f")?.Value);
+        var points = series.Elements(C + "dPt").ToArray();
+        Assert.Equal(["1", "2", "3"], points.Select(point => (string?)point.Element(C + "idx")?.Attribute("val")));
+        var shape = Assert.IsType<XElement>(points[0].Element(C + "spPr"));
+        Assert.Equal("26485F", (string?)shape.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        Assert.Equal("BA256E", (string?)shape.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task OpacityWithoutRgbUsesEachPointsThemeColor(bool secondCycle)
+    {
+        using var source = await WithRegionalPieAsync(chart =>
+        {
+            XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+            chart.Descendants().Attributes(draw + "fill-color").Single().Remove();
+            if (!secondCycle) { return; }
+            chart.Descendants(OdfChart + "series").Single().SetAttributeValue(OdfChart + "values-cell-range-address", "'Pie data'.B2:B9");
+            XNamespace table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
+            chart.Descendants(OdfChart + "categories").Single().SetAttributeValue(table + "cell-range-address", "'Pie data'.A2:A9");
+            chart.Descendants(OdfChart + "data-point").ElementAt(1).SetAttributeValue(OdfChart + "repeated", 6);
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var colors = target.Descendants(C + "dPt").Elements(C + "spPr").Elements(A + "solidFill").Elements(A + "schemeClr").ToArray();
+        Assert.All(colors, color => Assert.Equal("45000", (string?)color.Element(A + "alpha")?.Attribute("val")));
+        Assert.Equal(secondCycle ? ["accent2", "accent3", "accent4", "accent5", "accent6", "accent1"] : new[] { "accent2", "accent3" },
+            colors.Select(color => (string?)color.Attribute("val")));
+        Assert.Equal(secondCycle ? "76667" : null, (string?)colors[0].Element(A + "shade")?.Attribute("val"));
+        Assert.Equal(secondCycle ? "76667" : null, (string?)colors[^1].Element(A + "tint")?.Attribute("val"));
+    }
+
+    private static Task<MemoryStream> WithRegionalPieAsync(Action<XDocument> change) => SpreadsheetChartTests.AlterAsync(zip =>
+    {
+        var chart = SpreadsheetConversionTests.ReadXml(zip, Regional);
+        change(chart);
+        SpreadsheetChartTests.Write(zip, Regional, chart);
+    }, "live-pie-charts.ods.xml");
 
     [Fact]
     public Task ApplicationMetadataIsIndependentOfTheLiveChart() => fixture.WithCopyAsync((path, expected) =>

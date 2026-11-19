@@ -629,7 +629,11 @@ value range per ring, including Calc's `chart:circle` series inside `chart:ring`
 An automatic plot style can set a whole-percentage hole from 10% through 90%. Without a size,
 the hole uses one band's width, rounded to a whole percentage.
 Defaults below 10% require loss permission. Both plots accept optional category labels and use
-workbook theme colors. An authored clockwise direction uses native slice order. An explicit
+workbook theme colors. Local point styles preserve solid RGB fills and outlines, their opacity,
+absolute outline width, and explicit no fill or outline. Repeated points keep their worksheet
+indices within each series. A styled point without an explicit fill color uses its category's
+workbook theme color and keeps any authored opacity. Styled points outside the value range
+require loss permission. An authored clockwise direction uses native slice order. An explicit
 counterclockwise direction requires loss permission and uses clockwise slices. With no direction
 axis, slices use the native default. Doughnut ring direction preserves which series sits outside
 while keeping the worksheet references live. Circular plot offsets accept degrees, gradians or

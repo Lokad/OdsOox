@@ -48,7 +48,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         });
 
     [Theory]
-    [InlineData("gradient", "Non-solid chart series fills")]
+    [InlineData("gradient", "Non-solid chart fills")]
     [InlineData("none", "cannot retain its fill color or opacity")]
     public async Task FillFallbackKeepsTheSeriesOutlineAndValues(string fill, string message)
     {

@@ -1,7 +1,20 @@
 <?xml version="1.0" encoding="UTF-8"?>
-<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
   <office:automatic-styles>
     <style:style style:name="RingLayout" style:family="chart"><style:chart-properties chart:reverse-direction="true" chart:angle-offset="45"/></style:style>
+    <style:style style:name="SeriesDefaults" style:family="chart"/>
+    <style:style style:name="Highlighted" style:family="chart">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#346390" svg:stroke-color="#735B2A" svg:stroke-width="0.5mm"/>
+    </style:style>
+    <style:style style:name="Clear" style:family="chart">
+      <style:graphic-properties draw:fill="none" draw:stroke="none"/>
+    </style:style>
+    <style:style style:name="Outline" style:family="chart">
+      <style:graphic-properties draw:stroke="solid" svg:stroke-color="#77284B" svg:stroke-width="1mm"/>
+    </style:style>
+    <style:style style:name="Tint" style:family="chart">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#CA83AB" draw:opacity="50%"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:ring" svg:width="12cm" svg:height="8cm" xlink:href=".." xlink:type="simple">
@@ -11,8 +24,15 @@
         <chart:coordinate-region svg:x="2cm" svg:y="15mm" svg:width="4cm" svg:height="3cm"/>
         <chart:axis chart:dimension="x" chart:style-name="RingLayout"><chart:categories table:cell-range-address="'Ring data'.A2:A5"/></chart:axis>
         <chart:axis chart:dimension="y" chart:style-name="RingLayout"/>
-        <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.B2:B5" chart:label-cell-address="'Ring data'.B1"/>
-        <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.C2:C5" chart:label-cell-address="'Ring data'.C1"/>
+        <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.B2:B5" chart:label-cell-address="'Ring data'.B1" chart:style-name="SeriesDefaults">
+          <chart:data-point chart:repeated="2"/>
+          <chart:data-point chart:style-name="Highlighted"/>
+        </chart:series>
+        <chart:series chart:class="chart:circle" chart:values-cell-range-address="'Ring data'.C2:C5" chart:label-cell-address="'Ring data'.C1" chart:style-name="SeriesDefaults">
+          <chart:data-point chart:style-name="Clear"/>
+          <chart:data-point chart:style-name="Outline"/>
+          <chart:data-point chart:style-name="Tint"/>
+        </chart:series>
       </chart:plot-area>
     </chart:chart>
   </office:chart></office:body>

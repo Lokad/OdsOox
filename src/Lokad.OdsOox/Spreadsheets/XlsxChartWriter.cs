@@ -110,8 +110,8 @@ internal static class XlsxChartWriter
             await Value("idx", index).ConfigureAwait(false);
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            if (!circular)
-            { await SeriesPaintAsync(series).ConfigureAwait(false); }
+            if (circular) { await PointPaintAsync(series).ConfigureAwait(false); }
+            else { await SeriesPaintAsync(series).ConfigureAwait(false); }
             if (line || scatter)
             {
                 await Start("marker").ConfigureAwait(false);
@@ -234,13 +234,20 @@ internal static class XlsxChartWriter
             await Start("spPr").ConfigureAwait(false);
             if (bars)
             {
-                if (series.Fill.Visible == false) { await NoFillAsync().ConfigureAwait(false); }
-                else { await DrawingShapeWriter.WriteSolidAsync(writer, series.Fill.Color ?? DefaultSeriesColor, series.Fill.Opacity ?? 100000).ConfigureAwait(false); }
+                await FillAsync(series.Fill, DefaultSeriesColor).ConfigureAwait(false);
                 await StrokeAsync(series.Stroke, "000000").ConfigureAwait(false);
             }
             else { await StrokeAsync(series.Stroke, DefaultSeriesColor).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
+
+        async Task FillAsync(ChartFill fill, string? defaultColor)
+        {
+            if (fill.Visible == false) { await NoFillAsync().ConfigureAwait(false); }
+            else if ((fill.Color ?? defaultColor) is { } color)
+            { await DrawingShapeWriter.WriteSolidAsync(writer, color, fill.Opacity ?? 100000).ConfigureAwait(false); }
+        }
+
         async Task AxisAsync(string kind, string id, string cross, string position, ChartAxis axis)
         {
             await Start(kind).ConfigureAwait(false);
@@ -303,6 +310,54 @@ internal static class XlsxChartWriter
             if (axis.Ticks.MajorUnit is { } major) { await Value("majorUnit", XmlConvert.ToString(major)).ConfigureAwait(false); }
             if (axis.Ticks.MinorUnit is { } minor) { await Value("minorUnit", XmlConvert.ToString(minor)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
+        }
+
+        async Task PointPaintAsync(ChartSeries series)
+        {
+            if (series.PointPaint is not { } points) { return; }
+            foreach (var run in points)
+            {
+                for (var index = run.Start; index < run.Start + run.Count; index++)
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await Start("dPt").ConfigureAwait(false);
+                    await Value("idx", Number(index)).ConfigureAwait(false);
+                    await Start("spPr").ConfigureAwait(false);
+                    await PointFillAsync(run.Fill, index, series.Values.Count).ConfigureAwait(false);
+                    await StrokeAsync(run.Stroke, "000000").ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                    await End().ConfigureAwait(false);
+                }
+            }
+        }
+
+        async Task PointFillAsync(ChartFill fill, int index, int count)
+        {
+            if (fill.Visible == false || fill.Color is not null)
+            {
+                await FillAsync(fill, null).ConfigureAwait(false);
+                return;
+            }
+            // A point shape uses the series fill unless its category's theme color is explicit.
+            // Repeated accent cycles use the lightness variation of the default chart style.
+            const int accents = 6;
+            var cycles = (count - 1) / accents + 1;
+            var cycle = index / accents;
+            var adjustment = (int)Math.Round(70000.0 * (2 * cycle + 1 - cycles) / (cycles + 1));
+            await writer.WriteStartElementAsync("a", "solidFill", A).ConfigureAwait(false);
+            await writer.WriteStartElementAsync("a", "schemeClr", A).ConfigureAwait(false);
+            await writer.WriteAttributeStringAsync(null, "val", null, "accent" + Number(index % accents + 1)).ConfigureAwait(false);
+            if (adjustment != 0) { await Transform(adjustment < 0 ? "shade" : "tint", 100000 - Math.Abs(adjustment)).ConfigureAwait(false); }
+            if (fill.Opacity is { } opacity && opacity != 100000) { await Transform("alpha", opacity).ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+
+            async Task Transform(string name, int value)
+            {
+                await writer.WriteStartElementAsync("a", name, A).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "val", null, Number(value)).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
         }
 
         async Task GridlineAsync(string name, ChartStroke stroke)
