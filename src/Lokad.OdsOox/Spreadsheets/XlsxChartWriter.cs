@@ -69,13 +69,23 @@ internal static class XlsxChartWriter
         var horizontal = chart.Bar.Horizontal;
         var categories = chart.Categories is { } range ? Formula(range) : null;
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
-        await WritePlotAsync(chart.Kind, 0, chart.LineSeriesStart ?? chart.Series.Count).ConfigureAwait(false);
-        if (chart.LineSeriesStart is { } lineStart)
-        { await WritePlotAsync(SpreadsheetChartKind.Line, lineStart, chart.Series.Count).ConfigureAwait(false); }
+        await WritePlotAsync(chart.Kind, 0, chart.LineSeriesStart ?? chart.Series.Count, false).ConfigureAwait(false);
+        var primaryLineEnd = chart.SecondaryAxis?.FirstLineSeries ?? chart.Series.Count;
+        if (chart.LineSeriesStart is { } lineStart && lineStart < primaryLineEnd)
+        { await WritePlotAsync(SpreadsheetChartKind.Line, lineStart, primaryLineEnd, false).ConfigureAwait(false); }
+        if (chart.SecondaryAxis is { } secondary)
+        { await WritePlotAsync(SpreadsheetChartKind.Line, secondary.FirstLineSeries, chart.Series.Count, true).ConfigureAwait(false); }
         if (!circular)
         {
             await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", chart.XAxis).ConfigureAwait(false);
             await AxisAsync("valAx", "2", "1", horizontal ? "b" : "l", chart.YAxis).ConfigureAwait(false);
+        }
+        if (chart.SecondaryAxis is { } alternate)
+        {
+            var categoryMirror = new ChartAxis(default, chart.XAxis.Reversed, ChartLabelPosition.Hidden, default, default)
+            { Hidden = true };
+            await AxisAsync("catAx", "3", "4", "t", categoryMirror).ConfigureAwait(false);
+            await AxisAsync("valAx", "4", "3", "r", alternate.Axis).ConfigureAwait(false);
         }
         await End().ConfigureAwait(false);
         if (chart.LegendPosition is { } legend)
@@ -95,7 +105,7 @@ internal static class XlsxChartWriter
         await End().ConfigureAwait(false);
         await End().ConfigureAwait(false);
 
-        async Task WritePlotAsync(SpreadsheetChartKind kind, int first, int end)
+        async Task WritePlotAsync(SpreadsheetChartKind kind, int first, int end, bool secondary)
         {
             var line = kind == SpreadsheetChartKind.Line;
             var bars = kind == SpreadsheetChartKind.Bar;
@@ -200,8 +210,8 @@ internal static class XlsxChartWriter
                     var overlap = chart.Bar.Overlap ?? (grouping == ChartGrouping.Standard ? (int?)null : 100);
                     if (overlap.HasValue) { await Value("overlap", Number(overlap.Value)).ConfigureAwait(false); }
                 }
-                await Value("axId", "1").ConfigureAwait(false);
-                await Value("axId", "2").ConfigureAwait(false);
+                await Value("axId", secondary ? "3" : "1").ConfigureAwait(false);
+                await Value("axId", secondary ? "4" : "2").ConfigureAwait(false);
             }
             await End().ConfigureAwait(false);
         }
@@ -381,7 +391,7 @@ internal static class XlsxChartWriter
             if (axis.Scale.Maximum is { } maximum) { await Value("max", XmlConvert.ToString(maximum)).ConfigureAwait(false); }
             if (axis.Scale.Minimum is { } minimum) { await Value("min", XmlConvert.ToString(minimum)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
-            await Value("delete", "0").ConfigureAwait(false);
+            await Value("delete", axis.Hidden ? "1" : "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
             if (axis.Gridlines.Major is { } majorGrid) { await GridlineAsync("majorGridlines", majorGrid).ConfigureAwait(false); }
             if (axis.Gridlines.Minor is { } minorGrid) { await GridlineAsync("minorGridlines", minorGrid).ConfigureAwait(false); }

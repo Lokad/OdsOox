@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:chart="urn:oasis:names:tc:opendocument:xmlns:chart:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Plot" style:family="chart"><style:chart-properties chart:treat-empty-cells="leave-gap"/></style:style>
+    <style:style style:name="Axis" style:family="chart"><style:chart-properties chart:display-label="true"/></style:style>
+    <style:style style:name="First" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="#99CCFF" draw:stroke="solid" svg:stroke-color="#243546" svg:stroke-width="0.4mm"/></style:style>
+    <style:style style:name="Second" style:family="chart"><style:chart-properties chart:symbol-type="named-symbol" chart:symbol-name="circle" chart:symbol-width="5pt" chart:symbol-height="5pt"/><style:graphic-properties draw:stroke="solid" svg:stroke-color="#6BA33C" svg:stroke-width="0.3mm"/></style:style>
+    <style:style style:name="Quantity" style:family="chart"><style:chart-properties chart:display-label="true" chart:minimum="0" chart:maximum="20" chart:interval-major="5"/></style:style>
+    <style:style style:name="Index" style:family="chart"><style:chart-properties chart:display-label="true" chart:minimum="500" chart:maximum="1500" chart:interval-major="250" chart:axis-position="end"/></style:style>
+    <style:style style:name="Third" style:family="chart"><style:graphic-properties draw:stroke="solid" svg:stroke-color="#334455" svg:stroke-width="0.3mm"/></style:style>
+  </office:automatic-styles>
+  <office:body><office:chart><chart:chart chart:class="chart:bar" xlink:href=".." xlink:type="simple" svg:width="12cm" svg:height="6cm">
+    <chart:legend chart:legend-position="end"/>
+    <chart:plot-area chart:style-name="Plot">
+      <chart:axis chart:dimension="x" chart:style-name="Axis"><chart:categories table:cell-range-address="'Chart data'.A2:A4"/></chart:axis>
+      <chart:axis chart:dimension="y" chart:name="quantity" chart:style-name="Quantity"><chart:title><text:p>Quantity</text:p></chart:title><chart:grid chart:class="major"/></chart:axis>
+      <chart:axis chart:dimension="y" chart:name="index" chart:style-name="Index"><chart:title><text:p>Index</text:p></chart:title></chart:axis>
+      <chart:series chart:attached-axis="quantity" chart:style-name="First" chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
+      <chart:series chart:class="chart:line" chart:style-name="Third" chart:values-cell-range-address="'Chart data'.D2:D4" chart:label-cell-address="'Chart data'.D1"/>
+      <chart:series chart:attached-axis="index" chart:class="chart:line" chart:style-name="Second" chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
+    </chart:plot-area>
+  </chart:chart></office:chart></office:body>
+</office:document-content>

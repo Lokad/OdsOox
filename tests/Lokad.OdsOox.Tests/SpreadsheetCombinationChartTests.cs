@@ -81,7 +81,7 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
     private Task ChangeLiveChart(Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
         => ChangeLiveChart(fixture, change, damagedIntent, survivingIntent, message);
 
-    private static Task ChangeLiveChart(SemanticFeatureFixture fixture, Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
+    internal static Task ChangeLiveChart(SemanticFeatureFixture fixture, Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))

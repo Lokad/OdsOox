@@ -1561,6 +1561,13 @@
     "intents": ["content", "bindings", "layout"]
   },
   {
+    "name": "secondary-column-line-chart",
+    "family": "ods",
+    "source": "tests/fixtures/features/secondary-column-line-chart.ods.xml",
+    "expectations": "tests/fixtures/features/secondary-column-line-chart-expectations.json",
+    "intents": ["content", "bindings", "layout"]
+  },
+  {
     "name": "stacked-column-line-chart",
     "family": "ods",
     "source": "tests/fixtures/features/stacked-column-line-chart.ods.xml",

@@ -1,0 +1,108 @@
+{
+  "license": "MIT. Authored chart with independently scaled live secondary line series.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Chart data",
+      "sheetCount": 2,
+      "cells": {
+        "A1": {"type": "string", "value": "Quarter"},
+        "B1": {"type": "string", "value": "Planned"},
+        "C1": {"type": "string", "value": "Actual"},
+        "A2": {"type": "string", "value": "Q1"},
+        "B2": {"type": "number", "value": "10"},
+        "C2": {"type": "number", "value": "800"},
+        "A3": {"type": "string", "value": "Q2"},
+        "B3": {"type": "number", "value": "12"},
+        "C3": {"type": "number", "value": "1300"},
+        "A4": {"type": "string", "value": "Q3"},
+        "B4": {"type": "number", "value": "15"},
+        "C4": {"type": "number", "value": "1400"},
+        "D1": {"type": "string", "value": "Forecast"},
+        "D2": {"type": "number", "value": "11"},
+        "D3": {"type": "number", "value": "9"},
+        "D4": {"type": "number", "value": "6"}
+      }
+    },
+    "bindings": {
+      "sheet": "Dashboard",
+      "chartBindings": [
+        {
+          "series": [
+            {"label": "'Chart data'!$B$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$B$2:$B$4"},
+            {"label": "'Chart data'!$D$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$D$2:$D$4"},
+            {"label": "'Chart data'!$C$1", "categories": "'Chart data'!$A$2:$A$4", "values": "'Chart data'!$C$2:$C$4"}
+          ]
+        }
+      ]
+    },
+    "layout": {
+      "sheet": "Dashboard",
+      "chartLayout": [
+        {
+          "name": "Columns and lines on two scales",
+          "kind": "column-line",
+          "legend": "r",
+          "grid": true,
+          "xLabels": true,
+          "yLabels": true,
+          "blankCells": "gap",
+          "seriesPaint": [
+            {
+              "stroke": {
+                "width": 14400,
+                "color": "243546"
+              },
+              "fill": {
+                "color": "99CCFF"
+              }
+            },
+            {
+              "stroke": {
+                "width": 10800,
+                "color": "334455"
+              }
+            },
+            {
+              "stroke": {
+                "width": 10800,
+                "color": "6BA33C"
+              }
+            }
+          ],
+          "title": null,
+          "altTitle": null,
+          "description": null,
+          "anchor": "absoluteAnchor",
+          "position": [360000, 360000],
+          "size": [4320000, 2160000],
+          "lineSeriesCount": 1,
+          "seriesMarkers": [
+            {
+              "symbol": "none"
+            },
+            {
+              "symbol": "circle",
+              "size": 5,
+              "fill": {
+                "color": "6BA33C"
+              }
+            }
+          ],
+          "secondaryLineSeriesCount": 1,
+          "yTitle": "Quantity",
+          "yBounds": [0, 20],
+          "yTicks": {
+            "majorUnit": 5
+          },
+          "secondaryTitle": "Index",
+          "secondaryBounds": [500, 1500],
+          "secondaryTicks": {
+            "majorUnit": 250
+          },
+          "secondaryCrossing": "end",
+          "secondaryLabels": true
+        }
+      ]
+    }
+  }
+}
