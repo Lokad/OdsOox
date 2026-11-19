@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:table table:name="Decisions">
+        <table:table-column/>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.IFS(['Inputs O''Brien'.A1]&gt;=8;&quot;high&quot;;['Inputs O''Brien'.A1]&gt;=3;&quot;medium&quot;;TRUE();&quot;low&quot;)" office:value-type="string" office:string-value="previous score"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.SWITCH(['Inputs O''Brien'.B1];&quot;blue&quot;;2;&quot;BLUE&quot;;9;&quot;red&quot;;4;7)" office:value-type="float" office:value="92"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.IFS(['Inputs O''Brien'.B1]=&quot;skip&quot;;3;['Inputs O''Brien'.A1]&lt;0;5)" office:value-type="float" office:value="93"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.SWITCH(['Inputs O''Brien'.A1];4;&quot;four&quot;;8;&quot;eight&quot;)" office:value-type="string" office:string-value="previous number"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.IFS(['Inputs O''Brien'.A1]&gt;0;1/0;TRUE();['Inputs O''Brien'.C1])"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.SWITCH(['Inputs O''Brien'.A1];8;TRUE();FALSE())" office:value-type="boolean" office:boolean-value="false"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.IFS(SUM(['Inputs O''Brien'.A1:.A2])&gt;14;&quot;sum&quot;;TRUE();COM.MICROSOFT.SWITCH(['Inputs O''Brien'.B1];&quot;blue&quot;;&quot;blue answer&quot;;&quot;absent&quot;))" office:value-type="string" office:string-value=""/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=COM.MICROSOFT.SWITCH(['Inputs O''Brien'.A1];8;NA();0)" office:value-type="float" office:value="98"/>
+        </table:table-row>
+      </table:table>
+      <table:table table:name="Inputs O'Brien">
+        <table:table-column table:number-columns-repeated="3"/>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="8"/>
+          <table:table-cell office:value-type="string" office:string-value="BLUE"/>
+          <table:table-cell office:value-type="float" office:value="3"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="2"/>
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

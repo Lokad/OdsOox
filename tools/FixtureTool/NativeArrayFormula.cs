@@ -602,6 +602,29 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var selected = Evaluate(call.Arguments[flag == 0 ? 2 : 1], row, column);
                 return selected.Blank ? FormulaScalar.Numeric(0) : selected;
             }
+            if (call.Name == "_XLFN.IFS" && call.Arguments.Length is >= 2 and <= 254 && call.Arguments.Length % 2 == 0)
+            {
+                for (var index = 0; index < call.Arguments.Length; index += 2)
+                {
+                    var condition = Evaluate(call.Arguments[index], row, column);
+                    if (condition.Error is not null) { return condition; }
+                    if (!Number(condition, out var flag)) { return FormulaScalar.Failure("#VALUE!"); }
+                    if (flag != 0) { return Evaluate(call.Arguments[index + 1], row, column); }
+                }
+                return FormulaScalar.Failure("#N/A");
+            }
+            if (call.Name == "_XLFN.SWITCH" && call.Arguments.Length is >= 3 and <= 254)
+            {
+                var key = Evaluate(call.Arguments[0], row, column);
+                if (key.Error is not null) { return key; }
+                for (var index = 1; index + 1 < call.Arguments.Length; index += 2)
+                {
+                    var candidate = Evaluate(call.Arguments[index], row, column);
+                    if (candidate.Error is not null) { throw new FormatException("An error-valued SWITCH candidate is outside the fixture profile."); }
+                    if (Compare(key, candidate) == 0) { return Evaluate(call.Arguments[index + 1], row, column); }
+                }
+                return call.Arguments.Length % 2 == 0 ? Evaluate(call.Arguments[^1], row, column) : FormulaScalar.Failure("#N/A");
+            }
             if (call.Name is "IFERROR" or "_XLFN.IFNA" && call.Arguments.Length == 2)
             {
                 var result = Evaluate(call.Arguments[0], row, column);

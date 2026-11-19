@@ -27,6 +27,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=NoW()+today()", "NOW()+TODAY()")]
     [InlineData("of:=iFnA([.A1];\"missing\")", "_xlfn.IFNA(A1,\"missing\")")]
     [InlineData("""of:=uNiCoDe(("🧮tail"))+UNICODE([.B2])""", """_xlfn.UNICODE("🧮tail")+_xlfn.UNICODE(B2)""")]
+    [InlineData("""of:=com.microsoft.ifs(SUM([.A2:.A5])>1;"first";TRUE();"otherwise")""", """_xlfn.IFS(SUM(A2:A5)>1,"first",TRUE(),"otherwise")""")]
+    [InlineData("""of:=COM.MICROSOFT.SWITCH(COM.MICROSOFT.TEXTJOIN("";TRUE();[.A2:.A5]);"yes";1;0)""", """_xlfn.SWITCH(_xlfn.TEXTJOIN("",TRUE(),A2:A5),"yes",1,0)""")]
+    [InlineData("of:=COM.MICROSOFT.IFS(;1;TRUE();2)", "_xlfn.IFS(0=1,1,TRUE(),2)")]
     [InlineData("of:=com.microsoft.textjoin([.A5:.B5];[.D1];[.A1:.B3];\" tail\")", "_xlfn.TEXTJOIN(A5:B5,D1,A1:B3,\" tail\")")]
     [InlineData("of:=IFERROR([#REF!];#N/A)", "IFERROR(#REF!,#N/A)")]
     [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
@@ -35,6 +38,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM([$First.$A$1:$Last.$B$2])", "SUM('First:Last'!$A$1:$B$2)")]
     [InlineData("of:=Tax_Rate+$$Tax_Rate+'Other'.$$'Tax_Rate'", "Tax_Rate+Tax_Rate+'Other'!Tax_Rate")]
     [MemberData(nameof(TextJoinAtNativeArity))]
+    [MemberData(nameof(BranchesAtNativeArity))]
     public async Task TokensPreserveOperatorsReferencesStringsAndArgumentBoundaries(string source, string expected)
     {
         using var input = Input(Cell(source, "float", "5"), "");
@@ -125,6 +129,9 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=IFNA(NA();1;2)")]
     [InlineData("of:=UNICODE()")]
     [InlineData("""of:=UNICODE("a";"b")""")]
+    [InlineData("of:=COM.MICROSOFT.IFS()")]
+    [InlineData("of:=COM.MICROSOFT.IFS(TRUE();1;FALSE())")]
+    [InlineData("of:=COM.MICROSOFT.SWITCH(1;1)")]
     [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE())""")]
     [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";;"item")""")]
     [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE();)""")]
@@ -155,6 +162,11 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=IFNA([.A1:.A2];1)", "IFNA arguments require scalar values")]
     [InlineData("of:=UNICODE([.A1:.A2])", "UNICODE arguments require scalar values")]
     [InlineData("of:=UNICODE([.A1]~[.B1])", "Explicit reference operators")]
+    [InlineData("of:=COM.MICROSOFT.IFS([.A1:.A2]>0;1)", "Explicit areas")]
+    [InlineData("of:=COM.MICROSOFT.SWITCH([.A1]~[.B1];1;3)", "Explicit reference operators")]
+    [InlineData("of:=SUMPRODUCT(COM.MICROSOFT.SWITCH([.A2:.A3];1;3))", "Explicit areas")]
+    [InlineData("of:=COM.MICROSOFT.IFS(TRUE();;FALSE();2)", "omitted argument")]
+    [InlineData("of:=COM.MICROSOFT.SWITCH(1;1;;2)", "omitted argument")]
     [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";[.C1:.C2];[.A1:.B3])""", "arguments require scalar values")]
     [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE();[.A1]~[.B1])""", "Explicit reference operators")]
     [InlineData("""of:=COM.MICROSOFT.TEXTJOIN("-";TRUE();[$First.$A$1:$Last.$B$2])""", "area spanning multiple worksheets")]
@@ -164,6 +176,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:={1;2|3;4}", "array or label")]
     [InlineData("of:='Label'", "Quoted labels")]
     [MemberData(nameof(TextJoinBeyondNativeArity))]
+    [MemberData(nameof(SwitchBeyondNativeArity))]
     public async Task UnsupportedFormulaKeepsItsCacheOnlyWithAnExplicitLossWarning(string formula, string message)
     {
         using var input = Input(Cell(formula, "float", "5"), "");
@@ -191,6 +204,17 @@ public sealed class SpreadsheetFormulaTests
 
     private static string TextJoinWithArguments(int count) =>
         "of:=COM.MICROSOFT.TEXTJOIN(\"\";TRUE();" + string.Join(';', Enumerable.Repeat("\"x\"", count)) + ")";
+
+    public static IEnumerable<object[]> BranchesAtNativeArity() =>
+    [
+        ["of:=COM.MICROSOFT.IFS(" + string.Join(';', Enumerable.Repeat("FALSE();0", 126)) + ";TRUE();9)",
+            "_xlfn.IFS(" + string.Join(',', Enumerable.Repeat("FALSE(),0", 126)) + ",TRUE(),9)"],
+        ["of:=COM.MICROSOFT.SWITCH(1;" + string.Join(';', Enumerable.Repeat("0;9", 126)) + ";7)",
+            "_xlfn.SWITCH(1," + string.Join(',', Enumerable.Repeat("0,9", 126)) + ",7)"]
+    ];
+
+    public static IEnumerable<object[]> SwitchBeyondNativeArity() =>
+        [["of:=COM.MICROSOFT.SWITCH(1;" + string.Join(';', Enumerable.Repeat("0;9", 127)) + ")", "126 value/result pairs"]];
 
     [Fact]
     public async Task RepeatedFormulaContentEqualsExplicitlyExpandedCellsWithoutDroppingCaches()

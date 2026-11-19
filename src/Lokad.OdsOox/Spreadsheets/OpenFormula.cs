@@ -13,6 +13,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private const int MaxFormulaLength = 8192;
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
+    private const string Ifs = "COM.MICROSOFT.IFS";
+    private const string Switch = "COM.MICROSOFT.SWITCH";
     private readonly List<Token> tokens = [];
     private readonly List<Frame> frames = [];
     private int characters;
@@ -82,6 +84,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" => CompileCalendarIf(call),
                         "IFNA" => CompileNativeScalar(call, 2),
                         "UNICODE" => CompileNativeScalar(call, 1),
+                        Ifs or Switch => CompileBranches(call),
                         TextJoin => CompileTextJoin(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
@@ -129,6 +132,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" })
                 { return Unsupported("UNICODE requires a scalar argument. Explicit reference operators have no qualified mapping."); }
+                if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
+                { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c == '~')
                 {
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
@@ -260,7 +265,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedNative = function is "IFNA" or "UNICODE" or TextJoin;
+                var mappedNative = function is "IFNA" or "UNICODE" or TextJoin or Ifs or Switch;
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";
@@ -324,10 +329,15 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
             && consumer is not null && IsPairedStatistic(consumer.Name))
         { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
-        if (InScalarStatisticArgument() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
+        if ((first.Value.Shape != 0 || inheritedEnd.Shape != 0
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
-        { return UnsupportedReference("Scalar statistic arguments have no qualified mapping for explicit areas."); }
+        {
+            if (InScalarBranchArgument() && !ReducesArea())
+            { return UnsupportedReference("IFS and SWITCH require scalar arguments. Explicit areas have no qualified mapping."); }
+            if (InScalarStatisticArgument() && !ReducesArea())
+            { return UnsupportedReference("Scalar statistic arguments have no qualified mapping for explicit areas."); }
+        }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
         { return UnsupportedReference("Lookup result indexes require a scalar value; explicit areas are omitted."); }
@@ -430,7 +440,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     {
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS" or "AVERAGEIFS" or TextJoin)
+            if (!IsSequenceAggregate(call.Name) && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "COUNTIFS" or "SUMIFS"
+                or "AVERAGEIFS" or TextJoin or Ifs or Switch)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
@@ -480,6 +491,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
     private static bool IsStatisticDataArgument(MappedCall call)
         => IsRank(call.Name) ? call.Arguments.Count == 1 : (IsOrderStatistic(call.Name) || IsPercentRank(call.Name)) && call.Arguments.Count == 0;
+    private bool InScalarBranchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name is Ifs or Switch);
     private bool InScalarStatisticArgument() => frames.Any(static frame => frame.Mapped is { } call
         && (IsRank(call.Name) && call.Arguments.Count is 0 or 2
             || IsPercentRank(call.Name) && call.Arguments.Count is 1 or 2

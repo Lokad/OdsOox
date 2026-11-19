@@ -47,6 +47,7 @@ Names below use the suffix `.ods.xml`.
 | error-fallback | Live IFNA selection, other errors, blank versus empty text, and saved caches |
 | text-join | Live rectangular TEXTJOIN inputs, cycling delimiters, empty handling, errors and saved text |
 | unicode | First code points of live scalar text, normalization-sensitive input and saved caches |
+| conditional-branches | Live IFS and SWITCH selection, defaults, error results and cross-sheet edits |
 | rolling-date-validation | Native date rules with live clock bounds and fixed day offsets |
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |
 | calendar-parts | Gregorian YEAR/MONTH/DAY, negative and fractional serials, ISO dates/date-times, typed operands/errors and separate stale caches/live edits in `calendar-parts-expectations.json` |

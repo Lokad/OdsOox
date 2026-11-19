@@ -1,0 +1,49 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Decisions",
+      "sheetCount": 2,
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": { "type": "string", "value": "previous score" },
+        "A2": { "type": "number", "value": "92" },
+        "A3": { "type": "number", "value": "93" },
+        "A4": { "type": "string", "value": "previous number" },
+        "A5": { "type": "missing-cache", "value": "" },
+        "A6": { "type": "boolean", "value": "0" },
+        "A7": { "type": "string", "value": "" },
+        "A8": { "type": "number", "value": "98" }
+      }
+    },
+    "calculations": {
+      "sheet": "Decisions",
+      "calculations": {
+        "data": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 2, 3] }],
+        "cases": [
+          { "cell": "A1", "type": "string", "value": "high", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 1, 1] }],
+            "probes": [
+              { "type": "string", "value": "medium", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A1", "type": "number", "value": "4" }] },
+              { "type": "string", "value": "low", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A1", "type": "number", "value": "-1" }] }
+            ] },
+          { "cell": "A2", "type": "number", "value": "2", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 2, 1, 2] }],
+            "probes": [
+              { "type": "number", "value": "4", "changes": [{ "sheet": "Inputs O'Brien", "cell": "B1", "type": "string", "value": "red" }] },
+              { "type": "number", "value": "7", "changes": [{ "sheet": "Inputs O'Brien", "cell": "B1", "type": "string", "value": "b*" }] }
+            ] },
+          { "cell": "A3", "type": "error", "value": "#N/A", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 1, 1] }, { "sheet": "Inputs O'Brien", "bounds": [1, 2, 1, 2] }],
+            "probes": [{ "type": "number", "value": "3", "changes": [{ "sheet": "Inputs O'Brien", "cell": "B1", "type": "string", "value": "skip" }] }] },
+          { "cell": "A4", "type": "string", "value": "eight", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 1, 1] }],
+            "probes": [{ "type": "error", "value": "#N/A", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A1", "type": "number", "value": "0" }] }] },
+          { "cell": "A5", "type": "error", "value": "#DIV/0!", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 1, 1] }, { "sheet": "Inputs O'Brien", "bounds": [1, 3, 1, 3] }],
+            "probes": [{ "type": "number", "value": "3", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A1", "type": "number", "value": "-1" }] }] },
+          { "cell": "A6", "type": "boolean", "value": "true", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 1, 1] }],
+            "probes": [{ "type": "boolean", "value": "false", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A1", "type": "number", "value": "6" }] }] },
+          { "cell": "A7", "type": "string", "value": "blue answer", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 2, 1] }, { "sheet": "Inputs O'Brien", "bounds": [1, 2, 1, 2] }],
+            "probes": [{ "type": "string", "value": "sum", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A2", "type": "number", "value": "10" }] }] },
+          { "cell": "A8", "type": "error", "value": "#N/A", "ranges": [{ "sheet": "Inputs O'Brien", "bounds": [1, 1, 1, 1] }],
+            "probes": [{ "type": "number", "value": "0", "changes": [{ "sheet": "Inputs O'Brien", "cell": "A1", "type": "number", "value": "6" }] }] }
+        ]
+      }
+    }
+  }
+}

@@ -1633,5 +1633,12 @@
     "source": "tests/fixtures/features/unicode.ods.xml",
     "expectations": "tests/fixtures/features/unicode-expectations.json",
     "intents": ["content", "calculations"]
+  },
+  {
+    "name": "conditional-branches",
+    "family": "ods",
+    "source": "tests/fixtures/features/conditional-branches.ods.xml",
+    "expectations": "tests/fixtures/features/conditional-branches-expectations.json",
+    "intents": ["content", "calculations"]
   }
 ]

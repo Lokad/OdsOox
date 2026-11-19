@@ -301,7 +301,24 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, arity);
         if (!ScalarArguments(call)) { return null; }
-        return "_xlfn." + call.Name + "(" + string.Join(',', call.Arguments.Select(Argument)) + ")";
+        return FutureCall(call.Name, call.Arguments.Select(Argument));
+    }
+
+    private string? CompileBranches(MappedCall call)
+    {
+        var ifs = call.Name == Ifs;
+        var count = call.Arguments.Count;
+        if (ifs ? count < 2 || count % 2 != 0 : count < 3) { Invalid(); }
+        if (count > 254) { return UnsupportedReference("SWITCH exceeds the XLSX limit of 126 value/result pairs."); }
+        var name = ifs ? "IFS" : "SWITCH";
+        for (var index = 0; index < count; index++)
+        {
+            var argument = call.Arguments[index];
+            if (argument.Start == argument.End && !(ifs && index % 2 == 0))
+            { return UnsupportedReference(name + " with an omitted argument has no qualified mapping."); }
+        }
+        // Calc treats an omitted IFS condition as false.
+        return FutureCall(name, call.Arguments.Select(argument => argument.Start == argument.End ? "0=1" : Argument(argument)));
     }
 
     private string? CompileTextJoin(MappedCall call)
@@ -317,8 +334,10 @@ internal sealed partial class OpenFormula
             if (end == start + 1 && tokens[start].Area is { } area && !SameWorksheet(area))
             { return UnsupportedReference("TEXTJOIN has no qualified mapping for an area spanning multiple worksheets."); }
         }
-        return "_xlfn.TEXTJOIN(" + string.Join(',', call.Arguments.Select(Argument)) + ")";
+        return FutureCall("TEXTJOIN", call.Arguments.Select(Argument));
     }
+
+    private static string FutureCall(string name, IEnumerable<string> arguments) => "_xlfn." + name + "(" + string.Join(',', arguments) + ")";
 
     private bool ScalarArguments(MappedCall call)
     {
