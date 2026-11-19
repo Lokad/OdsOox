@@ -93,6 +93,20 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
+            if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
+            {
+                return Shape(call.Arguments[0]) is { } size ? (checked(size.Rows * size.Columns), 1) : null;
+            }
+            if (call.Name == "_XLFN.VSTACK")
+            {
+                var rows = 0;
+                foreach (var item in call.Arguments)
+                {
+                    if (Shape(item) is not { Columns: 1 } extent) { return null; }
+                    rows = checked(rows + extent.Rows);
+                }
+                return (rows, 1);
+            }
             return Merge(call.Arguments.Select(Shape));
 
             static (int Rows, int Columns)? Extent(Area area) => (area.Bottom - area.Top + 1, area.Right - area.Left + 1);
@@ -284,6 +298,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
             { return FormulaScalar.Boolean(IsReference(call.Arguments[0])); }
+            if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)
+            { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
+            if (call.Name == "_XLFN.VSTACK")
+            {
+                foreach (var item in call.Arguments)
+                {
+                    if (Shape(item) is not { Columns: 1 } extent) { return FormulaScalar.Failure("#VALUE!"); }
+                    if (row < extent.Rows) { return Evaluate(item, row, 0); }
+                    row -= extent.Rows;
+                }
+                return FormulaScalar.Failure("#REF!");
+            }
             if (call.Name == "SUMPRODUCT" || call.Name == "AVERAGE" && call.Arguments.Length == 1)
             { return AggregateArray(call.Arguments, call.Name == "AVERAGE"); }
             if (call.Name == "SUM")

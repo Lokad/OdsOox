@@ -52,7 +52,9 @@
         "C21": {"type":"number","value":"987.125"},
         "C22": {"type":"number","value":"987.125"},
         "C23": {"type":"number","value":"987.125"},
-        "C24": {"type":"number","value":"987.125"}
+        "C24": {"type":"number","value":"987.125"},
+        "C25": {"type":"number","value":"987.125"},
+        "C26": {"type":"number","value":"987.125"}
       }
     },
     "calculations": {
@@ -129,7 +131,18 @@
             ]
           },
           {"cell":"C23","type":"number","value":"11","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,5,1]},{"sheet":"Trimmed mean","bounds":[6,2,6,2]}]},
-          {"cell":"C24","type":"error","value":"#N/A","ranges":[]}
+          {"cell":"C24","type":"error","value":"#N/A","ranges":[]},
+          {"cell":"C25","type":"error","value":"#NUM!","ranges":[{"sheet":"Trimmed mean","bounds":[9,1,10,1]},{"sheet":"Aux Data","bounds":[2,2,3,2]},{"sheet":"Trimmed mean","bounds":[7,2,7,2]}],
+            "probes": [
+              {"type":"error","value":"#N/A","changes":[{"sheet":"Trimmed mean","cell":"B7","type":"number","value":"0.5"}]},
+              {"type":"number","value":"51.5","changes":[{"sheet":"Trimmed mean","cell":"B7","type":"number","value":"0.5"},{"sheet":"Trimmed mean","cell":"A9","type":"blank","value":""}]}
+            ]
+          },
+          {"cell":"C26","type":"number","value":"2","ranges":[{"sheet":"Trimmed mean","bounds":[1,1,1,2]},{"sheet":"Aux Data","bounds":[2,2,3,2]}],
+            "probes": [
+              {"type":"number","value":"11","changes":[{"sheet":"Trimmed mean","cell":"B1","type":"number","value":"19"}]}
+            ]
+          }
         ]
       }
     }

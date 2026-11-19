@@ -100,6 +100,14 @@
         <table:table-cell/><table:table-cell/>
         <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=TRIMMEAN({1;#N/A;8;40};0.5)"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=TRIMMEAN(([.A9:.A10]~[$'Aux Data'.B2:.B3]);[.B7])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=TRIMMEAN(([.A1:.B1]~[$'Aux Data'.B2:.B3]);0.5)"/>
+      </table:table-row>
     </table:table>
     <table:table table:name="Aux Data"><table:table-column table:number-columns-repeated="2"/>
       <table:table-row><table:table-cell table:number-columns-repeated="2"/></table:table-row>

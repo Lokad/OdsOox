@@ -312,13 +312,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             ? last.Value with { Sheet = first.Value.Sheet, FixedSheet = first.Value.FixedSheet } : last.Value;
         var consumer = InnermostMappedCall();
         if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
-            && consumer is not null)
-        {
-            if (IsPairedStatistic(consumer.Name))
-            { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
-            if (consumer is { Name: "TRIMMEAN", Arguments.Count: 0 })
-            { return UnsupportedReference("TRIMMEAN does not have a mapping for a sample spanning multiple worksheets."); }
-        }
+            && consumer is not null && IsPairedStatistic(consumer.Name))
+        { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
         if (InScalarStatisticArgument() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))

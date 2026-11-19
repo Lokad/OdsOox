@@ -17,6 +17,7 @@ public sealed class SpreadsheetOrderStatisticTests
     [InlineData("TRIMMEAN(([.B1:.C1]~[.E1:.F1]);0.5)", "TRIMMEAN((B1:C1,E1:F1),0.5)")]
     [InlineData("TRIMMEAN([.B1:.F1]![.C1:.E1];0.5)", "TRIMMEAN(B1:F1 C1:E1,0.5)")]
     [InlineData("TRIMMEAN({1;2|3;4};0.5)", "TRIMMEAN({1,2;3,4},0.5)")]
+    [InlineData("TRIMMEAN([$First.$A$1:$Last.$A$5];0.5)", "TRIMMEAN('First:Last'!$A$1:$A$5,0.5)")]
     public async Task ArgumentsRetainGroupingAndScalarReductions(string source, string expected)
     {
         using var input = Source(source);
@@ -75,9 +76,9 @@ public sealed class SpreadsheetOrderStatisticTests
     }
 
     [Fact]
-    public async Task TrimmedMeanRequiresLossPermissionForThreeDimensionalSamples()
+    public async Task TrimmedMeanDiagnosesStacksBeyondTheNativeRowLimit()
     {
-        using var input = Source("TRIMMEAN([$First.A1:$Last.A5];0.5)");
+        using var input = Source("TRIMMEAN(([.$A:.$A]~[$Last.A1]);0.5)");
         await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
     }
 

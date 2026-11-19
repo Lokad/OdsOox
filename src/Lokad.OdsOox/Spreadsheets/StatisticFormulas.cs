@@ -1,10 +1,14 @@
+using System.Globalization;
 using System.Text;
 
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private readonly record struct StatisticSample(string Expression, bool IsReferenceOrArray);
+    private readonly record struct StatisticSample(string Expression, bool IsReferenceOrArray)
+    {
+        public FormulaArea? Area { get; init; }
+    }
 
     private sealed class StatisticFormula(OpenFormula compiler, MappedCall call)
     {
@@ -80,10 +84,83 @@ internal sealed partial class OpenFormula
                 if (index == argument.End - 1) { token = token with { After = false }; }
                 AppendToken(member, token);
             }
-            var isReferenceOrArray = end == start + 1 && (tokens[start].Area is not null || tokens[start].Text.StartsWith('{'));
-            samples.Add(new(member.ToString(), isReferenceOrArray));
+            var singleArea = end == start + 1 ? tokens[start].Area : null;
+            var isReferenceOrArray = singleArea is not null || end == start + 1 && tokens[start].Text.StartsWith('{');
+            samples.Add(new(member.ToString(), isReferenceOrArray) { Area = singleArea });
         }
         if (samples.Count == 1) { samples[0] = samples[0] with { Expression = StatisticData(argument, coerceText: false) }; }
         return samples;
+    }
+
+    private string? CompileTrimmedMean(MappedCall call, string fraction)
+    {
+        var argument = call.Arguments[0];
+        var data = TokenText(argument);
+        var literal = TryFiniteNumber(Argument(call.Arguments[1]), out var value) && value is >= 0 and < 1;
+        List<StatisticSample>? stack = null;
+        if (HasSampleUnion())
+        {
+            if (StatisticSamples(call.Name, argument) is not { } samples) { return null; }
+            var sheet = samples[0].Area?.First.Sheet ?? context.Sheet;
+            if (samples.Any(sample => sample.Area is not { } area
+                || !string.Equals(area.First.Sheet ?? context.Sheet, sheet, StringComparison.OrdinalIgnoreCase)))
+            { stack = samples; }
+        }
+
+        if (literal && stack is null)
+        {
+            var expression = $"TRIMMEAN({data},{fraction})";
+            CheckNesting(expression, call.Name);
+            return expression;
+        }
+
+        var prefix = "_xlpm.trim" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
+        var formula = new StatisticFormula(this, call);
+        var cutoff = prefix + "p";
+        // The source checks the cutoff before the sample. Excel can return a sample
+        // error first, even when the cutoff is invalid.
+        if (!literal) { formula.Bind(cutoff, $"({fraction})*1"); }
+        if (stack is not null)
+        {
+            long cells = 0;
+            var columns = new List<string>();
+            foreach (var sample in stack)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (sample.Area is { } area)
+                {
+                    var rows = area.First.Row == 0 ? SheetGeometry.MaxRows : Math.Abs(area.Last.Row - area.First.Row) + 1;
+                    var width = area.First.Column == 0 ? SheetGeometry.MaxColumns : Math.Abs(area.Last.Column - area.First.Column) + 1;
+                    cells += (long)rows * width;
+                    if (cells > SheetGeometry.MaxRows)
+                    { return UnsupportedReference("A stacked TRIMMEAN sample exceeds the XLSX array row bound."); }
+                }
+
+                // Pack ranges from separate sheets into one column, preserving
+                // blanks as text and keeping sample errors.
+                var name = prefix + "s" + columns.Count.ToString(CultureInfo.InvariantCulture);
+                formula.Bind(name, sample.Expression);
+                var packed = $"_xlfn.TOCOL(IF(ISBLANK({name}),\"\",{name}))";
+                columns.Add(sample.Area is not null ? packed : $"IF(ISREF({name}),{packed},#VALUE!)");
+            }
+            data = "_xlfn.VSTACK(" + string.Join(',', columns) + ")";
+        }
+        var result = $"TRIMMEAN({data},{(literal ? fraction : cutoff)})";
+        return formula.Finish(literal ? result : $"IF(OR({cutoff}<0,{cutoff}>=1),#NUM!,{result})");
+
+        bool HasSampleUnion()
+        {
+            var (start, end) = Unwrap(argument);
+            var depth = 0;
+            for (var index = start; index < end; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var token = tokens[index];
+                if (token.Text.EndsWith('(')) { depth++; }
+                else if (token.Text == ")") { depth--; }
+                else if (token.UnionOperator && depth == 0) { return true; }
+            }
+            return false;
+        }
     }
 }

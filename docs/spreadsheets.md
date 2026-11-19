@@ -297,10 +297,11 @@ explicit reference unions. Three-dimensional samples and unions embedded in anot
 require diagnosed omission.
 `TRIMMEAN(data;cutoff)` removes an equal number of values from each end of the sample.
 The cutoff is scalar and must be at least zero and below one. Live cutoffs use `LET`
-to check that bound before evaluating the sample. Ranges, rectangular constants and
-reference unions stay live, including unions across sheets. Three-dimensional samples
-and area-valued cutoffs require loss permission. Direct text coercion, referenced logicals
-and empty-sample errors can differ between editors. The saved cache is preserved.
+to check that bound before evaluating the sample. Ranges, rectangular constants,
+reference unions and contiguous sheet spans stay live. Cross-sheet unions use `TOCOL`
+and `VSTACK` to combine their members. Explicit stacks above the native row limit,
+three-dimensional union members and area-valued cutoffs require loss permission. Direct text coercion,
+referenced logicals and empty-sample errors can differ between editors. The saved cache is preserved.
 `STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared
