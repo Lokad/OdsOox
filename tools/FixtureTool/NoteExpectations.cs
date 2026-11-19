@@ -15,13 +15,18 @@ public static class NoteExpectations
         var errors = new List<string>();
         var mainPart = DocumentPackage.RelatedPart(zip, "", "officeDocument", errors, true);
         if (mainPart is null) { return errors; }
+        var main = Read(mainPart);
+        if (!intent.TryGetProperty("notes", out var notes))
+        {
+            CheckNumbering();
+            return errors;
+        }
         var stylePart = DocumentPackage.RelatedPart(zip, mainPart, "styles", errors, true);
-        var settingsPart = DocumentPackage.RelatedPart(zip, mainPart, "settings", errors, true);
-        if (stylePart is null || settingsPart is null) { return errors; }
-        var main = Read(mainPart); var settings = Read(settingsPart); var resolver = new NativeRunProperties(Read(stylePart));
+        if (stylePart is null) { return errors; }
+        var resolver = new NativeRunProperties(Read(stylePart));
         var paragraphs = main.Descendants(w + "p").ToArray();
         var references = main.Descendants().Where(e => e.Name == w + "footnoteReference" || e.Name == w + "endnoteReference").ToArray();
-        var expected = intent.GetProperty("notes").EnumerateArray().ToArray();
+        var expected = notes.EnumerateArray().ToArray();
         Require(references.Length == expected.Length, "Note reference count differs.");
         var parts = new Dictionary<string, (string Path, XDocument Content)>();
         foreach (var kind in new[] { "footnote", "endnote" })
@@ -76,21 +81,7 @@ public static class NoteExpectations
                 if (found.Count == 1) { foreach (var run in found[0]) { RunFormattingExpectations.CheckProperties(run, formatting, resolver, errors); } }
             }
         }
-        foreach (var kind in new[] { "footnote", "endnote" })
-        {
-            if (!intent.TryGetProperty(kind + "Settings", out var config)) { continue; }
-            var properties = settings.Descendants(w + (kind + "Pr")).SingleOrDefault();
-            Require((string?)properties?.Element(w + "numFmt")?.Attribute(w + "val") == config.GetProperty("format").GetString(), "Note numbering format differs.");
-            Require(((int?)properties?.Element(w + "numStart")?.Attribute(w + "val") ?? 1) == config.GetProperty("start").GetInt32(), "Note numbering start differs.");
-            Require(((string?)properties?.Element(w + "numRestart")?.Attribute(w + "val") ?? "continuous") == config.GetProperty("restart").GetString(), "Note numbering restart differs.");
-            foreach (var section in main.Descendants(w + "sectPr"))
-            {
-                var sectionNotes = section.Element(w + (kind + "Pr"));
-                Require((string?)sectionNotes?.Element(w + "numFmt")?.Attribute(w + "val") == config.GetProperty("format").GetString()
-                    && (int?)sectionNotes?.Element(w + "numStart")?.Attribute(w + "val") == config.GetProperty("start").GetInt32()
-                    && (string?)sectionNotes?.Element(w + "numRestart")?.Attribute(w + "val") == config.GetProperty("restart").GetString(), "Section note numbering differs.");
-            }
-        }
+        CheckNumbering();
         foreach (var (kind, part) in parts)
         {
             Require(part.Content.Descendants(w + kind).Where(n => (string?)n.Attribute(w + "type") is null or "normal").All(n => used.Contains((kind, (string?)n.Attribute(w + "id") ?? ""))), "An unreferenced normal note body remains.");
@@ -108,6 +99,31 @@ public static class NoteExpectations
         }
         return errors;
 
+        void CheckNumbering()
+        {
+            XDocument? settings = null;
+            foreach (var kind in new[] { "footnote", "endnote" })
+            {
+                if (!intent.TryGetProperty(kind + "Settings", out var config)) { continue; }
+                if (settings is null)
+                {
+                    var settingsPart = DocumentPackage.RelatedPart(zip, mainPart, "settings", errors, true);
+                    if (settingsPart is null) { return; }
+                    settings = Read(settingsPart);
+                }
+                var properties = settings.Descendants(w + (kind + "Pr")).SingleOrDefault();
+                Require((string?)properties?.Element(w + "numFmt")?.Attribute(w + "val") == config.GetProperty("format").GetString(), "Note numbering format differs.");
+                Require(((int?)properties?.Element(w + "numStart")?.Attribute(w + "val") ?? 1) == config.GetProperty("start").GetInt32(), "Note numbering start differs.");
+                Require(((string?)properties?.Element(w + "numRestart")?.Attribute(w + "val") ?? "continuous") == config.GetProperty("restart").GetString(), "Note numbering restart differs.");
+                foreach (var section in main.Descendants(w + "sectPr"))
+                {
+                    var sectionNotes = section.Element(w + (kind + "Pr"));
+                    Require((string?)sectionNotes?.Element(w + "numFmt")?.Attribute(w + "val") == config.GetProperty("format").GetString()
+                        && (int?)sectionNotes?.Element(w + "numStart")?.Attribute(w + "val") == config.GetProperty("start").GetInt32()
+                        && (string?)sectionNotes?.Element(w + "numRestart")?.Attribute(w + "val") == config.GetProperty("restart").GetString(), "Section note numbering differs.");
+                }
+            }
+        }
         void Require(bool condition, string error) { if (!condition) { errors.Add(error); } }
         XDocument Read(string name)
         { using var stream = (zip.GetEntry(name) ?? throw new InvalidDataException("Missing note package part: " + name)).Open(); return XDocument.Load(stream); }

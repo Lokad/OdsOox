@@ -341,6 +341,13 @@
     "intents": ["body", "chains"]
   },
   {
+    "name": "writer-note-starts",
+    "family": "odt",
+    "source": "tests/fixtures/features/writer-note-starts.odt.xml",
+    "expectations": "tests/fixtures/features/writer-note-starts-expectations.json",
+    "intents": ["notes", "numbering"]
+  },
+  {
     "name": "initial-page-style",
     "family": "odt",
     "source": "tests/fixtures/features/initial-page-style.odt.xml",

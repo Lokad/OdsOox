@@ -1,0 +1,21 @@
+{
+  "license": "MIT; original note content and the Writer offset convention.",
+  "documents": {
+    "notes": {
+      "paragraphs": ["First foot, manual*, end.", "Second foot, end."],
+      "notes": [
+        {"kind": "footnote", "paragraph": 0, "offset": 10, "paragraphs": ["First footnote."]},
+        {"kind": "footnote", "paragraph": 0, "offset": 18, "mark": "*", "paragraphs": ["*Custom note."]},
+        {"kind": "endnote", "paragraph": 0, "offset": 24, "paragraphs": ["First endnote."]},
+        {"kind": "footnote", "paragraph": 1, "offset": 11, "paragraphs": ["Second footnote."]},
+        {"kind": "endnote", "paragraph": 1, "offset": 16, "paragraphs": ["Second endnote."]}
+      ]
+    },
+    "numbering": {
+      "noteNumbering": {
+        "footnoteSettings": {"format": "decimal", "start": 5, "restart": "continuous"},
+        "endnoteSettings": {"format": "decimal", "start": 3, "restart": "continuous"}
+      }
+    }
+  }
+}

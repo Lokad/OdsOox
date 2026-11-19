@@ -8,10 +8,11 @@ internal sealed record DocumentNote(int Id, bool Endnote, XmlSourcePosition Posi
 
 // Retains identities and numbering settings, never complete note bodies. Bodies are
 // replayed from the borrowed package after the main document has been written.
-internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext context) : IDisposable
+internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext context, string? generator) : IDisposable
 {
     private static readonly NoteSettings DefaultFootnote = new("decimal", 1, "continuous", null, null, null);
     private static readonly NoteSettings DefaultEndnote = new("lowerRoman", 1, "continuous", null, null, null);
+    private readonly bool writerOffsets = generator?.StartsWith("LibreOffice/", StringComparison.Ordinal) == true;
     private readonly IMemoryReservation memory = context.Reserve(budget, 0);
     private readonly Dictionary<XmlSourcePosition, List<DocumentNote>> notes = [];
     private readonly Dictionary<string, XmlSourcePosition> identities = new(StringComparer.Ordinal);
@@ -63,10 +64,22 @@ internal sealed class DocumentNotes(IMemoryBudget budget, ConversionContext cont
         var native = format switch { null => endnote ? "lowerRoman" : "decimal", "1" => "decimal", "i" => "lowerRoman", "I" => "upperRoman", "a" => "lowerLetter", "A" => "upperLetter", _ => null };
         if (native is null) { context.Unsupported("This note number format has no mapping; decimal numbering is used."); native = "decimal"; }
         var start = 1;
-        if (r.GetAttribute("start-value", OdfPackage.Text) is { } value && (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out start) || start < 0))
+        var value = r.GetAttribute("start-value", OdfPackage.Text);
+        if (value is not null && (!int.TryParse(value, NumberStyles.Integer, CultureInfo.InvariantCulture, out start) || start < 0))
         { context.Invalid("The note numbering start must be a nonnegative native integer."); }
         var restart = r.GetAttribute("start-numbering-at", OdfPackage.Text);
         if (restart is not (null or "document" or "page" or "chapter")) { context.Invalid("The note numbering restart is invalid."); }
+        // Writer stores a zero-based offset and ignores it for footnotes numbered per page.
+        if (writerOffsets && value is not null)
+        {
+            if (!endnote && restart == "page") { start = 1; }
+            else
+            {
+                if (start == int.MaxValue)
+                { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The Writer note offset exceeds the native numbering start range."); }
+                start++;
+            }
+        }
         if (restart == "chapter" || endnote && restart == "page") { context.Unsupported("This note numbering restart has no qualified mapping; numbering remains continuous."); restart = "document"; }
         var position = r.GetAttribute("footnotes-position", OdfPackage.Text);
         if (position is not (null or "page" or "text" or "section" or "document")) { context.Invalid("The footnote position is invalid."); }

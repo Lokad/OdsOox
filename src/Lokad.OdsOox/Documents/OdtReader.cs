@@ -22,7 +22,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private int sectionDepth;
     private bool stylesDocument;
     private bool formModeDeclared;
-    public DocumentNotes Notes { get; } = new(budget, context);
+    public DocumentNotes Notes { get; } = new(budget, context, properties.Generator);
     public DocumentComments Comments { get; } = new(budget, context);
     public DocumentRevisions Revisions { get; } = new(budget, context);
     public DocumentVariables Variables { get; } = new(links, budget, context);

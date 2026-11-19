@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Next" style:family="paragraph">
+      <style:paragraph-properties fo:break-before="page"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <text:p>First foot<text:note text:note-class="footnote"><text:note-citation>5</text:note-citation><text:note-body><text:p>First footnote.</text:p></text:note-body></text:note>, manual<text:note text:note-class="footnote"><text:note-citation text:label="*">*</text:note-citation><text:note-body><text:p>Custom note.</text:p></text:note-body></text:note>, end<text:note text:note-class="endnote"><text:note-citation>3</text:note-citation><text:note-body><text:p>First endnote.</text:p></text:note-body></text:note>.</text:p>
+    <text:p text:style-name="Next">Second foot<text:note text:note-class="footnote"><text:note-citation>6</text:note-citation><text:note-body><text:p>Second footnote.</text:p></text:note-body></text:note>, end<text:note text:note-class="endnote"><text:note-citation>4</text:note-citation><text:note-body><text:p>Second endnote.</text:p></text:note-body></text:note>.</text:p>
+  </office:text></office:body>
+</office:document-content>

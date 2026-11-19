@@ -96,6 +96,7 @@ public static class ContentExpectations
             Feature("paragraphSpacingPairs", value => ParagraphSpacingPairExpectations.Check(packagePath, value));
             Feature("headerFooterParts", _ => HeaderFooterExpectations.Check(packagePath, intent));
             Feature("notes", _ => NoteExpectations.Check(packagePath, intent));
+            Feature("noteNumbering", value => NoteExpectations.Check(packagePath, value));
             Feature("footnoteSeparator", value => FootnoteSeparatorExpectations.Check(packagePath, value));
             Feature("fields", _ => FieldExpectations.Check(packagePath, intent));
             Feature("indexes", _ => IndexExpectations.Check(packagePath, intent));

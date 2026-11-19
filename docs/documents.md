@@ -502,6 +502,9 @@ not restyle them; the association for creating new notes is not mapped.
 Custom marks do not advance automatic counters.
 Defaults are decimal footnotes/lower-Roman endnotes starting at one; placement is page-bottom/
 document-end. Each repeated note gets a new native body/ID. Cross-story links remain possible.
+For files whose `meta:generator` identifies LibreOffice, an explicit note start is a zero-based
+offset. Writer footnotes that restart on each page begin at one and discard the inactive offset.
+Other ODF inputs use the declared first number directly.
 Section/chapter configuration, note masters, affixes, synchronized letters and continuation notices
 need diagnosed fallback; nested notes and notes in headers/footers are unsupported.
 
