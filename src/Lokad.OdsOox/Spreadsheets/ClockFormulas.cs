@@ -4,6 +4,15 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? CompileCurrentDateTime(MappedCall call)
+    {
+        // The parser records empty parentheses as one empty argument range.
+        if (call.Arguments.Count != 1 || call.Arguments[0].Start != call.Arguments[0].End) { Invalid(); }
+        if (!DateCalendarSupported)
+        { return UnsupportedReference("Current date and time formulas require supported date calculation settings; this formula is omitted."); }
+        return call.Name + "()";
+    }
+
     private string? CompileClock(MappedCall call)
     {
         if (call.Arguments.Count != 1 || call.Arguments[0].Start == call.Arguments[0].End) { Invalid(); }

@@ -24,6 +24,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=SUM(([.A1]~[.B1]);[.C1])", "SUM((A1,B1),C1)")]
     [InlineData("of:=SUM([.A1:.C3]![.B1:.B4])", "SUM(A1:C3 B1:B4)")]
     [InlineData("of:=IF(TRUE();;)", "IF(TRUE(),,)")]
+    [InlineData("of:=NoW()+today()", "NOW()+TODAY()")]
     [InlineData("of:=IFERROR([#REF!];#N/A)", "IFERROR(#REF!,#N/A)")]
     [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
     [InlineData("of:=SUM([.$1:.$3])", "SUM($1:$3)")]
@@ -114,6 +115,8 @@ public sealed class SpreadsheetFormulaTests
 
     [Theory]
     [InlineData("of:=SUM(")]
+    [InlineData("of:=TODAY(1)")]
+    [InlineData("of:=NOW(;)")]
     [InlineData("of:=1+")]
     [InlineData("of:=1 2")]
     [InlineData("of:=()")]

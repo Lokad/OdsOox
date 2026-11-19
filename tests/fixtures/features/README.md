@@ -43,6 +43,7 @@ Names below use the suffix `.ods.xml`.
 | time-formulas | Fractional, negative, multi-day and extreme finite durations; typed operands/errors, unchanged stale caches and independent rational calculation/operand-edit intent; separate `time-formulas-expectations.json` |
 | hour-formulas | Fractional-day clock hours, negative/large serials, text-time coercion, typed errors and unchanged caches; independent original/edited calculations in `hour-formulas-expectations.json` |
 | clock-components | Rounded-second MINUTE/SECOND policy, signed serials, half ties, ISO fields and typed errors; separate stale caches and original/edited calculations in `clock-components-expectations.json` |
+| current-date-time | Live TODAY and NOW, named expressions, manual calculation and stale or missing caches |
 | date-formulas | Gregorian boundaries, year window, field truncation/rollover, typed operands/errors and unchanged stale caches; independent calendar calculation/operand edits in `date-formulas-expectations.json` |
 | calendar-parts | Gregorian YEAR/MONTH/DAY, negative and fractional serials, ISO dates/date-times, typed operands/errors and separate stale caches/live edits in `calendar-parts-expectations.json` |
 | day-differences | Live DAYS operands, numeric fractions, Gregorian and mixed inputs, errors and independent cache checks |

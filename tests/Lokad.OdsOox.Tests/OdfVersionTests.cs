@@ -16,6 +16,7 @@ public sealed class OdfVersionTests
     [InlineData("metadata.odt.xml", "expectations.json", "metadata")]
     [InlineData("views.ods.xml", "features/expectations.json", "views")]
     [InlineData("print-headers.ods.xml", "features/expectations.json", "print-headers")]
+    [InlineData("current-date-time.ods.xml", "features/current-date-time-expectations.json", "content")]
     [InlineData("settings.odt.xml", "features/settings-expectations.json", "settings")]
     [InlineData("languages.odt.xml", "features/language-expectations.json", "languages")]
     [InlineData("script-fonts.odt.xml", "features/script-font-expectations.json", "script-fonts")]

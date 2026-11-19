@@ -1598,5 +1598,12 @@
       "content",
       "calculations"
     ]
+  },
+  {
+    "name": "current-date-time",
+    "family": "ods",
+    "source": "tests/fixtures/features/current-date-time.ods.xml",
+    "expectations": "tests/fixtures/features/current-date-time-expectations.json",
+    "intents": ["content", "bindings"]
   }
 ]

@@ -200,13 +200,15 @@ public sealed class DateFormulaConversionTests
     }
 
     [Theory]
-    [InlineData("epoch")]
-    [InlineData("null-year")]
-    public async Task UnqualifiedCalendarsOmitDateAndKeepItsCacheUnderLossPermission(string kind)
+    [InlineData("epoch", "DATE(2024;1;1)")]
+    [InlineData("null-year", "DATE(2024;1;1)")]
+    [InlineData("epoch", "TODAY()")]
+    [InlineData("epoch", "NOW()")]
+    public async Task UnqualifiedCalendarsOmitDateFormulasAndKeepTheirCachesUnderLossPermission(string kind, string formula)
     {
         var settings = kind == "epoch" ? "<table:calculation-settings><table:null-date table:date-value=\"1904-01-01\"/></table:calculation-settings>"
             : "<table:calculation-settings table:null-year=\"10000\"/>";
-        using var input = SpreadsheetStyleTests.Package("", "", settings + "<table:table table:name=\"Date\"><table:table-row><table:table-cell table:formula=\"of:=DATE(2024;1;1)\" office:value-type=\"float\" office:value=\"987.125\"/></table:table-row></table:table>");
+        using var input = SpreadsheetStyleTests.Package("", "", settings + "<table:table table:name=\"Date\"><table:table-row><table:table-cell table:formula=\"of:=" + formula + "\" office:value-type=\"float\" office:value=\"987.125\"/></table:table-row></table:table>");
         using var output = new MemoryStream(); using var budget = new TrackingBudget(32 * 1024 * 1024); var sink = new SpreadsheetConversionTests.DiagnosticSink();
         await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         Assert.Equal(2, sink.Diagnostics.Count); Assert.Equal(0, budget.Current); output.Position = 0; using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);

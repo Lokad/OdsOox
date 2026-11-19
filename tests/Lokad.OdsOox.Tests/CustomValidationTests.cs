@@ -13,6 +13,7 @@ public sealed class CustomValidationTests
     [InlineData("\"TRUE\"")]
     [InlineData("NA()")]
     [InlineData("[.A1]>0")]
+    [InlineData("[.A1]>=TODAY()")]
     [InlineData("AND([.A1]>0;[.A1]<10)")]
     [InlineData("IF([.A1]=\"a;b)\";TRUE();FALSE())")]
     [InlineData("COUNTIFS([$Entry.$A$1:$Entry.$A$3];1;[$Entry.$B$1:$Entry.$B$3];\"red\")>0")]

@@ -1,0 +1,29 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Clock",
+      "calculation": { "mode": "manual", "fullOnLoad": false, "forceFull": false, "onSave": false },
+      "definedNames": [{ "name": "Day_Start", "expression": "TODAY()" }],
+      "cells": {
+        "A1": { "type": "number", "value": "36925" },
+        "B1": { "type": "number", "value": "36925.5" },
+        "A2": { "type": "number", "value": "7" },
+        "B2": { "type": "number", "value": "9" },
+        "C2": { "type": "number", "value": "2" },
+        "A3": { "type": "number", "value": "10" },
+        "B3": { "type": "missing-cache", "value": "" }
+      }
+    },
+    "bindings": {
+      "sheet": "Clock",
+      "formulas": {
+        "A1": "TODAY()",
+        "B1": "NOW()",
+        "A2": "INT(NOW())-TODAY()",
+        "B2": "TODAY()+C2",
+        "A3": "Day_Start+1",
+        "B3": "NOW()"
+      }
+    }
+  }
+}

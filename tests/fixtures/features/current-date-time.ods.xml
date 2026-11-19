@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body>
+    <office:spreadsheet>
+      <table:calculation-settings table:null-year="1950">
+        <table:null-date table:date-value="1899-12-30"/>
+      </table:calculation-settings>
+      <table:table table:name="Clock">
+        <table:table-column table:number-columns-repeated="3"/>
+        <table:table-row>
+          <table:table-cell table:formula="of:=TODAY()" office:value-type="date" office:date-value="2001-02-03"/>
+          <table:table-cell table:formula="of:=NOW()" office:value-type="date" office:date-value="2001-02-03T12:00:00"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=INT(NOW())-TODAY()" office:value-type="float" office:value="7"/>
+          <table:table-cell table:formula="of:=TODAY()+[.C2]" office:value-type="float" office:value="9"/>
+          <table:table-cell office:value-type="float" office:value="2"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell table:formula="of:=Day_Start+1" office:value-type="float" office:value="10"/>
+          <table:table-cell table:formula="of:=now()"/>
+        </table:table-row>
+      </table:table>
+      <table:named-expressions>
+        <table:named-expression table:name="Day_Start" table:base-cell-address="$Clock.$A$1" table:expression="of:=TODAY()"/>
+      </table:named-expressions>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

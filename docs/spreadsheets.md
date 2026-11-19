@@ -248,7 +248,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
-| Dates/durations | DATE, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
+| Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
 `SUMPRODUCT` evaluates each argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,
@@ -339,6 +339,7 @@ Locale-dependent text parsing can differ between consumers.
 | `HOUR(value)` | Hours 0–23 from the fractional day, including negative/multi-day serials; ISO clock precision avoids fractional-second carry into the next hour |
 | `MINUTE`, `SECOND` | Minutes/seconds 0–59 after rounding to the nearest second, half ties away from zero; ISO field precision and large serials survive |
 | `DATE(year;month;day)` | Truncate fields toward zero and roll months/days across years; result range 1582-10-15–9999-12-31, otherwise `#VALUE!`; years 0–99 use the default 1930–2029 window or an explicit positive null year ≤9999 |
+| `TODAY()`, `NOW()` | Read the spreadsheet application's local date or date and time when it recalculates. Saved values and the workbook calculation mode survive conversion. |
 | `DAYS(end;start)` | Subtract two scalar serials, preserving numeric fractions. Date text contributes its Gregorian date under DATEVALUE rules, including when mixed with a numeric operand. |
 | `DAYS360(start;end;method)` | Truncate dates toward zero and count days on a 30-day-month calendar. Omitted or false selects the directional U.S. method, including its starting February month-end rule. True selects the European method, which caps both days at 30. Uses Gregorian years 1–9999. |
 | `NETWORKDAYS(start;end;holidays;workdays)` | Count workdays inclusively and negate reversed intervals. Floor Gregorian serials across years 1–9999. The default excludes Saturdays and Sundays. Custom weeks accept seven numeric or logical flags in a constant array, row or column, in Sunday-first order. Holidays accept a numeric scalar, constant array or explicit worksheet range. |
@@ -409,8 +410,7 @@ consumer's rules.
 Unsupported: empty/digit-leading/other text keys needing numeric/logical/error/date coercion,
 approximate modes, dynamic keys, whole axes, 3D areas and lookup named definitions.
 
-Unlisted functions, date-system-dependent, volatile/external/vendor functions,
-inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
+Unlisted functions, inline arrays, matrix/spill formulas and labels are unsupported. Limits: 8,192 formula characters,
 64 nested functions, 255 arguments per function. Invalid mapped grammar/bounds fail in either mode.
 
 Names retain workbook/sheet scope and case-insensitive identity. The accepted profile uses letters,
