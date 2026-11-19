@@ -246,7 +246,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
@@ -403,6 +403,12 @@ Calc's `COM.MICROSOFT.MINIFS` and `COM.MICROSOFT.MAXIFS` use the same multi-crit
 ranges and literal predicates. They skip blank and text values, count logical values as
 1 or 0, propagate selected errors and return 0 when no numeric or logical value is selected.
 Inside defined names, including validation helpers, criteria ranges must fix their worksheet and axes.
+
+`SEARCH` accepts scalar needle, text and optional start expressions. Literal mode escapes native
+wildcards in live needles. Wildcard mode uses native `*`, `?`, `~*`, `~?` and `~~` rules. With
+regex enabled, literal patterns and whole `\Q…\E` quotations are supported. Active and dynamic
+regular expressions require loss permission. The output requests Excel Compatibility Version 2
+for Unicode character positions. Older Excel releases can count supplementary characters as two.
 
 Text criteria and lookup keys share these case-insensitive, whole-cell policies:
 

@@ -1,0 +1,55 @@
+{
+  "license": "MIT; project-authored search positions, error cases and independent edit expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Search",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "number", "value": "801"},
+        "B1": {"type": "blank", "value": ""},
+        "C1": {"type": "string", "value": "xaXb a.b"},
+        "D1": {"type": "blank", "value": ""},
+        "A2": {"type": "number", "value": "802"},
+        "B2": {"type": "blank", "value": ""},
+        "C2": {"type": "string", "value": "xaXb a?b"},
+        "D2": {"type": "blank", "value": ""},
+        "A3": {"type": "number", "value": "803"},
+        "B3": {"type": "blank", "value": ""},
+        "C3": {"type": "string", "value": "xxPlain plain"},
+        "D3": {"type": "number", "value": "6"},
+        "A4": {"type": "number", "value": "804"},
+        "B4": {"type": "blank", "value": ""},
+        "C4": {"type": "number", "value": "998877665544"},
+        "D4": {"type": "blank", "value": ""}
+      }
+    },
+    "calculations": {
+      "sheet": "Search",
+      "calculations": {
+        "data": [{"sheet": "Search", "bounds": [1, 2, 4, 4]}],
+        "cases": [
+          {
+            "cell": "A1", "type": "number", "value": "6",
+            "ranges": [{"sheet": "Search", "bounds": [1, 3, 1, 3]}],
+            "probes": [{"type": "number", "value": "1", "changes": [{"sheet": "Search", "cell": "C1", "type": "string", "value": "a.b"}]}]
+          },
+          {
+            "cell": "A2", "type": "number", "value": "6",
+            "ranges": [{"sheet": "Search", "bounds": [2, 3, 2, 3]}],
+            "probes": [{"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Search", "cell": "C2", "type": "string", "value": "aXb"}]}]
+          },
+          {
+            "cell": "A3", "type": "number", "value": "9",
+            "ranges": [{"sheet": "Search", "bounds": [3, 3, 3, 3]}, {"sheet": "Search", "bounds": [3, 4, 3, 4]}],
+            "probes": [{"type": "number", "value": "3", "changes": [{"sheet": "Search", "cell": "D3", "type": "number", "value": "2"}]}]
+          },
+          {
+            "cell": "A4", "type": "number", "value": "10",
+            "ranges": [{"sheet": "Search", "bounds": [4, 3, 4, 3]}],
+            "probes": [{"type": "number", "value": "2", "changes": [{"sheet": "Search", "cell": "C4", "type": "number", "value": "754"}]}]
+          }
+        ]
+      }
+    }
+  }
+}

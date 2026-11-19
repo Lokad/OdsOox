@@ -504,6 +504,18 @@ internal sealed class XlsxWriter(StreamingZipWriter archive, SheetNames workbook
                 await writer.WriteAttributeStringAsync(null, "ref", null, reference).ConfigureAwait(false);
                 await writer.WriteEndElementAsync().ConfigureAwait(false);
             }
+            if (formulas.NeedsUnicodeTextPositions)
+            {
+                const string compatibility = "http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion";
+                await writer.WriteStartElementAsync(null, "extLst", Main).ConfigureAwait(false);
+                await writer.WriteStartElementAsync(null, "ext", Main).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "uri", null, "{D14903EA-33C4-47F7-8F05-3474C54BE107}").ConfigureAwait(false);
+                await writer.WriteStartElementAsync("xlwcv", "version", compatibility).ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "setVersion", null, "2").ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+                await writer.WriteEndElementAsync().ConfigureAwait(false);
+            }
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }).ConfigureAwait(false);
         await WritePartAsync("xl/styles.xml", new XlsxStyleWriter(styles, settings.GridColors, context).WriteAsync).ConfigureAwait(false);

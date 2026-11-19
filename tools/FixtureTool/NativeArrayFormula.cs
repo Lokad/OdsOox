@@ -16,8 +16,9 @@ internal readonly record struct FormulaScalar(double? Number, string? Text, bool
 
 // Development-only expression reader for bounded, authored array-calculation probes.
 // It has no source-formula compiler dependency and accepts equivalent native arithmetic.
-internal sealed class NativeArrayFormula(string source, string sheet, bool date1904)
+internal sealed class NativeArrayFormula(string source, string sheet, bool date1904, bool unicodePositions)
 {
+    private const string UnicodeScalar = "(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\uD800-\\uDFFF])";
     internal sealed record Area(string Sheet, int Top, int Left, int Bottom, int Right);
     internal abstract record Node;
     private sealed record Constant(FormulaScalar Value) : Node;
@@ -702,12 +703,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (pattern.Text is null || mode.Number is not (0 or 1)) { return FormulaScalar.Failure("#VALUE!"); }
                 // PCRE2 UTF dots consume Unicode scalars. The .NET test reader consumes
                 // UTF-16 units, so adapt the two dot-all forms in this bounded grammar.
-                const string scalar = "(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\uD800-\\uDFFF])";
-                var expression = pattern.Text.Replace("(?s:.)", scalar, StringComparison.Ordinal).Replace("(?s:.*)", scalar + "*", StringComparison.Ordinal);
+                var expression = pattern.Text.Replace("(?s:.)", UnicodeScalar, StringComparison.Ordinal).Replace("(?s:.*)", UnicodeScalar + "*", StringComparison.Ordinal);
                 var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
                 return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
             }
-            if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "FIND")
+            if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "FIND" or "SEARCH" or "SUBSTITUTE")
             {
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
                 foreach (var item in arguments) { if (item.Error is not null) { return item; } }
@@ -720,6 +720,17 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 {
                     var start = (int)Math.Min(Math.Truncate(first) - 1, text.Length);
                     return FormulaScalar.String(text.Substring(start, (int)Math.Min(Math.Truncate(count), text.Length - start)));
+                }
+                if (call.Name == "SUBSTITUTE" && arguments.Length == 3)
+                {
+                    var old = Text(arguments[1]);
+                    return FormulaScalar.String(old.Length == 0 ? text : text.Replace(old, Text(arguments[2]), StringComparison.Ordinal));
+                }
+                if (call.Name == "SEARCH" && arguments.Length is 2 or 3)
+                {
+                    var from = 1.0;
+                    if (arguments.Length == 3 && !Number(arguments[2], out from)) { return FormulaScalar.Failure("#VALUE!"); }
+                    return SearchText(text, Text(arguments[1]), Math.Truncate(from));
                 }
                 if (call.Name == "FIND" && arguments.Length is 2 or 3)
                 {
@@ -801,6 +812,40 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         }
         static string Text(FormulaScalar value) => value.Text ?? (value.Logical is { } logical ? logical ? "TRUE" : "FALSE"
             : value.Number?.ToString("G15", CultureInfo.InvariantCulture) ?? "");
+    }
+
+    private FormulaScalar SearchText(string pattern, string text, double start)
+    {
+        if (start < 1 || start > text.Length) { return FormulaScalar.Failure("#VALUE!"); }
+        var offset = (int)start - 1;
+        if (unicodePositions)
+        {
+            offset = 0;
+            var skip = (int)start - 1;
+            foreach (var rune in text.EnumerateRunes())
+            {
+                if (skip-- == 0) { break; }
+                offset += rune.Utf16SequenceLength;
+            }
+            if (offset >= text.Length) { return FormulaScalar.Failure("#VALUE!"); }
+        }
+        var regex = new StringBuilder();
+        var atom = unicodePositions ? UnicodeScalar : ".";
+        for (var index = 0; index < pattern.Length; index++)
+        {
+            var c = pattern[index];
+            if (c == '~' && index + 1 < pattern.Length && pattern[index + 1] is '~' or '*' or '?')
+            { regex.Append(Regex.Escape(pattern[++index].ToString())); }
+            else if (c == '?' || c == '*') { regex.Append(atom); if (c == '*') { regex.Append('*'); } }
+            else { regex.Append(Regex.Escape(c.ToString())); }
+        }
+        const RegexOptions options = RegexOptions.IgnoreCase | RegexOptions.CultureInvariant | RegexOptions.Singleline | RegexOptions.NonBacktracking;
+        var match = new Regex(regex.ToString(), options, TimeSpan.FromSeconds(1)).Match(text, offset);
+        if (!match.Success) { return FormulaScalar.Failure("#VALUE!"); }
+        if (!unicodePositions) { return FormulaScalar.Numeric(match.Index + 1); }
+        var position = 1;
+        foreach (var rune in text.AsSpan(0, match.Index).EnumerateRunes()) { position++; }
+        return FormulaScalar.Numeric(position);
     }
 
     private static FormulaScalar Rank(string function, List<double> numbers, double sought, bool ascending)

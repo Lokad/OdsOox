@@ -19,6 +19,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
     public bool HasName(int sheet, string name) => names.Contains((sheet, name.ToUpperInvariant()));
     public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);
     public bool HasCells { get; private set; }
+    public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
 
     public async Task ReadCalculationSettingsAsync(XmlPart xml)
     {

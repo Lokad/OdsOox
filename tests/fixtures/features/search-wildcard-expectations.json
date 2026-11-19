@@ -1,0 +1,73 @@
+{
+  "license": "MIT; project-authored search positions, error cases and independent edit expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Search",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type": "number", "value": "801"},
+        "B1": {"type": "string", "value": "a?b"},
+        "C1": {"type": "string", "value": "xaxB xa?b"},
+        "D1": {"type": "number", "value": "1"},
+        "A2": {"type": "number", "value": "802"},
+        "B2": {"type": "blank", "value": ""},
+        "C2": {"type": "string", "value": "x aXB ab"},
+        "D2": {"type": "number", "value": "4"},
+        "A3": {"type": "number", "value": "803"},
+        "B3": {"type": "blank", "value": ""},
+        "C3": {"type": "string", "value": "x~"},
+        "D3": {"type": "blank", "value": ""},
+        "A4": {"type": "number", "value": "804"},
+        "B4": {"type": "blank", "value": ""},
+        "C4": {"type": "string", "value": "📦B"},
+        "D4": {"type": "blank", "value": ""},
+        "A5": {"type": "number", "value": "805"},
+        "B5": {"type": "blank", "value": ""},
+        "C5": {"type": "string", "value": "xa*b ab"},
+        "D5": {"type": "blank", "value": ""},
+        "A6": {"type": "number", "value": "806"},
+        "B6": {"type": "number", "value": "0"},
+        "C6": {"type": "blank", "value": ""},
+        "D6": {"type": "blank", "value": ""}
+      }
+    },
+    "calculations": {
+      "sheet": "Search",
+      "calculations": {
+        "data": [{"sheet": "Search", "bounds": [1, 2, 6, 4]}],
+        "cases": [
+          {
+            "cell": "A1", "type": "number", "value": "2",
+            "ranges": [{"sheet": "Search", "bounds": [1, 2, 1, 2]}, {"sheet": "Search", "bounds": [1, 3, 1, 3]}, {"sheet": "Search", "bounds": [1, 4, 1, 4]}],
+            "probes": [{"type": "number", "value": "7", "changes": [{"sheet": "Search", "cell": "B1", "type": "string", "value": "a~?b"}]}]
+          },
+          {
+            "cell": "A2", "type": "number", "value": "7",
+            "ranges": [{"sheet": "Search", "bounds": [2, 3, 2, 3]}, {"sheet": "Search", "bounds": [2, 4, 2, 4]}],
+            "probes": [{"type": "number", "value": "3", "changes": [{"sheet": "Search", "cell": "D2", "type": "number", "value": "1"}]}]
+          },
+          {
+            "cell": "A3", "type": "number", "value": "2",
+            "ranges": [{"sheet": "Search", "bounds": [3, 3, 3, 3]}],
+            "probes": [{"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Search", "cell": "C3", "type": "string", "value": "xx"}]}]
+          },
+          {
+            "cell": "A4", "type": "number", "value": "1",
+            "ranges": [{"sheet": "Search", "bounds": [4, 3, 4, 3]}],
+            "probes": [{"type": "number", "value": "4", "changes": [{"sheet": "Search", "cell": "C4", "type": "string", "value": "🧮x abc"}]}]
+          },
+          {
+            "cell": "A5", "type": "number", "value": "2",
+            "ranges": [{"sheet": "Search", "bounds": [5, 3, 5, 3]}],
+            "probes": [{"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Search", "cell": "C5", "type": "string", "value": "xab"}]}]
+          },
+          {
+            "cell": "A6", "type": "error", "value": "#DIV/0!",
+            "ranges": [{"sheet": "Search", "bounds": [6, 2, 6, 2]}, {"sheet": "Search", "bounds": [6, 3, 6, 3]}],
+            "probes": [{"type": "error", "value": "#N/A", "changes": [{"sheet": "Search", "cell": "B6", "type": "number", "value": "1"}]}]
+          }
+        ]
+      }
+    }
+  }
+}

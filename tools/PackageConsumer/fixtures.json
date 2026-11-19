@@ -1455,6 +1455,27 @@
     ]
   },
   {
+    "name": "search-literal",
+    "family": "ods",
+    "source": "tests/fixtures/features/search-literal.ods.xml",
+    "expectations": "tests/fixtures/features/search-literal-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
+    "name": "search-wildcard",
+    "family": "ods",
+    "source": "tests/fixtures/features/search-wildcard.ods.xml",
+    "expectations": "tests/fixtures/features/search-wildcard-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
+    "name": "search-regex-literal",
+    "family": "ods",
+    "source": "tests/fixtures/features/search-regex-literal.ods.xml",
+    "expectations": "tests/fixtures/features/search-regex-literal-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "regular-polygons",
     "family": "ods",
     "source": "tests/fixtures/features/regular-polygons.ods.xml",

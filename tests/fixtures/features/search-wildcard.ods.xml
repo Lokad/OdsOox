@@ -1,0 +1,47 @@
+<?xml version='1.0' encoding='utf-8'?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3" xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2">
+  <office:body>
+    <office:spreadsheet>
+      <table:calculation-settings table:use-regular-expressions="false" table:use-wildcards="true" />
+      <table:table table:name="Search">
+        <table:table-column table:number-columns-repeated="4" />
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="801" table:formula="of:=SEARCH([.B1];[.C1];[.D1])" />
+          <table:table-cell office:value-type="string" office:string-value="a?b" />
+          <table:table-cell office:value-type="string" office:string-value="xaxB xa?b" />
+          <table:table-cell office:value-type="float" office:value="1" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="802" table:formula="of:=SEARCH(&quot;a*b&quot;;[.C2];[.D2])" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="x aXB ab" />
+          <table:table-cell office:value-type="float" office:value="4" />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="803" table:formula="of:=SEARCH(&quot;~~&quot;;[.C3])" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="x~" />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="804" table:formula="of:=SEARCH(&quot;?b&quot;;[.C4])" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="📦B" />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="805" table:formula="of:=SEARCH(&quot;a~*b&quot;;[.C5])" />
+          <table:table-cell />
+          <table:table-cell office:value-type="string" office:string-value="xa*b ab" />
+          <table:table-cell />
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="806" table:formula="of:=SEARCH(1/[.B6];[.C6])" />
+          <table:table-cell office:value-type="float" office:value="0" />
+          <table:table-cell table:formula="of:=NA()" />
+          <table:table-cell />
+        </table:table-row>
+      </table:table>
+    </office:spreadsheet>
+  </office:body>
+</office:document-content>

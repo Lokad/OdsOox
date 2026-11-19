@@ -23,6 +23,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int functions;
     private int mappedFunctions;
     private bool arrayFormula;
+    private bool usesSearch;
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
@@ -30,6 +31,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool validationScalar;
     private Func<string, string?>? validationName;
     public bool MatchingEnabled { get; set; } = true;
+    public bool NeedsUnicodeTextPositions { get; private set; }
     public FormulaMatchSyntax MatchingSyntax { get; set; } = FormulaMatchSyntax.RegularExpression;
     public bool DateCalendarSupported { get; set; } = true;
     public int NullYear { get; set; } = 1930;
@@ -43,6 +45,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         functions = 0;
         mappedFunctions = 0;
         arrayFormula = false;
+        usesSearch = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         var recalculate = false;
@@ -74,6 +77,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     var expression = call.Name switch
                     {
                         _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
+                        "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
                         _ when IsAggregate(call.Name) => CompileAggregate(call),
@@ -135,6 +139,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
                 if (consumer is { Name: "UNICODE" })
                 { return Unsupported("UNICODE requires a scalar argument. Explicit reference operators have no qualified mapping."); }
+                if (consumer is { Name: "SEARCH" } || c is '~' or ':' or '!' && InSearchArgument() && !ReducesArea())
+                { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
@@ -271,7 +277,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedNative = function is "IFNA" or "UNICODE" or TextJoin or Ifs or Switch or XMatch or XLookup;
-                var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP";
+                var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
@@ -301,6 +307,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (operand || frames.Count != 1) { Invalid(); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
+        NeedsUnicodeTextPositions |= usesSearch;
         return new(output.ToString(), recalculate, arrayFormula);
     }
 
@@ -347,6 +354,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("Scalar statistic arguments have no qualified mapping for explicit areas."); }
             if (InExtendedLookupScalarArgument() && !ReducesArea())
             { return UnsupportedReference("Extended lookup keys and fallbacks require scalar values. Explicit areas have no qualified mapping."); }
+            if (InSearchArgument() && !ReducesArea())
+            { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
@@ -502,6 +511,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsStatisticDataArgument(MappedCall call)
         => IsRank(call.Name) ? call.Arguments.Count == 1 : (IsOrderStatistic(call.Name) || IsPercentRank(call.Name)) && call.Arguments.Count == 0;
     private bool InScalarBranchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name is Ifs or Switch);
+    private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
     private bool InScalarStatisticArgument() => frames.Any(static frame => frame.Mapped is { } call
         && (IsRank(call.Name) && call.Arguments.Count is 0 or 2
             || IsPercentRank(call.Name) && call.Arguments.Count is 1 or 2

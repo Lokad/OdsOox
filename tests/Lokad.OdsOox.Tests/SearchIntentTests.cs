@@ -1,0 +1,92 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+using Lokad.OdsOox.FixtureTool;
+
+namespace Lokad.OdsOox.Tests;
+
+public sealed class LiteralSearchFixture() : SearchFixture("literal");
+
+public class SearchFixture(string mode) : SemanticFeatureFixture("search-" + mode + ".ods.xml",
+    "features/search-" + mode + "-expectations.json", ["content", "calculations"]);
+
+public sealed class SearchIntentTests(LiteralSearchFixture fixture) : IClassFixture<LiteralSearchFixture>
+{
+    [Theory]
+    [InlineData("wildcard")]
+    [InlineData("regex-literal")]
+    public async Task NativeSearchAndEditsFollowTheWorkbookMode(string mode)
+    {
+        var modeFixture = new SearchFixture(mode);
+        try { await modeFixture.InitializeAsync(); }
+        finally { await modeFixture.DisposeAsync(); }
+    }
+
+    [Theory]
+    [InlineData("A1", "f", "SEARCH(B1,C1,D1)", "calculations")]
+    [InlineData("A6", "f", "SEARCH(B6,C6)", "calculations")]
+    [InlineData("A7", "f", "IFERROR(SEARCH(\"\",C7,D7),0)", "calculations")]
+    [InlineData("A1", "v", "7", "content")]
+    public Task SavedValuesAndLiveSearchAreIndependent(string cell, string field, string replacement, string affected)
+        => fixture.WithCopyAsync((path, expectations) =>
+            SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, cell, field, replacement, affected));
+
+    [Fact]
+    public Task RemovingTheCompatibilityRequestChangesTheLiveSupplementaryCharacterPosition()
+        => fixture.WithCopyAsync((path, expectations) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                const string part = "xl/workbook.xml";
+                var workbook = SpreadsheetFormulaTests.Read(zip, part);
+                XNamespace compatibility = "http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion";
+                var version = Assert.Single(workbook.Descendants(compatibility + "version"));
+                Assert.Equal("2", (string?)version.Attribute("setVersion"));
+                Assert.IsType<XElement>(version.Parent?.Parent).Remove();
+                zip.GetEntry(part)?.Delete();
+                using var stream = zip.CreateEntry(part).Open();
+                workbook.Save(stream);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Empty(ContentExpectations.Check(path, expectations, "content"));
+            var errors = ContentExpectations.Check(path, expectations, "calculations");
+            Assert.Collection(errors,
+                error => Assert.StartsWith("A4:", error, StringComparison.Ordinal),
+                error => Assert.StartsWith("A4 operand-edit probe:", error, StringComparison.Ordinal));
+        });
+}
+
+public sealed class SearchFormulaTests
+{
+    [Theory]
+    [InlineData("SEARCH(\"a\")", ConversionFailure.InvalidInput)]
+    [InlineData("SEARCH(;\"abc\")", ConversionFailure.InvalidInput)]
+    [InlineData("SEARCH(\"a.b\";\"abc\")", ConversionFailure.UnsupportedContent)]
+    [InlineData("SEARCH([.B1];\"abc\")", ConversionFailure.UnsupportedContent)]
+    [InlineData("SEARCH(\"a\";[.B1:.B2]&\"c\")", ConversionFailure.UnsupportedContent)]
+    [InlineData("SEARCH(\"a\";[.B1]~[.B2])", ConversionFailure.UnsupportedContent)]
+    public async Task ShapeAndPatternFailuresUseTheSharedPolicies(string formula, ConversionFailure failure)
+    {
+        var cell = SpreadsheetFormulaTests.Cell("of:=" + formula, "float", "999");
+        using var input = SpreadsheetFormulaTests.Input(cell, "");
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+            new(UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None));
+        Assert.Equal(failure, error.Failure);
+        Assert.Equal(0, budget.Current);
+        if (failure == ConversionFailure.InvalidInput) { return; }
+
+        using var lossyInput = SpreadsheetFormulaTests.Input(cell, "");
+        using var lossyOutput = new MemoryStream();
+        sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(lossyInput, lossyOutput, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains("SEARCH", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        using var zip = new ZipArchive(lossyOutput, ZipArchiveMode.Read, true);
+        var s = SpreadsheetPrintTests.S;
+        var converted = Assert.Single(SpreadsheetFormulaTests.Cells(zip));
+        Assert.Null(converted.Element(s + "f"));
+        Assert.Equal("999", converted.Element(s + "v")?.Value);
+        Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "extLst"));
+    }
+}

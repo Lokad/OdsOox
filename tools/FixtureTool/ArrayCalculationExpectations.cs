@@ -22,6 +22,11 @@ public static class ArrayCalculationExpectations
         var epoch = (string?)workbook.Root?.Element(s + "workbookPr")?.Attribute("date1904") ?? "false";
         if (epoch is not ("false" or "true" or "0" or "1")) { errors.Add("The native calculation date system is invalid."); }
         var date1904 = epoch is "true" or "1";
+        XNamespace compatibility = "http://schemas.microsoft.com/office/spreadsheetml/2024/workbookCompatibilityVersion";
+        var textVersion = workbook.Root?.Element(s + "extLst")?.Elements(s + "ext")
+            .SingleOrDefault(e => (string?)e.Attribute("uri") == "{D14903EA-33C4-47F7-8F05-3474C54BE107}")
+            ?.Element(compatibility + "version");
+        var unicodePositions = (string?)textVersion?.Attribute("setVersion") == "2";
         var sheets = new Dictionary<string, Dictionary<(int Row, int Column), XElement>>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in workbook.Descendants(s + "sheet"))
         {
@@ -42,7 +47,7 @@ public static class ArrayCalculationExpectations
                 if (calculations.TryGetProperty("array", out var array) && array.GetBoolean()
                     && ((string?)formula.Attribute("t") != "array" || (string?)formula.Attribute("ref") != address))
                 { errors.Add(address + ": single-cell array calculation binding differs."); }
-                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904);
+                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904, unicodePositions);
                 var expression = reader.Parse();
                 if (reader.References.Any(a => !data.Any(d => Covers(d, a))))
                 { errors.Add(address + ": calculation references data outside authored regions."); continue; }

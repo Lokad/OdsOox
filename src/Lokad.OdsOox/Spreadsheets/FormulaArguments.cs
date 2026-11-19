@@ -32,7 +32,7 @@ internal sealed partial class OpenFormula
         return string.Equals(first, area.Last.Sheet ?? first, StringComparison.OrdinalIgnoreCase);
     }
 
-    private string? RegexLiteral(string source)
+    private string? RegexLiteral(string source, string role)
     {
         const string operators = "\\.^$|?*+()[]{}";
         var result = new StringBuilder(source.Length);
@@ -43,11 +43,11 @@ internal sealed partial class OpenFormula
             if (value == '\\')
             {
                 if (++index == source.Length || !operators.Contains(source[index]))
-                { return UnsupportedReference("This criterion uses a regular-expression escape without a literal mapping."); }
+                { return UnsupportedReference("This " + role + " uses a regular-expression escape without a literal mapping."); }
                 result.Append(source[index]);
             }
             else if (operators.Contains(value))
-            { return UnsupportedReference("This criterion uses a regular-expression operator without a literal mapping."); }
+            { return UnsupportedReference("This " + role + " uses a regular-expression operator without a literal mapping."); }
             else { result.Append(value); }
         }
         return result.ToString();
@@ -57,7 +57,7 @@ internal sealed partial class OpenFormula
     {
         nesting = 2;
         string? literal = source; string? pattern = null;
-        if (MatchingSyntax == FormulaMatchSyntax.RegularExpression) { literal = RegexLiteral(source); }
+        if (MatchingSyntax == FormulaMatchSyntax.RegularExpression) { literal = RegexLiteral(source, "criterion"); }
         else if (MatchingSyntax == FormulaMatchSyntax.Wildcard) { (literal, pattern) = Wildcard(source); }
         if (literal is null) { return null; }
         if (pattern is null)
