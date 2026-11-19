@@ -622,6 +622,15 @@ gaps for lines and continuous lines across blanks for scatter. Bars, pies and do
 Charts include hidden cells by default and honor a plot style that excludes them.
 Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
+
+Scatter, line and unstacked bar and column charts support editable linear, polynomial
+(degrees 2–6), logarithmic, exponential, power and preceding-window moving-average
+trendlines. Moving-average periods run from 2 to 255 and must be shorter than the series.
+Trendlines retain solid strokes, applicable forced intercepts, and automatic equation and
+R² captions where supported. Scatter regressions also preserve nonnegative forecast distances.
+Other moving-average placements, custom or styled equation captions, and legacy regression
+settings on plots or series require loss permission.
+
 Data labels can show the linked value, category, series name and legend key. Pies and doughnuts
 also show percentages. Series and point settings can override plot defaults, including
 individual hidden labels and custom plain-text separators. Label positions follow the native

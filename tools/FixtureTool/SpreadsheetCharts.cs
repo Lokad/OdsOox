@@ -119,6 +119,7 @@ internal static class SpreadsheetCharts
                 if (kind is "line" or "scatter") { Require(MarkersMatch(), "The chart markers differ."); }
                 Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
                 Require(DataLabelsMatch(), "The chart data labels differ.");
+                Require(TrendlinesMatch(), "The chart trendlines differ.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
@@ -175,6 +176,36 @@ internal static class SpreadsheetCharts
                     var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "spPr")).ToArray();
                     var expected = paint.EnumerateArray().ToArray();
                     return actual.Length == expected.Length && actual.Zip(expected).All(pair => ShapePaintMatches(pair.First, pair.Second));
+                }
+
+                bool TrendlinesMatch()
+                {
+                    var series = nativePlot.Elements(c + "ser").ToArray();
+                    if (!spec.TryGetProperty("trendlines", out var trendlines))
+                    { return series.All(item => !item.Elements(c + "trendline").Any()); }
+                    var definitions = trendlines.EnumerateArray().ToArray();
+                    return series.Length == definitions.Length && series.Zip(definitions).All(pair =>
+                    {
+                        var native = pair.First.Elements(c + "trendline").ToArray();
+                        var expected = pair.Second.EnumerateArray().ToArray();
+                        return native.Length == expected.Length && native.Zip(expected).All(trend =>
+                        {
+                            var (element, definition) = trend;
+                            return Value(element, "trendlineType") == definition.GetProperty("type").GetString()
+                                && element.Element(c + "name")?.Value == (definition.TryGetProperty("name", out var name) ? name.GetString() : null)
+                                && ParameterMatches("order") && ParameterMatches("period") && ParameterMatches("intercept")
+                                && ParameterMatches("forward") && ParameterMatches("backward")
+                                && FlagMatches("dispEq", "showEquation") && FlagMatches("dispRSqr", "showRSquared")
+                                && element.Element(c + "trendlineLbl") is null && ShapePaintMatches(element.Element(c + "spPr"), definition);
+
+                            bool ParameterMatches(string property) => (double?)element.Element(c + property)?.Attribute("val")
+                                == (definition.TryGetProperty(property, out var parameter) ? parameter.GetDouble() : (double?)null);
+
+                            bool FlagMatches(string child, string property)
+                                => (element.Element(c + child) is { } flag && (string?)flag.Attribute("val") is null or "1" or "true")
+                                    == (definition.TryGetProperty(property, out var enabled) && enabled.GetBoolean());
+                        });
+                    });
                 }
 
                 bool MarkersMatch()

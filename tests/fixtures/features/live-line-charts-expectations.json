@@ -48,6 +48,7 @@
         {
           "kind": "line",
           "name": "Labeled trend",
+          "trendlines": [[{"type": "linear", "name": "Quarterly fit"}], []],
           "seriesMarkers": [
             {"symbol": "circle", "size": 5, "fill": {"color": "BC3C20"}, "points": [
               {"index": 1, "symbol": "none"},

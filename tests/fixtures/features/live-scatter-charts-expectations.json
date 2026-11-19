@@ -46,6 +46,17 @@
       "chartLayout": [
         {
           "kind": "scatter",
+          "trendlines": [
+            [
+              {"type": "linear", "name": "Through zero", "intercept": 0, "showEquation": true, "showRSquared": true,
+                "stroke": {"width": 19050, "color": "7A2C56", "opacity": 75000}},
+              {"type": "poly", "name": "Quadratic", "order": 2, "showRSquared": true},
+              {"type": "movingAvg", "name": "Pair mean", "period": 2}
+            ],
+            [],
+            [{"type": "exp", "intercept": 1}, {"type": "log"}, {"type": "power"}],
+            []
+          ],
           "dataLabels": [{"fields": ["value"], "position": "r"}, null, null, null],
           "seriesMarkers": [
             {"symbol": "triangle", "size": 7, "fill": {"color": "003A51"}},

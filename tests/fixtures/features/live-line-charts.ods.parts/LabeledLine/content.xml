@@ -41,6 +41,9 @@
       <style:chart-properties chart:lines="true"/>
       <style:graphic-properties draw:stroke="none"/>
     </style:style>
+    <style:style style:name="CategoryFit" style:family="chart">
+      <style:chart-properties chart:regression-type="linear" chart:regression-name="Quarterly fit"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:line" svg:width="10cm" svg:height="6cm" xlink:href=".." xlink:type="simple">
@@ -59,6 +62,7 @@
           <chart:grid chart:class="minor" chart:style-name="ThinGrid"/>
         </chart:axis>
         <chart:series chart:style-name="SeriesWarm" chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1">
+          <chart:regression-curve chart:style-name="CategoryFit"/>
           <chart:data-point/>
           <chart:data-point chart:style-name="LinkedCaption"/>
           <chart:data-point chart:style-name="EmphasizedPoint"/>

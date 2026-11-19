@@ -135,6 +135,11 @@ internal static class XlsxChartWriter
                 }
             }
             await DataLabelsAsync(series).ConfigureAwait(false);
+            foreach (var trendline in series.Trendlines ?? [])
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                await TrendlineAsync(trendline).ConfigureAwait(false);
+            }
             if (series.XCoordinates is { } xCoordinates)
             {
                 await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
@@ -251,6 +256,42 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
+        async Task TrendlineAsync(ChartTrendline trendline)
+        {
+            await Start("trendline").ConfigureAwait(false);
+            if (trendline.Name is { } name)
+            {
+                await Start("name").ConfigureAwait(false);
+                await writer.WriteStringAsync(name).ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            if (trendline.Stroke != default)
+            {
+                await Start("spPr").ConfigureAwait(false);
+                await StrokeAsync(trendline.Stroke, "000000").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            var kind = trendline.Kind switch
+            {
+                ChartTrendlineKind.Linear => "linear",
+                ChartTrendlineKind.Polynomial => "poly",
+                ChartTrendlineKind.Logarithmic => "log",
+                ChartTrendlineKind.Exponential => "exp",
+                ChartTrendlineKind.Power => "power",
+                ChartTrendlineKind.MovingAverage => "movingAvg",
+                _ => throw new InvalidOperationException("A trendline must have an active type.")
+            };
+            await Value("trendlineType", kind).ConfigureAwait(false);
+            if (trendline.Order is { } order) { await Value("order", Number(order)).ConfigureAwait(false); }
+            if (trendline.Period is { } period) { await Value("period", Number(period)).ConfigureAwait(false); }
+            if (trendline.Forward is { } forward) { await Value("forward", forward.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            if (trendline.Backward is { } backward) { await Value("backward", backward.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            if (trendline.Intercept is { } intercept) { await Value("intercept", intercept.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            if (trendline.ShowRSquared) { await Value("dispRSqr", "1").ConfigureAwait(false); }
+            if (trendline.ShowEquation) { await Value("dispEq", "1").ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+        }
+
         async Task SeriesPaintAsync(ChartSeries series)
         {
             await Start("spPr").ConfigureAwait(false);

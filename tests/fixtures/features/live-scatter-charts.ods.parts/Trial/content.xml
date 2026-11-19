@@ -33,6 +33,25 @@
       <style:chart-properties chart:symbol-type="named-symbol" chart:symbol-name="square" chart:symbol-width="4pt"/>
       <style:graphic-properties svg:stroke-color="#5F7766"/>
     </style:style>
+    <style:style style:name="LinearFit" style:family="chart">
+      <style:chart-properties chart:regression-type="linear" chart:regression-name="Through zero" chart:regression-force-intercept="true"/>
+      <style:graphic-properties draw:stroke="solid" svg:stroke-color="#7A2C56" svg:stroke-width="1.5pt" svg:stroke-opacity="75%"/>
+    </style:style>
+    <style:style style:name="QuadraticFit" style:family="chart">
+      <style:chart-properties chart:regression-type="polynomial" chart:regression-name="Quadratic"/>
+    </style:style>
+    <style:style style:name="MeanFit" style:family="chart">
+      <style:chart-properties chart:regression-type="moving-average" chart:regression-moving-type="prior" chart:regression-name="Pair mean"/>
+    </style:style>
+    <style:style style:name="ExponentFit" style:family="chart">
+      <style:chart-properties chart:regression-type="exponential" chart:regression-force-intercept="true"/>
+    </style:style>
+    <style:style style:name="LogFit" style:family="chart">
+      <style:chart-properties chart:regression-type="logarithmic"/>
+    </style:style>
+    <style:style style:name="PowerFit" style:family="chart">
+      <style:chart-properties chart:regression-type="power"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:scatter" svg:width="12cm" svg:height="8cm" xlink:href=".." xlink:type="simple">
@@ -51,10 +70,16 @@
         </chart:axis>
         <chart:series chart:style-name="TrialDark" chart:class="chart:scatter" chart:values-cell-range-address="'XY data'.B2:B4" chart:label-cell-address="'XY data'.B1">
           <chart:domain table:cell-range-address="'XY data'.A2:A4"/>
+          <chart:regression-curve chart:style-name="LinearFit"><chart:equation chart:display-r-square="true"/></chart:regression-curve>
+          <chart:regression-curve chart:style-name="QuadraticFit"><chart:equation chart:display-equation="false" chart:display-r-square="true"/></chart:regression-curve>
+          <chart:regression-curve chart:style-name="MeanFit"/>
         </chart:series>
         <chart:series chart:style-name="TrialWide" chart:values-cell-range-address="'XY data'.C2:C4" chart:label-cell-address="'XY data'.C1"/>
         <chart:series chart:style-name="TrialHidden" chart:values-cell-range-address="'XY data'.E2:E3" chart:label-cell-address="'XY data'.E1">
           <chart:domain table:cell-range-address="'XY data'.D2:D3"/>
+          <chart:regression-curve chart:style-name="ExponentFit"/>
+          <chart:regression-curve chart:style-name="LogFit"/>
+          <chart:regression-curve chart:style-name="PowerFit"/>
         </chart:series>
         <chart:series chart:style-name="TrialTransparent" chart:values-cell-range-address="'XY data'.F2:F3" chart:label-cell-address="'XY data'.F1">
           <chart:data-point chart:style-name="TrialPoints" chart:repeated="2"/>
