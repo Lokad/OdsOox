@@ -199,7 +199,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
-                or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
+                or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
@@ -434,6 +434,20 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
             { return FormulaScalar.Boolean(IsReference(call.Arguments[0])); }
+            if (call.Name == "ERROR.TYPE" && call.Arguments.Length == 1)
+            {
+                return Evaluate(call.Arguments[0], row, column).Error switch
+                {
+                    "#NULL!" => FormulaScalar.Numeric(1),
+                    "#DIV/0!" => FormulaScalar.Numeric(2),
+                    "#VALUE!" => FormulaScalar.Numeric(3),
+                    "#REF!" => FormulaScalar.Numeric(4),
+                    "#NAME?" => FormulaScalar.Numeric(5),
+                    "#NUM!" => FormulaScalar.Numeric(6),
+                    "#N/A" => FormulaScalar.Numeric(7),
+                    _ => FormulaScalar.Failure("#N/A")
+                };
+            }
             if (call.Name == "_XLFN.ISFORMULA" && call.Arguments.Length == 1)
             {
                 var argumentAddress = call.Arguments[0] switch

@@ -326,6 +326,13 @@ internal sealed partial class OpenFormula
         return FutureCall(call.Name, call.Arguments.Select(Argument));
     }
 
+    private string? CompileErrorType(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        var argument = call.Arguments[0];
+        return ScalarArgument(call, argument) ? "ERROR.TYPE(" + Argument(argument) + ")" : null;
+    }
+
     private string CompileReferencePredicate(MappedCall call)
     {
         RequireArguments(call, 1);

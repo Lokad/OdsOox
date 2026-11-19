@@ -1733,6 +1733,13 @@
     "intents": ["content", "named-inputs", "calculations"]
   },
   {
+    "name": "error-type",
+    "family": "ods",
+    "source": "tests/fixtures/features/error-type.ods.xml",
+    "expectations": "tests/fixtures/features/error-type-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "unicode",
     "family": "ods",
     "source": "tests/fixtures/features/unicode.ods.xml",

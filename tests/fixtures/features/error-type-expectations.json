@@ -1,0 +1,43 @@
+{
+  "license": "MIT. Authored standard error classes, live edits and cached values.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Errors",
+      "sheetCount": 1,
+      "cells": {
+        "A1": { "type": "missing-cache", "value": "" },
+        "B1": { "type": "number", "value": "1" },
+        "B2": { "type": "number", "value": "2" },
+        "B3": { "type": "number", "value": "3" },
+        "B4": { "type": "number", "value": "4" },
+        "B5": { "type": "number", "value": "5" },
+        "B6": { "type": "number", "value": "6" },
+        "B7": { "type": "number", "value": "70" },
+        "B8": { "type": "missing-cache", "value": "" }
+      }
+    },
+    "calculations": {
+      "sheet": "Errors",
+      "calculations": {
+        "data": [{ "sheet": "Errors", "bounds": [1, 1, 2, 1] }],
+        "cases": [
+          { "cell": "B1", "type": "number", "value": "1", "ranges": [] },
+          { "cell": "B2", "type": "number", "value": "2", "ranges": [] },
+          { "cell": "B3", "type": "number", "value": "3", "ranges": [] },
+          { "cell": "B4", "type": "number", "value": "4", "ranges": [{ "sheet": "Errors", "bounds": [1, 1, 2, 1] }] },
+          { "cell": "B5", "type": "number", "value": "5", "ranges": [] },
+          { "cell": "B6", "type": "number", "value": "6", "ranges": [] },
+          {
+            "cell": "B7", "type": "number", "value": "7",
+            "ranges": [{ "sheet": "Errors", "bounds": [1, 1, 1, 1] }],
+            "probes": [
+              { "type": "number", "value": "2", "changes": [{ "sheet": "Errors", "cell": "A1", "type": "error", "value": "#DIV/0!" }] },
+              { "type": "error", "value": "#N/A", "changes": [{ "sheet": "Errors", "cell": "A1", "type": "number", "value": "11" }] }
+            ]
+          },
+          { "cell": "B8", "type": "error", "value": "#N/A", "ranges": [] }
+        ]
+      }
+    }
+  }
+}

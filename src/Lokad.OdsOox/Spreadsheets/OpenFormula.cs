@@ -90,6 +90,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" => CompileCalendarIf(call),
                         "IFNA" => CompileNativeScalar(call, 2),
                         "UNICODE" => CompileNativeScalar(call, 1),
+                        "ERROR.TYPE" => CompileErrorType(call),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
                         XMatch or XLookup => CompileExtendedLookup(call),
@@ -150,6 +151,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("Extended lookup keys and fallbacks require scalar values. Explicit reference operators have no qualified mapping."); }
                 if (c == '~')
                 {
+                    if (consumer is { Name: "ERROR.TYPE" })
+                    { return Unsupported("ERROR.TYPE requires a scalar argument; reference unions have no qualified mapping."); }
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
                     if (consumer is { } businessDay && IsBusinessDayFunction(businessDay.Name))
                     { return Unsupported(businessDay.Name + " has no qualified mapping for reference unions; this formula is omitted."); }
@@ -279,7 +282,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedNative = function is "IFNA" or "UNICODE" or "ISFORMULA" or "ISREF" or TextJoin or Ifs or Switch or XMatch or XLookup;
+                var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "ISFORMULA" or "ISREF" or TextJoin or Ifs or Switch or XMatch or XLookup;
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
