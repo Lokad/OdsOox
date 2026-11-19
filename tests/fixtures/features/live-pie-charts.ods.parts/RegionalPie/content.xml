@@ -3,6 +3,7 @@
   <office:automatic-styles>
     <style:style style:name="SeriesDefaults" style:family="chart">
       <style:chart-properties chart:pie-offset="18"/>
+      <style:graphic-properties draw:fill="none" draw:stroke="solid" svg:stroke-color="#DA9000" svg:stroke-width="1.2mm" svg:stroke-opacity="70%"/>
     </style:style>
     <style:style style:name="Highlighted" style:family="chart">
       <style:chart-properties chart:pie-offset="27"/>

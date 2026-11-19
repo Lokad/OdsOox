@@ -628,17 +628,17 @@ Scatter plots support major gridlines on both axes. Pies have one value range. D
 value range per ring, including Calc's `chart:circle` series inside `chart:ring` charts.
 An automatic plot style can set a whole-percentage hole from 10% through 90%. Without a size,
 the hole uses one band's width, rounded to a whole percentage.
-Defaults below 10% require loss permission. Both plots accept optional category labels and use
-workbook theme colors. Local point styles preserve solid RGB fills and outlines, their opacity,
-absolute outline width, and explicit no fill or outline. Repeated points keep their worksheet
-indices within each series. A styled point without an explicit fill color uses its category's
-workbook theme color and keeps any authored opacity. Styled points outside the value range
-require loss permission. Series and point styles preserve whole-percent slice offsets from
+Defaults below 10% require loss permission. Both plots accept optional category labels.
+Series and point styles preserve solid RGB fills and outlines, opacity, absolute outline width
+and no fill or outline. Point styles inherit unspecified paint settings from their series. The
+series RGB remains editable and automatic slices use category colors from the workbook theme.
+Native point shapes carry effective paint where required, including series-wide no fill.
+Repeated points keep their worksheet indices. Styled points outside the value range require
+loss permission. Series and point styles preserve whole-percent slice offsets from
 0% to 100%, including explicit zero overrides. Larger offsets require loss permission.
 Calc renders multi-ring offsets on the outer ring. An authored clockwise direction uses
-native slice order. An explicit
-counterclockwise direction requires loss permission and uses clockwise slices. With no direction
-axis, slices use the native default. Doughnut ring direction preserves which series sits outside
+native slice order. An explicit counterclockwise direction requires loss permission and uses
+clockwise slices. With no direction axis, slices use the native default. Doughnut ring direction preserves which series sits outside
 while keeping the worksheet references live. Circular plot angles accept degrees, gradians or
 radians. Whole-degree rotations map directly. Fractional rotations require loss permission and
 round to the nearest whole degree clockwise at a tie. Other chart styles, chart-local data,

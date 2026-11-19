@@ -1086,6 +1086,7 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
     [InlineData("point-opacity", "layout")]
     [InlineData("series-offset", "layout")]
     [InlineData("point-offset", "layout")]
+    [InlineData("series-paint", "layout")]
     public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -1109,10 +1110,14 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             {
                 document.Descendants(C + "dPt").Last().Element(C + "explosion")?.Remove();
             }
+            else if (mutation == "series-paint")
+            {
+                document.Descendants(C + "ser").Single().Element(C + "spPr")?.Element(A + "ln")?.SetAttributeValue("w", "36000");
+            }
             else
             {
-                var point = document.Descendants(C + "dPt").First();
-                if (mutation == "point-index") { point.Element(C + "idx")?.SetAttributeValue("val", "0"); }
+                var point = document.Descendants(C + "dPt").First(node => node.Element(C + "spPr")?.Element(A + "solidFill") is not null);
+                if (mutation == "point-index") { point.Element(C + "idx")?.SetAttributeValue("val", "4"); }
                 else { point.Descendants(A + "alpha").First().SetAttributeValue("val", "54000"); }
             }
             NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", document);
@@ -1164,7 +1169,7 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
         var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
         var series = Assert.Single(target.Descendants(C + "ser"));
         Assert.Equal("18", (string?)series.Element(C + "explosion")?.Attribute("val"));
-        Assert.Collection(series.Elements(C + "dPt"), Highlighted, Highlighted,
+        Assert.Collection(series.Elements(C + "dPt"), point => Assert.Null(point.Element(C + "explosion")), Highlighted, Highlighted,
             point => Assert.Equal("0", (string?)point.Element(C + "explosion")?.Attribute("val")));
 
         static void Highlighted(XElement point)
@@ -1190,7 +1195,7 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             var dataPoints = chart.Descendants(OdfChart + "data-point").ToArray();
             dataPoints[1].SetAttributeValue(OdfChart + "repeated", int.MaxValue);
             dataPoints[2].Remove();
-            chart.Descendants(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Clear").Remove();
+            StyleNamed(chart, "Clear").Remove();
         });
         await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
         source.Position = 0;
@@ -1208,10 +1213,65 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
         var series = Assert.Single(target.Descendants(C + "ser"));
         Assert.Equal("'Pie data'!$B$2:$B$5", series.Element(C + "val")?.Element(C + "numRef")?.Element(C + "f")?.Value);
         var points = series.Elements(C + "dPt").ToArray();
-        Assert.Equal(["1", "2", "3"], points.Select(point => (string?)point.Element(C + "idx")?.Attribute("val")));
-        var shape = Assert.IsType<XElement>(points[0].Element(C + "spPr"));
+        Assert.Equal(["0", "1", "2", "3"], points.Select(point => (string?)point.Element(C + "idx")?.Attribute("val")));
+        var shape = Assert.IsType<XElement>(points[1].Element(C + "spPr"));
         Assert.Equal("26485F", (string?)shape.Element(A + "ln")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
         Assert.Equal("BA256E", (string?)shape.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+    }
+
+    [Fact]
+    public async Task NoFillCoversUnstyledPointsAfterTheLastOverride()
+    {
+        using var source = await WithRegionalPieAsync(chart =>
+        {
+            chart.Descendants(OdfChart + "data-point").Last().Remove();
+            StyleNamed(chart, "Clear").Remove();
+        });
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var last = chart.Descendants(C + "dPt").Last();
+        Assert.Equal("3", (string?)last.Element(C + "idx")?.Attribute("val"));
+        Assert.NotNull(last.Element(C + "spPr")?.Element(A + "noFill"));
+        Assert.Null(last.Element(C + "explosion"));
+    }
+
+    [Theory]
+    [InlineData("fill")]
+    [InlineData("stroke")]
+    public async Task DormantPointOverridesRequireLossPermission(string paint)
+    {
+        using var source = await WithRegionalPieAsync(chart =>
+        {
+            XNamespace draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
+            var point = StyleNamed(chart, "Highlighted").Elements(Style + "graphic-properties").Single();
+            point.SetAttributeValue(draw + paint, null);
+            if (paint != "stroke") { return; }
+            XNamespace svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
+            var series = StyleNamed(chart, "SeriesDefaults").Elements(Style + "graphic-properties").Single();
+            series.SetAttributeValue(draw + "stroke", "none");
+            series.SetAttributeValue(svg + "stroke-color", null);
+            series.SetAttributeValue(svg + "stroke-opacity", null);
+        });
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        var warning = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Regional, warning.Part);
+        Assert.Contains("inheriting no " + paint, warning.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var styled = target.Descendants(C + "dPt").ElementAt(1);
+        Assert.Equal("27", (string?)styled.Element(C + "explosion")?.Attribute("val"));
+        var area = Assert.IsType<XElement>(styled.Element(C + "spPr"));
+        var outline = Assert.IsType<XElement>(area.Element(A + "ln"));
+        Assert.NotNull((paint == "fill" ? area : outline).Element(A + "noFill"));
+        Assert.NotNull((paint == "fill" ? outline : area).Element(A + "solidFill"));
     }
 
     [Theory]
@@ -1247,9 +1307,12 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
         SpreadsheetChartTests.Write(zip, Regional, chart);
     }, "live-pie-charts.ods.xml");
 
-    private static void SetHighlightedOffset(XDocument chart, string value) => chart.Descendants(Style + "style")
-        .Single(style => (string?)style.Attribute(Style + "name") == "Highlighted").Elements(Style + "chart-properties").Single()
+    private static void SetHighlightedOffset(XDocument chart, string value) => StyleNamed(chart, "Highlighted")
+        .Elements(Style + "chart-properties").Single()
         .SetAttributeValue(OdfChart + "pie-offset", value);
+
+    private static XElement StyleNamed(XDocument chart, string name)
+        => chart.Descendants(Style + "style").Single(style => (string?)style.Attribute(Style + "name") == name);
 
     [Fact]
     public Task ApplicationMetadataIsIndependentOfTheLiveChart() => fixture.WithCopyAsync((path, expected) =>

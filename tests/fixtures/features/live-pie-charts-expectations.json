@@ -51,10 +51,12 @@
           "legend": "r",
           "grid": false,
           "firstSliceAngle": "0",
+          "seriesPaint": [{"fill": {}, "stroke": {"color": "DA9000", "width": 43200, "opacity": 70000}}],
           "seriesPoints": [{"offset": 18, "points": [
+            {"index": 0, "fill": {}, "stroke": {"color": "DA9000", "width": 43200, "opacity": 70000}},
             {"index": 1, "offset": 27, "fill": {"color": "BA256E", "opacity": 45000}, "stroke": {"color": "26485F", "width": 28800, "opacity": 75000}},
             {"index": 2, "offset": 27, "fill": {"color": "BA256E", "opacity": 45000}, "stroke": {"color": "26485F", "width": 28800, "opacity": 75000}},
-            {"index": 3, "offset": 0, "fill": {}, "stroke": {"width": 0}}
+            {"index": 3, "offset": 0, "fill": {}, "stroke": {"width": 43200}}
           ]}],
           "anchor": "absoluteAnchor",
           "position": [360000, 720000],

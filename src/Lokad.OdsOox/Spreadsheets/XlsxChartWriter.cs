@@ -232,9 +232,9 @@ internal static class XlsxChartWriter
         async Task SeriesPaintAsync(ChartSeries series)
         {
             await Start("spPr").ConfigureAwait(false);
-            if (bars)
+            if (bars || circular)
             {
-                await FillAsync(series.Fill, DefaultSeriesColor).ConfigureAwait(false);
+                if (bars || series.Fill != default) { await FillAsync(series.Fill, DefaultSeriesColor).ConfigureAwait(false); }
                 await StrokeAsync(series.Stroke, "000000").ConfigureAwait(false);
             }
             else { await StrokeAsync(series.Stroke, DefaultSeriesColor).ConfigureAwait(false); }
@@ -314,11 +314,32 @@ internal static class XlsxChartWriter
 
         async Task CircularSeriesAsync(ChartSeries series)
         {
+            var hasSeriesPaint = series.Fill != default || series.Stroke != default;
+            if (hasSeriesPaint) { await SeriesPaintAsync(series).ConfigureAwait(false); }
             if (series.SliceOffset is { } offset) { await Value("explosion", Number(offset)).ConfigureAwait(false); }
-            if (series.Points is not { } points) { return; }
-            foreach (var run in points)
+
+            // A hidden series fill otherwise opens as automatic point colors in Calc.
+            var needsPointFills = series.Fill.Visible == false;
+            var next = 0;
+            foreach (var run in series.Points ?? [])
             {
-                var hasPaint = run.Fill != default || run.Stroke != default;
+                if (needsPointFills) { await PointRunAsync(new(next, run.Start - next, default, default, null)).ConfigureAwait(false); }
+                await PointRunAsync(run).ConfigureAwait(false);
+                next = run.Start + run.Count;
+            }
+            if (needsPointFills) { await PointRunAsync(new(next, series.Values.Count - next, default, default, null)).ConfigureAwait(false); }
+
+            async Task PointRunAsync(ChartPointRun run)
+            {
+                // An offset-only point can pick up the series RGB in place of its automatic category color.
+                var hasPaint = hasSeriesPaint || run.Fill != default || run.Stroke != default;
+                var fill = run.Fill with
+                {
+                    Visible = run.Fill.Visible ?? series.Fill.Visible,
+                    Opacity = run.Fill.Opacity ?? series.Fill.Opacity
+                };
+                var stroke = new ChartStroke(run.Stroke.Color ?? series.Stroke.Color, run.Stroke.Width ?? series.Stroke.Width,
+                    run.Stroke.Opacity ?? series.Stroke.Opacity, run.Stroke.Visible ?? series.Stroke.Visible);
                 for (var index = run.Start; index < run.Start + run.Count; index++)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
@@ -328,8 +349,8 @@ internal static class XlsxChartWriter
                     if (hasPaint)
                     {
                         await Start("spPr").ConfigureAwait(false);
-                        await PointFillAsync(run.Fill, index, series.Values.Count).ConfigureAwait(false);
-                        await StrokeAsync(run.Stroke, "000000").ConfigureAwait(false);
+                        await PointFillAsync(fill, index, series.Values.Count).ConfigureAwait(false);
+                        await StrokeAsync(stroke, "000000").ConfigureAwait(false);
                         await End().ConfigureAwait(false);
                     }
                     await End().ConfigureAwait(false);

@@ -50,13 +50,20 @@
           "legend": "r",
           "grid": false,
           "firstSliceAngle": "45",
+          "seriesPaint": [
+            {"stroke": {"color": "5F7766", "width": 27000, "opacity": 80000}},
+            {"fill": {"color": "3873AE", "opacity": 65000}, "stroke": {"color": "DA9000", "width": 43200, "opacity": 70000}}
+          ],
           "seriesPoints": [
             {"offset": 12, "points": [
-              {"index": 0, "fill": {}, "stroke": {"width": 0}},
-              {"index": 1, "fill": {"scheme": "accent2"}, "stroke": {"color": "77284B", "width": 36000}},
-              {"index": 2, "fill": {"color": "CA83AB", "opacity": 50000}, "stroke": {"color": "000000", "width": 0}}
+              {"index": 0, "fill": {}, "stroke": {"width": 27000}},
+              {"index": 1, "fill": {"scheme": "accent2"}, "stroke": {"color": "77284B", "width": 36000, "opacity": 80000}},
+              {"index": 2, "fill": {"color": "CA83AB", "opacity": 50000}, "stroke": {"color": "5F7766", "width": 27000, "opacity": 80000}}
             ]},
-            {"offset": 12, "points": [{"index": 2, "offset": 27, "fill": {"color": "346390"}, "stroke": {"color": "735B2A", "width": 18000}}]}
+            {"offset": 12, "points": [
+              {"index": 1, "offset": 19, "fill": {"scheme": "accent2", "opacity": 65000}, "stroke": {"color": "DA9000", "width": 43200, "opacity": 70000}},
+              {"index": 2, "offset": 27, "fill": {"color": "346390", "opacity": 65000}, "stroke": {"color": "735B2A", "width": 18000, "opacity": 70000}}
+            ]}
           ],
           "anchor": "absoluteAnchor",
           "position": [360000, 720000],

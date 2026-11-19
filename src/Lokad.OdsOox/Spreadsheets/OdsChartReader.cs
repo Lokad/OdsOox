@@ -806,12 +806,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 if (style.Ticks != default && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported("Chart tick marks and intervals require a Cartesian axis style."); }
                 if (style.Graphic.Stroke != default && (use & ~(StyleUse.Grid | StyleUse.Series | StyleUse.Point)) != 0)
-                { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular data points."); }
-                var filledShapes = bars ? StyleUse.Series : circular ? StyleUse.Point : StyleUse.None;
+                { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
+                var filledShapes = circular ? StyleUse.Series | StyleUse.Point : bars ? StyleUse.Series : StyleUse.None;
                 if (style.Graphic.Fill != default && (use & ~filledShapes) != 0)
-                { context.Unsupported("Chart fill formatting requires a bar or column series or a circular data point."); }
-                if (circular && use.HasFlag(StyleUse.Series) && style.Graphic.Stroke != default)
-                { context.Unsupported("Circular chart series strokes are omitted."); }
+                { context.Unsupported("Chart fill formatting requires a bar, column or circular series or a circular data point."); }
                 if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
                     && ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
                 { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
@@ -962,8 +960,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (!compatibleSeries || reader.GetAttribute("attached-axis", Chart) is not null)
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
             var seriesStyle = BindStyle(StyleUse.Series, "chart series");
-            var stroke = circular || seriesStyle is null ? default : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke);
-            var fill = !bars || seriesStyle is null ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var stroke = seriesStyle is null ? default : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke);
+            var fill = seriesStyle is null || !(bars || circular) ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
@@ -1023,6 +1021,10 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 if (area == default && outline == default && !style.SliceOffset.HasValue) { return; }
                 if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }
                 if (withinRange == 0) { return; }
+                if (area.Visible is null && fill.Visible == false && (area.Color is not null || area.Opacity.HasValue))
+                { xml.Unsupported("A chart point inheriting no fill cannot retain its own fill color or opacity."); }
+                if (outline.Visible is null && stroke.Visible == false && (outline.Color is not null || outline.Opacity.HasValue))
+                { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
                 Admit(320);
                 (points ??= []).Add(new(pointIndex, withinRange, area, outline, style.SliceOffset));
             }
