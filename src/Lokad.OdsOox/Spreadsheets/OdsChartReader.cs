@@ -81,7 +81,7 @@ internal readonly record struct ChartAxis(ChartGridlines Gridlines, bool Reverse
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     ChartTitle? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
-    bool IncludeHiddenCells, ChartBlankMode BlankMode) : SpreadsheetDrawingContent
+    bool IncludeHiddenCells, ChartBlankMode BlankMode, long RetainedBytes) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
     public ChartManualLayout? ManualLayout { get; init; }
@@ -89,7 +89,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
-internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget budget, IMemoryReservation memory, long retained, ConversionContext context)
+internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget budget, IMemoryReservation memory, long frameBytes, ConversionContext context)
 {
     private const string Chart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private const string Draw = OdsDrawingReader.Draw;
@@ -143,6 +143,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public ErrorBarStyle ErrorBar { get; init; }
         public bool MarkerPointColorUsed { get; set; }
         public bool SeparatorRetained { get; set; }
+        public bool TrendlineNameRetained { get; set; }
         public GraphicStyle Graphic { get; set; }
         public ChartStroke? NativeStroke { get; set; }
         public ChartFill? NativeFill { get; set; }
@@ -151,8 +152,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public ChartLabelFormats? LabelFormats { get; set; }
         public bool? LinkNumberFormat { get; init; }
     }
-    private long bytes;
-    public long RetainedBytes => bytes;
+    private long retainedBytes;
 
     public async Task<SpreadsheetChartContent?> ReadObjectAsync(XmlPart xml, string sheet)
     {
@@ -183,7 +183,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return chart;
         }
 
-        Admit(checked(256 + href.Length * 16L));
+        using var linkMemory = context.Reserve(budget, checked(256 + href.Length * 16L));
         var directory = OdfMemberReference.ResolvePath(href, "chart", context);
         var part = directory is null ? null : directory.TrimEnd('/') + "/content.xml";
         var hasInlineDocument = false;
@@ -707,6 +707,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
             || reader.GetAttribute("type", Xlink) is not (null or "simple"))
         { await OmitAsync(xml, "Only worksheet-linked bar, column, line, scatter, pie and doughnut charts have a qualified mapping.").ConfigureAwait(false); return null; }
+        Admit(1024);
         xml.CheckAttributes((Chart, "class"), (Svg, "width"), (Svg, "height"), (Xlink, "href"), (Xlink, "type"));
         var chartWidth = reader.GetAttribute("width", Svg);
         var chartHeight = reader.GetAttribute("height", Svg);
@@ -843,7 +844,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { NumberFormat = xFormat, Title = xTitle, LabelText = xAxisStyle?.LabelText ?? default, Ticks = AxisTicks(xAxisStyle, scatter) },
             new(yGrid, yReversed, yLabels, yScale, yCrossing)
             { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default, Ticks = AxisTicks(yAxisStyle, true) }, holeSize, firstSliceAngle,
-            bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout, Smooth = smooth };
+            bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode, retainedBytes)
+        { ManualLayout = manualLayout, Smooth = smooth };
 
         ChartStyle? BindStyle(StyleUse use, string role)
         {
@@ -944,11 +946,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return format.Code;
         }
 
-        async Task<ChartDataLabel> ReadDataLabelAsync()
+        async Task<ChartDataLabel> ReadDataLabelAsync(bool retainText)
         {
             var label = BindDataLabel(BindStyle(StyleUse.Label, "chart data label"));
             xml.CheckAttributes((Chart, "style-name"));
-            var text = await ReadChartParagraphAsync(xml, "data label", Admit).ConfigureAwait(false);
+            var text = await ReadChartParagraphAsync(xml, "data label", retainText).ConfigureAwait(false);
             return label with { Text = text };
         }
 
@@ -1364,8 +1366,12 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     if (trendlines?.Count == 32000)
                     { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart series exceeds the native 32000-trendline limit."); }
                     var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
-                    Admit(256 + (native.Name?.Length ?? 0) * 2L);
-                    (trendlines ??= []).Add(native with { Stroke = line });
+                    if (style is { TrendlineNameRetained: false } && native.Name is { } name)
+                    {
+                        Admit(32 + name.Length * 2L);
+                        style.TrendlineNameRetained = true;
+                    }
+                    AddRecord(ref trendlines, native with { Stroke = line }, 160);
                 }
                 else if (xml.Is(Chart, "error-indicator"))
                 {
@@ -1398,7 +1404,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                         if (!xml.Is(Chart, "data-label"))
                         { await OmitAsync(xml, "Chart data-point properties are omitted.").ConfigureAwait(false); return; }
                         Once(ref pointLabelSeen);
-                        pointLabel = (await ReadDataLabelAsync().ConfigureAwait(false)).Inherit(pointLabel);
+                        pointLabel = (await ReadDataLabelAsync(withinRange > 0).ConfigureAwait(false)).Inherit(pointLabel);
                     }).ConfigureAwait(false);
                     AddPointStyle(pointStyle, pointLabel with { ManualOffset = manualOffset }, count, withinRange);
                     pointIndex += withinRange;
@@ -1406,7 +1412,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 else if (xml.Is(Chart, "data-label"))
                 {
                     Once(ref dataLabelSeen);
-                    dataLabel = (await ReadDataLabelAsync().ConfigureAwait(false)).Inherit(dataLabel);
+                    dataLabel = (await ReadDataLabelAsync(true).ConfigureAwait(false)).Inherit(dataLabel);
                 }
                 else
                 {
@@ -1461,8 +1467,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { xml.Unsupported("A chart point inheriting no fill cannot retain its own fill color or opacity."); }
                 if (outline.Visible is null && stroke.Visible == false && (outline.Color is not null || outline.Opacity.HasValue))
                 { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
-                Admit(488);
-                (points ??= []).Add(new(pointIndex, withinRange, area, outline, offset) { DataLabel = pointLabel, Marker = pointMarker });
+                AddRecord(ref points, new ChartPointRun(pointIndex, withinRange, area, outline, offset)
+                { DataLabel = pointLabel, Marker = pointMarker }, 256);
             }
 
             ChartMarker? ReadPointMarker(ChartStyle style)
@@ -1491,7 +1497,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private ChartRange? Range(string? source, string sheet)
     {
         if (string.IsNullOrWhiteSpace(source)) { return null; }
-        Admit(checked(192 + source.Length * 8L));
+        Grow(checked(192 + source.Length * 8L));
         var text = source.AsSpan().Trim();
         var quote = false;
         var separator = -1;
@@ -1513,6 +1519,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             || a.Row > b.Row || a.Column > b.Column || a.Row != b.Row && a.Column != b.Column
             || firstSheet.Length > 31 || firstSheet.AsSpan().IndexOfAny("[]:*?/\\") >= 0)
         { return null; }
+        Admit(checked(192 + firstSheet.Length * 8L));
         return new(firstSheet, a, b);
     }
 
@@ -1526,10 +1533,22 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             return null;
         }
         xml.CheckAttributes((Table, "cell-range"));
-        var text = await ReadChartParagraphAsync(xml, "title", Admit).ConfigureAwait(false);
+        var text = await ReadChartParagraphAsync(xml, "title", true).ConfigureAwait(false);
         if (text is null && source is null) { return null; }
         Admit(128);
         return new(text, source);
+    }
+
+    private async Task<string?> ReadChartParagraphAsync(XmlPart xml, string role, bool retain)
+    {
+        long scratchBytes = 0;
+        var text = await ReadChartParagraphAsync(xml, role, additional =>
+        {
+            scratchBytes = checked(scratchBytes + additional);
+            Grow(scratchBytes);
+        }).ConfigureAwait(false);
+        if (retain && text is not null) { Admit(scratchBytes); }
+        return text;
     }
 
     private async Task<string?> ReadChartParagraphAsync(XmlPart xml, string role, Action<long> admit)
@@ -1623,7 +1642,24 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
 
     private void Admit(long additional)
     {
-        bytes = checked(bytes + additional);
-        context.Grow(memory, checked(65536 + retained + bytes));
+        retainedBytes = checked(retainedBytes + additional);
+        Grow(0);
     }
+
+    private void AddRecord<T>(ref List<T>? items, T item, long slotBytes) where T : struct
+    {
+        items ??= [];
+        if (items.Count == items.Capacity)
+        {
+            var previous = items.Capacity;
+            var capacity = previous == 0 ? 4 : checked(previous * 2);
+            // The existing array stays admitted while its replacement is allocated and copied.
+            Grow(checked(capacity * slotBytes));
+            items.Capacity = capacity;
+            retainedBytes = checked(retainedBytes + (capacity - previous) * slotBytes);
+        }
+        items.Add(item);
+    }
+
+    private void Grow(long scratchBytes) => context.Grow(memory, checked(65536 + frameBytes + retainedBytes + scratchBytes));
 }

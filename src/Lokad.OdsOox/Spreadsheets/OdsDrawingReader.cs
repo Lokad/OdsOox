@@ -347,7 +347,9 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                     objectSeen = true;
                     var chartReader = new OdsChartReader(package, budget, memory, owned, context);
                     chart = await chartReader.ReadObjectAsync(xml, sheet).ConfigureAwait(false);
-                    owned = checked(owned + chartReader.RetainedBytes);
+                    owned = checked(owned + (chart?.RetainedBytes ?? 0));
+                    // Keep the model charged in the frame while releasing the chart parser's scratch.
+                    _ = memory.TryResize(checked(65536 + owned));
                 }
                 else if (xml.Is(Draw, "text-box"))
                 {
