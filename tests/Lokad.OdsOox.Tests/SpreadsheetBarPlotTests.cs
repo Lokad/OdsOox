@@ -40,6 +40,71 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         });
 
     [Theory]
+    [InlineData("min", "-8")]
+    [InlineData("max", null)]
+    public Task ChangingLiveAxisBoundsFailsOnlyLayout(string endpoint, string? replacement)
+        => fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                const string part = "xl/charts/chart1.xml";
+                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+                var bound = chart.Descendants(C + endpoint).Single();
+                if (replacement is null) { bound.Remove(); }
+                else { bound.SetAttributeValue("val", replacement); }
+                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/scaled.xml", "chart", chart);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+            Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
+            Assert.Equal("The chart axis bounds differ.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+        });
+
+    [Theory]
+    [InlineData("NaN", "30.25", null, 30.25, "minimum")]
+    [InlineData("-7.5", "1e500", -7.5, null, "maximum")]
+    [InlineData("30.25", "30.25", null, null, "below its maximum")]
+    [InlineData("40", "30.25", null, null, "below its maximum")]
+    public async Task LossyBoundsFallbackKeepsUsableEndpoints(string min, string max, double? expectedMin, double? expectedMax, string message)
+    {
+        using var input = await AlterAxisAsync((_, style) =>
+        {
+            style.SetAttributeValue(OdfChart + "minimum", min);
+            style.SetAttributeValue(OdfChart + "maximum", max);
+        });
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(message, Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal(expectedMin, (double?)chart.Descendants(C + "min").SingleOrDefault()?.Attribute("val"));
+        Assert.Equal(expectedMax, (double?)chart.Descendants(C + "max").SingleOrDefault()?.Attribute("val"));
+        Assert.Equal("240", (string?)chart.Descendants(C + "gapWidth").Single().Attribute("val"));
+    }
+
+    [Fact]
+    public async Task BoundsOnACategoryStyleRequireLossPermission()
+    {
+        using var input = await AlterAxisAsync((doc, _) => doc.Descendants(Style + "style")
+            .Single(node => (string?)node.Attribute(Style + "name") == "Category")
+            .Element(Style + "chart-properties")?.SetAttributeValue(OdfChart + "minimum", "-5"));
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains("numeric axis", Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(fixture.CopyOutput(), output.ToArray());
+        Assert.Equal(0, budget.Current);
+    }
+
+    [Theory]
     [InlineData("vertical")]
     [InlineData("stacked")]
     [InlineData("percentage")]
@@ -109,6 +174,8 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("gap-width", "3.5", ConversionFailure.InvalidInput)]
     [InlineData("overlap", "+", ConversionFailure.InvalidInput)]
     [InlineData("display-label", "yes", ConversionFailure.InvalidInput)]
+    [InlineData("minimum", "-2,5", ConversionFailure.InvalidInput)]
+    [InlineData("maximum", "Infinity", ConversionFailure.InvalidInput)]
     [InlineData("gap-width", "-1", ConversionFailure.UnsupportedContent)]
     [InlineData("gap-width", "501", ConversionFailure.UnsupportedContent)]
     [InlineData("overlap", "-101", ConversionFailure.UnsupportedContent)]
@@ -182,8 +249,10 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [Fact]
     public async Task SpacingOnTheCategoryAxisCannotChangeTheBarLayout()
     {
-        using var input = await AlterAxisAsync((sheet, _) =>
+        using var input = await AlterAxisAsync((sheet, valueStyle) =>
         {
+            valueStyle.Attributes(OdfChart + "minimum").Remove();
+            valueStyle.Attributes(OdfChart + "maximum").Remove();
             var axes = sheet.Descendants(OdfChart + "axis").Take(2).ToArray();
             axes[0].SetAttributeValue(OdfChart + "style-name", "Value");
             axes[1].Attribute(OdfChart + "style-name")?.Remove();

@@ -111,6 +111,8 @@ internal static class SpreadsheetCharts
                     : plot?.Element(c + "catAx");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                Require(BoundsMatch(firstAxis, "xBounds") && BoundsMatch(verticalAxis, "yBounds"),
+                    "The chart axis bounds differ.");
                 var manual = plot?.Element(c + "layout")?.Element(c + "manualLayout");
                 Require(spec.TryGetProperty("plotLayout", out var plotLayout) ? ManualLayoutMatches() : manual is null,
                     "The manual chart plot rectangle differs.");
@@ -127,6 +129,17 @@ internal static class SpreadsheetCharts
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
                         && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"
                             : Value(axis, "tickLblPos") == "none");
+                bool BoundsMatch(XElement? axis, string key)
+                {
+                    var scaling = axis?.Element(c + "scaling");
+                    var min = (double?)scaling?.Element(c + "min")?.Attribute("val");
+                    var max = (double?)scaling?.Element(c + "max")?.Attribute("val");
+                    return spec.TryGetProperty(key, out var bounds)
+                        ? min == Bound(0) && max == Bound(1)
+                        : min is null && max is null;
+
+                    double? Bound(int index) => bounds[index].ValueKind == JsonValueKind.Null ? null : bounds[index].GetDouble();
+                }
                 bool ManualLayoutMatches()
                 {
                     var bounds = plotLayout.GetProperty("bounds");

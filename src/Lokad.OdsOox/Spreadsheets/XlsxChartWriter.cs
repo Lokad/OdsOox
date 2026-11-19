@@ -224,6 +224,8 @@ internal static class XlsxChartWriter
             await Value("axId", id).ConfigureAwait(false);
             await Start("scaling").ConfigureAwait(false);
             await Value("orientation", "minMax").ConfigureAwait(false);
+            if (axis.Bounds.Maximum is { } maximum) { await Value("max", XmlConvert.ToString(maximum)).ConfigureAwait(false); }
+            if (axis.Bounds.Minimum is { } minimum) { await Value("min", XmlConvert.ToString(minimum)).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);

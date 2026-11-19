@@ -554,6 +554,9 @@ Charts include hidden cells by default and honor a plot style that excludes them
 Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
 Plain titles, four legend positions, major value gridlines and drawing anchors survive.
+Linear numeric axes preserve independent finite minimum and maximum bounds, including fractions
+on percentage stacks. Missing endpoints stay automatic. Non-finite endpoints, inverted or equal
+bounds, and bounds on category axes require loss permission.
 Automatic layouts ignore the corresponding cached coordinates and dimensions. A complete manual
 rectangle within the authored chart viewport maps to native plot layout. A `chart:coordinate-region`
 sets the inner rectangle and takes precedence over the outer `chart:plot-area` rectangle.

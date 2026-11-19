@@ -1,3 +1,5 @@
+using System.Globalization;
+
 namespace Lokad.OdsOox;
 
 internal enum OdfLengthUnit { Unknown, Point, Pica, Inch, Centimeter, Millimeter }
@@ -35,6 +37,19 @@ internal static class OdfLexical
     {
         result = value is "true" or "1";
         return result || value is "false" or "0";
+    }
+
+    public static bool TryDouble(ReadOnlySpan<char> value, out double result)
+    {
+        switch (value)
+        {
+            case "INF": result = double.PositiveInfinity; return true;
+            case "-INF": result = double.NegativeInfinity; return true;
+            case "NaN": result = double.NaN; return true;
+            default: result = 0; break;
+        }
+        return value.IndexOfAnyExcept("0123456789+-.eE") < 0
+            && double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out result);
     }
 
     // XML Schema language lexical form. Callers decide which locale identities they can preserve.

@@ -192,13 +192,10 @@ internal sealed class OdsFilterReader(IMemoryBudget budget, ConversionContext co
 
     private void Number(string source)
     {
-        var value = source.AsSpan().Trim();
-        if (value is "INF" or "-INF" or "NaN") { Limit(); }
-        if (value.Length == 0 || value.IndexOfAnyExcept("0123456789+-.eE") >= 0
-            || !double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out _))
+        if (!OdfLexical.TryDouble(source.AsSpan().Trim(), out var number))
         { context.Invalid("A numeric filter condition requires an XML double value."); }
-        if (double.TryParse(value, NumberStyles.Float, CultureInfo.InvariantCulture, out var number) && !double.IsFinite(number)) { Limit(); }
-        void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A non-finite numeric filter operand has no native numeric mapping.");
+        if (!double.IsFinite(number))
+        { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A non-finite numeric filter operand has no native numeric mapping."); }
     }
 
     private async Task EmptyAsync(XmlPart xml)

@@ -255,6 +255,39 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Table = "urn:oasis:names:tc:opendocument:xmlns:table:1.0";
 
+    [Fact]
+    public async Task ScatterAxesKeepSeparateNumericBounds()
+    {
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        const string part = "Trial/content.xml";
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            var root = doc.Root ?? throw new InvalidDataException();
+            var styles = new XElement(root.Name.Namespace + "automatic-styles");
+            root.AddFirst(styles);
+            foreach (var (dimension, field, number) in new[] { ("x", "minimum", " -.5E+1 "), ("y", "maximum", " +8.25e0 ") })
+            {
+                styles.Add(new XElement(style + "style", new XAttribute(style + "name", dimension),
+                    new XAttribute(style + "family", "chart"), new XElement(style + "chart-properties", new XAttribute(OdfChart + field, number))));
+                doc.Descendants(OdfChart + "axis").Single(axis => (string?)axis.Attribute(OdfChart + "dimension") == dimension)
+                    .SetAttributeValue(OdfChart + "style-name", dimension);
+            }
+            SpreadsheetChartTests.Write(zip, part, doc);
+        }, "live-scatter-charts.ods.xml");
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var archive = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(archive, "xl/charts/chart1.xml");
+        var axes = chart.Descendants(C + "valAx").ToArray();
+        Assert.Equal("b", (string?)axes[0].Element(C + "axPos")?.Attribute("val"));
+        Assert.Equal(-5, (double?)axes[0].Descendants(C + "min").Single().Attribute("val"));
+        Assert.Empty(axes[0].Descendants(C + "max"));
+        Assert.Equal("l", (string?)axes[1].Element(C + "axPos")?.Attribute("val"));
+        Assert.Equal(8.25, (double?)axes[1].Descendants(C + "max").Single().Attribute("val"));
+        Assert.Empty(axes[1].Descendants(C + "min"));
+    }
+
     [Theory]
     [InlineData("domain", "bindings")]
     [InlineData("grid", "layout")]
