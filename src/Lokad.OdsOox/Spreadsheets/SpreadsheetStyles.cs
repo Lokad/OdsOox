@@ -289,6 +289,7 @@ internal sealed class SpreadsheetStyles : IDisposable
 
     public int ValueStyle(int style, CellKind kind, string? currency, string value)
     {
+        const int FirstMinguoSerial = 4384; // 1912-01-01 in the XLSX 1900 date system.
         var format = formats.Values[style];
         if (format.NumberFormat is null && kind is CellKind.Blank or CellKind.String or CellKind.Number or CellKind.Boolean or CellKind.Error) { return style; }
         var numeric = kind is CellKind.Number or CellKind.Percentage or CellKind.Currency or CellKind.Time;
@@ -301,6 +302,10 @@ internal sealed class SpreadsheetStyles : IDisposable
         {
             context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
                 "An ODF numeric date outside 1900-03-01 through 9999 cannot retain both its scalar and calendar display in XLSX.");
+        }
+        if (parsed && format.NumberFormat is { UsesMinguoEra: true } && serial < FirstMinguoSerial)
+        {
+            context.Unsupported("Minguo year or era fields before 1912-01-01 display differently across editors. The serial and native format are retained in lossy mode.");
         }
         if (parsed && format.NumberFormat?.Kind is NumberFormatKind.Time or NumberFormatKind.ElapsedTime && (serial < 0 || serial >= 2958466))
         {
@@ -322,7 +327,7 @@ internal sealed class SpreadsheetStyles : IDisposable
             CellKind.Date or CellKind.DateTime => NumberFormatKind.Date, CellKind.Time => NumberFormatKind.ElapsedTime,
             CellKind.Percentage => NumberFormatKind.Percentage, _ => NumberFormatKind.Currency
         };
-        id = InternFormat(format with { NumberFormat = Numbers.Intern(code, family) });
+        id = InternFormat(format with { NumberFormat = Numbers.Intern(code, family, false) });
         Retain(0);
         valueIds.Add((style, kind, currency), id);
         return id;

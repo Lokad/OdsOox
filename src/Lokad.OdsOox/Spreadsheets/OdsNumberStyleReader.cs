@@ -10,6 +10,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     private const string Style = OdsStyleReader.Style;
     private const string UsEnglishLocale = "409";
     private const string JapaneseLocale = "411";
+    private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
 
     public async Task ReadAsync(XmlPart xml, StyleScope scope)
@@ -25,7 +26,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             var fallbackName = xml.Reader.GetAttribute("name", Style);
             context.Unsupported("This number-style family has no preservation mapping.");
             await xml.SkipElementAsync().ConfigureAwait(false);
-            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), "General", NumberFormatKind.Number); }
+            if (!string.IsNullOrEmpty(fallbackName)) { formats.Add(new(scope, fallbackName), "General", NumberFormatKind.Number, false); }
             return;
         }
         var name = xml.Reader.GetAttribute("name", Style);
@@ -48,6 +49,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         var buddhistField = false;
         var buddhistYear = false;
         var gregorianYear = false;
+        var usesMinguoEra = false;
         var depth = xml.Reader.Depth;
         if (!xml.Reader.IsEmptyElement)
         {
@@ -141,16 +143,19 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         };
                         var calendar = xml.Reader.GetAttribute("calendar", Number);
                         var japaneseEra = calendar == "gengou" && locale == JapaneseLocale && kind == NumberFormatKind.Date;
+                        var minguo = calendar == "ROC" && locale == TaiwaneseLocale && kind == NumberFormatKind.Date
+                            && element is "year" or "era" or "month" or "day" or "day-of-week";
                         var buddhist = calendar == "buddhist" && thaiDate && element is "year" or "month" or "day" or "day-of-week";
-                        if (element == "era" && !japaneseEra)
+                        if (element == "era" && !japaneseEra && !minguo)
                         {
-                            context.Unsupported("An era field requires the explicit Japanese calendar and a ja-JP date style; the field is omitted.");
+                            context.Unsupported("An era field requires an explicit Japanese calendar in ja-JP or a Minguo calendar in zh-TW. The field is omitted.");
                             omittedFields = true;
                             await xml.SkipElementAsync().ConfigureAwait(false);
                             continue;
                         }
-                        if (!japaneseEra && !buddhist && calendar is not (null or "gregorian"))
+                        if (!japaneseEra && !minguo && !buddhist && calendar is not (null or "gregorian"))
                         { context.Unsupported("This calendar has no native mapping in the chosen style; Gregorian fields are used."); }
+                        usesMinguoEra |= minguo && element is "year" or "era";
                         if (thaiDate)
                         {
                             buddhistField |= buddhist;
@@ -161,7 +166,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                         var decimals = Integer(xml.Reader.GetAttribute("decimal-places", Number), 0, 7);
                         var code = element switch
                         {
-                            "year" when japaneseEra => longStyle ? "ee" : "e",
+                            "year" when japaneseEra || minguo => longStyle ? "ee" : "e",
                             "year" => longStyle ? "yyyy" : "yy", "era" => longStyle ? "ggg" : "g",
                             "month" => textual ? longStyle ? "mmmm" : "mmm" : longStyle ? "mm" : "m",
                             "day" => longStyle ? "dd" : "d", "day-of-week" => longStyle ? "dddd" : "ddd",
@@ -250,7 +255,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (kind == NumberFormatKind.Date && !hasDateField) { outputKind = NumberFormatKind.Time; }
         if (elapsed != '\0') { outputKind = NumberFormatKind.ElapsedTime; }
         if (numericFields == 0 && tokens.All(t => t.Field == '\0')) { outputKind = omittedFields ? NumberFormatKind.Number : NumberFormatKind.Literal; }
-        formats.Add(new(scope, name), result.Length == 0 ? omittedFields ? "General" : ";;;" : result.ToString(), outputKind);
+        formats.Add(new(scope, name), result.Length == 0 ? omittedFields ? "General" : ";;;" : result.ToString(), outputKind, usesMinguoEra);
 
         void Add(string code, char field)
         {
@@ -488,7 +493,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "zh-hk" or "zh-hant-hk" => "C04",
             "zh-mo" or "zh-hant-mo" => "1404",
             "zh-sg" or "zh-hans-sg" => "1004",
-            "zh-tw" or "zh-hant-tw" => "404",
+            "zh-tw" or "zh-hant-tw" => TaiwaneseLocale,
             _ => null
         };
     }

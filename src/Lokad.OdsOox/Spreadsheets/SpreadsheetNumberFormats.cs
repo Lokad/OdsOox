@@ -3,13 +3,13 @@ namespace Lokad.OdsOox;
 internal enum NumberFormatKind { Number, Date, Time, ElapsedTime, Percentage, Currency, Text, Literal }
 internal readonly record struct NumberStyleKey(StyleScope Scope, string Name);
 internal readonly record struct NumberStyleReference(bool StylesDocument, string Name);
-internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind);
+internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, bool UsesMinguoEra);
 
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
-    private readonly Dictionary<NumberStyleKey, (string Code, NumberFormatKind Kind)> definitions = [];
+    private readonly Dictionary<NumberStyleKey, (string Code, NumberFormatKind Kind, bool UsesMinguoEra)> definitions = [];
     private readonly List<string> codes = [];
     private readonly Dictionary<string, int> ids = new(StringComparer.Ordinal);
     private long strings;
@@ -24,11 +24,11 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         reservation = context.Reserve(budget, 24 * 1024);
     }
 
-    public void Add(NumberStyleKey key, string code, NumberFormatKind kind)
+    public void Add(NumberStyleKey key, string code, NumberFormatKind kind, bool usesMinguoEra)
     {
         if (frozen) { context.Invalid("Number styles must precede the spreadsheet body."); }
         Admit(checked(key.Name.Length + code.Length));
-        if (!definitions.TryAdd(key, (code, kind))) { context.Invalid("A number-style name is duplicated in its scope."); }
+        if (!definitions.TryAdd(key, (code, kind, usesMinguoEra))) { context.Invalid("A number-style name is duplicated in its scope."); }
     }
 
     public void Freeze() => frozen = true;
@@ -36,28 +36,28 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
     public NumberFormatSpec Resolve(NumberStyleReference reference)
     {
         var definition = Find(reference);
-        return Intern(definition.Code, definition.Kind);
+        return Intern(definition.Code, definition.Kind, definition.UsesMinguoEra);
     }
 
     public void ValidateReference(NumberStyleReference reference) => _ = Find(reference);
 
-    private (string Code, NumberFormatKind Kind) Find(NumberStyleReference reference)
+    private (string Code, NumberFormatKind Kind, bool UsesMinguoEra) Find(NumberStyleReference reference)
     {
         if (FindDefinition(reference) is { } definition) { return definition; }
         context.Invalid("A referenced number style is missing from its document scope.");
         return default;
     }
 
-    public (string Code, NumberFormatKind Kind)? FindDefinition(NumberStyleReference reference)
+    public (string Code, NumberFormatKind Kind, bool UsesMinguoEra)? FindDefinition(NumberStyleReference reference)
     {
         var key = new NumberStyleKey(reference.StylesDocument ? StyleScope.StylesAutomatic : StyleScope.ContentAutomatic, reference.Name);
         return definitions.TryGetValue(key, out var definition)
             || definitions.TryGetValue(key with { Scope = StyleScope.Named }, out definition) ? definition : null;
     }
 
-    public NumberFormatSpec Intern(string code, NumberFormatKind kind)
+    public NumberFormatSpec Intern(string code, NumberFormatKind kind, bool usesMinguoEra)
     {
-        if (code == "General") { return new(0, kind); }
+        if (code == "General") { return new(0, kind, usesMinguoEra); }
         if (!ids.TryGetValue(code, out var id))
         {
             if (code.Length > 255 || codes.Count >= 250)
@@ -70,7 +70,7 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
             codes.Add(code);
             ids.Add(code, id);
         }
-        return new(id, kind);
+        return new(id, kind, usesMinguoEra);
     }
 
     private void Admit(int characters)

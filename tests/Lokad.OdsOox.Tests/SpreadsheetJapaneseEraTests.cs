@@ -50,10 +50,12 @@ public sealed class SpreadsheetJapaneseEraTests(JapaneseEraFixture fixture) : IC
     });
 
     [Theory]
-    [InlineData("ja", "JP", null)]
-    [InlineData("en", "US", "gengou")]
-    [InlineData("ja", "JP", "buddhist")]
-    public async Task AnEraWithoutTheQualifiedCalendarAndLocaleRequiresLossPermission(string language, string country, string? calendar)
+    [InlineData("ja", "JP", null, "411")]
+    [InlineData("en", "US", "gengou", "409")]
+    [InlineData("ja", "JP", "buddhist", "411")]
+    [InlineData("zh", "CN", "ROC", "804")]
+    [InlineData("zh", "TW", null, "404")]
+    public async Task AnEraWithoutTheQualifiedCalendarAndLocaleRequiresLossPermission(string language, string country, string? calendar, string locale)
     {
         var calendarAttribute = calendar is null ? "" : $" number:calendar=\"{calendar}\"";
         var styles = $"""
@@ -86,7 +88,7 @@ public sealed class SpreadsheetJapaneseEraTests(JapaneseEraFixture fixture) : IC
             await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
         }
         using var zip = new ZipArchive(output, ZipArchiveMode.Read);
-        var expectedPicture = language == "ja" ? "[$-411]yyyy" : "[$-409]yyyy";
+        var expectedPicture = $"[$-{locale}]yyyy";
         var nativeStyles = SpreadsheetConversionTests.ReadXml(zip, "xl/styles.xml");
         Assert.Equal(expectedPicture, (string?)Assert.Single(nativeStyles.Descendants(S + "numFmt")).Attribute("formatCode"));
         Assert.Equal("9856", Assert.Single(SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml").Descendants(S + "v")).Value);

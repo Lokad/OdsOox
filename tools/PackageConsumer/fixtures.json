@@ -92,6 +92,13 @@
     "intents": ["content", "formats"]
   },
   {
+    "name": "minguo-calendar-dates",
+    "family": "ods",
+    "source": "tests/fixtures/features/minguo-calendar-dates.ods.xml",
+    "expectations": "tests/fixtures/features/minguo-calendar-dates-expectations.json",
+    "intents": ["content", "formats"]
+  },
+  {
     "name": "subtotal",
     "family": "ods",
     "source": "tests/fixtures/features/subtotal.ods.xml",

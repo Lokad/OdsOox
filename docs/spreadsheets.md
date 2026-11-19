@@ -91,6 +91,9 @@ Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
 Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
 In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
 numeric era years, including padding and mixed Gregorian years.
+In zh-TW date styles, explicit `ROC` fields preserve Minguo years and era names, including
+mixed Gregorian years. A saved date before 1912 with a Minguo year or era field requires
+loss permission because editor displays differ.
 Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixing
 Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
 Other calendar and numeral systems require diagnosed fallback.

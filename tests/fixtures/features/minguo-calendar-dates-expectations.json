@@ -1,0 +1,239 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Minguo dates",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "B1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "C1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "D1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "E1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "F1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "G1": {
+          "type": "number",
+          "value": "4384",
+          "sourceType": "date",
+          "sourceValue": "1912-01-01"
+        },
+        "H1": {
+          "type": "number",
+          "value": "4383",
+          "sourceType": "date",
+          "sourceValue": "1911-12-31"
+        },
+        "A2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "B2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "C2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "D2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "E2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "F2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "G2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "H2": {
+          "type": "number",
+          "value": "7365",
+          "sourceType": "date",
+          "sourceValue": "1920-02-29"
+        },
+        "A3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "B3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "C3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "D3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "E3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "F3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "G3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "H3": {
+          "type": "number",
+          "value": "45351",
+          "sourceType": "date",
+          "sourceValue": "2024-02-29"
+        },
+        "A4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "B4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "C4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "D4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "E4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "F4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "G4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        },
+        "H4": {
+          "type": "number",
+          "value": "2958465",
+          "sourceType": "date",
+          "sourceValue": "9999-12-31"
+        }
+      }
+    },
+    "formats": {
+      "sheet": "Minguo dates",
+      "dateFormats": {
+        "A1": "[$-404]yyyy\"/\"mm\"/\"dd",
+        "B1": "[$-404]e\"/\"mm\"/\"dd",
+        "C1": "[$-404]ee\"/\"mm\"/\"dd",
+        "D1": "[$-404]g\" \"e\"/\"mm\"/\"dd",
+        "E1": "[$-404]ggg\" \"ee\"/\"mm\"/\"dd",
+        "F1": "[$-404]ee\" | \"yyyy\"/\"mm\"/\"dd",
+        "G1": "[$-404]dddd\" / \"mmmm\" / \"e",
+        "H1": "[$-404]mm\"/\"dd",
+        "A2": "[$-404]yyyy\"/\"mm\"/\"dd",
+        "B2": "[$-404]e\"/\"mm\"/\"dd",
+        "C2": "[$-404]ee\"/\"mm\"/\"dd",
+        "D2": "[$-404]g\" \"e\"/\"mm\"/\"dd",
+        "E2": "[$-404]ggg\" \"ee\"/\"mm\"/\"dd",
+        "F2": "[$-404]ee\" | \"yyyy\"/\"mm\"/\"dd",
+        "G2": "[$-404]dddd\" / \"mmmm\" / \"e",
+        "H2": "[$-404]mm\"/\"dd",
+        "A3": "[$-404]yyyy\"/\"mm\"/\"dd",
+        "B3": "[$-404]e\"/\"mm\"/\"dd",
+        "C3": "[$-404]ee\"/\"mm\"/\"dd",
+        "D3": "[$-404]g\" \"e\"/\"mm\"/\"dd",
+        "E3": "[$-404]ggg\" \"ee\"/\"mm\"/\"dd",
+        "F3": "[$-404]ee\" | \"yyyy\"/\"mm\"/\"dd",
+        "G3": "[$-404]dddd\" / \"mmmm\" / \"e",
+        "H3": "[$-404]mm\"/\"dd",
+        "A4": "[$-404]yyyy\"/\"mm\"/\"dd",
+        "B4": "[$-404]e\"/\"mm\"/\"dd",
+        "C4": "[$-404]ee\"/\"mm\"/\"dd",
+        "D4": "[$-404]g\" \"e\"/\"mm\"/\"dd",
+        "E4": "[$-404]ggg\" \"ee\"/\"mm\"/\"dd",
+        "F4": "[$-404]ee\" | \"yyyy\"/\"mm\"/\"dd",
+        "G4": "[$-404]dddd\" / \"mmmm\" / \"e",
+        "H4": "[$-404]mm\"/\"dd"
+      }
+    }
+  }
+}

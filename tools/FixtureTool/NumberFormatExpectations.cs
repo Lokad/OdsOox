@@ -62,13 +62,13 @@ public static class NumberFormatExpectations
         tokens = result;
         if (code is null) { return false; }
         var startOfPicture = 0;
-        var japaneseEra = false;
+        var eraFields = false;
         if (code.StartsWith("[$-", StringComparison.Ordinal))
         {
             startOfPicture = code.IndexOf(']') + 1;
             if (startOfPicture == 0 || !TryLocale(code[..startOfPicture], out var locale)) { return false; }
             result.Add(('L', locale.ToString(CultureInfo.InvariantCulture)));
-            japaneseEra = locale == 0x0411;
+            eraFields = locale is 0x0411 or 0x0404;
         }
         var literal = new StringBuilder();
         var quoted = false;
@@ -84,7 +84,7 @@ public static class NumberFormatExpectations
                 literal.Append(code[index]); continue;
             }
             var field = char.ToLowerInvariant(c);
-            if (field is 'y' or 'm' or 'd' || japaneseEra && (field is 'e' or 'g'))
+            if (field is 'y' or 'm' or 'd' || eraFields && (field is 'e' or 'g'))
             {
                 FlushLiteral();
                 var start = index;
