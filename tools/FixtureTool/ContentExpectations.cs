@@ -108,6 +108,7 @@ public static class ContentExpectations
             Feature("bodyParagraphs", value => DocumentShapes.CheckBody(zip, value));
             Feature("drawingGeometry", value => DocumentShapes.CheckGeometry(zip, value));
             Feature("drawingLabels", value => DocumentShapes.CheckLabels(zip, value));
+            Feature("pageDrawings", value => DocumentShapes.CheckPageDrawings(zip, value));
             Feature("textFrameStories", value => DocumentShapes.CheckFrameStories(zip, packagePath, value));
             Feature("linkedTextFrames", value => DocumentShapes.CheckLinkedFrames(zip, value));
             Feature("themePalette", value => ThemePaletteExpectations.Check(packagePath, value));

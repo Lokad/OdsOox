@@ -1,0 +1,40 @@
+{
+  "license": "MIT; original declared pages, drawing placements, header bindings and linked text.",
+  "documents": {
+    "layout": {
+      "sections": [
+        {"endParagraph": 0, "width": 10080, "height": 12960, "left": 840, "right": 840, "top": 1200, "bottom": 840, "numberFormat": "decimal"},
+        {"endParagraph": 5, "width": 11880, "height": 15480, "left": 1040, "right": 1040, "top": 1400, "bottom": 1040, "numberFormat": "decimal"},
+        {"endParagraph": 7, "width": 11880, "height": 15480, "left": 1040, "right": 1040, "top": 1400, "bottom": 1040, "numberFormat": "decimal"},
+        {"endParagraph": 8, "final": true, "width": 10080, "height": 12960, "left": 840, "right": 840, "top": 1200, "bottom": 840, "numberFormat": "decimal"}
+      ]
+    },
+    "placement": {
+      "bodyParagraphs": ["", "", "", ""],
+      "pageDrawings": [["Opening", "Small plate"], ["Tall plate"], [], ["Continuation"]]
+    },
+    "stories": {
+      "evenAndOddHeaders": false,
+      "headerFooterParts": [
+        {"key": "small", "footer": false, "paragraphs": ["SmallRegular"]},
+        {"key": "small-first", "footer": false, "paragraphs": ["SmallFirst"]},
+        {"key": "tall", "footer": false, "paragraphs": ["TallRegular"]},
+        {"key": "tall-first", "footer": false, "paragraphs": ["TallFirst"]},
+        {"key": "empty-footer", "footer": true, "paragraphs": [""]}
+      ],
+      "headerFooterSections": [
+        {"endParagraph": 0, "firstPage": true, "header": ["small", "small", "small-first"], "footer": ["empty-footer", "empty-footer", "empty-footer"]},
+        {"endParagraph": 5, "firstPage": true, "header": ["tall", "tall", "tall-first"], "footer": ["empty-footer", "empty-footer", "empty-footer"]},
+        {"endParagraph": 7, "firstPage": false, "header": ["tall", "tall", "tall-first"], "footer": ["empty-footer", "empty-footer", "empty-footer"]},
+        {"endParagraph": 8, "firstPage": true, "header": ["small", "small", "small-first"], "footer": ["empty-footer", "empty-footer", "empty-footer"]}
+      ]
+    },
+    "chains": {
+      "linkedTextFrames": {
+        "body": [
+          {"root": "Opening", "continuations": ["Continuation"], "paragraphs": ["ChainLineOne", "ChainLineTwo", "ChainLineThree"]}
+        ]
+      }
+    }
+  }
+}

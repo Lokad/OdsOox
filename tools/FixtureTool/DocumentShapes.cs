@@ -27,6 +27,34 @@ internal static class DocumentShapes
         return errors;
     }
 
+    public static IReadOnlyList<string> CheckPageDrawings(ZipArchive zip, JsonElement expected)
+    {
+        List<string> errors = [];
+        if (ReadBody(zip, errors) is not { } source) { return errors; }
+        var pages = expected.EnumerateArray().ToArray();
+        var drawings = new List<string?>();
+        var count = 0;
+        foreach (var element in source.Body.Elements())
+        {
+            if (element.Name == W + "p")
+            {
+                foreach (var identity in element.Descendants(Wp + "docPr"))
+                {
+                    if (identity.Ancestors(W + "p").FirstOrDefault() != element) { continue; }
+                    if (identity.Parent?.Name != Wp + "anchor") { errors.Add("A declared page drawing is inline."); }
+                    drawings.Add((string?)identity.Attribute("name"));
+                }
+            }
+            if (element.Name != W + "sectPr" && element.Element(W + "pPr")?.Element(W + "sectPr") is null) { continue; }
+            if (count < pages.Length && !drawings.SequenceEqual(pages[count].EnumerateArray().Select(name => name.GetString())))
+            { errors.Add($"Drawing membership or order differs on declared page {count + 1}."); }
+            count++;
+            drawings.Clear();
+        }
+        if (count != pages.Length || drawings.Count != 0) { errors.Add("Declared page count or final drawing boundary differs."); }
+        return errors;
+    }
+
     public static IReadOnlyList<string> CheckGeometry(ZipArchive zip, JsonElement expected)
     {
         List<string> errors = [];

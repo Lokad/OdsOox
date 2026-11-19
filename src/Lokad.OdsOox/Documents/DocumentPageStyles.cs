@@ -174,7 +174,7 @@ internal sealed class DocumentPageStyles : IDisposable
         return ResolveSection(value) ?? fallback;
     }
 
-    public void Prepare()
+    public void Prepare(bool explicitPages)
     {
         _ = DefaultPage;
         foreach (var patch in layouts.Values) { _ = ResolvePage(patch); }
@@ -185,7 +185,7 @@ internal sealed class DocumentPageStyles : IDisposable
             if (master.Next is { } next)
             {
                 var following = Master(next);
-                if (!((page with { Columns = following.Columns }) == following && page.Columns.Same(following.Columns)))
+                if (!explicitPages && !((page with { Columns = following.Columns }) == following && page.Columns.Same(following.Columns)))
                 { context.Part = master.Part; context.Unsupported("Automatic master-page changes with different page/header/footer properties require pagination and are omitted; explicit master assignments remain mapped."); }
             }
         }

@@ -9,6 +9,7 @@ internal sealed class DocumentPlanningNeeds
     public bool Lists { get; private set; }
     public bool TextBoxes { get; private set; }
     public bool TextBoxChains { get; private set; }
+    public bool PageSequence { get; private set; }
 
     public void Observe(XmlPart xml)
     {
@@ -16,6 +17,7 @@ internal sealed class DocumentPlanningNeeds
         Regions |= xml.Reader.NamespaceURI == OdfPackage.Text
             && xml.Reader.LocalName is "section" or "table-of-content" or "index-title" or "index-body";
         Lists |= xml.Is(OdfPackage.Text, "list");
+        PageSequence |= xml.Reader.Depth == 3 && xml.Is(OdfPackage.Text, "page-sequence");
         if (xml.Is(OdtGraphicStyleReader.Draw, "text-box"))
         {
             TextBoxes = true;

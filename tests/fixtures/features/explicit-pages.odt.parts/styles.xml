@@ -1,0 +1,35 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0"
+    xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+    xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    office:version="1.3">
+  <office:styles>
+    <style:style style:name="Plate" style:family="graphic">
+      <style:graphic-properties draw:fill="solid" draw:fill-color="#bbddff" draw:stroke="none"/>
+    </style:style>
+  </office:styles>
+  <office:automatic-styles>
+    <style:page-layout style:name="SmallLayout">
+      <style:page-layout-properties fo:page-width="504pt" fo:page-height="648pt" fo:margin="42pt"/>
+      <style:header-style><style:header-footer-properties svg:height="18pt"/></style:header-style>
+    </style:page-layout>
+    <style:page-layout style:name="TallLayout">
+      <style:page-layout-properties fo:page-width="594pt" fo:page-height="774pt" fo:margin="52pt"/>
+      <style:header-style><style:header-footer-properties svg:height="18pt"/></style:header-style>
+    </style:page-layout>
+  </office:automatic-styles>
+  <office:master-styles>
+    <style:master-page style:name="Small" style:page-layout-name="SmallLayout" style:next-style-name="Tall">
+      <style:header><text:p>SmallRegular</text:p></style:header>
+      <style:header-first><text:p>SmallFirst</text:p></style:header-first>
+    </style:master-page>
+    <style:master-page style:name="Tall" style:page-layout-name="TallLayout" style:next-style-name="Small">
+      <style:header><text:p>TallRegular</text:p></style:header>
+      <style:header-first><text:p>TallFirst</text:p></style:header-first>
+    </style:master-page>
+  </office:master-styles>
+</office:document-styles>

@@ -8,15 +8,17 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
     private readonly Dictionary<XmlSourcePosition, (NativeSection Section, bool Table)> ends = [];
     private readonly HashSet<XmlSourcePosition> columnBreaks = [];
     private readonly HashSet<XmlSourcePosition> pageBreaks = [];
+    private readonly List<NativeSection> explicitPages = [];
     public bool ColumnBreakAt(XmlSourcePosition position) => columnBreaks.Contains(position);
     public bool PageBreakAt(XmlSourcePosition position) => pageBreaks.Contains(position);
     public NativeSection? Final { get; private set; }
+    public IReadOnlyList<NativeSection> ExplicitPages => explicitPages;
     public bool MultipleColumns { get; private set; }
     public bool HasProtectedSections { get; private set; }
     public NativeSection? EndAt(XmlSourcePosition position, bool table)
         => ends.TryGetValue(position, out var end) && end.Table == table ? end.Section : null;
 
-    public async Task PlanAsync(XmlPart xml)
+    public async Task PlanAsync(XmlPart xml, bool hasPageSequence)
     {
         using var scratch = context.Reserve(budget, 65536);
         var frames = new List<(int Depth, Kind Kind, DocumentColumns? Columns, XmlSourcePosition? Protection, bool RequiresRange, XmlSourcePosition Before)>();
@@ -26,6 +28,7 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         var previous = default(XmlSourcePosition);
         var previousTable = false;
         var hasBlock = false;
+        var bodyContent = false;
         var enabled = pages.HasPageSettings;
         string? pending = null;
         while (await xml.ReadAsync().ConfigureAwait(false))
@@ -44,6 +47,18 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
                 frames.RemoveAt(frames.Count - 1); if (frames.Count == 0) { break; } continue;
             }
             if (r.NodeType != XmlNodeType.Element) { continue; }
+            if (hasPageSequence && parent.Depth == 2)
+            {
+                if (xml.Is(OdfPackage.Text, "page-sequence"))
+                {
+                    if (bodyContent) { context.Invalid("An explicit page sequence must precede standalone drawings and cannot be mixed with flowing body blocks."); }
+                    await ReadPageSequenceAsync(xml).ConfigureAwait(false);
+                    Final = explicitPages[^1];
+                    return;
+                }
+                bodyContent |= DocumentLinks.Child(DocumentLinks.Grammar.Block, r.NamespaceURI, r.LocalName) != DocumentLinks.Grammar.Omitted
+                    || r.NamespaceURI == OdtGraphicStyleReader.Draw;
+            }
             if (parent.Kind is Kind.Block or Kind.Item && (xml.Is(OdfPackage.Text, "p") || xml.Is(OdfPackage.Text, "h")))
             {
                 var definition = styles.Find(true, r.GetAttribute("style-name", OdfPackage.Text));
@@ -133,6 +148,34 @@ internal sealed class DocumentLayouts(DocumentPageStyles pages, TextStyles style
         void EmptyProtection() => context.Unsupported("An empty section with an independent editing policy has no native range; its empty policy boundary is omitted.");
         static string? Break(string? value) => value switch { "page" => "nextPage", "column" => "nextColumn", _ => null };
         static string? Merge(string? first, string? second) => first == "nextPage" || second == "nextPage" ? "nextPage" : first ?? second;
+    }
+
+    private async Task ReadPageSequenceAsync(XmlPart xml)
+    {
+        var reader = xml.Reader;
+        var depth = reader.Depth;
+        xml.CheckAttributes();
+        if (reader.IsEmptyElement) { context.Invalid("An explicit page sequence must declare at least one page."); }
+        string? previous = null;
+        while (await xml.ReadAsync().ConfigureAwait(false))
+        {
+            if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) { break; }
+            if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+            { context.Invalid("Unexpected character data in an explicit page sequence."); }
+            if (reader.NodeType != XmlNodeType.Element) { continue; }
+            if (reader.Depth != depth + 1 || !xml.Is(OdfPackage.Text, "page"))
+            { context.Invalid("An explicit page sequence may contain only empty page declarations."); }
+            if (reader.GetAttribute("master-page-name", OdfPackage.Text) is not { Length: > 0 } master)
+            { context.Invalid("An explicit page must name its master page."); return; }
+            xml.CheckAttributes((OdfPackage.Text, "master-page-name"));
+            context.Grow(memory, checked((explicitPages.Count + 1L) * 4096));
+            var page = pages.Master(master);
+            pages.SelectPage(page);
+            MultipleColumns |= page.Columns.Count > 1;
+            explicitPages.Add(new(page, page.Columns, "nextPage", null) { FirstPage = master != previous });
+            previous = master;
+        }
+        if (explicitPages.Count == 0) { context.Invalid("An explicit page sequence must declare at least one page."); }
     }
 
     public static bool ReadProtection(XmlReader reader, ConversionContext context)

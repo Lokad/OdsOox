@@ -10,10 +10,11 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
     private const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
     private const string Text = OdfPackage.Text;
-    public static bool IsShape(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
-        && reader.LocalName is "rect" or "ellipse" or "circle" or "line" or "g";
+    public static bool IsDrawing(XmlReader reader) => reader.NodeType == XmlNodeType.Element && reader.NamespaceURI == Draw
+        && reader.LocalName is "frame" or "rect" or "ellipse" or "circle" or "line" or "g";
+    public static bool IsShape(XmlReader reader) => IsDrawing(reader) && reader.LocalName != "frame";
 
-    public async Task<WordShapeFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body,
+    public async Task<WordShapeFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit,
         Func<XmlPart, XmlWriter, WordStyleFormat, string?, Task> writeLabel)
     {
         var memory = context.Reserve(budget, 65536);
@@ -26,16 +27,9 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             var header = ReadHeader();
             var anchor = r.GetAttribute("anchor-type", Text) ?? header.Format.Anchor ?? "paragraph";
             var page = r.GetAttribute("anchor-page-number", Text);
-            var firstPage = false;
-            if (page is not null)
-            {
-                var digits = page.Trim().AsSpan();
-                if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
-                if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyExcept('0') < 0)
-                { context.Invalid("The physical anchor page must be a positive integer."); }
-                firstPage = digits.TrimStart('0').SequenceEqual("1");
-            }
-            if (anchor is not ("as-char" or "char" or "paragraph" or "page") || body && (anchor != "page" || !firstPage) || !body && page is not null)
+            var physicalPage = OdtDrawingLayout.ReadPhysicalPage(page, context);
+            if (anchor is not ("as-char" or "char" or "paragraph" or "page")
+                || (pageLimit is { } lastPage ? anchor != "page" || physicalPage is null || physicalPage > lastPage : page is not null))
             {
                 xml.Unsupported("This document shape anchor has no qualified native mapping and the drawing is omitted.");
                 await xml.SkipElementAsync().ConfigureAwait(false); return null;
@@ -43,12 +37,12 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
             var root = header.Kind == "g" ? await ReadGroupAsync(header).ConfigureAwait(false) : await ReadPrimitiveAsync(header).ConfigureAwait(false);
             if (root is null) { return null; }
             var box = root.Box;
-            var format = body ? header.Format with { FlowWithText = false } : header.Format;
+            var format = pageLimit is not null ? header.Format with { FlowWithText = false } : header.Format;
             var layout = OdtDrawingLayout.Resolve(anchor, format, paragraph, box.Height, box.Y, "shape", context);
             var frame = new WordShapeFrame(memory, root, ownedFrames)
             {
                 Id = root.Id, Name = root.Name, Title = root.Title, Description = root.Description,
-                Anchor = anchor, X = box.X, Y = box.Y, Width = box.Width, Height = box.Height,
+                Anchor = anchor, PhysicalPage = physicalPage, X = box.X, Y = box.Y, Width = box.Width, Height = box.Height,
                 Format = layout.Format, HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical,
                 Baseline = layout.Baseline, ZOrder = header.Order, Shadow = (root.Content as WordPrimitive)?.Shadow
             };
@@ -83,7 +77,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 else if (await ReadAlternativeAsync(current.Metadata).ConfigureAwait(false)) { }
                 else if (r.NodeType == XmlNodeType.Element)
                 {
-                    if ((!IsShape(r) && !xml.Is(Draw, "frame")) || r.GetAttribute("anchor-type", Text) is not null
+                    if (!IsDrawing(r) || r.GetAttribute("anchor-type", Text) is not null
                         || r.GetAttribute("anchor-page-number", Text) is not null)
                     {
                         xml.Unsupported("This document drawing group member has no qualified group mapping and is omitted.");

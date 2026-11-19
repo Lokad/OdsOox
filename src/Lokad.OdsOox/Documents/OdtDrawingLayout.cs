@@ -1,7 +1,19 @@
+using System.Globalization;
+
 namespace Lokad.OdsOox;
 
 internal readonly record struct OdtDrawingLayout(GraphicFormat Format, string Horizontal, string Vertical, int Baseline)
 {
+    public static int? ReadPhysicalPage(string? value, ConversionContext context)
+    {
+        if (value is null) { return null; }
+        var digits = value.AsSpan().Trim();
+        if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
+        if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyExcept('0') < 0)
+        { context.Invalid("The physical anchor page must be a positive integer."); }
+        return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var page) ? page : null;
+    }
+
     public static OdtDrawingLayout Resolve(string anchor, GraphicFormat format, WordParagraphFormat paragraph, int height, int y, string subject, ConversionContext context)
     {
         var baseline = 0;

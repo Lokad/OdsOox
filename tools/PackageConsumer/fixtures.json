@@ -341,6 +341,13 @@
     "intents": ["body", "chains"]
   },
   {
+    "name": "explicit-pages",
+    "family": "odt",
+    "source": "tests/fixtures/features/explicit-pages.odt.xml",
+    "expectations": "tests/fixtures/features/explicit-pages-expectations.json",
+    "intents": ["layout", "placement", "stories", "chains"]
+  },
+  {
     "name": "writer-note-starts",
     "family": "odt",
     "source": "tests/fixtures/features/writer-note-starts.odt.xml",

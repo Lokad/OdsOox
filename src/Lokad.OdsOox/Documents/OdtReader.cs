@@ -13,7 +13,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     private readonly DocumentPlanningNeeds contentNeeds = new();
     private readonly DocumentPlanningNeeds storyNeeds = new();
     private readonly IMemoryReservation sectionMemory = context.Reserve(budget, 0);
-    private readonly List<WordDrawingFrame> pendingImages = [];
+    private readonly Queue<WordDrawingFrame> pendingImages = [];
     private WordStyleFormat inherited = WordStyleFormat.Empty;
     private bool suppressIdentities;
     private bool lastBlockIsParagraph;
@@ -50,8 +50,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         numbering.Prepare();
         tables.Prepare();
         graphics.Prepare();
-        pages.Prepare();
+        pages.Prepare(contentNeeds.PageSequence);
         links.Prepare();
+        if (contentNeeds.PageSequence) { await PlanLayoutsAsync().ConfigureAwait(false); }
         if (contentNeeds.TextBoxChains || storyNeeds.TextBoxChains)
         {
             linkedFrames = new(budget, context);
@@ -64,14 +65,15 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 {
                     if (xml.Is(OdfPackage.Office, "body") && xml.Reader.Depth == 1)
                     {
-                        await linkedFrames.PlanAsync(xml, "document", true, graphics).ConfigureAwait(false);
+                        int? explicitPageCount = contentNeeds.PageSequence ? layouts.ExplicitPages.Count : null;
+                        await linkedFrames.PlanAsync(xml, "document", true, explicitPageCount, graphics).ConfigureAwait(false);
                         break;
                     }
                     if (xml.Reader.NodeType == XmlNodeType.Element && xml.Reader.Depth == 1) { await xml.SkipElementAsync().ConfigureAwait(false); }
                 }
             }
             if (storyNeeds.TextBoxChains)
-            { await VisitStoriesAsync((xml, story) => linkedFrames.PlanAsync(xml, story.Part, false, graphics)).ConfigureAwait(false); }
+            { await VisitStoriesAsync((xml, story) => linkedFrames.PlanAsync(xml, story.Part, false, null, graphics)).ConfigureAwait(false); }
         }
         if (links.HasIndexes)
         {
@@ -98,13 +100,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         }
         if (storyNeeds.Variables) { await VisitStoriesAsync((xml, _) => Variables.ScanAsync(xml, true)).ConfigureAwait(false); }
         if (contentNeeds.Variables || storyNeeds.Variables) { Variables.Prepare(); }
-        if (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions)
-        {
-            context.Part = "content.xml";
-            await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
-            await using var xml = new XmlPart(stream, budget, context);
-            await layouts.PlanAsync(xml).ConfigureAwait(false);
-        }
+        if (!contentNeeds.PageSequence && (pages.HasPageSettings || styles.HasLayoutControls || tables.HasLayoutControls || contentNeeds.Regions))
+        { await PlanLayoutsAsync().ConfigureAwait(false); }
         formModeDeclared |= layouts.HasProtectedSections;
         Notes.Separator = pages.FootnoteSeparator;
         styles.MultipleColumns = layouts.MultipleColumns;
@@ -119,6 +116,14 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         {
             var hints = new OdtListReader(styles, numbering, tables, graphics, pages, true, context);
             await VisitStoriesAsync(async (xml, _) => await hints.ReadHintsAsync(xml, true, storyNeeds.TextBoxes).ConfigureAwait(false)).ConfigureAwait(false);
+        }
+
+        async Task PlanLayoutsAsync()
+        {
+            context.Part = "content.xml";
+            await using var stream = await package.OpenPartAsync("content.xml").ConfigureAwait(false);
+            await using var xml = new XmlPart(stream, budget, context);
+            await layouts.PlanAsync(xml, contentNeeds.PageSequence).ConfigureAwait(false);
         }
     }
 
@@ -296,6 +301,13 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                 else { await Revisions.ReadDefinitionsAsync(xml).ConfigureAwait(false); }
             }
             else if (IsChangeMarker(xml)) { await ReadChangeMarkerAsync(xml, writer, null, null).ConfigureAwait(false); }
+            else if (depth == 2 && !stylesDocument && !textBoxStory && !commentBody && noteBody is null
+                && xml.Reader.Depth == depth + 1 && layouts.ExplicitPages.Count != 0 && xml.Is(OdfPackage.Text, "page-sequence"))
+            {
+                await xml.SkipElementAsync().ConfigureAwait(false);
+                await WriteExplicitPagesAsync(xml, writer, depth).ConfigureAwait(false);
+                return;
+            }
             else if (commentBody && xml.Reader.Depth == depth + 1 && DocumentComments.IsMetadata(xml))
             { await xml.SkipElementAsync().ConfigureAwait(false); }
             else if (commentBody && xml.Reader.Depth == depth + 1 && xml.Reader.NodeType == XmlNodeType.Element
@@ -321,7 +333,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
             else if (xml.Is(OdfPackage.Text, "table-of-content")) { await WriteIndexAsync(xml, writer).ConfigureAwait(false); }
             else if (xml.Is(OdfPackage.Text, "index-title")) { await WriteSectionAsync(xml, writer).ConfigureAwait(false); }
             else if (DocumentVariables.IsContainer(xml)) { await xml.SkipElementAsync().ConfigureAwait(false); }
-            else if (xml.Is(OdtGraphicStyleReader.Draw, "frame") || OdtShapeReader.IsShape(xml.Reader))
+            else if (OdtShapeReader.IsDrawing(xml.Reader))
             {
                 if (cellDepth != 0 || bodyBlockSeen)
                 {
@@ -329,8 +341,8 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     await xml.SkipElementAsync().ConfigureAwait(false);
                     continue;
                 }
-                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, true).ConfigureAwait(false);
-                if (image is not null) { pendingImages.Add(image); }
+                var image = await ReadDrawingAsync(xml, styles.Default.Paragraph, 1).ConfigureAwait(false);
+                if (image is not null) { pendingImages.Enqueue(image); }
             }
             else if (xml.Reader.NodeType == XmlNodeType.Element)
             {
@@ -630,9 +642,9 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
                     await paragraph.TokenAsync(token).ConfigureAwait(false);
                     await StyleReader().ReadEmptyAsync(xml).ConfigureAwait(false);
                 }
-                else if (xml.Is(OdtGraphicStyleReader.Draw, "frame") || OdtShapeReader.IsShape(reader))
+                else if (OdtShapeReader.IsDrawing(reader))
                 {
-                    var image = await ReadDrawingAsync(xml, format, false).ConfigureAwait(false);
+                    var image = await ReadDrawingAsync(xml, format, null).ConfigureAwait(false);
                     if (image is not null) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
                 }
                 else if (reader.NodeType == XmlNodeType.Element)
@@ -805,16 +817,16 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
     }
 
     private OdtStyleReader StyleReader() => new(styles, numbering, tables, graphics, pages, context);
-    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, bool body)
+    private async Task<WordDrawingFrame?> ReadDrawingAsync(XmlPart xml, WordParagraphFormat format, int? pageLimit)
     {
         var frames = new OdtFrameReader(images, graphics, StyleReader(), stylesDocument,
             textBoxStory || deletionBody is not null ? null : WriteTextBoxAsync,
             commentBody || noteBody is not null || textBoxStory || deletionBody is not null ? null : frameBindings,
             suppressIdentities, budget, context);
         if (xml.Is(OdtGraphicStyleReader.Draw, "frame"))
-        { return await frames.ReadAsync(xml, format, body).ConfigureAwait(false); }
+        { return await frames.ReadAsync(xml, format, pageLimit).ConfigureAwait(false); }
         return await new OdtShapeReader(images, graphics, frames, stylesDocument, budget, context)
-            .ReadAsync(xml, format, body, WriteShapeLabelAsync).ConfigureAwait(false);
+            .ReadAsync(xml, format, pageLimit, WriteShapeLabelAsync).ConfigureAwait(false);
     }
 
     private async Task WriteTextBoxAsync(XmlPart xml, XmlWriter writer, WordStyleFormat textStyle)
@@ -866,16 +878,72 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         await paragraph.FinishAsync().ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
-    private async Task WritePendingImagesAsync(WordParagraph paragraph)
+    private async Task WriteExplicitPagesAsync(XmlPart xml, XmlWriter writer, int bodyDepth)
     {
-        foreach (var image in pendingImages) { await paragraph.DrawingAsync(image).ConfigureAwait(false); }
-        pendingImages.Clear();
+        var sections = layouts.ExplicitPages;
+        using var placementMemory = context.Reserve(budget, 4096);
+        var byPage = new Dictionary<int, Queue<WordDrawingFrame>>();
+        long count = 0;
+        try
+        {
+            while (await xml.ReadAsync().ConfigureAwait(false))
+            {
+                var reader = xml.Reader;
+                if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == bodyDepth) { break; }
+                if (reader.NodeType is XmlNodeType.Text or XmlNodeType.CDATA)
+                { context.Invalid("Text document character data requires a paragraph."); }
+                if (reader.NodeType != XmlNodeType.Element) { continue; }
+                if (xml.Is(OdfPackage.Text, "page-sequence") ||
+                    DocumentLinks.Child(DocumentLinks.Grammar.Block, reader.NamespaceURI, reader.LocalName) != DocumentLinks.Grammar.Omitted)
+                { context.Invalid("An explicit page sequence cannot be repeated or mixed with flowing body blocks."); }
+                if (OdtShapeReader.IsDrawing(reader))
+                {
+                    if (await ReadDrawingAsync(xml, styles.Default.Paragraph, sections.Count).ConfigureAwait(false) is not { } drawing) { continue; }
+                    try
+                    {
+                        context.Grow(placementMemory, checked(4096 + ++count * 512));
+                        var page = drawing.PhysicalPage ?? throw new InvalidOperationException("A page drawing must have a physical page number.");
+                        if (!byPage.TryGetValue(page, out var drawings)) { drawings = new(); byPage.Add(page, drawings); }
+                        drawings.Enqueue(drawing);
+                    }
+                    catch { drawing.Dispose(); throw; }
+                }
+                else
+                {
+                    xml.Unsupported("This explicit page-sequence drawing or block has no preservation mapping and is omitted.");
+                    await xml.SkipElementAsync().ConfigureAwait(false);
+                }
+            }
+            for (var index = 0; index < sections.Count; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var section = index + 1 < sections.Count ? sections[index] : null;
+                await WriteCarrierAsync(writer, section, null, byPage.GetValueOrDefault(index + 1)).ConfigureAwait(false);
+            }
+        }
+        finally
+        {
+            foreach (var drawings in byPage.Values)
+            {
+                while (drawings.TryDequeue(out var drawing)) { drawing.Dispose(); }
+            }
+        }
+    }
+
+    private Task WritePendingImagesAsync(WordParagraph paragraph) => WriteDrawingsAsync(paragraph, pendingImages);
+
+    private static async Task WriteDrawingsAsync(WordParagraph paragraph, Queue<WordDrawingFrame>? drawings)
+    {
+        while (drawings is not null && drawings.TryDequeue(out var drawing)) { await paragraph.DrawingAsync(drawing).ConfigureAwait(false); }
     }
     private async Task WriteImageCarrierAsync(XmlWriter writer)
         => await WriteCarrierAsync(writer, null).ConfigureAwait(false);
 
     private Task WriteCarrierAsync(XmlWriter writer, NativeSection? section) => WriteCarrierAsync(writer, section, null);
-    private async Task WriteCarrierAsync(XmlWriter writer, NativeSection? section, WordField? index)
+    private Task WriteCarrierAsync(XmlWriter writer, NativeSection? section, WordField? index)
+        => WriteCarrierAsync(writer, section, index, pendingImages);
+
+    private async Task WriteCarrierAsync(XmlWriter writer, NativeSection? section, WordField? index, Queue<WordDrawingFrame>? drawings)
     {
         await DocxWriter.Start(writer, "p").ConfigureAwait(false);
         await DocxWriter.Start(writer, "pPr").ConfigureAwait(false);
@@ -888,7 +956,7 @@ internal sealed class OdtReader(OdfPackage package, TextStyles styles, TextNumbe
         if (section is not null) { await WordSectionWriter.WriteAsync(writer, section, Notes, pages.LineNumbering, pages.MirrorMargins, formModeDeclared, context).ConfigureAwait(false); }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
         using var paragraph = new WordParagraph(writer, styles.Default.Run, styles.Default.Run, styles.TextDefault, styles.NeedsScriptTracking, !commentBody, stylesDocument || commentBody ? null : Revisions, deletionBody, links, budget, context);
-        await WritePendingImagesAsync(paragraph).ConfigureAwait(false);
+        await WriteDrawingsAsync(paragraph, drawings).ConfigureAwait(false);
         if (index is not null) { await paragraph.BeginIndexAsync(index).ConfigureAwait(false); }
         await paragraph.FinishAsync().ConfigureAwait(false);
         if (index is not null) { await paragraph.EndFieldAsync(index).ConfigureAwait(false); }

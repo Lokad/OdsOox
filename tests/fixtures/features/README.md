@@ -25,6 +25,7 @@ Names below use the suffix `.ods.xml`.
 | document-text-frames | Editable inline, floating, first-page and grouped text frames with fixed or content-sized height. Checks frame stories, outer content and geometry independently. |
 | linked-text-frames | Independent named body and header chains. Covers forward references, continuation order and retained story content. |
 | initial-page-style | Implicit initial page size and margins, first-page and recurring story bindings, and separate body text. |
+| explicit-pages | Mixed page masters, a blank body page, drawings in non-page XML order, and an editable text chain spanning pages. |
 | writer-note-starts | Writer's effective footnote and endnote starts, independent of editable note bodies and custom marks. |
 | shape-wrapping | Inherited/default/reset wrap policies, empty-shape text insertion and hard breaks; exact geometry, labels and independent cells in `shape-wrapping-expectations.json` |
 | shape-direction | Horizontal, Asian vertical and sideways flow, paragraph base directions and page inheritance; exact labels, geometry and independent cells in `shape-direction-expectations.json` |

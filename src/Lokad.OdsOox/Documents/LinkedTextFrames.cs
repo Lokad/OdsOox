@@ -47,7 +47,7 @@ internal sealed class LinkedTextFrames(IMemoryBudget budget, ConversionContext c
 
     // Inspect one physical story before emitting any of its shapes. Scratch holds
     // names and graph edges, while only resolved bindings survive this scan.
-    public async Task PlanAsync(XmlPart xml, string part, bool main, DocumentGraphicStyles styles)
+    public async Task PlanAsync(XmlPart xml, string part, bool main, int? explicitPageCount, DocumentGraphicStyles styles)
     {
         var reader = xml.Reader;
         if (reader.IsEmptyElement) { return; }
@@ -102,7 +102,8 @@ internal sealed class LinkedTextFrames(IMemoryBudget budget, ConversionContext c
             {
                 var name = reader.GetAttribute("name", Draw);
                 var paragraph = parent.Kind is Grammar.Paragraph or Grammar.Inline;
-                var page = main && parent.Kind == Grammar.Block && !parent.InCell && !bodyBlock;
+                var page = main && parent.Kind == Grammar.Block && !parent.InCell
+                    && (explicitPageCount is not null ? reader.Depth == rootDepth + 2 : !bodyBlock);
                 var width = reader.GetAttribute("width", Svg);
                 var height = reader.GetAttribute("height", Svg);
                 var positionable = false;
@@ -111,7 +112,8 @@ internal sealed class LinkedTextFrames(IMemoryBudget budget, ConversionContext c
                     var style = styles.Find(reader.GetAttribute("style-name", Draw), !main);
                     var anchor = reader.GetAttribute("anchor-type", Text) ?? style.Anchor ?? "paragraph";
                     var physicalPage = reader.GetAttribute("anchor-page-number", Text);
-                    positionable = page ? anchor == "page" && physicalPage is not null && FirstPage(physicalPage)
+                    positionable = page ? anchor == "page" && OdtDrawingLayout.ReadPhysicalPage(physicalPage, context) is { } number
+                            && number <= (explicitPageCount ?? 1)
                         : physicalPage is null && anchor is "paragraph" or "char" or "page";
                 }
                 var bytes = 832 + ((name?.Length ?? 0L) + (width?.Length ?? 0L) + (height?.Length ?? 0L)) * 8;
@@ -199,13 +201,6 @@ internal sealed class LinkedTextFrames(IMemoryBudget budget, ConversionContext c
             storage = checked(storage + bytes);
             context.Grow(scratch, storage);
         }
-    }
-
-    private static bool FirstPage(string page)
-    {
-        var value = page.AsSpan().Trim();
-        if (value.StartsWith("+", StringComparison.Ordinal)) { value = value[1..]; }
-        return value.TrimStart('0').SequenceEqual("1");
     }
 
     private void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,

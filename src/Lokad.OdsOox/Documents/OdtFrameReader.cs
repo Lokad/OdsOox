@@ -10,10 +10,10 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
 {
     public const string Draw = OdtGraphicStyleReader.Draw;
     private const string Svg = OdtGraphicStyleReader.Svg;
-    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body) => ReadAsync(xml, paragraph, body, false);
-    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), false, true);
+    public Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit) => ReadAsync(xml, paragraph, pageLimit, false);
+    public Task<WordDrawingFrame?> ReadGroupedAsync(XmlPart xml) => ReadAsync(xml, new(), null, true);
 
-    private async Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, bool body, bool grouped)
+    private async Task<WordDrawingFrame?> ReadAsync(XmlPart xml, WordParagraphFormat paragraph, int? pageLimit, bool grouped)
     {
         var memory = context.Reserve(budget, 64 * 1024);
         try
@@ -23,14 +23,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             var format = styles.Find(reader.GetAttribute("style-name", Draw), stylesDocument);
             var anchor = reader.GetAttribute("anchor-type", OdfPackage.Text) ?? format.Anchor ?? "paragraph";
             var page = reader.GetAttribute("anchor-page-number", OdfPackage.Text);
-            var firstPage = false;
-            if (page is not null)
-            {
-                var digits = page.AsSpan().Trim();
-                if (digits.StartsWith("+", StringComparison.Ordinal)) { digits = digits[1..]; }
-                if (digits.IsEmpty || digits.IndexOfAnyExcept("0123456789") >= 0 || digits.IndexOfAnyExcept('0') < 0) { context.Invalid("The physical anchor page must be a positive integer."); }
-                firstPage = digits.TrimStart('0').SequenceEqual("1");
-            }
+            var physicalPage = OdtDrawingLayout.ReadPhysicalPage(page, context);
             var x = Length("x", true) ?? 0;
             var y = Length("y", true) ?? 0;
             var width = Length("width", false);
@@ -45,11 +38,16 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             var supported = true;
             if (anchor is not ("as-char" or "char" or "paragraph" or "page"))
             { context.Unsupported("This image anchor has no native mapping; its frame is omitted."); supported = false; }
-            if (body && (anchor != "page" || !firstPage))
-            { context.Unsupported("Body-level image frames require a first-page anchor in the implemented profile; the frame is omitted."); supported = false; }
-            if (!body && page is not null)
+            if (pageLimit is { } lastPage && (anchor != "page" || physicalPage is null || physicalPage > lastPage))
+            {
+                context.Unsupported(lastPage == 1
+                    ? "Body-level image frames require a first-page anchor in the implemented profile; the frame is omitted."
+                    : "A standalone frame requires a physical page anchor in the supported page range; the frame is omitted.");
+                supported = false;
+            }
+            if (pageLimit is null && page is not null)
             { context.Unsupported("An explicit physical page number inside a paragraph has no mapping; the frame is omitted."); supported = false; }
-            if (body) { format = format with { FlowWithText = false }; }
+            if (pageLimit is not null) { format = format with { FlowWithText = false }; }
             long owned = (name?.Length ?? 0) * 8L;
             Admit(0);
             var representations = new ImageRepresentations();
@@ -137,7 +135,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                 var member = new WordDrawingMember(id, textName, title, description, new(x, y, text.Width, text.Height), text.Shape);
                 return new WordShapeFrame(memory, member, [])
                 {
-                    Id = id, Name = textName, Title = title, Description = description, Anchor = anchor,
+                    Id = id, Name = textName, Title = title, Description = description, Anchor = anchor, PhysicalPage = physicalPage,
                     Width = text.Width, Height = text.Height, X = x, Y = y, Format = textLayout.Format,
                     Shadow = text.Shape.Shadow, HorizontalRelative = textLayout.Horizontal, VerticalRelative = textLayout.Vertical,
                     Baseline = textLayout.Baseline, ZOrder = zOrder
@@ -169,7 +167,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             return new ImageFrame(memory)
             {
                 Image = image, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
-                Format = layout.Format, Anchor = anchor, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
+                Format = layout.Format, Anchor = anchor, PhysicalPage = physicalPage, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
             };

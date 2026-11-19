@@ -7,6 +7,7 @@ internal abstract class WordDrawingFrame(IMemoryReservation memory) : IDisposabl
     public required GraphicFormat Format { get; init; }
     public DrawingShadow? Shadow { get; init; }
     public required string Anchor { get; init; }
+    public int? PhysicalPage { get; init; }
     public required int Width { get; init; }
     public required int Height { get; init; }
     public required string HorizontalRelative { get; init; }

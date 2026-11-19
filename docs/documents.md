@@ -446,6 +446,10 @@ even for the same master, and an assignment on the first block takes precedence.
 inside cells are ignored as ODF requires. Restarts occur only at page starts. Inherited auto clears
 break/restart controls. Ordinary paragraph page breaks keep the current section. Master assignments,
 geometry changes, page-number resets and table boundaries retain section handling.
+An explicit `text:page-sequence` retains each declared page, its master and its page-anchored
+drawings. Blank pages survive. Drawings follow their physical page numbers and retain source
+order within each page. Named text frames can link across these pages. Unsupported drawings or
+anchors require loss permission. The sequence cannot be mixed with flowing body blocks.
 Mirrored page layouts swap the physical left/right margins on even pages, including declared
 gutters. Only selected body layouts choose the native document-wide policy. Mixing mirrored and
 ordinary layouts requires loss permission and retains the first selected policy.
