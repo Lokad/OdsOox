@@ -53,6 +53,7 @@
           "legend": "b",
           "grid": true,
           "xGrid": true,
+          "xNumberFormat": "0.00\" s\"",
           "stroke": "99CCFF",
           "anchor": "absoluteAnchor",
           "position": [360000, 720000],

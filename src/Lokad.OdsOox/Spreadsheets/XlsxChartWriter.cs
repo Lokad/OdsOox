@@ -232,10 +232,10 @@ internal static class XlsxChartWriter
             await Value("delete", "0").ConfigureAwait(false);
             await Value("axPos", position).ConfigureAwait(false);
             if (axis.MajorGrid) { await Start("majorGridlines").ConfigureAwait(false); await End().ConfigureAwait(false); }
-            if (kind == "valAx" && grouping == BarGrouping.PercentStacked)
+            if (axis.NumberFormat is { } numberFormat)
             {
                 await Start("numFmt").ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "formatCode", null, "0%").ConfigureAwait(false);
+                await writer.WriteAttributeStringAsync(null, "formatCode", null, numberFormat).ConfigureAwait(false);
                 await writer.WriteAttributeStringAsync(null, "sourceLinked", null, "0").ConfigureAwait(false);
                 await End().ConfigureAwait(false);
             }

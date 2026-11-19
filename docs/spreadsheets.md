@@ -563,6 +563,11 @@ automatic. Non-finite endpoints, nonpositive logarithmic endpoints, equal or inv
 and numeric scaling on category axes require loss permission. Cartesian axes preserve direction
 and start, end or numeric crossing positions. The consuming editor may clip crossings outside
 the plotted range.
+Numeric Cartesian axes accept fixed number, currency and percentage formats from chart-local
+automatic data styles. They can also inherit formatting from their live worksheet ranges.
+An alternate fixed format on a linked axis requires loss permission and uses the link.
+Linked percentage stacks display the percentage scale derived by the plot. Category-axis
+formats and temporal axis formats require loss permission.
 Automatic layouts ignore the corresponding cached coordinates and dimensions. A complete manual
 rectangle within the authored chart viewport maps to native plot layout. A `chart:coordinate-region`
 sets the inner rectangle and takes precedence over the outer `chart:plot-area` rectangle.

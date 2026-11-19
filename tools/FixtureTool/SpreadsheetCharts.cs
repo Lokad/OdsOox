@@ -113,6 +113,10 @@ internal static class SpreadsheetCharts
                     "The chart plot layout differs.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
+                var percentage = spec.TryGetProperty("grouping", out var barGrouping) && barGrouping.GetString() == "percentStacked";
+                Require(NumberFormatMatches(firstAxis, "xNumberFormat", null)
+                    && NumberFormatMatches(verticalAxis, "yNumberFormat", percentage ? "0%" : null),
+                    "The chart axis number format differs.");
                 Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
                     "The chart axis direction differs.");
                 Require(CrossingMatches(firstAxis, "xCrossing") && CrossingMatches(verticalAxis, "yCrossing"),
@@ -155,6 +159,13 @@ internal static class SpreadsheetCharts
                     return spec.TryGetProperty(key, out var reversed) && reversed.GetBoolean()
                         ? orientation == "maxMin" : orientation is null or "minMax";
                 }
+                bool NumberFormatMatches(XElement? axis, string key, string? defaultCode)
+                {
+                    var code = spec.TryGetProperty(key, out var expected) ? expected.GetString() : defaultCode;
+                    var format = axis?.Element(c + "numFmt");
+                    return code is null ? format is null : (string?)format?.Attribute("formatCode") == code
+                        && (string?)format?.Attribute("sourceLinked") is "0" or "false";
+                }
                 bool CrossingMatches(XElement? axis, string key)
                 {
                     var mode = Value(axis, "crosses");
@@ -196,7 +207,6 @@ internal static class SpreadsheetCharts
                     var desiredOverlap = spec.TryGetProperty("overlap", out var overlap) ? overlap.GetInt32() : group == "clustered" ? 0 : 100;
                     var desiredGap = spec.TryGetProperty("gapWidth", out var gap) ? gap.GetInt32() : 100;
                     var category = plot?.Element(c + "catAx");
-                    var format = verticalAxis?.Element(c + "numFmt");
                     return nativePlot.Name == c + "barChart" && Value(nativePlot, "barDir") == (horizontal ? "bar" : "col")
                         && Value(nativePlot, "grouping") == group
                         && ((int?)nativePlot.Element(c + "overlap")?.Attribute("val") ?? 0) == desiredOverlap
@@ -206,9 +216,7 @@ internal static class SpreadsheetCharts
                         && Value(verticalAxis, "crossBetween") == "between" && AxesMatch(category, verticalAxis)
                         && (!spec.TryGetProperty("fill", out var fill) || nativePlot.Elements(c + "ser").All(series =>
                             (string?)series.Element(c + "spPr")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
-                            == fill.GetString()))
-                        && (group != "percentStacked" || (string?)format?.Attribute("formatCode") == "0%"
-                            && (string?)format?.Attribute("sourceLinked") is "false" or "0");
+                            == fill.GetString()));
                 }
                 bool CircularLayoutMatches(string nativeName) => nativePlot.Name == c + nativeName && Value(nativePlot, "varyColors") == "1"
                     && Value(nativePlot, "firstSliceAng") == spec.GetProperty("firstSliceAngle").GetString()

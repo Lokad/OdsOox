@@ -36,7 +36,8 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ContentExpectations.Check(path, expected, "content"));
             Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal("The chart plot layout differs.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+            Assert.Equal(element == "numFmt" ? "The chart axis number format differs." : "The chart plot layout differs.",
+                Assert.Single(ContentExpectations.Check(path, expected, "layout")));
         });
 
     [Theory]
@@ -130,6 +131,9 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
 
     [Fact]
     public Task LogarithmicCategoryStyleRequiresLossPermission() => AssertCategoryPropertyLossAsync("logarithmic", "true");
+
+    [Fact]
+    public Task CategoryAxisFormatLinkRequiresLossPermission() => AssertCategoryPropertyLossAsync("link-data-style-to-source", "true");
 
     private async Task AssertCategoryPropertyLossAsync(string name, string value)
     {
@@ -225,6 +229,39 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     }
 
     [Theory]
+    [InlineData("false", "percentage", "0.0%")]
+    [InlineData("false", "number", "0.0")]
+    [InlineData("false", null, "General")]
+    [InlineData("true", null, null)]
+    public async Task PercentageStacksHonorTheValueAxisFormatPolicy(string linked, string? kind, string? code)
+    {
+        XNamespace number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "content.xml";
+            var source = SpreadsheetConversionTests.ReadXml(zip, part);
+            var styles = source.Descendants().Where(item => item.Name.LocalName == "automatic-styles").Last();
+            var axis = styles.Elements(Style + "style").Single();
+            axis.Element(Style + "chart-properties")?.SetAttributeValue(OdfChart + "link-data-style-to-source", linked);
+            if (kind is not null)
+            {
+                axis.SetAttributeValue(Style + "data-style-name", "TickFormat");
+                styles.AddFirst(new XElement(number + (kind + "-style"), new XAttribute(Style + "name", "TickFormat"),
+                    new XElement(number + "number", new XAttribute(number + "decimal-places", "1")),
+                    kind == "percentage" ? new XElement(number + "text", "%") : null));
+            }
+            SpreadsheetChartTests.Write(zip, part, source);
+        }, Source);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart3.xml");
+        var format = chart.Descendants(C + "valAx").Single().Element(C + "numFmt");
+        Assert.Equal(code, (string?)format?.Attribute("formatCode"));
+        Assert.Equal(code is null ? null : "0", (string?)format?.Attribute("sourceLinked"));
+    }
+
+    [Theory]
     [InlineData("vertical")]
     [InlineData("stacked")]
     [InlineData("percentage")]
@@ -313,6 +350,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("axis-position", "middle", ConversionFailure.InvalidInput)]
     [InlineData("axis-position", "INF", ConversionFailure.UnsupportedContent)]
     [InlineData("axis-label-position", "middle", ConversionFailure.InvalidInput)]
+    [InlineData("link-data-style-to-source", "yes", ConversionFailure.InvalidInput)]
     [InlineData("gap-width", "-1", ConversionFailure.UnsupportedContent)]
     [InlineData("gap-width", "501", ConversionFailure.UnsupportedContent)]
     [InlineData("overlap", "-101", ConversionFailure.UnsupportedContent)]
@@ -369,12 +407,8 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         using var input = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             var document = SpreadsheetConversionTests.ReadXml(zip, part);
-            var root = document.Root ?? throw new InvalidDataException();
-            root.AddFirst(new XElement(root.Name.Namespace + "automatic-styles", new XElement(Style + "style",
-                new XAttribute(Style + "name", "HiddenTicks"), new XAttribute(Style + "family", "chart"),
-                new XElement(Style + "chart-properties", new XAttribute(OdfChart + "display-label", "false")))));
             var axis = document.Descendants(OdfChart + "axis").Single(node => (string?)node.Attribute(OdfChart + "dimension") == "y");
-            axis.SetAttributeValue(OdfChart + "style-name", "HiddenTicks");
+            SpreadsheetChartTests.StyleProperties(document, axis, "HiddenTicks").SetAttributeValue(OdfChart + "display-label", "false");
             SpreadsheetChartTests.Write(zip, part, document);
         }, fixtureSource);
         using var output = await SpreadsheetFormulaTests.Convert(input);

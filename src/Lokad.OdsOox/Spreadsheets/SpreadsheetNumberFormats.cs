@@ -43,13 +43,16 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
 
     private (string Code, NumberFormatKind Kind) Find(NumberStyleReference reference)
     {
+        if (FindDefinition(reference) is { } definition) { return definition; }
+        context.Invalid("A referenced number style is missing from its document scope.");
+        return default;
+    }
+
+    public (string Code, NumberFormatKind Kind)? FindDefinition(NumberStyleReference reference)
+    {
         var key = new NumberStyleKey(reference.StylesDocument ? StyleScope.StylesAutomatic : StyleScope.ContentAutomatic, reference.Name);
-        if (!definitions.TryGetValue(key, out var definition)
-            && !definitions.TryGetValue(key with { Scope = StyleScope.Named }, out definition))
-        {
-            context.Invalid("A referenced number style is missing from its document scope.");
-        }
-        return definition;
+        return definitions.TryGetValue(key, out var definition)
+            || definitions.TryGetValue(key with { Scope = StyleScope.Named }, out definition) ? definition : null;
     }
 
     public NumberFormatSpec Intern(string code, NumberFormatKind kind)

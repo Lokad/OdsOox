@@ -19,7 +19,10 @@ internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, i
 internal readonly record struct ChartAxisScale(bool Logarithmic, double? Minimum, double? Maximum);
 internal readonly record struct ChartAxisCrossing(ChartCrossingKind Kind, double Value);
 internal readonly record struct ChartAxis(bool MajorGrid, bool Reversed, ChartLabelPosition LabelPosition, ChartAxisScale Scale,
-    ChartAxisCrossing Crossing);
+    ChartAxisCrossing Crossing)
+{
+    public string? NumberFormat { get; init; }
+}
 internal readonly record struct ChartManualLayout(bool Inner, double X, double Y, double Width, double Height);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
     string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, int FirstSliceAngle, BarPlot Bar,
@@ -48,6 +51,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public StyleUse UsedBy { get; set; }
         public ChartAxisCrossing Crossing { get; init; }
         public ChartLabelPosition? LabelPosition { get; init; }
+        public string? DataStyle { get; set; }
+        public bool? LinkNumberFormat { get; init; }
     }
     private long bytes;
     public long RetainedBytes => bytes;
@@ -124,9 +129,14 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var hasAutomaticStyles = false;
         Dictionary<string, ChartStyle>? styles = null;
         IMemoryReservation? styleMemory = null;
+        SpreadsheetNumberFormats? numberFormats = null;
         SpreadsheetChartContent? result = null;
         try { await ChildrenAsync(xml, ReadDocumentChildAsync).ConfigureAwait(false); }
-        finally { styleMemory?.Dispose(); }
+        finally
+        {
+            numberFormats?.Dispose();
+            styleMemory?.Dispose();
+        }
         if (!hasBody) { context.Invalid("A chart document requires a body."); }
         return result;
 
@@ -137,7 +147,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 Once(ref hasAutomaticStyles);
                 if (hasBody) { context.Invalid("Chart automatic styles must precede the body."); }
                 styleMemory = context.Reserve(budget, 4096);
-                styles = await ReadStylesAsync(xml, styleMemory).ConfigureAwait(false);
+                styles = await ReadStylesAsync(xml, styleMemory, ReadNumberStyleAsync).ConfigureAwait(false);
                 return;
             }
             if (!xml.Is(Office, "body"))
@@ -157,15 +167,21 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     if (!xml.Is(Chart, "chart"))
                     { await OmitAsync(xml, "This chart document element is unsupported.").ConfigureAwait(false); return; }
                     Once(ref hasChart);
-                    result = await ReadChartAsync(xml, sheet, styles).ConfigureAwait(false);
+                    result = await ReadChartAsync(xml, sheet, styles, numberFormats).ConfigureAwait(false);
                 }).ConfigureAwait(false);
                 if (!hasChart) { context.Invalid("A chart body requires a chart."); }
             }).ConfigureAwait(false);
             if (!hasChartBody) { context.Invalid("A chart document requires an office:chart body."); }
         }
+
+        Task ReadNumberStyleAsync(XmlPart style)
+        {
+            numberFormats ??= new(budget, context);
+            return new OdsNumberStyleReader(numberFormats, context).ReadAsync(style, StyleScope.ContentAutomatic);
+        }
     }
 
-    private async Task<Dictionary<string, ChartStyle>> ReadStylesAsync(XmlPart xml, IMemoryReservation scratch)
+    private async Task<Dictionary<string, ChartStyle>> ReadStylesAsync(XmlPart xml, IMemoryReservation scratch, Func<XmlPart, Task> readNumberStyle)
     {
         xml.CheckAttributes();
         var styles = new Dictionary<string, ChartStyle>(StringComparer.Ordinal);
@@ -173,13 +189,16 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var estimate = scratch.Bytes;
         await ChildrenAsync(xml, async () =>
         {
+            if (reader.NamespaceURI == OdsNumberStyleReader.Number)
+            { await readNumberStyle(xml).ConfigureAwait(false); return; }
             if (!xml.Is(Style, "style") || reader.GetAttribute("family", Style) != "chart")
             { await OmitAsync(xml, "This automatic chart style has no native mapping.").ConfigureAwait(false); return; }
             var name = reader.GetAttribute("name", Style);
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
-            estimate = checked(estimate + 256 + name.Length * 8L);
+            var dataStyle = reader.GetAttribute("data-style-name", Style);
+            estimate = checked(estimate + 256 + (name.Length + (dataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
-            xml.CheckAttributes((Style, "name"), (Style, "family"));
+            xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"));
             ChartStyle? definition = null;
             await ChildrenAsync(xml, async () =>
             {
@@ -202,15 +221,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale())
                 {
                     Crossing = ReadCrossing(),
-                    LabelPosition = ReadLabelPosition()
+                    LabelPosition = ReadLabelPosition(),
+                    LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
-                    (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"));
+                    (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"),
+                    (Chart, "link-data-style-to-source"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null, null, null, default, default)))
+            definition ??= new(null, null, null, null, null, null, null, null, null, default, default);
+            definition.DataStyle = dataStyle;
+            if (!styles.TryAdd(name, definition))
             { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
@@ -334,7 +357,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         return fullTurn switch { 360 => remainder, 400 => remainder * 9 / 10, _ => remainder / fullTurn * 360 };
     }
 
-    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, ChartStyle>? styles)
+    private async Task<SpreadsheetChartContent?> ReadChartAsync(XmlPart xml, string sheet, Dictionary<string, ChartStyle>? styles,
+        SpreadsheetNumberFormats? numberFormats)
     {
         var reader = xml.Reader;
         if (Kind(reader, reader.GetAttribute("class", Chart)) is not { } kind || reader.GetAttribute("href", Xlink) is not (null or "..")
@@ -363,6 +387,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var yLabels = xLabels;
         var xReversed = false;
         var yReversed = false;
+        ChartStyle? xAxisStyle = null, yAxisStyle = null;
         ChartAxisScale xScale = default, yScale = default;
         ChartAxisCrossing xCrossing = default, yCrossing = default;
         int? gapWidth = null, overlap = null;
@@ -468,8 +493,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (bands > 10) { context.Unsupported("The default doughnut hole is below the native minimum. A 10% hole is used."); }
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
-        return new(kind, categories, series, title, legend, new(horizontalGrid, xReversed, xLabels, xScale, xCrossing),
-            new(grid, yReversed, yLabels, yScale, yCrossing), holeSize, firstSliceAngle,
+        var xFormat = scatter ? AxisFormat(xAxisStyle, null) : null;
+        var yFormat = circular ? null : AxisFormat(yAxisStyle, bar.Grouping == BarGrouping.PercentStacked ? "0%" : null);
+        return new(kind, categories, series, title, legend,
+            new(horizontalGrid, xReversed, xLabels, xScale, xCrossing) { NumberFormat = xFormat },
+            new(grid, yReversed, yLabels, yScale, yCrossing) { NumberFormat = yFormat }, holeSize, firstSliceAngle,
             bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode) { ManualLayout = manualLayout };
 
         ChartStyle? BindStyle(StyleUse use, string role)
@@ -501,6 +529,32 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             return position;
         }
 
+        string? AxisFormat(ChartStyle? style, string? defaultCode)
+        {
+            if (style is null || style.DataStyle is null && !style.LinkNumberFormat.HasValue) { return defaultCode; }
+            var fixedFormat = style.LinkNumberFormat == false;
+            if (style.DataStyle is not { } name) { return fixedFormat ? "General" : null; }
+            if (numberFormats?.FindDefinition(new(false, name)) is not { } format)
+            {
+                xml.Unsupported("A chart axis data style requires a chart-local automatic number style.");
+                return fixedFormat ? "General" : null;
+            }
+            if (!fixedFormat)
+            {
+                if (format.Code != "General")
+                { xml.Unsupported("A source-linked chart axis cannot retain its alternate fixed number format. The source link is used."); }
+                // An absent native number format lets both Excel and Calc use the source linkage.
+                return null;
+            }
+            if (format.Kind is not (NumberFormatKind.Number or NumberFormatKind.Percentage or NumberFormatKind.Currency))
+            {
+                xml.Unsupported("This chart axis number-format family is unsupported. The General format is used.");
+                return "General";
+            }
+            Admit(checked(24 + format.Code.Length * 2L));
+            return format.Code;
+        }
+
         void CheckStyleUses()
         {
             if (styles is null) { return; }
@@ -521,6 +575,9 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported(circular ? "Circular chart axis label visibility is omitted." : "Chart label visibility requires an axis style."); }
                 if (style.LabelPosition.HasValue && (circular || (use & StyleUse.Axes) == 0))
                 { context.Unsupported("Chart axis-label-position requires a Cartesian axis style."); }
+                if ((style.DataStyle is not null || style.LinkNumberFormat.HasValue)
+                    && ((use & numericAxes) == 0 || !scatter && (use & StyleUse.XAxis) != 0))
+                { context.Unsupported("Chart number formats require a numeric axis in a Cartesian chart."); }
                 if (style.Reversed.HasValue && (use & StyleUse.Axes) == 0)
                 { context.Unsupported(circular ? "Circular chart direction requires an axis style." : "Chart axis direction requires a Cartesian axis style."); }
                 if (style.Crossing.Kind != ChartCrossingKind.Automatic && (circular || (use & StyleUse.Axes) == 0))
@@ -605,6 +662,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 }
                 else if (isX)
                 {
+                    xAxisStyle = style;
                     xLabels = AxisLabels(style);
                     xReversed = style?.Reversed == true;
                     xCrossing = style?.Crossing ?? default;
@@ -612,6 +670,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 }
                 else
                 {
+                    yAxisStyle = style;
                     yLabels = AxisLabels(style);
                     yReversed = style?.Reversed == true;
                     yScale = style?.Scale ?? default;

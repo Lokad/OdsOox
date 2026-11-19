@@ -11,7 +11,6 @@ public sealed class SpreadsheetChartDataPolicyTests(SpreadsheetLineChartFixture 
     private const string ChartPart = "xl/charts/chart1.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
-    private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
 
     [Theory]
     [InlineData("plotVisOnly", "0", "hidden-cell policy")]
@@ -104,13 +103,10 @@ public sealed class SpreadsheetChartDataPolicyTests(SpreadsheetLineChartFixture 
         {
             if (hidden is null && blanks is null) { return; }
             var document = SpreadsheetConversionTests.ReadXml(zip, part);
-            var root = document.Root ?? throw new InvalidDataException();
-            var properties = new XElement(Style + "chart-properties");
+            var target = document.Descendants(OdfChart + placement).First();
+            var properties = SpreadsheetChartTests.StyleProperties(document, target, "PlotPolicy");
             properties.SetAttributeValue(OdfChart + "include-hidden-cells", hidden);
             properties.SetAttributeValue(OdfChart + "treat-empty-cells", blanks);
-            root.AddFirst(new XElement(root.Name.Namespace + "automatic-styles", new XElement(Style + "style",
-                new XAttribute(Style + "name", "PlotPolicy"), new XAttribute(Style + "family", "chart"), properties)));
-            document.Descendants(OdfChart + placement).First().SetAttributeValue(OdfChart + "style-name", "PlotPolicy");
             SpreadsheetChartTests.Write(zip, part, document);
         }, source);
 }

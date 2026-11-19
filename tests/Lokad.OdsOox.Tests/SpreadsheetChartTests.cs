@@ -199,6 +199,29 @@ public sealed class SpreadsheetChartTests(SpreadsheetChartFixture fixture) : ICl
         using var output = zip.CreateEntry(part).Open();
         document.Save(output);
     }
+
+    internal static XElement StyleProperties(XDocument document, XElement target, string defaultName)
+    {
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        var root = document.Root ?? throw new InvalidDataException();
+        var container = root.Element(Office + "automatic-styles");
+        if (container is null)
+        {
+            container = new XElement(Office + "automatic-styles");
+            root.AddFirst(container);
+        }
+        var name = (string?)target.Attribute(OdfChart + "style-name");
+        if (name is null)
+        {
+            var properties = new XElement(style + "chart-properties");
+            container.Add(new XElement(style + "style", new XAttribute(style + "name", defaultName),
+                new XAttribute(style + "family", "chart"), properties));
+            target.SetAttributeValue(OdfChart + "style-name", defaultName);
+            return properties;
+        }
+        return container.Elements(style + "style").Single(node => (string?)node.Attribute(style + "name") == name)
+            .Elements(style + "chart-properties").Single();
+    }
 }
 
 public sealed class SpreadsheetLineChartFixture() : SemanticFeatureFixture("live-line-charts.ods.xml",
@@ -266,23 +289,17 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
 
     private static async Task AssertScatterAxesAsync(string lowerBound, double expectedLowerBound, bool logarithmic, bool xReversed)
     {
-        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
         const string part = "Trial/content.xml";
         using var input = await SpreadsheetChartTests.AlterAsync(zip =>
         {
             var doc = SpreadsheetConversionTests.ReadXml(zip, part);
-            var root = doc.Root ?? throw new InvalidDataException();
-            var styles = new XElement(root.Name.Namespace + "automatic-styles");
-            root.AddFirst(styles);
             foreach (var (dimension, field, number) in new[] { ("x", "minimum", lowerBound), ("y", "maximum", " +8.25e0 ") })
             {
-                var properties = new XElement(style + "chart-properties", new XAttribute(OdfChart + field, number));
+                var axis = doc.Descendants(OdfChart + "axis").Single(node => (string?)node.Attribute(OdfChart + "dimension") == dimension);
+                var properties = SpreadsheetChartTests.StyleProperties(doc, axis, dimension);
+                properties.SetAttributeValue(OdfChart + field, number);
                 if (logarithmic) { properties.SetAttributeValue(OdfChart + "logarithmic", "true"); }
                 if (xReversed && dimension == "x") { properties.SetAttributeValue(OdfChart + "reverse-direction", "1"); }
-                styles.Add(new XElement(style + "style", new XAttribute(style + "name", dimension),
-                    new XAttribute(style + "family", "chart"), properties));
-                doc.Descendants(OdfChart + "axis").Single(axis => (string?)axis.Attribute(OdfChart + "dimension") == dimension)
-                    .SetAttributeValue(OdfChart + "style-name", dimension);
             }
             SpreadsheetChartTests.Write(zip, part, doc);
         }, "live-scatter-charts.ods.xml");
@@ -333,6 +350,57 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
             else { Assert.Empty(differences); }
         }
     });
+
+    [Theory]
+    [InlineData("formatCode", "0.0")]
+    [InlineData("sourceLinked", "1")]
+    public Task ChangingAxisCodeOrLinkFailsOnlyChartLayout(string property, string value) => fixture.WithCopyAsync((path, expected) =>
+    {
+        const string part = "xl/charts/chart1.xml";
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            chart.Descendants(C + "numFmt").Single().SetAttributeValue(property, value);
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/formatted.xml", "chart", chart);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+        Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
+        Assert.Equal("The chart axis number format differs.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+    });
+
+    [Theory]
+    [InlineData("true", "TrialSeconds", "alternate fixed number format", null)]
+    [InlineData(null, "TrialSeconds", "alternate fixed number format", null)]
+    [InlineData("false", "OutsideChart", "chart-local automatic number style", "General")]
+    public async Task UnrepresentableAxisFormatsRequireDiagnosedLoss(string? linked, string name, string message, string? fallback)
+    {
+        const string part = "Trial/content.xml";
+        XNamespace style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+        using var source = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var doc = SpreadsheetConversionTests.ReadXml(zip, part);
+            var axisStyle = doc.Descendants(style + "style").First();
+            axisStyle.SetAttributeValue(style + "data-style-name", name);
+            axisStyle.Elements(style + "chart-properties").Single().SetAttributeValue(OdfChart + "link-data-style-to-source", linked);
+            SpreadsheetChartTests.Write(zip, part, doc);
+        }, "live-scatter-charts.ods.xml");
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        Assert.Contains(message, Assert.Single(diagnostics.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        output.Position = 0;
+        using var target = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
+        var element = chart.Descendants(C + "numFmt").SingleOrDefault();
+        Assert.Equal(fallback, (string?)element?.Attribute("formatCode"));
+        Assert.Equal(fallback is null ? null : "0", (string?)element?.Attribute("sourceLinked"));
+    }
 
     [Theory]
     [InlineData("missing-first", ConversionFailure.UnsupportedContent)]
