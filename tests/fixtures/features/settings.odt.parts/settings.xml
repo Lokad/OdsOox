@@ -20,6 +20,8 @@
       <c:config-item c:name="CurrentDatabaseCommandType" c:type="int">0</c:config-item>
       <c:config-item c:name="ApplyUserData" c:type="boolean">true</c:config-item>
       <c:config-item c:name="SaveVersionOnClose" c:type="boolean">0</c:config-item>
+      <c:config-item c:name="ProtectBookmarks" c:type="boolean">false</c:config-item>
+      <c:config-item c:name="ProtectFields" c:type="boolean">false</c:config-item>
       <c:config-item c:name="LoadReadonly" c:type="boolean">true</c:config-item>
       <c:config-item c:name="AddExternalLeading" c:type="boolean">false</c:config-item>
       <c:config-item c:name="MsWordUlTrailSpace" c:type="boolean">true</c:config-item>

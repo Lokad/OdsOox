@@ -18,6 +18,7 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `ShowRedlineChanges` | Show or hide insertion/deletion and formatting markup; retain history and comment visibility |
 | `LoadReadonly` | Recommend opening read-only; no enforced protection or password is invented |
 | `ProtectForm` | Retain form-protection mode while keeping unprotected sections editable |
+| `ProtectBookmarks`, `ProtectFields` | `false` uses native editing defaults. `true` requires loss permission. |
 | `EmbedFonts` | Retain the font-embedding policy for a future editor save |
 | `EmbedSystemFonts` | Include or exclude common system fonts independently of the embedding switch |
 | `AddExternalLeading` | External font leading, through the inverse `noLeading` switch |

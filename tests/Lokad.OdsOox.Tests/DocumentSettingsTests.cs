@@ -20,6 +20,68 @@ public sealed class DocumentSettingsTests
         await Inspect(fixture.Output, path => Assert.Empty(ContentExpectations.CheckNative(path, Expectations, "settings")));
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task DisabledBookmarkAndFieldProtectionMatchesOmissionWithOrWithoutFormMode(bool protectForm)
+    {
+        var form = protectForm ? Item("ProtectForm", "boolean", "true") : "";
+        using var baseline = Source(Group("configuration-settings", form));
+        using var source = Source(Group("configuration-settings", form
+            + Item("ProtectBookmarks", "boolean", "false") + Item("ProtectFields", "boolean", " &#x9;0 ")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var expected = await Convert(baseline, UnsupportedContentHandling.Strict, sink);
+        Assert.Equal(expected, await Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Empty(sink.Diagnostics);
+        using var zip = new ZipArchive(new MemoryStream(expected));
+        if (protectForm)
+        {
+            var settings = TextDocumentConversionTests.Read(zip, "word/settings.xml");
+            Assert.Equal("1", (string?)Assert.Single(settings.Descendants(W + "documentProtection")).Attribute(W + "enforcement"));
+        }
+        else { Assert.Null(zip.GetEntry("word/settings.xml")); }
+    }
+
+    [Theory]
+    [InlineData("true", "false", "ProtectBookmarks")]
+    [InlineData("0", "1", "ProtectFields")]
+    [InlineData("true", "true", "ProtectBookmarks,ProtectFields")]
+    public async Task ActiveBookmarkAndFieldProtectionRequiresLossPermission(string bookmarks, string fields, string expectedWarnings)
+    {
+        using var source = Source(Group("configuration-settings", Item("ProtectBookmarks", "boolean", bookmarks)
+            + Item("ProtectFields", "boolean", fields)));
+        var expected = expectedWarnings.Split(',');
+        var strict = await Assert.ThrowsAsync<ConversionException>(() => Convert(source, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()));
+        Assert.Equal(ConversionFailure.UnsupportedContent, strict.Failure);
+        Assert.Equal("settings.xml", strict.Diagnostic.Part);
+        Assert.StartsWith(expected[0] + "=true", strict.Diagnostic.Message, StringComparison.Ordinal);
+        source.Position = 0;
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var output = await Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(expected, sink.Diagnostics.Select(diagnostic => diagnostic.Message.Split('=')[0]));
+        Assert.All(sink.Diagnostics, diagnostic =>
+        {
+            Assert.Equal(ConversionDiagnosticSeverity.Warning, diagnostic.Severity);
+            Assert.Equal("settings.xml", diagnostic.Part);
+        });
+        using var baseline = Source(Group("configuration-settings", ""));
+        Assert.Equal(await Convert(baseline, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink()), output);
+    }
+
+    [Theory]
+    [InlineData("ProtectBookmarks", "string", "false", false)]
+    [InlineData("ProtectFields", "int", "0", false)]
+    [InlineData("ProtectBookmarks", "boolean", "False", false)]
+    [InlineData("ProtectFields", "boolean", "", false)]
+    [InlineData("ProtectBookmarks", "boolean", "false", true)]
+    [InlineData("ProtectFields", "boolean", "0", true)]
+    public async Task MalformedBookmarkAndFieldProtectionFailsUnderEitherPolicy(string setting, string type, string value, bool duplicate)
+    {
+        var item = Item(setting, type, value);
+        using var source = Source(Group("configuration-settings", duplicate ? item + item : item));
+        await AssertSettingsFailureUnderBothPolicies(source, ConversionFailure.InvalidInput, "settings.xml");
+    }
+
     public static IEnumerable<object[]> Flags()
     {
         foreach (var name in new[] { "InBrowseMode", "LoadReadonly", "AddExternalLeading", "MsWordUlTrailSpace", "DoNotJustifyLinesWithManualBreak", "AdjustTableLineHeightsToGridHeight" })

@@ -22,7 +22,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool ProtectionEnablesTracking { get; private set; }
     public bool Any => (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
-        | Property.SaveVersionOnClose)) != Property.None;
+        | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -85,6 +85,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.View, "ShowRedlineChanges") => Property.ShowChanges,
                     (Group.Configuration, "LoadReadonly") => Property.ReadOnly,
                     (Group.Configuration, "ProtectForm") => Property.ProtectForm,
+                    (Group.Configuration, "ProtectBookmarks") => Property.ProtectBookmarks,
+                    (Group.Configuration, "ProtectFields") => Property.ProtectFields,
                     (Group.Configuration, "AddExternalLeading") => Property.ExternalLeading,
                     (Group.Configuration, "MsWordUlTrailSpace") => Property.UnderlineTrailingSpace,
                     (Group.Configuration, "DoNotJustifyLinesWithManualBreak") => Property.ManualBreak,
@@ -186,6 +188,10 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     case Property.Browse: browse = value; break;
                     case Property.ReadOnly: readOnly = value; break;
                     case Property.ProtectForm: protectForm = value; break;
+                    case Property.ProtectBookmarks:
+                    case Property.ProtectFields:
+                        if (value) { context.Unsupported(property + "=true has no native editing restriction mapping and is omitted."); }
+                        break;
                     case Property.ExternalLeading: externalLeading = value; break;
                     case Property.UnderlineTrailingSpace: underlineTrailingSpace = value; break;
                     case Property.ManualBreak: manualBreak = value; break;
@@ -316,12 +322,13 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
 
     private enum Group { None, Document, Settings, View, Configuration }
     [Flags]
-    private enum Property { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
+    private enum Property : ulong { None = 0, Browse = 1, ReadOnly = 2, ExternalLeading = 4, UnderlineTrailingSpace = 8, ManualBreak = 16, TableGridHeight = 32,
         BalanceSpaces = 64, ParagraphSpacing = 128, PrinterLayout = 256, GutterAtTop = 512, RelativeTabs = 1024, PunctuationKerning = 2048, Compression = 4096, ShowChanges = 8192,
         EmbedFonts = 16384, EmbedSystemFonts = 32768, ProtectForm = 65536, CollapseEmptyCells = 131072, WordTrailingBlanks = 262144, PageStartSpacing = 524288,
         ViewAreaTop = 1 << 20, ViewAreaLeft = 1 << 21, ViewAreaWidth = 1 << 22, ViewAreaHeight = 1 << 23,
         ViewArea = ViewAreaTop | ViewAreaLeft | ViewAreaWidth | ViewAreaHeight,
         EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
         DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
-        ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30 }
+        ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30,
+        ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32 }
 }
