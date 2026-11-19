@@ -48,6 +48,7 @@
         {
           "kind": "line",
           "name": "Labeled trend",
+          "stroke": "99CCFF",
           "title": "Quarterly trend",
           "description": "Two trends with worksheet labels.",
           "altTitle": "Labeled trend chart",
@@ -60,6 +61,9 @@
         {
           "kind": "line",
           "name": "Numbered trend",
+          "stroke": "99CCFF",
+          "includeHiddenCells": false,
+          "blankCells": "zero",
           "title": "Trend by observation",
           "description": null,
           "altTitle": null,

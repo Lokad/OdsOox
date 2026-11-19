@@ -107,7 +107,7 @@ internal static class XlsxChartWriter
             await Value("idx", index).ConfigureAwait(false);
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            if (scatter || bars)
+            if (!circular)
             { await DefaultSeriesPaintAsync().ConfigureAwait(false); }
             if (line || scatter)
             {
@@ -163,7 +163,13 @@ internal static class XlsxChartWriter
             await Value("overlay", "0").ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
-        if (!circular) { await Value("dispBlanksAs", scatter ? "span" : "gap").ConfigureAwait(false); }
+        await Value("plotVisOnly", chart.IncludeHiddenCells ? "0" : "1").ConfigureAwait(false);
+        await Value("dispBlanksAs", chart.BlankMode switch
+        {
+            ChartBlankMode.Span => "span",
+            ChartBlankMode.Zero => "zero",
+            _ => "gap"
+        }).ConfigureAwait(false);
         await End().ConfigureAwait(false);
         await End().ConfigureAwait(false);
 
@@ -187,13 +193,13 @@ internal static class XlsxChartWriter
         {
             // Preserve the unstyled ODF paint without a workbook theme.
             await Start("spPr").ConfigureAwait(false);
-            if (scatter) { await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false); }
+            if (!bars) { await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false); }
             await writer.WriteStartElementAsync("a", "solidFill", A).ConfigureAwait(false);
             await writer.WriteStartElementAsync("a", "srgbClr", A).ConfigureAwait(false);
             await writer.WriteAttributeStringAsync(null, "val", null, "99CCFF").ConfigureAwait(false);
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
-            if (scatter) { await End().ConfigureAwait(false); }
+            if (!bars) { await End().ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
         async Task AxisAsync(string kind, string id, string cross, string position, ChartAxis axis)

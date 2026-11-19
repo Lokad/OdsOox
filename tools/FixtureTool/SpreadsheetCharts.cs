@@ -99,14 +99,9 @@ internal static class SpreadsheetCharts
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
                     "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
                         && Value(nativePlot, "marker") == "0" && Value(nativePlot, "smooth") == "0"
-                        && Value(verticalAxis, "crossBetween") == "midCat"
-                        && Value(chart, "dispBlanksAs") == "gap"
-                        && StraightWithoutMarkers(),
+                        && Value(verticalAxis, "crossBetween") == "midCat" && StraightWithoutMarkers() && StrokeMatches(),
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
-                        && Value(chart, "dispBlanksAs") == "span" && ScatterAxesMatch() && StraightWithoutMarkers()
-                        && nativePlot.Elements(c + "ser").All(series =>
-                            (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
-                            == spec.GetProperty("stroke").GetString()),
+                        && ScatterAxesMatch() && StraightWithoutMarkers() && StrokeMatches(),
                     "pie" => CircularLayoutMatches("pieChart"),
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
@@ -116,6 +111,15 @@ internal static class SpreadsheetCharts
                     : plot?.Element(c + "catAx");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                var includesHiddenCells = !spec.TryGetProperty("includeHiddenCells", out var include) || include.GetBoolean();
+                var nativeVisibility = Value(chart, "plotVisOnly");
+                var expectedBlanks = spec.TryGetProperty("blankCells", out var blanks) ? blanks.GetString() : kind == "scatter" ? "span" : "gap";
+                Require(includesHiddenCells ? nativeVisibility is "0" or "false" : nativeVisibility is null or "1" or "true",
+                    "The chart hidden-cell policy differs.");
+                Require((Value(chart, "dispBlanksAs") ?? "gap") == expectedBlanks, "The chart blank-cell policy differs.");
+                bool StrokeMatches() => nativePlot.Elements(c + "ser").All(series =>
+                    (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
+                    == spec.GetProperty("stroke").GetString());
                 bool LabelVisibilityMatches(XElement? axis, string key)
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
                         && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"

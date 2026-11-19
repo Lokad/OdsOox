@@ -12,10 +12,12 @@ internal readonly record struct ChartRange(string Sheet, OdfCellReference First,
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates);
 internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
+internal enum ChartBlankMode { Gap, Span, Zero }
 internal readonly record struct BarPlot(bool Horizontal, BarGrouping Grouping, int? GapWidth, int? Overlap);
 internal readonly record struct ChartAxis(bool MajorGrid, bool ShowLabels);
 internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartRange? Categories, IReadOnlyList<ChartSeries> Series,
-    string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, BarPlot Bar) : SpreadsheetDrawingContent
+    string? Title, string? LegendPosition, ChartAxis XAxis, ChartAxis YAxis, int? HoleSize, BarPlot Bar,
+    bool IncludeHiddenCells, ChartBlankMode BlankMode) : SpreadsheetDrawingContent
 {
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
 }
@@ -31,7 +33,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private const string Xlink = "http://www.w3.org/1999/xlink";
     [Flags]
     private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4 }
-    private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, int? GapWidth, int? Overlap)
+    private sealed record ChartStyle(int? HoleSize, BarPlot? Bar, bool? ShowLabels, int? GapWidth, int? Overlap,
+        bool? IncludeHiddenCells, ChartBlankMode? BlankMode)
     {
         public StyleUse UsedBy { get; set; }
     }
@@ -182,12 +185,15 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
                     bar = new(vertical == true, grouping, null, null);
                 }
-                definition = new(hole, bar, ReadBoolean("display-label"), ReadInteger("gap-width", 0, 500), ReadInteger("overlap", -100, 100));
+                definition = new(hole, bar, ReadBoolean("display-label"), ReadInteger("gap-width", 0, 500),
+                    ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode());
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
-                    (Chart, "display-label"), (Chart, "gap-width"), (Chart, "overlap"));
+                    (Chart, "display-label"), (Chart, "gap-width"), (Chart, "overlap"),
+                    (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"));
                 await ChildrenAsync(xml, () => OmitAsync(xml, "This chart style property is omitted.")).ConfigureAwait(false);
             }).ConfigureAwait(false);
-            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null))) { context.Invalid("An automatic chart style name is duplicated."); }
+            if (!styles.TryAdd(name, definition ?? new(null, null, null, null, null, null, null)))
+            { context.Invalid("An automatic chart style name is duplicated."); }
         }).ConfigureAwait(false);
         return styles;
 
@@ -197,6 +203,18 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result))
             { context.Invalid("The chart " + name + " property requires an XML Boolean."); }
             return result;
+        }
+
+        ChartBlankMode? ReadBlankMode()
+        {
+            switch (reader.GetAttribute("treat-empty-cells", Chart))
+            {
+                case null: return null;
+                case "leave-gap": return ChartBlankMode.Gap;
+                case "ignore": return ChartBlankMode.Span;
+                case "use-zero": return ChartBlankMode.Zero;
+                default: context.Invalid("The chart treat-empty-cells property requires leave-gap, ignore or use-zero."); return null;
+            }
         }
 
         int? ReadInteger(string name, int minimum, int maximum)
@@ -248,6 +266,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var horizontalGrid = false;
         var valid = true;
         var scatter = kind == SpreadsheetChartKind.Scatter;
+        var connected = kind is SpreadsheetChartKind.Line or SpreadsheetChartKind.Scatter;
         var pie = kind == SpreadsheetChartKind.Pie;
         var doughnut = kind == SpreadsheetChartKind.Doughnut;
         var bars = kind == SpreadsheetChartKind.Bar;
@@ -261,21 +280,25 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         ChartRange? sharedDomain = null;
         int? holeSize = null;
         BarPlot bar = default;
+        var includeHiddenCells = true;
+        var blankMode = scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
         await ChildrenAsync(xml, async () =>
         {
             if (xml.Is(Chart, "plot-area"))
             {
                 Once(ref plot);
-                if (doughnut || bars)
+                if (BindStyle(StyleUse.Plot, "plot") is { } style)
                 {
-                    if (BindStyle(StyleUse.Plot, "plot") is { } style)
+                    if (doughnut) { holeSize = style.HoleSize; }
+                    if (bars) { bar = style.Bar.GetValueOrDefault(); }
+                    includeHiddenCells = style.IncludeHiddenCells ?? true;
+                    if (style.BlankMode is { } mode)
                     {
-                        if (doughnut) { holeSize = style.HoleSize; }
-                        else { bar = style.Bar.GetValueOrDefault(); }
+                        if (connected || mode == ChartBlankMode.Gap) { blankMode = mode; }
+                        else { xml.Unsupported("This plot has no qualified mapping for the chart treat-empty-cells policy. Blank cells use gaps."); }
                     }
-                    xml.CheckAttributes((Chart, "style-name"));
                 }
-                else { xml.CheckAttributes(); }
+                xml.CheckAttributes((Chart, "style-name"));
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
             }
             else if (xml.Is(Chart, "title"))
@@ -337,7 +360,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             holeSize = Math.Max(10, (100 + bands / 2) / bands);
         }
         return new(kind, categories, series, title, legend, new(horizontalGrid, xLabels ?? !bars), new(grid, yLabels ?? !bars),
-            holeSize, bar with { GapWidth = gapWidth, Overlap = overlap });
+            holeSize, bar with { GapWidth = gapWidth, Overlap = overlap }, includeHiddenCells, blankMode);
 
         ChartStyle? BindStyle(StyleUse use, string role)
         {
@@ -368,6 +391,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Chart label visibility requires an axis style."); }
                 if ((style.GapWidth.HasValue || style.Overlap.HasValue) && (!bars || !use.HasFlag(StyleUse.YAxis)))
                 { context.Unsupported("Bar spacing requires a bar or column value-axis style."); }
+                if ((style.IncludeHiddenCells.HasValue || style.BlankMode.HasValue) && !use.HasFlag(StyleUse.Plot))
+                { context.Unsupported("Chart hidden-cell and blank-cell policies require a plot style."); }
             }
             if (unbound) { context.Unsupported("Unbound automatic chart styles are omitted."); }
         }

@@ -547,8 +547,11 @@ loss permission. Cartesian axes accept independent tick-label visibility. Bars a
 tick labels by default.
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
-Lines and scatter plots accept unequal range lengths and use straight lines without markers.
-Line plots leave gaps at blanks. Scatter plots use a solid blue stroke and connect across blanks.
+Lines and scatter plots accept unequal range lengths and use straight blue strokes without markers.
+Their plot styles can leave gaps, connect across blanks or plot blanks as zero. The defaults are
+gaps for lines and continuous lines across blanks for scatter. Bars, pies and doughnuts use gaps.
+Charts include hidden cells by default and honor a plot style that excludes them.
+Worksheet errors remain in their source cells and follow the consuming editor's chart behavior.
 Ranges and series names bind to workbook worksheets, including sheets defined later.
 Plain titles, four legend positions, major value gridlines and drawing anchors survive.
 Scatter plots support major gridlines on both axes. Pies have one value range. Doughnuts have one
