@@ -297,11 +297,11 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != count || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
     }
 
-    private string? CompileIfNa(MappedCall call)
+    private string? CompileNativeScalar(MappedCall call, int arity)
     {
-        RequireArguments(call, 2);
+        RequireArguments(call, arity);
         if (!ScalarArguments(call)) { return null; }
-        return "_xlfn.IFNA(" + Argument(call.Arguments[0]) + "," + Argument(call.Arguments[1]) + ")";
+        return "_xlfn." + call.Name + "(" + string.Join(',', call.Arguments.Select(Argument)) + ")";
     }
 
     private string? CompileTextJoin(MappedCall call)

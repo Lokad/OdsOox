@@ -1626,5 +1626,12 @@
     "source": "tests/fixtures/features/text-join.ods.xml",
     "expectations": "tests/fixtures/features/text-join-expectations.json",
     "intents": ["content", "calculations"]
+  },
+  {
+    "name": "unicode",
+    "family": "ods",
+    "source": "tests/fixtures/features/unicode.ods.xml",
+    "expectations": "tests/fixtures/features/unicode-expectations.json",
+    "intents": ["content", "calculations"]
   }
 ]

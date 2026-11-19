@@ -80,7 +80,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileCalendarIf(call),
-                        "IFNA" => CompileIfNa(call),
+                        "IFNA" => CompileNativeScalar(call, 2),
+                        "UNICODE" => CompileNativeScalar(call, 1),
                         TextJoin => CompileTextJoin(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
@@ -126,6 +127,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var consumer = c is '~' or ':' or '!' ? InnermostMappedCall() : null;
                 if (consumer is { Name: TextJoin })
                 { return Unsupported("TEXTJOIN requires separate rectangular areas or scalar operands. Explicit reference operators have no qualified mapping."); }
+                if (consumer is { Name: "UNICODE" })
+                { return Unsupported("UNICODE requires a scalar argument. Explicit reference operators have no qualified mapping."); }
                 if (c == '~')
                 {
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
@@ -257,7 +260,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedNative = function is "IFNA" or TextJoin;
+                var mappedNative = function is "IFNA" or "UNICODE" or TextJoin;
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative) { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var matching = function is "COUNTIF" or "SUMIF" or "COUNTIFS" or "SUMIFS" or "AVERAGEIF" or "AVERAGEIFS" or "MATCH" or "VLOOKUP" or "HLOOKUP";

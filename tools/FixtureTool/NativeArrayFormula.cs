@@ -666,6 +666,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return first.Error is not null ? first : FormulaScalar.Numeric(first.Number ?? (first.Logical == true ? 1 : 0));
             }
             var argument = Evaluate(call.Arguments[0], row, column);
+            if (call.Name == "_XLFN.UNICODE")
+            {
+                if (argument.Error is not null) { return argument; }
+                var text = Text(argument);
+                return text.Length > 0 && Rune.TryGetRuneAt(text, 0, out var first)
+                    ? FormulaScalar.Numeric(first.Value) : FormulaScalar.Failure("#VALUE!");
+            }
             if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP")
             {
                 if (argument.Error is not null) { return argument; }
