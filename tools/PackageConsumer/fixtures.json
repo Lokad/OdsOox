@@ -1562,6 +1562,17 @@
     ]
   },
   {
+    "name": "live-chart-error-bars",
+    "family": "ods",
+    "source": "tests/fixtures/features/live-chart-error-bars.ods.xml",
+    "expectations": "tests/fixtures/features/live-chart-error-bars-expectations.json",
+    "intents": [
+      "content",
+      "bindings",
+      "layout"
+    ]
+  },
+  {
     "name": "live-pie-charts",
     "family": "ods",
     "source": "tests/fixtures/features/live-pie-charts.ods.xml",

@@ -28,10 +28,14 @@ internal sealed record SpreadsheetDrawing(SpreadsheetDrawingContent Content, str
             characters = checked(characters + 128L + TitleSize(chart.Title) + TitleSize(chart.XAxis.Title) + TitleSize(chart.YAxis.Title)
                 + (chart.Categories?.Sheet.Length ?? 0) + chart.Series.Count * 128L);
             if (chart.Kind == SpreadsheetChartKind.Scatter) { characters = checked(characters + chart.Series.Count * 32L); }
+            foreach (var series in chart.Series)
+            { characters = checked(characters + ErrorBarSize(series.XErrorBar) + ErrorBarSize(series.YErrorBar)); }
         }
         return checked(characters * 8L + (Content is SpreadsheetGroupContent group ? group.MemberMemory : 0));
 
         static long TitleSize(ChartTitle? title) => title is null ? 0 : 16L + (title.Text?.Length ?? 0) + (title.Source?.Sheet.Length ?? 0);
+        static long ErrorBarSize(ChartErrorBar? errorBar) => errorBar is null ? 0 : 24L
+            + (errorBar.Plus?.Sheet.Length ?? 0) + (errorBar.Minus?.Sheet.Length ?? 0) + (errorBar.Stroke.Color?.Length ?? 0);
     }
 }
 internal readonly record struct DrawingPlacement(uint Id, SpreadsheetDrawing Picture, DrawingMarker? Start, DrawingMarker? End)

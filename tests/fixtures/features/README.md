@@ -80,6 +80,7 @@ Names below use the suffix `.ods.xml`.
 | live-bar-plots | Clustered bars, stacked columns and percentage bars with live ranges, bar spacing and independent tick labels |
 | live-line-charts | Live ranges and titles, optional categories, blank and hidden-cell policies, and a linear trendline |
 | live-scatter-charts | Numeric XY axes, shared and independent ranges, unequal vector lengths, and six editable trendline types |
+| live-chart-error-bars | Independent X and Y error ranges on a separate sheet, fixed and percentage bars, and signed directions |
 | live-pie-charts | Live pies with point paint, series and slice offsets, and metadata |
 | live-doughnut-charts | Live rings with Calc circle series, slice paint and offsets, hole size and plot layout |
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |

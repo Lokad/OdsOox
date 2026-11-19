@@ -40,8 +40,8 @@ internal sealed partial class OdsChartReader
         };
         var name = reader.GetAttribute("regression-name", Chart);
         return new(type, name is { Length: > 0 } ? name : null, Integer("regression-max-degree"), Integer("regression-period"),
-            position, ReadChartBoolean(xml, "regression-force-intercept") == true, Double(Chart, "regression-intercept-value"),
-            Double(Loext, "regression-extrapolate-forward"), Double(Loext, "regression-extrapolate-backward"));
+            position, ReadChartBoolean(xml, "regression-force-intercept") == true, ReadChartDouble(xml, Chart, "regression-intercept-value"),
+            ReadChartDouble(xml, Loext, "regression-extrapolate-forward"), ReadChartDouble(xml, Loext, "regression-extrapolate-backward"));
 
         ChartTrendlineKind InvalidTrendlineKind()
         {
@@ -67,15 +67,15 @@ internal sealed partial class OdsChartReader
             // Keep valid but oversized values distinct from absent values and reject them when used.
             return int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out var value) ? value : int.MaxValue;
         }
+    }
 
-        double? Double(string ns, string name)
-        {
-            if (reader.GetAttribute(name, ns) is not { } source) { return null; }
-            context.CancellationToken.ThrowIfCancellationRequested();
-            if (!OdfLexical.TryDouble(source.AsSpan().Trim(" \t\r\n"), out var value))
-            { context.Invalid("The chart " + name + " property requires an XML double."); }
-            return value;
-        }
+    private double? ReadChartDouble(XmlPart xml, string ns, string name)
+    {
+        if (xml.Reader.GetAttribute(name, ns) is not { } source) { return null; }
+        context.CancellationToken.ThrowIfCancellationRequested();
+        if (!OdfLexical.TryDouble(source.AsSpan().Trim(" \t\r\n"), out var value))
+        { context.Invalid("The chart " + name + " property requires an XML double."); }
+        return value;
     }
 
     private bool? ReadChartBoolean(XmlPart xml, string name)

@@ -140,6 +140,8 @@ internal static class XlsxChartWriter
                 context.CancellationToken.ThrowIfCancellationRequested();
                 await TrendlineAsync(trendline).ConfigureAwait(false);
             }
+            if (series.YErrorBar is { } yErrors) { await ErrorBarsAsync(yErrors, "y").ConfigureAwait(false); }
+            if (series.XErrorBar is { } xErrors) { await ErrorBarsAsync(xErrors, "x").ConfigureAwait(false); }
             if (series.XCoordinates is { } xCoordinates)
             {
                 await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
@@ -290,6 +292,35 @@ internal static class XlsxChartWriter
             // Calc can default omitted switches to on when importing XLSX.
             await Value("dispRSqr", trendline.ShowRSquared ? "1" : "0").ConfigureAwait(false);
             await Value("dispEq", trendline.ShowEquation ? "1" : "0").ConfigureAwait(false);
+            await End().ConfigureAwait(false);
+        }
+
+        async Task ErrorBarsAsync(ChartErrorBar errors, string axis)
+        {
+            var kind = errors.Kind switch
+            {
+                ChartErrorKind.Range => "cust",
+                ChartErrorKind.Fixed => "fixedVal",
+                ChartErrorKind.Percentage => "percentage",
+                ChartErrorKind.StandardDeviation => "stdDev",
+                ChartErrorKind.StandardError => "stdErr",
+                _ => throw new InvalidOperationException("An error bar must have a supported value type.")
+            };
+            await Start("errBars").ConfigureAwait(false);
+            await Value("errDir", axis).ConfigureAwait(false);
+            await Value("errBarType", errors.Positive ? errors.Negative ? "both" : "plus" : "minus").ConfigureAwait(false);
+            await Value("errValType", kind).ConfigureAwait(false);
+            await Value("noEndCap", "0").ConfigureAwait(false);
+            if (errors.Plus is { } plus) { await ReferenceAsync("plus", "numRef", Formula(plus)).ConfigureAwait(false); }
+            if (errors.Minus is { } minus) { await ReferenceAsync("minus", "numRef", Formula(minus)).ConfigureAwait(false); }
+            if (errors.Value is { } magnitude)
+            { await Value("val", magnitude.ToString("R", CultureInfo.InvariantCulture)).ConfigureAwait(false); }
+            if (errors.Stroke != default)
+            {
+                await Start("spPr").ConfigureAwait(false);
+                await StrokeAsync(errors.Stroke, "000000").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
             await End().ConfigureAwait(false);
         }
 

@@ -18,6 +18,8 @@ internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRa
     public ChartDataLabel DataLabel { get; init; }
     public ChartMarker Marker { get; init; }
     public IReadOnlyList<ChartTrendline>? Trendlines { get; init; }
+    public ChartErrorBar? XErrorBar { get; init; }
+    public ChartErrorBar? YErrorBar { get; init; }
 }
 internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fill, ChartStroke Stroke, int? SliceOffset)
 {
@@ -98,7 +100,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private const string Svg = "urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0";
     private const string Xlink = "http://www.w3.org/1999/xlink";
     [Flags]
-    private enum StyleUse { None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis, Grid = 8, Series = 16, Point = 32, Label = 64, Trendline = 128 }
+    private enum StyleUse
+    {
+        None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis, Grid = 8,
+        Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256
+    }
     private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label;
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
@@ -134,6 +140,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         public bool? Lines { get; init; }
         public CurveStyle Curve { get; init; }
         public RegressionStyle Regression { get; init; }
+        public ErrorBarStyle ErrorBar { get; init; }
         public bool MarkerPointColorUsed { get; set; }
         public bool SeparatorRetained { get; set; }
         public GraphicStyle Graphic { get; set; }
@@ -287,7 +294,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
-            estimate = checked(estimate + 768 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
+            estimate = checked(estimate + 864 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
             xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"), (Style, "percentage-data-style-name"));
             ChartStyle? definition = null;
@@ -320,9 +327,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var stacked = ReadBoolean("stacked");
                 var percentage = ReadBoolean("percentage");
                 var regression = ReadRegressionStyle(xml);
-                if (regression.Name is { } curveName)
+                var errorBar = ReadErrorBarStyle(xml);
+                var extraCharacters = (regression.Name?.Length ?? 0L) + (errorBar.Plus?.Length ?? 0) + (errorBar.Minus?.Length ?? 0);
+                if (extraCharacters != 0)
                 {
-                    estimate = checked(estimate + curveName.Length * 2L);
+                    estimate = checked(estimate + extraCharacters * 2L);
                     context.Grow(scratch, estimate);
                 }
                 BarPlot? bar = null;
@@ -346,6 +355,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     Lines = ReadBoolean("lines"),
                     Curve = ReadCurveStyle(),
                     Regression = regression,
+                    ErrorBar = errorBar,
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
@@ -361,7 +371,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     (Chart, "lines"), (Chart, "interpolation"), (Chart, "spline-resolution"), (Chart, "spline-order"),
                     (Chart, "regression-type"), (Chart, "regression-name"), (Chart, "regression-max-degree"), (Chart, "regression-period"),
                     (Chart, "regression-moving-type"), (Chart, "regression-force-intercept"), (Chart, "regression-intercept-value"),
-                    (Loext, "regression-extrapolate-forward"), (Loext, "regression-extrapolate-backward"));
+                    (Loext, "regression-extrapolate-forward"), (Loext, "regression-extrapolate-backward"),
+                    (Chart, "error-category"), (Chart, "error-upper-indicator"), (Chart, "error-lower-indicator"),
+                    (Chart, "error-upper-limit"), (Chart, "error-lower-limit"), (Chart, "error-percentage"),
+                    (Chart, "error-margin"), (Chart, "error-upper-range"), (Chart, "error-lower-range"));
                 var separatorSeen = false;
                 await ChildrenAsync(xml, async () =>
                 {
@@ -1145,8 +1158,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("Chart interpolation requires a line or scatter plot style."); }
                 if (style.Regression != default && (use & ~StyleUse.Trendline) != 0)
                 { context.Unsupported("Chart regression settings require an explicit regression curve style. Other style roles are unsupported."); }
+                if (style.ErrorBar != default && (use & ~StyleUse.ErrorBar) != 0)
+                { context.Unsupported("Chart error settings require a local error indicator style. Plot and series error settings are unsupported."); }
                 var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
-                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.Trendline | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
+                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.Trendline | StyleUse.ErrorBar
+                    | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : bars ? StyleUse.Series : StyleUse.None;
@@ -1318,6 +1334,9 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var label = labelText is null ? null : Range(labelText, sheet);
             var domainSeen = false;
             var dataLabelSeen = false;
+            var xErrorSeen = false;
+            var yErrorSeen = false;
+            ChartStyle? xError = null, yError = null;
             ChartRange? domain = null;
             List<ChartPointRun>? points = null;
             List<ChartTrendline>? trendlines = null;
@@ -1347,6 +1366,23 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
                     Admit(256 + (native.Name?.Length ?? 0) * 2L);
                     (trendlines ??= []).Add(native with { Stroke = line });
+                }
+                else if (xml.Is(Chart, "error-indicator"))
+                {
+                    var axis = reader.GetAttribute("dimension", Chart)?.Trim();
+                    var style = BindStyle(StyleUse.ErrorBar, "chart error indicator");
+                    xml.CheckAttributes((Chart, "dimension"), (Chart, "style-name"));
+                    if (axis is "x" or "y")
+                    {
+                        ref var seen = ref (axis == "x" ? ref xErrorSeen : ref yErrorSeen);
+                        if (seen) { xml.Unsupported("Multiple chart error indicators specify the same axis. The first setting is used."); }
+                        else if (axis == "x") { xError = style; }
+                        else { yError = style; }
+                        seen = true;
+                    }
+                    else if (axis == "z") { xml.Unsupported("Z-axis error indicators are omitted in a two-dimensional chart."); }
+                    else { context.Invalid("A chart error indicator dimension must be x, y or z."); }
+                    await xml.ConsumeEmptyAsync().ConfigureAwait(false);
                 }
                 else if (xml.Is(Chart, "data-point"))
                 {
@@ -1396,9 +1432,21 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             }
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
+            var yErrorsAllowed = connected || bars && bar.Grouping == BarGrouping.Clustered;
+            var xBar = ErrorBar(xError, scatter, xCoordinates?.Count ?? 0);
+            var yBar = ErrorBar(yError, yErrorsAllowed, range.Count);
             Admit(512);
             series.Add(new(range, label, xCoordinates)
-            { Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points, DataLabel = dataLabel, Marker = marker, Trendlines = trendlines });
+            {
+                Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points,
+                DataLabel = dataLabel, Marker = marker, Trendlines = trendlines, XErrorBar = xBar, YErrorBar = yBar
+            });
+
+            ChartErrorBar? ErrorBar(ChartStyle? style, bool axisAllowed, int count)
+            {
+                var line = style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
+                return ResolveErrorBar(xml, style, sheet, axisAllowed, count, line);
+            }
 
             void AddPointStyle(ChartStyle? style, ChartDataLabel pointLabel, int count, int withinRange)
             {

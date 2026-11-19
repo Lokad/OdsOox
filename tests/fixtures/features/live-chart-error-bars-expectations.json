@@ -1,0 +1,61 @@
+{
+  "license": "MIT. Project-authored scatter chart and independent worksheet and error-bar expectations.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Uncertainty",
+      "sheetCount": 3,
+      "cells": {
+        "A1": { "type": "string", "value": "X plus" },
+        "B1": { "type": "string", "value": "X minus" },
+        "C1": { "type": "string", "value": "Y minus" },
+        "A2": { "type": "number", "value": "1" },
+        "A3": { "type": "number", "value": "3" },
+        "A4": { "type": "number", "value": "5" },
+        "B2": { "type": "number", "value": "2" },
+        "B3": { "type": "number", "value": "4" },
+        "B4": { "type": "number", "value": "6" },
+        "C2": { "type": "number", "value": "0.5" },
+        "C3": { "type": "number", "value": "1.5" },
+        "C4": { "type": "number", "value": "2.5" }
+      }
+    },
+    "bindings": {
+      "sheet": "Dashboard",
+      "chartBindings": [{
+        "series": [
+          { "label": "'Measurements'!$B$1", "x": "'Measurements'!$A$2:$A$4", "values": "'Measurements'!$B$2:$B$4",
+            "errorRanges": {
+              "x": { "plus": "'Uncertainty'!$A$2:$A$4", "minus": "'Uncertainty'!$B$2:$B$4" },
+              "y": { "minus": "'Uncertainty'!$C$2:$C$4" }
+            }
+          },
+          { "label": "'Measurements'!$C$1", "x": "'Measurements'!$A$2:$A$4", "values": "'Measurements'!$C$2:$C$4" }
+        ]
+      }]
+    },
+    "layout": {
+      "sheet": "Dashboard",
+      "chartLayout": [{
+        "kind": "scatter",
+        "name": "Measured response",
+        "title": "Response with uncertainty",
+        "altTitle": null,
+        "description": null,
+        "legend": null,
+        "anchor": "absoluteAnchor",
+        "position": [360000, 720000],
+        "size": [4320000, 2880000],
+        "errorBars": [
+          {
+            "x": { "type": "cust", "direction": "both", "stroke": { "color": "841539", "width": 10160, "opacity": 75000 } },
+            "y": { "type": "cust", "direction": "minus" }
+          },
+          {
+            "x": { "type": "fixedVal", "direction": "both", "value": 1.25 },
+            "y": { "type": "percentage", "direction": "plus", "value": 20 }
+          }
+        ]
+      }]
+    }
+  }
+}

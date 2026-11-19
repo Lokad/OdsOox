@@ -397,10 +397,18 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 sheets.RequireChartSource(series.Values.Sheet);
                 if (series.Label is { } label) { sheets.RequireChartSource(label.Sheet); }
                 if (series.XCoordinates is { } coordinates) { sheets.RequireChartSource(coordinates.Sheet); }
+                RequireErrorSources(series.XErrorBar);
+                RequireErrorSources(series.YErrorBar);
             }
             name = sourceName ?? "Chart";
             add(new(chart, name, title, description, start, end, x, y, width ?? 0, height ?? 0, order, false, false));
             return;
+
+            void RequireErrorSources(ChartErrorBar? errorBar)
+            {
+                if (errorBar?.Plus is { } plus) { sheets.RequireChartSource(plus.Sheet); }
+                if (errorBar?.Minus is { } minus) { sheets.RequireChartSource(minus.Sheet); }
+            }
         }
         if (representations.Selected is not { } image)
         {

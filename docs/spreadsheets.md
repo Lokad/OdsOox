@@ -631,6 +631,14 @@ R² captions where supported. Scatter regressions also preserve nonnegative fore
 Other moving-average placements, custom or styled equation captions, and legacy regression
 settings on plots or series require loss permission.
 
+Scatter charts preserve X and Y error bars. Line, unstacked bar and unstacked column charts
+preserve value-axis error bars. Each direction can use its own worksheet vector of the same
+length as the corresponding series axis. A fixed or percentage bar uses one finite nonnegative
+magnitude for its enabled directions. Solid strokes and end caps remain editable.
+Standard deviation and standard error use the consuming editor's statistic with loss permission.
+Asymmetric fixed values, variance, maximum-value margins and error settings on plots or
+series require loss permission.
+
 Data labels can show the linked value, category, series name and legend key. Pies and doughnuts
 also show percentages. Series and point settings can override plot defaults, including
 individual hidden labels and custom plain-text separators. Label positions follow the native

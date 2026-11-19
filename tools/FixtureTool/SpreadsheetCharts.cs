@@ -68,6 +68,7 @@ internal static class SpreadsheetCharts
                         Binding("cat", "strRef", "categories");
                         Binding("val", "numRef", "values");
                     }
+                    Require(ErrorRangesMatch(item, expectedSeries), "The live chart error ranges differ.");
                     void Binding(string element, string reference, string property)
                     {
                         var field = item.Element(c + element);
@@ -120,6 +121,7 @@ internal static class SpreadsheetCharts
                 Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
                 Require(DataLabelsMatch(), "The chart data labels differ.");
                 Require(TrendlinesMatch(), "The chart trendlines differ.");
+                Require(ErrorBarsMatch(), "The chart error bars differ.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
@@ -205,6 +207,31 @@ internal static class SpreadsheetCharts
                                 => element.Element(c + child) is { } flag
                                     && ((string?)flag.Attribute("val") is null or "1" or "true")
                                         == (definition.TryGetProperty(property, out var enabled) && enabled.GetBoolean());
+                        });
+                    });
+                }
+
+                bool ErrorBarsMatch()
+                {
+                    var series = nativePlot.Elements(c + "ser").ToArray();
+                    if (!spec.TryGetProperty("errorBars", out var errorBars))
+                    { return series.All(item => !item.Elements(c + "errBars").Any()); }
+                    var expectedSeries = errorBars.EnumerateArray().ToArray();
+                    return series.Length == expectedSeries.Length && series.Zip(expectedSeries).All(pair =>
+                    {
+                        var actual = pair.First.Elements(c + "errBars").ToArray();
+                        var expected = pair.Second.EnumerateObject().ToArray();
+                        return actual.Length == expected.Length && expected.All(axis =>
+                        {
+                            var matching = actual.Where(bar => Value(bar, "errDir") == axis.Name).Take(2).ToArray();
+                            if (matching.Length != 1) { return false; }
+                            var bar = matching[0];
+                            return Value(bar, "errValType") == axis.Value.GetProperty("type").GetString()
+                                && Value(bar, "errBarType") == axis.Value.GetProperty("direction").GetString()
+                                && Value(bar, "noEndCap") is "0" or "false"
+                                && (double?)bar.Element(c + "val")?.Attribute("val")
+                                    == (axis.Value.TryGetProperty("value", out var value) ? value.GetDouble() : (double?)null)
+                                && ShapePaintMatches(bar.Element(c + "spPr"), axis.Value);
                         });
                     });
                 }
@@ -502,6 +529,28 @@ internal static class SpreadsheetCharts
             }
         }
         return errors;
+
+        bool ErrorRangesMatch(XElement series, JsonElement specification)
+        {
+            var bars = series.Elements(c + "errBars").ToArray();
+            if (!specification.TryGetProperty("errorRanges", out var ranges))
+            { return bars.All(bar => bar.Element(c + "plus") is null && bar.Element(c + "minus") is null); }
+            var wanted = ranges.EnumerateObject().ToArray();
+            var linked = bars.Where(bar => bar.Element(c + "plus") is not null || bar.Element(c + "minus") is not null).ToArray();
+            return linked.Length == wanted.Length && wanted.All(axis =>
+            {
+                var matching = linked.Where(bar => (string?)bar.Element(c + "errDir")?.Attribute("val") == axis.Name).Take(2).ToArray();
+                return matching.Length == 1 && ReferenceMatches("plus") && ReferenceMatches("minus");
+
+                bool ReferenceMatches(string sign)
+                {
+                    var node = matching[0].Element(c + sign);
+                    return axis.Value.TryGetProperty(sign, out var formula)
+                        ? node?.Element(c + "numRef")?.Element(c + "f")?.Value == formula.GetString()
+                        : node is null;
+                }
+            });
+        }
 
         XDocument Part(string path)
         {
