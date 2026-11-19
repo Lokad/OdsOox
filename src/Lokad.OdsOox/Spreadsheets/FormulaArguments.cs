@@ -145,6 +145,7 @@ internal sealed partial class OpenFormula
     private string CompileAggregate(MappedCall call)
     {
         if (IsPairedStatistic(call.Name)) { return CompilePairedStatistic(call); }
+        if (IsRank(call.Name)) { return CompileRank(call); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (call.Name == "SUMPRODUCT")
         {
@@ -185,19 +186,39 @@ internal sealed partial class OpenFormula
 
     private string CompileQuantile(MappedCall call, string rank)
     {
-        const string prefix = "COM.MICROSOFT.";
-        var native = call.Name.StartsWith(prefix, StringComparison.Ordinal) ? "_xlfn." + call.Name[prefix.Length..] : call.Name;
-        var data = TokenText(call.Arguments[0]);
-        var (start, end) = Unwrap(call.Arguments[0]);
-        // Coerce direct literals without turning text, logicals or blanks in a worksheet range into numbers.
-        if ((end == start + 1 && tokens[start].Text.StartsWith('"'))
-            || (end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(") && tokens[start + 1].Text == ")"))
-        { data = "(" + data + ")*1"; }
+        var native = NativeStatisticName(call.Name);
         // Calc rounds the selector down before range validation. Native Excel truncates it.
         var selector = native.Contains("QUARTILE", StringComparison.Ordinal) ? "INT(" + rank + ")" : "(" + rank + ")*1";
-        var formula = native + "(" + data + "," + selector + ")";
+        var formula = native + "(" + StatisticData(call.Arguments[0], coerceText: true) + "," + selector + ")";
         CheckNesting(formula, call.Name);
         return formula;
+    }
+
+    private string CompileRank(MappedCall call)
+    {
+        var arguments = call.Arguments;
+        if (arguments.Count is < 2 or > 3 || arguments[0].Start == arguments[0].End || arguments[1].Start == arguments[1].End)
+        { Invalid(); }
+        var value = TokenText(arguments[0]);
+        var data = StatisticData(arguments[1], coerceText: false);
+        var order = arguments.Count == 3 && arguments[2].Start != arguments[2].End ? ",(" + TokenText(arguments[2]) + ")*1" : "";
+        return NativeStatisticName(call.Name) + "((" + value + ")*1," + data + order + ")";
+    }
+
+    private string StatisticData((int Start, int End) argument, bool coerceText)
+    {
+        var data = TokenText(argument);
+        var (start, end) = Unwrap(argument);
+        // Direct logicals are numeric in Calc, while RANK keeps direct text in its sample as text.
+        return (coerceText && end == start + 1 && tokens[start].Text.StartsWith('"'))
+            || (end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(") && tokens[start + 1].Text == ")")
+            ? "(" + data + ")*1" : data;
+    }
+
+    private static string NativeStatisticName(string name)
+    {
+        const string prefix = "COM.MICROSOFT.";
+        return name.StartsWith(prefix, StringComparison.Ordinal) ? "_xlfn." + name[prefix.Length..] : name;
     }
 
     private string? CompileSubtotal(MappedCall call)

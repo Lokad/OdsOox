@@ -30,6 +30,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size, Binding? Parent);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "_XLFN.PERCENTILE.INC" or "_XLFN.PERCENTILE.EXC" or "_XLFN.QUARTILE.INC" or "_XLFN.QUARTILE.EXC";
+    private static bool IsRank(string name) => name is "RANK" or "_XLFN.RANK.EQ" or "_XLFN.RANK.AVG";
     private static bool IsSequenceStatistic(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "_XLFN.SKEW.P" or "KURT";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
@@ -87,7 +88,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Variable variable) { return Resolve(variable.Name).Size; }
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
-            if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
+            if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
+                || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "N" or "NETWORKDAYS.INTL" or "WORKDAY.INTL") { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             return Merge(call.Arguments.Select(Shape));
@@ -351,6 +353,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var index = call.Name == "SMALL" ? (int)Math.Floor(k) - 1 : numbers.Count - (int)Math.Ceiling(k);
                 return FormulaScalar.Numeric(numbers[index]);
             }
+            if (IsRank(call.Name))
+            {
+                if (call.Arguments.Length is < 2 or > 3) { throw new FormatException("RANK requires a value, data and an optional sort order."); }
+                var needle = Evaluate(call.Arguments[0], row, column);
+                if (needle.Error is not null) { return needle; }
+                var order = call.Arguments.Length == 3 ? Evaluate(call.Arguments[2], row, column) : default;
+                if (order.Error is not null) { return order; }
+                if (!Number(needle, out var sought) || !Number(order, out var direction)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (call.Arguments[1] is Constant { Value.Text: not null }) { return FormulaScalar.Failure("#VALUE!"); }
+                List<double> numbers = [];
+                if (CollectNumbers(call.Arguments.Skip(1).Take(1), row, column, numbers) is { } error) { return error; }
+                return Rank(call.Name, numbers, sought, direction != 0);
+            }
             if (IsQuantile(call.Name))
             {
                 if (call.Arguments.Length != 2) { throw new FormatException("A quantile requires data and a selector."); }
@@ -588,6 +603,19 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         }
         static string Text(FormulaScalar value) => value.Text ?? (value.Logical is { } logical ? logical ? "TRUE" : "FALSE"
             : value.Number?.ToString("G15", CultureInfo.InvariantCulture) ?? "");
+    }
+
+    private static FormulaScalar Rank(string function, List<double> numbers, double sought, bool ascending)
+    {
+        var ahead = 0;
+        var ties = 0;
+        foreach (var sample in numbers)
+        {
+            if (sample == sought) { ties++; }
+            else if (ascending ? sample < sought : sample > sought) { ahead++; }
+        }
+        if (ties == 0) { return FormulaScalar.Failure("#N/A"); }
+        return FormulaScalar.Numeric(ahead + 1 + (function == "_XLFN.RANK.AVG" ? (ties - 1) / 2d : 0));
     }
 
     private static FormulaScalar Quantile(string function, List<double> numbers, double fraction)

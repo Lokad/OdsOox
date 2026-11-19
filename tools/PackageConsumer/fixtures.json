@@ -1351,6 +1351,13 @@
     ]
   },
   {
+    "name": "ranking",
+    "family": "ods",
+    "source": "tests/fixtures/features/ranking.ods.xml",
+    "expectations": "tests/fixtures/features/ranking-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "trailing-blanks",
     "family": "odt",
     "source": "tests/fixtures/features/trailing-blanks.odt.xml",

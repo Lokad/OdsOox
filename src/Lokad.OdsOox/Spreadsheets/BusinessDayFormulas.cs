@@ -217,7 +217,7 @@ internal sealed partial class OpenFormula
         return UnsupportedReference(function + " workdays require seven constant flags or a worksheet row or column of seven cells; this formula is omitted.");
     }
 
-    private enum ConstantArrayKind { Weekend, Holidays, Quantile }
+    private enum ConstantArrayKind { Weekend, Holidays, Statistic }
 
     private string? ReadConstantArray(string source, ref int position, string function, ConstantArrayKind kind)
     {
@@ -230,13 +230,13 @@ internal sealed partial class OpenFormula
         var first = ++position;
         var quoted = false;
         var weekend = kind == ConstantArrayKind.Weekend;
-        var quantile = kind == ConstantArrayKind.Quantile;
+        var statistic = kind == ConstantArrayKind.Statistic;
         var intl = IsIntlBusinessDay(function);
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             if (position - first >= MaxFormulaLength)
-            { Limit(quantile ? "A constant array exceeds the XLSX formula-length bound." : "A business-day array exceeds the XLSX formula-length bound."); }
+            { Limit(statistic ? "A constant array exceeds the XLSX formula-length bound." : "A business-day array exceeds the XLSX formula-length bound."); }
             var delimiter = source[position++];
             if (delimiter == '"') { quoted = !quoted; continue; }
             if (quoted || delimiter is not (';' or '|' or '}')) { continue; }
@@ -255,15 +255,15 @@ internal sealed partial class OpenFormula
             else
             {
                 if (array.Length + element.Length + 1 > MaxFormulaLength)
-                { Limit(quantile ? "A constant array exceeds the XLSX formula-length bound." : "A holiday array exceeds the XLSX formula-length bound."); }
+                { Limit(statistic ? "A constant array exceeds the XLSX formula-length bound." : "A holiday array exceeds the XLSX formula-length bound."); }
                 if (numeric) { array.Append(element); }
                 else if (isTrue || isFalse)
                 {
-                    if (quantile) { array.Append(isTrue ? "TRUE" : "FALSE"); }
+                    if (statistic) { array.Append(isTrue ? "TRUE" : "FALSE"); }
                     else { array.Append(isTrue ? '1' : '0'); }
                 }
                 else if (IsError(element.ToString())) { array.Append(element); }
-                else if (quantile)
+                else if (statistic)
                 {
                     if (!IsArrayText(element))
                     { return UnsupportedReference(function + " requires constant entries in its data array; this formula is omitted."); }

@@ -1,0 +1,101 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Ranks"><table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="40"/><table:table-cell office:value-type="float" office:value="40"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="10"/><table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A6];[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="40"/><table:table-cell office:value-type="string" office:string-value="-2"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.RANK.EQ([.B1];[.A1:.A6];[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="80"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.RANK.AVG([.B1];[.A1:.A6];[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="20"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A6];-0.25)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="40"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.RANK.AVG([.B1];[.A1:.A6];[.B3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A6];)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="200"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A6];[.B4])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(&quot;40&quot;;[.A1:.A6];&quot;0&quot;)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="error" office:string-value="#DIV/0!"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(20;[.A1:.A6];TRUE())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(50;[.A1:.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(20;[.A1:.A9];1)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(40;{20;40|40;90})"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.RANK.AVG([.B1];([.A1:.A2]~[.A3:.A4]);[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.RANK.AVG([.B1];[.A1]~[.A1]~[.A4];[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A10])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(NA();[.A1:.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B1];[.A1:.A6];NA())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK([.B4];[.A11])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(40;40)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(1;TRUE())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(40;&quot;40&quot;)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=RANK(MAX([.A1:.A3]);[.A1:.A6];SUM([.B1:.B2]))"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

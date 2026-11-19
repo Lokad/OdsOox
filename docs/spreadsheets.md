@@ -243,7 +243,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -276,6 +276,12 @@ text/logicals/blanks, direct values coerce, and invalid ranks or empty numeric d
 reference unions and rectangular constant arrays. The compiler floors quartile indices before
 validation and diagnoses area-valued selectors. Recalculation can differ by editor for
 logical data, direct numeric text and errors. Conversion retains the saved cache.
+`RANK(value;data;order)` and the Calc aliases `COM.MICROSOFT.RANK.EQ` and `COM.MICROSOFT.RANK.AVG`
+keep all operands live. Omitted or zero order ranks descending. Any nonzero order ranks
+ascending. `RANK` and `RANK.EQ` use the first rank among ties, and `RANK.AVG` averages their
+ranks. Data accepts ranges, reference unions and rectangular constant arrays. Explicit
+areas in the value or order are diagnosed. Direct text in the sample stays text.
+Calc can include logical cells in the sample. Conversion preserves the saved cache.
 `STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared

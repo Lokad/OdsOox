@@ -127,9 +127,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     { return Unsupported(businessDay.Name + " has no qualified mapping for reference unions; this formula is omitted."); }
                     if (consumer is not null && IsPairedStatistic(consumer.Name)) { return Unsupported("Paired statistics require rectangular operands; reference unions are omitted."); }
                     if (IsLookupIndex(consumer)) { return Unsupported("Lookup result indexes require a scalar value; reference unions are omitted."); }
-                    if ((validationScalar || InOrderStatisticRank()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
+                    if ((validationScalar || InScalarStatisticArgument()) && !ReducesArea()) { return Unsupported("Scalar formula arguments require scalar values; explicit unions have no qualified mapping."); }
                     frames[^1] = frames[^1] with { Union = true }; op = ",";
                 }
+                if (c is ':' or '!' && InScalarStatisticArgument() && !ReducesArea())
+                { return Unsupported("Scalar statistic arguments have no qualified mapping for explicit reference operators."); }
                 if (c == '!') { op = " "; }
                 Add(op); operand = true; continue;
             }
@@ -147,9 +149,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 operand = false;
                 continue;
             }
-            if (c == '{' && InnermostMappedCall() is { Arguments.Count: 0 } statistic && IsQuantile(statistic.Name))
+            if (c == '{' && InnermostMappedCall() is { } statistic && IsStatisticDataArgument(statistic)
+                && (IsQuantile(statistic.Name) || IsRank(statistic.Name)))
             {
-                var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Quantile);
+                var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
                 Add(array); operand = false; continue;
             }
@@ -308,10 +311,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (inheritedEnd.Sheet is { } endSheet && !string.Equals(first.Value.Sheet ?? context.Sheet, endSheet, StringComparison.OrdinalIgnoreCase)
             && consumer is not null && IsPairedStatistic(consumer.Name))
         { return UnsupportedReference("Paired statistics require rectangular operands; three-dimensional ranges are omitted."); }
-        if (InOrderStatisticRank() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
+        if (InScalarStatisticArgument() && !ReducesArea() && (first.Value.Shape != 0 || inheritedEnd.Shape != 0
             || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
-        { return UnsupportedReference("Order-statistic ranks require scalar values; explicit areas have no qualified mapping."); }
+        { return UnsupportedReference("Scalar statistic arguments have no qualified mapping for explicit areas."); }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
         { return UnsupportedReference("Lookup result indexes require a scalar value; explicit areas are omitted."); }
@@ -449,6 +452,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "COM.MICROSOFT.PERCENTILE.INC" or "COM.MICROSOFT.QUARTILE.INC"
         or "COM.MICROSOFT.PERCENTILE.EXC" or "COM.MICROSOFT.QUARTILE.EXC";
+    private static bool IsRank(string name) => name is "RANK" or "COM.MICROSOFT.RANK.EQ" or "COM.MICROSOFT.RANK.AVG";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
         or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
     private MappedCall? InnermostMappedCall()
@@ -457,10 +461,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var function = frames.FindLastIndex(static frame => frame.Function);
         return function < 0 ? null : frames[function].Mapped;
     }
-    private bool InOrderStatisticRank() => frames.Any(frame => frame.Mapped is { } call && IsOrderStatistic(call.Name) && call.Arguments.Count == 1);
+    private static bool IsStatisticDataArgument(MappedCall call)
+        => IsRank(call.Name) ? call.Arguments.Count == 1 : IsOrderStatistic(call.Name) && call.Arguments.Count == 0;
+    private bool InScalarStatisticArgument() => frames.Any(static frame => frame.Mapped is { } call
+        && (IsRank(call.Name) ? call.Arguments.Count is 0 or 2 : IsOrderStatistic(call.Name) && call.Arguments.Count == 1));
     private static bool IsLookupIndex(MappedCall? call) => call is { Name: "VLOOKUP" or "HLOOKUP", Arguments.Count: 2 };
     private static bool IsForecastPoint(MappedCall? call) => call is { Name: "FORECAST", Arguments.Count: 0 };
-    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || name == "SUMPRODUCT";
+    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);
