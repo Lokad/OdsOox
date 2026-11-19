@@ -593,7 +593,11 @@ logarithmic axes require loss permission and use automatic spacing.
 
 Lines also accept implicit numbered categories. Scatter plots use numeric axes and independent X and Y ranges.
 The first scatter series supplies an X range, which later series reuse when they omit their own.
-Lines and scatter plots accept unequal range lengths and use straight blue strokes without markers.
+Lines and scatter plots accept unequal range lengths and use straight strokes without markers.
+Cartesian series preserve solid stroke colors, widths, opacity and no-stroke settings. Bars and
+columns also preserve solid fills, opacity and no fill. Default strokes are hairlines. Connecting
+lines and bar fills are blue, and bar outlines are black. Complex fills and dash patterns require
+loss permission.
 Their plot styles can leave gaps, connect across blanks or plot blanks as zero. The defaults are
 gaps for lines and continuous lines across blanks for scatter. Bars, pies and doughnuts use gaps.
 Charts include hidden cells by default and honor a plot style that excludes them.

@@ -9,6 +9,7 @@ internal static class XlsxChartWriter
     private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
     private const string Xdr = XlsxDrawingWriter.Xdr;
+    private const string DefaultSeriesColor = "99CCFF";
 
     public static string RelationshipId(uint id) => "rIdChart" + Number(id);
 
@@ -110,7 +111,7 @@ internal static class XlsxChartWriter
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
             if (!circular)
-            { await DefaultSeriesPaintAsync().ConfigureAwait(false); }
+            { await SeriesPaintAsync(series).ConfigureAwait(false); }
             if (line || scatter)
             {
                 await Start("marker").ConfigureAwait(false);
@@ -228,13 +229,16 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
-        async Task DefaultSeriesPaintAsync()
+        async Task SeriesPaintAsync(ChartSeries series)
         {
-            // Preserve the unstyled ODF paint without a workbook theme.
             await Start("spPr").ConfigureAwait(false);
-            if (!bars) { await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false); }
-            await DrawingShapeWriter.WriteSolidAsync(writer, "99CCFF", 100000).ConfigureAwait(false);
-            if (!bars) { await End().ConfigureAwait(false); }
+            if (bars)
+            {
+                if (series.Fill.Visible == false) { await NoFillAsync().ConfigureAwait(false); }
+                else { await DrawingShapeWriter.WriteSolidAsync(writer, series.Fill.Color ?? DefaultSeriesColor, series.Fill.Opacity ?? 100000).ConfigureAwait(false); }
+                await StrokeAsync(series.Stroke, "000000").ConfigureAwait(false);
+            }
+            else { await StrokeAsync(series.Stroke, DefaultSeriesColor).ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }
         async Task AxisAsync(string kind, string id, string cross, string position, ChartAxis axis)
@@ -301,29 +305,40 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
         }
 
-        async Task GridlineAsync(string name, ChartGridStroke stroke)
+        async Task GridlineAsync(string name, ChartStroke stroke)
         {
             await Start(name).ConfigureAwait(false);
             if (stroke != default)
             {
                 await Start("spPr").ConfigureAwait(false);
-                await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
-                await writer.WriteAttributeStringAsync(null, "w", null, Number(stroke.Width ?? 0)).ConfigureAwait(false);
-                if (stroke.Visible == false)
+                await StrokeAsync(stroke, "000000").ConfigureAwait(false);
+                await End().ConfigureAwait(false);
+            }
+            await End().ConfigureAwait(false);
+        }
+
+        async Task StrokeAsync(ChartStroke stroke, string defaultColor)
+        {
+            await writer.WriteStartElementAsync("a", "ln", A).ConfigureAwait(false);
+            // An omitted native width can import as a one-point line instead of the source hairline.
+            await writer.WriteAttributeStringAsync(null, "w", null, Number(stroke.Width ?? 0)).ConfigureAwait(false);
+            if (stroke.Visible == false) { await NoFillAsync().ConfigureAwait(false); }
+            else
+            {
+                await DrawingShapeWriter.WriteSolidAsync(writer, stroke.Color ?? defaultColor, stroke.Opacity ?? 100000).ConfigureAwait(false);
+                if (stroke != default)
                 {
-                    await writer.WriteStartElementAsync("a", "noFill", A).ConfigureAwait(false);
-                    await End().ConfigureAwait(false);
-                }
-                else
-                {
-                    await DrawingShapeWriter.WriteSolidAsync(writer, stroke.Color ?? "000000", stroke.Opacity ?? 100000).ConfigureAwait(false);
                     await writer.WriteStartElementAsync("a", "prstDash", A).ConfigureAwait(false);
                     await writer.WriteAttributeStringAsync(null, "val", null, "solid").ConfigureAwait(false);
                     await End().ConfigureAwait(false);
                 }
-                await End().ConfigureAwait(false);
-                await End().ConfigureAwait(false);
             }
+            await End().ConfigureAwait(false);
+        }
+
+        async Task NoFillAsync()
+        {
+            await writer.WriteStartElementAsync("a", "noFill", A).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
 

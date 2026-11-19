@@ -301,6 +301,16 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
         grid.Descendants(A + element).Single().SetAttributeValue(attribute, value);
     }, "The chart gridlines differ.");
 
+    [Theory]
+    [InlineData("ln", "w", "36000")]
+    [InlineData("srgbClr", "val", "2266AB")]
+    [InlineData("alpha", "val", "45000")]
+    public Task ChangingSeriesStrokeFailsOnlyChartLayout(string element, string attribute, string value) => Chart1MutationFailsOnlyLayout(chart =>
+    {
+        var series = chart.Descendants(C + "ser").First();
+        series.Descendants(A + element).Single().SetAttributeValue(attribute, value);
+    }, "The chart series paint differs.");
+
     private Task Chart1MutationFailsOnlyLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -319,7 +329,7 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     [Theory]
     [InlineData("dash", ConversionFailure.UnsupportedContent, "Dashed chart strokes")]
     [InlineData("dormant color", ConversionFailure.UnsupportedContent, "cannot retain its color or opacity")]
-    [InlineData("axis stroke", ConversionFailure.UnsupportedContent, "supported on gridlines only")]
+    [InlineData("axis stroke", ConversionFailure.UnsupportedContent, "requires gridlines or Cartesian series")]
     [InlineData("opacity precision", ConversionFailure.UnsupportedInput, "Opacity precision exceeds")]
     public async Task GridStrokeFallbackFollowsLossPolicy(string change, ConversionFailure failure, string message)
     {

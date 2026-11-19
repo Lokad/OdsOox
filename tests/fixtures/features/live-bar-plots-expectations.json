@@ -39,13 +39,25 @@
     "layout": {
       "sheet": "Dashboard",
       "chartLayout": [
-        { "name": "Clustered bars", "kind": "bar", "grouping": "clustered", "fill": "99CCFF", "grid": true, "legend": "r",
+        { "name": "Clustered bars", "kind": "bar", "grouping": "clustered", "grid": true, "legend": "r",
+          "seriesPaint": [
+            { "fill": { "color": "B24390", "opacity": 60000 }, "stroke": { "width": 14400, "color": "222233", "opacity": 75000 } },
+            { "fill": {}, "stroke": { "width": 0 } }
+          ],
           "xLabels": true, "xLabelPosition": "outside-start", "yLabels": false, "gapWidth": 240, "overlap": -30, "xReversed": true, "yBounds": [-7.5, 30.25], "xCrossing": -2.5,
           "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 360000], "size": [4320000, 2160000] },
-        { "name": "Stacked columns", "kind": "column", "grouping": "stacked", "fill": "99CCFF", "grid": true, "legend": "r",
+        { "name": "Stacked columns", "kind": "column", "grouping": "stacked", "grid": true, "legend": "r",
+          "seriesPaint": [
+            { "fill": { "color": "957215" }, "stroke": { "width": 0, "color": "1E7D26" } },
+            { "fill": { "color": "99CCFF", "opacity": 54000 }, "stroke": { "width": 32400, "color": "000000" } }
+          ],
           "xLabels": false, "yLabels": false, "gapWidth": 100, "yBounds": [null, 32.5], "yLogarithmic": true, "yReversed": true, "yCrossing": 2,
           "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 2880000], "size": [4320000, 2160000] },
-        { "name": "Percentage bars", "kind": "bar", "grouping": "percentStacked", "fill": "99CCFF", "grid": true, "legend": "r",
+        { "name": "Percentage bars", "kind": "bar", "grouping": "percentStacked", "grid": true, "legend": "r",
+          "seriesPaint": [
+            { "fill": { "color": "B38596", "opacity": 0 }, "stroke": { "width": 0 } },
+            { "fill": { "color": "99CCFF" }, "stroke": { "width": 0, "color": "000000" } }
+          ],
           "xLabels": false, "yLabels": true, "yLabelPosition": "outside-end", "gapWidth": 0, "yBounds": [0.125, null], "yCrossing": "start",
           "title": null, "altTitle": null, "description": null, "anchor": "absoluteAnchor", "position": [360000, 5400000], "size": [4320000, 2160000] }
       ]

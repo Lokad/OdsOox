@@ -19,6 +19,12 @@
     <style:style style:name="ThinGrid" style:family="chart">
       <style:graphic-properties svg:stroke-color="#2266ab"/>
     </style:style>
+    <style:style style:name="SeriesWarm" style:family="chart">
+      <style:graphic-properties draw:stroke="solid" svg:stroke-color="#bc3c20" svg:stroke-width="0.5mm" svg:stroke-opacity="75%"/>
+    </style:style>
+    <style:style style:name="SeriesHidden" style:family="chart">
+      <style:graphic-properties draw:stroke="none"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:line" svg:width="10cm" svg:height="6cm" xlink:href=".." xlink:type="simple">
@@ -36,8 +42,8 @@
           <chart:grid chart:class="major" chart:style-name="HiddenGrid"/>
           <chart:grid chart:class="minor" chart:style-name="ThinGrid"/>
         </chart:axis>
-        <chart:series chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1"/>
-        <chart:series chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
+        <chart:series chart:style-name="SeriesWarm" chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1"/>
+        <chart:series chart:style-name="SeriesHidden" chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
       </chart:plot-area>
     </chart:chart>
   </office:chart></office:body>

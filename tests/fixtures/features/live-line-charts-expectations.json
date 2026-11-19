@@ -48,7 +48,10 @@
         {
           "kind": "line",
           "name": "Labeled trend",
-          "stroke": "99CCFF",
+          "seriesPaint": [
+            { "stroke": { "width": 18000, "color": "BC3C20", "opacity": 75000 } },
+            { "stroke": { "width": 0 } }
+          ],
           "title": "Quarterly trend",
           "xTitle": "Quarter  測試",
           "yTitle": { "formula": "'Trend data'!$B$1", "cache": "Previous _x0041_ plan" },
@@ -70,7 +73,10 @@
         {
           "kind": "line",
           "name": "Numbered trend",
-          "stroke": "99CCFF",
+          "seriesPaint": [
+            { "stroke": { "width": 0, "color": "99CCFF" } },
+            { "stroke": { "width": 0, "color": "99CCFF" } }
+          ],
           "includeHiddenCells": false,
           "blankCells": "zero",
           "title": { "formula": "'Trend data'!$C$1" },

@@ -11,8 +11,10 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
 {
     internal const string Source = "live-bar-plots.ods.xml";
     private static readonly XNamespace C = "http://schemas.openxmlformats.org/drawingml/2006/chart";
+    private static readonly XNamespace A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private static readonly XNamespace OdfChart = "urn:oasis:names:tc:opendocument:xmlns:chart:1.0";
     private static readonly XNamespace Style = "urn:oasis:names:tc:opendocument:xmlns:style:1.0";
+    private static readonly XNamespace Draw = "urn:oasis:names:tc:opendocument:xmlns:drawing:1.0";
 
     [Theory]
     [InlineData("barDir", "val", "col")]
@@ -21,6 +23,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("numFmt", "formatCode", "0.0")]
     [InlineData("axPos", "val", "r")]
     [InlineData("srgbClr", "val", "FF0000")]
+    [InlineData("alpha", "val", "30000")]
     [InlineData("gapWidth", "val", "100")]
     [InlineData("tickLblPos", "val", "nextTo")]
     public Task ChangedBarPresentationFailsOnlyChartLayout(string element, string attribute, string value)
@@ -36,9 +39,51 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
             Assert.Empty(TargetValidation.Validate(path));
             Assert.Empty(ContentExpectations.Check(path, expected, "content"));
             Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal(element == "numFmt" ? "The chart axis number format differs." : "The chart plot layout differs.",
-                Assert.Single(ContentExpectations.Check(path, expected, "layout")));
+            Assert.Equal(element switch
+            {
+                "numFmt" => "The chart axis number format differs.",
+                "srgbClr" or "alpha" => "The chart series paint differs.",
+                _ => "The chart plot layout differs."
+            }, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
         });
+
+    [Theory]
+    [InlineData("gradient", "Non-solid chart series fills")]
+    [InlineData("none", "cannot retain its fill color or opacity")]
+    public async Task FillFallbackKeepsTheSeriesOutlineAndValues(string fill, string message)
+    {
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            const string part = "content.xml";
+            var source = SpreadsheetConversionTests.ReadXml(zip, part);
+            var style = source.Descendants(Style + "style").Single(node => (string?)node.Attribute(Style + "name") == "Painted");
+            style.Element(Style + "graphic-properties")!.SetAttributeValue(Draw + "fill", fill);
+            SpreadsheetChartTests.Write(zip, part, source);
+        }, Source);
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(message, Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+        using var package = new ZipArchive(output, ZipArchiveMode.Read);
+        var series = SpreadsheetConversionTests.ReadXml(package, "xl/charts/chart1.xml").Descendants(C + "ser").First();
+        Assert.Equal("'Chart data'!$B$2:$B$4", series.Element(C + "val")?.Descendants(C + "f").Single().Value);
+        var paint = series.Element(C + "spPr");
+        var outline = paint?.Element(A + "ln");
+        Assert.Equal("14400", (string?)outline?.Attribute("w"));
+        Assert.Equal("222233", (string?)outline?.Descendants(A + "srgbClr").Single().Attribute("val"));
+        if (fill == "none") { Assert.NotNull(paint?.Element(A + "noFill")); }
+        else
+        {
+            var color = paint?.Element(A + "solidFill")?.Element(A + "srgbClr");
+            Assert.Equal("B24390", (string?)color?.Attribute("val"));
+            Assert.Equal("60000", (string?)color?.Element(A + "alpha")?.Attribute("val"));
+        }
+    }
 
     [Theory]
     [InlineData("min", "-8")]
@@ -241,7 +286,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
             const string part = "content.xml";
             var source = SpreadsheetConversionTests.ReadXml(zip, part);
             var styles = source.Descendants().Where(item => item.Name.LocalName == "automatic-styles").Last();
-            var axis = styles.Elements(Style + "style").Single();
+            var axis = styles.Elements(Style + "style").Single(item => (string?)item.Attribute(Style + "name") == "Plot");
             axis.Element(Style + "chart-properties")?.SetAttributeValue(OdfChart + "link-data-style-to-source", linked);
             if (kind is not null)
             {

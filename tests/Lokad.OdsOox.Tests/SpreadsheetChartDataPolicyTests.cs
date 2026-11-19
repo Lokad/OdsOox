@@ -15,7 +15,7 @@ public sealed class SpreadsheetChartDataPolicyTests(SpreadsheetLineChartFixture 
     [Theory]
     [InlineData("plotVisOnly", "0", "hidden-cell policy")]
     [InlineData("dispBlanksAs", "span", "blank-cell policy")]
-    [InlineData("srgbClr", "FF0000", "plot layout")]
+    [InlineData("srgbClr", "FF0000", "series paint")]
     public Task DataPoliciesAndStrokeFailLayoutIndependentlyOfCellsAndRanges(string element, string value, string difference)
         => fixture.WithCopyAsync((path, expected) =>
         {

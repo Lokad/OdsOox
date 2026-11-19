@@ -12,14 +12,16 @@
               <style:style style:name="Plot" style:family="chart"><style:chart-properties chart:vertical="true" chart:stacked="false"/></style:style>
               <style:style style:name="Category" style:family="chart"><style:chart-properties chart:display-label="true" chart:axis-label-position="outside-start" chart:logarithmic="false" chart:reverse-direction="true" chart:axis-position="-2.5" chart:tick-mark-position="at-axis"/></style:style>
               <style:style style:name="Value" style:family="chart"><style:chart-properties chart:display-label="false" chart:gap-width="240" chart:overlap="-30" chart:minimum="-7.5" chart:maximum="30.25"/></style:style>
+              <style:style style:name="Painted" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="#b24390" draw:opacity="60%" draw:stroke="solid" svg:stroke-color="#222233" svg:stroke-width="0.4mm" svg:stroke-opacity=".75"/></style:style>
+              <style:style style:name="Hidden" style:family="chart"><style:graphic-properties draw:fill="none" draw:stroke="none"/></style:style>
             </office:automatic-styles>
             <office:body><office:chart><chart:chart chart:class="chart:bar" xlink:href=".." xlink:type="simple" svg:width="12cm" svg:height="6cm">
               <chart:legend chart:legend-position="end"/>
               <chart:plot-area chart:style-name="Plot">
                 <chart:axis chart:dimension="x" chart:style-name="Category"><chart:categories table:cell-range-address="'Chart data'.A2:A4"/></chart:axis>
                 <chart:axis chart:dimension="y" chart:style-name="Value"><chart:grid chart:class="major"/></chart:axis>
-                <chart:series chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
-                <chart:series chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
+                <chart:series chart:style-name="Painted" chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
+                <chart:series chart:style-name="Hidden" chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
               </chart:plot-area>
             </chart:chart></office:chart></office:body>
           </office:document></draw:object>
@@ -29,14 +31,16 @@
             <office:automatic-styles>
               <style:style style:name="Plot" style:family="chart"><style:chart-properties chart:vertical="false" chart:stacked="true" chart:percentage="false"/></style:style>
               <style:style style:name="UpperBound" style:family="chart"><style:chart-properties chart:logarithmic="true" chart:maximum="32.5" chart:reverse-direction="true" chart:axis-position="2"/></style:style>
+              <style:style style:name="Colored" style:family="chart"><style:graphic-properties draw:fill-color="#957215" svg:stroke-color="#1e7d26"/></style:style>
+              <style:style style:name="Wide" style:family="chart"><style:graphic-properties draw:opacity="54%" svg:stroke-width="0.9mm"/></style:style>
             </office:automatic-styles>
             <office:body><office:chart><chart:chart chart:class="chart:bar" xlink:href=".." xlink:type="simple" svg:width="12cm" svg:height="6cm">
               <chart:legend chart:legend-position="end"/>
               <chart:plot-area chart:style-name="Plot">
                 <chart:axis chart:dimension="x"><chart:categories table:cell-range-address="'Chart data'.A2:A4"/></chart:axis>
                 <chart:axis chart:dimension="y" chart:style-name="UpperBound"><chart:grid chart:class="major"/></chart:axis>
-                <chart:series chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
-                <chart:series chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
+                <chart:series chart:style-name="Colored" chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
+                <chart:series chart:style-name="Wide" chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
               </chart:plot-area>
             </chart:chart></office:chart></office:body>
           </office:document></draw:object>
@@ -45,14 +49,16 @@
           <draw:object><office:document office:mimetype="application/vnd.oasis.opendocument.chart" office:version="1.3">
             <office:automatic-styles>
               <style:style style:name="Plot" style:family="chart"><style:chart-properties chart:vertical="true" chart:percentage="true" chart:gap-width="0" chart:overlap="100" chart:display-label="true" chart:axis-label-position="outside-end" chart:minimum="0.125" chart:axis-position="start" chart:tick-mark-position="at-axis"/></style:style>
+              <style:style style:name="Invisible" style:family="chart"><style:graphic-properties draw:opacity="0%" draw:fill-color="#b38596" draw:stroke="none"/></style:style>
+              <style:style style:name="Outlined" style:family="chart"><style:graphic-properties draw:stroke="solid"/></style:style>
             </office:automatic-styles>
             <office:body><office:chart><chart:chart chart:class="chart:bar" xlink:href=".." xlink:type="simple" svg:width="12cm" svg:height="6cm">
               <chart:legend chart:legend-position="end"/>
               <chart:plot-area chart:style-name="Plot">
                 <chart:axis chart:dimension="x"><chart:categories table:cell-range-address="'Chart data'.A2:A4"/></chart:axis>
                 <chart:axis chart:dimension="y" chart:style-name="Plot"><chart:grid chart:class="major"/></chart:axis>
-                <chart:series chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
-                <chart:series chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
+                <chart:series chart:style-name="Invisible" chart:values-cell-range-address="'Chart data'.B2:B4" chart:label-cell-address="'Chart data'.B1"/>
+                <chart:series chart:style-name="Outlined" chart:values-cell-range-address="'Chart data'.C2:C4" chart:label-cell-address="'Chart data'.C1"/>
               </chart:plot-area>
             </chart:chart></office:chart></office:body>
           </office:document></draw:object>

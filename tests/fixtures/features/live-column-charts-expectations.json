@@ -87,7 +87,10 @@
           "xLabels": false,
           "yLabels": false,
           "gapWidth": 100,
-          "fill": "99CCFF",
+          "seriesPaint": [
+            { "fill": { "color": "99CCFF" }, "stroke": { "width": 0, "color": "000000" } },
+            { "fill": { "color": "99CCFF" }, "stroke": { "width": 0, "color": "000000" } }
+          ],
           "anchor": "absoluteAnchor",
           "position": [
             1512000,

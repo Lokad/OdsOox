@@ -97,9 +97,9 @@ internal static class SpreadsheetCharts
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
                     "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
                         && Value(nativePlot, "marker") == "0" && Value(nativePlot, "smooth") == "0"
-                        && Value(verticalAxis, "crossBetween") == "midCat" && StraightWithoutMarkers() && StrokeMatches(),
+                        && Value(verticalAxis, "crossBetween") == "midCat" && StraightWithoutMarkers(),
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
-                        && ScatterAxesMatch() && StraightWithoutMarkers() && StrokeMatches(),
+                        && ScatterAxesMatch() && StraightWithoutMarkers(),
                     "pie" => CircularLayoutMatches("pieChart"),
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
@@ -115,6 +115,7 @@ internal static class SpreadsheetCharts
                 Require(TitleMatches(verticalAxis?.Element(c + "title"), "yTitle"), "The chart Y axis title differs.");
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
+                Require(SeriesPaintMatches(), "The chart series paint differs.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
@@ -161,9 +162,21 @@ internal static class SpreadsheetCharts
                     return Value(cache, "ptCount") == "1" && points is [var point] && (string?)point.Attribute("idx") == "0"
                         && point.Element(c + "v") is { } value && ContentExpectations.DecodeXstring(value.Value) == saved.GetString();
                 }
-                bool StrokeMatches() => nativePlot.Elements(c + "ser").All(series =>
-                    (string?)series.Element(c + "spPr")?.Element(a + "ln")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
-                    == spec.GetProperty("stroke").GetString());
+                bool SeriesPaintMatches()
+                {
+                    if (!spec.TryGetProperty("seriesPaint", out var paint)) { return true; }
+                    var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "spPr")).ToArray();
+                    var expected = paint.EnumerateArray().ToArray();
+                    return actual.Length == expected.Length && actual.Zip(expected).All(pair => SeriesMatches(pair.First, pair.Second));
+
+                    bool SeriesMatches(XElement? item, JsonElement expected)
+                    {
+                        var stroke = item?.Element(a + "ln");
+                        return (expected.TryGetProperty("stroke", out var line) ? LinePaintMatches(stroke, line) : stroke is null)
+                            && (expected.TryGetProperty("fill", out var area) ? FillPaintMatches(item, area)
+                                : item?.Element(a + "solidFill") is null && item?.Element(a + "noFill") is null);
+                    }
+                }
                 bool LabelVisibilityMatches(XElement? axis, string key)
                     => !spec.TryGetProperty(key, out var labels) || axis is not null
                         && (labels.GetBoolean() ? Value(axis, "tickLblPos") is null or "nextTo" or "high" or "low"
@@ -194,15 +207,20 @@ internal static class SpreadsheetCharts
                     if (!spec.TryGetProperty(key, out var expected) || expected.ValueKind == JsonValueKind.False) { return grid is null; }
                     var properties = grid?.Element(c + "spPr");
                     if (expected.ValueKind == JsonValueKind.True) { return grid is not null && properties is null; }
-                    if (properties?.Element(a + "ln") is not { } stroke || (int?)stroke.Attribute("w") != expected.GetProperty("width").GetInt32())
-                    { return false; }
-                    if (!expected.TryGetProperty("color", out var rgb)) { return stroke.Element(a + "noFill") is not null; }
-                    var color = stroke.Element(a + "solidFill")?.Element(a + "srgbClr");
+                    return LinePaintMatches(properties?.Element(a + "ln"), expected);
+                }
+                bool LinePaintMatches(XElement? line, JsonElement expected)
+                    => line is not null && (int?)line.Attribute("w") == expected.GetProperty("width").GetInt32()
+                        && line.Element(a + "custDash") is null
+                        && ((string?)line.Element(a + "prstDash")?.Attribute("val") is null or "solid")
+                        && FillPaintMatches(line, expected);
+                bool FillPaintMatches(XElement? container, JsonElement expected)
+                {
+                    if (!expected.TryGetProperty("color", out var rgb)) { return container?.Element(a + "noFill") is not null; }
+                    var color = container?.Element(a + "solidFill")?.Element(a + "srgbClr");
                     return (string?)color?.Attribute("val") == rgb.GetString()
                         && ((int?)color?.Element(a + "alpha")?.Attribute("val") ?? 100000)
-                            == (expected.TryGetProperty("opacity", out var alpha) ? alpha.GetInt32() : 100000)
-                        && stroke.Element(a + "custDash") is null
-                        && ((string?)stroke.Element(a + "prstDash")?.Attribute("val") is null or "solid");
+                            == (expected.TryGetProperty("opacity", out var alpha) ? alpha.GetInt32() : 100000);
                 }
                 bool TicksMatch(XElement? axis, string key)
                 {
@@ -277,10 +295,7 @@ internal static class SpreadsheetCharts
                         && ((int?)nativePlot.Element(c + "gapWidth")?.Attribute("val") ?? 150) == desiredGap
                         && Value(category, "axPos") == (horizontal ? "l" : "b")
                         && Value(verticalAxis, "axPos") == (horizontal ? "b" : "l")
-                        && Value(verticalAxis, "crossBetween") == "between" && AxesMatch(category, verticalAxis)
-                        && (!spec.TryGetProperty("fill", out var fill) || nativePlot.Elements(c + "ser").All(series =>
-                            (string?)series.Element(c + "spPr")?.Element(a + "solidFill")?.Element(a + "srgbClr")?.Attribute("val")
-                            == fill.GetString()));
+                        && Value(verticalAxis, "crossBetween") == "between" && AxesMatch(category, verticalAxis);
                 }
                 bool CircularLayoutMatches(string nativeName) => nativePlot.Name == c + nativeName && Value(nativePlot, "varyColors") == "1"
                     && Value(nativePlot, "firstSliceAng") == spec.GetProperty("firstSliceAngle").GetString()
