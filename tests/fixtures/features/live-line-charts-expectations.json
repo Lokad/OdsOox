@@ -48,6 +48,13 @@
         {
           "kind": "line",
           "name": "Labeled trend",
+          "seriesMarkers": [
+            {"symbol": "circle", "size": 5, "fill": {"color": "BC3C20"}, "points": [
+              {"index": 1, "symbol": "none"},
+              {"index": 2, "symbol": "circle", "size": 6, "fill": {"color": "962ADE"}}
+            ]},
+            {"symbol": "diamond", "size": 5, "fill": {"color": "99CCFF"}}
+          ],
           "dataLabels": [
             {"fields": ["value", "series"], "position": "t", "numberFormat": "0.0", "points": [
               {"index": 1, "fields": ["value", "series"], "position": "t", "numberFormat": "0.0", "sourceLinked": true}

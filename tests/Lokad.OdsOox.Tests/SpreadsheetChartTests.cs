@@ -307,9 +307,57 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
     [InlineData("alpha", "val", "45000")]
     public Task ChangingSeriesStrokeFailsOnlyChartLayout(string element, string attribute, string value) => Chart1MutationFailsOnlyLayout(chart =>
     {
-        var series = chart.Descendants(C + "ser").First();
-        series.Descendants(A + element).Single().SetAttributeValue(attribute, value);
+        var paint = chart.Descendants(C + "ser").First().Element(C + "spPr");
+        Assert.IsType<XElement>(paint).Descendants(A + element).Single().SetAttributeValue(attribute, value);
     }, "The chart series paint differs.");
+
+    [Theory]
+    [InlineData("symbol", "diamond")]
+    [InlineData("size", "9")]
+    [InlineData("color", "51A477")]
+    public Task ChangingPointMarkerFailsOnlyChartLayout(string property, string value) => Chart1MutationFailsOnlyLayout(chart =>
+    {
+        var point = chart.Descendants(C + "dPt").Single(node => (int?)node.Element(C + "idx")?.Attribute("val") == 2);
+        var marker = Assert.IsType<XElement>(point.Element(C + "marker"));
+        var target = property == "color" ? point.Element(C + "spPr")?.Descendants(A + "srgbClr").Single() : marker.Element(C + property);
+        Assert.IsType<XElement>(target).SetAttributeValue("val", value);
+    }, "The chart markers differ.");
+
+    [Theory]
+    [InlineData("circle", "5.5pt", "9pt", "circle", "9", "non-square")]
+    [InlineData("circle", "5.5pt", "5.5pt", "circle", "6", "whole number")]
+    [InlineData("circle", "90pt", "90pt", "circle", "72", "whole number")]
+    [InlineData("arrow-down", "5pt", "5pt", "triangle", "5", "no equivalent")]
+    public async Task UnrepresentableMarkerSettingsRequireLossPermission(string name, string width, string height,
+        string nativeSymbol, string nativeSize, string diagnostic)
+    {
+        const string part = "LabeledLine/content.xml";
+        using var input = await SpreadsheetChartTests.AlterAsync(zip =>
+        {
+            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
+            var style = chart.Descendants(Style + "style").Single(node => (string?)node.Attribute(Style + "name") == "SeriesHidden");
+            style.AddFirst(new XElement(Style + "chart-properties", new XAttribute(OdfChart + "symbol-type", "named-symbol"),
+                new XAttribute(OdfChart + "symbol-name", name), new XAttribute(OdfChart + "symbol-width", width),
+                new XAttribute(OdfChart + "symbol-height", height)));
+            SpreadsheetChartTests.Write(zip, part, chart);
+        }, "live-line-charts.ods.xml");
+        await SpreadsheetPrintTests.Reject(input, ConversionFailure.UnsupportedContent);
+        input.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(input, output, new(UnsupportedContentHandling.AllowLossy), budget, sink, CancellationToken.None);
+        Assert.Contains(diagnostic, Assert.Single(sink.Diagnostics).Message, StringComparison.OrdinalIgnoreCase);
+        Assert.Equal(0, budget.Current);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var target = new ZipArchive(output, ZipArchiveMode.Read);
+        var chartPart = SpreadsheetConversionTests.ReadXml(target, "xl/charts/chart1.xml");
+        var series = chartPart.Descendants(C + "ser").Last();
+        var marker = Assert.IsType<XElement>(series.Element(C + "marker"));
+        Assert.Equal(nativeSymbol, (string?)marker.Element(C + "symbol")?.Attribute("val"));
+        Assert.Equal(nativeSize, (string?)marker.Element(C + "size")?.Attribute("val"));
+        Assert.NotNull(series.Element(C + "val")?.Descendants(C + "f").Single());
+    }
 
     private Task Chart1MutationFailsOnlyLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
     {

@@ -47,6 +47,15 @@
         {
           "kind": "scatter",
           "dataLabels": [{"fields": ["value"], "position": "r"}, null, null, null],
+          "seriesMarkers": [
+            {"symbol": "triangle", "size": 7, "fill": {"color": "003A51"}},
+            {"symbol": "none"},
+            {"symbol": "none"},
+            {"symbol": "none", "points": [
+              {"index": 0, "symbol": "square", "size": 4, "fill": {"color": "5F7766"}},
+              {"index": 1, "symbol": "square", "size": 4, "fill": {"color": "5F7766"}}
+            ]}
+          ],
           "name": "Trial response",
           "title": "Responses by trial",
           "xTitle": { "formula": "'XY data'!$A$1", "cache": "Earlier trial times" },

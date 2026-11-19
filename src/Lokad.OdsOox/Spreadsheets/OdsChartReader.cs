@@ -16,11 +16,14 @@ internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRa
     public int? SliceOffset { get; init; }
     public IReadOnlyList<ChartPointRun>? Points { get; init; }
     public ChartDataLabel DataLabel { get; init; }
+    public ChartMarker Marker { get; init; }
 }
 internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fill, ChartStroke Stroke, int? SliceOffset)
 {
     public ChartDataLabel DataLabel { get; init; }
+    public ChartMarker? Marker { get; init; }
 }
+internal readonly record struct ChartMarker(string? Symbol, int Size, string? Color);
 internal sealed record ChartTitle(string? Text, ChartRange? Source);
 internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
@@ -102,6 +105,17 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
     private readonly record struct StrokeStyle(string? Kind, string? Color, string? Width, string? Opacity);
     private readonly record struct FillStyle(string? Kind, string? Color, string? Opacity);
     private readonly record struct GraphicStyle(StrokeStyle Stroke, FillStyle Fill);
+    private enum MarkerKind { None, Named, Automatic, Image }
+    private static readonly string[] AutomaticSymbols =
+    [
+        "square", "diamond", "arrow-down", "arrow-up", "arrow-right", "arrow-left", "bow-tie", "hourglass",
+        "circle", "star", "x", "plus", "asterisk", "horizontal-bar", "vertical-bar"
+    ];
+    private readonly record struct MarkerStyle(MarkerKind? Kind, string? Name, decimal? Width, decimal? Height)
+    {
+        public MarkerStyle Inherit(MarkerStyle parent) =>
+            new(Kind ?? parent.Kind, Name ?? parent.Name, Width ?? parent.Width, Height ?? parent.Height);
+    }
     private sealed record ChartStyle(int? HoleSize, double? AngleOffset, BarPlot? Bar, bool? ShowLabels, bool? Reversed, int? GapWidth, int? Overlap,
         bool? IncludeHiddenCells, ChartBlankMode? BlankMode, PlotLayout Layout, ChartAxisScale Scale)
     {
@@ -112,6 +126,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public TickStyle Ticks { get; init; }
         public int? SliceOffset { get; init; }
         public ChartDataLabel DataLabel { get; set; }
+        public MarkerStyle Marker { get; init; }
+        public bool MarkerPointColorUsed { get; set; }
         public bool SeparatorRetained { get; set; }
         public GraphicStyle Graphic { get; set; }
         public ChartStroke? NativeStroke { get; set; }
@@ -264,7 +280,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (string.IsNullOrWhiteSpace(name)) { context.Invalid("An automatic chart style requires a name."); }
             var dataStyle = reader.GetAttribute("data-style-name", Style);
             var percentageDataStyle = reader.GetAttribute("percentage-data-style-name", Style);
-            estimate = checked(estimate + 544 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
+            estimate = checked(estimate + 672 + (name.Length + (dataStyle?.Length ?? 0) + (percentageDataStyle?.Length ?? 0)) * 8L);
             context.Grow(scratch, estimate);
             xml.CheckAttributes((Style, "name"), (Style, "family"), (Style, "data-style-name"), (Style, "percentage-data-style-name"));
             ChartStyle? definition = null;
@@ -313,6 +329,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     Ticks = ReadTicks(),
                     SliceOffset = ReadInteger("pie-offset", 0, 100, nonnegative: true),
                     DataLabel = new(ReadDataLabelFields(), ReadDataLabelPosition(), null),
+                    Marker = ReadMarkerStyle(),
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
                 xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
@@ -323,7 +340,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     (Chart, "tick-marks-major-inner"), (Chart, "tick-marks-major-outer"), (Chart, "tick-marks-minor-inner"),
                     (Chart, "tick-marks-minor-outer"), (Chart, "tick-mark-position"), (Chart, "interval-major"),
                     (Chart, "interval-minor-divisor"), (Chart, "data-label-number"), (Chart, "data-label-text"),
-                    (Chart, "data-label-series"), (Chart, "data-label-symbol"), (Chart, "label-position"));
+                    (Chart, "data-label-series"), (Chart, "data-label-symbol"), (Chart, "label-position"),
+                    (Chart, "symbol-type"), (Chart, "symbol-name"), (Chart, "symbol-width"), (Chart, "symbol-height"));
                 var separatorSeen = false;
                 await ChildrenAsync(xml, async () =>
                 {
@@ -354,6 +372,41 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (!OdfLexical.TryBoolean(value.AsSpan().Trim(), out var result))
             { context.Invalid("The chart " + name + " property requires an XML Boolean."); }
             return result;
+        }
+
+        MarkerStyle ReadMarkerStyle()
+        {
+            var kind = reader.GetAttribute("symbol-type", Chart)?.Trim() switch
+            {
+                null => (MarkerKind?)null,
+                "none" => MarkerKind.None,
+                "named-symbol" => MarkerKind.Named,
+                "automatic" => MarkerKind.Automatic,
+                "image" => MarkerKind.Image,
+                _ => InvalidMarkerType()
+            };
+            var glyph = reader.GetAttribute("symbol-name", Chart)?.Trim();
+            if (glyph is not null && !AutomaticSymbols.Contains(glyph, StringComparer.Ordinal))
+            { context.Invalid("A chart symbol-name requires a named ODF marker glyph."); }
+            return new(kind, glyph, ReadDimension("symbol-width"), ReadDimension("symbol-height"));
+
+            MarkerKind? InvalidMarkerType()
+            {
+                context.Invalid("A chart symbol-type requires none, automatic, named-symbol, or image.");
+                return null;
+            }
+
+            decimal? ReadDimension(string name)
+            {
+                if (reader.GetAttribute(name, Chart) is not { } length) { return null; }
+                if (!OdfDrawingLength.TryReadValue(length, context, out var emu, "The chart marker dimension"))
+                {
+                    xml.Unsupported("Chart marker dimensions require absolute lengths. The default size is used for this dimension.");
+                    return null;
+                }
+                if (emu < 0) { context.Invalid("A chart marker dimension must be nonnegative."); }
+                return emu / 12700;
+            }
         }
 
         ChartLabelFields? ReadDataLabelFields()
@@ -635,6 +688,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         var blankMode = scatter ? ChartBlankMode.Span : ChartBlankMode.Gap;
         PlotLayout layout = default;
         ChartDataLabel plotLabel = default;
+        MarkerStyle plotMarker = default;
         PlotRectangle? coordinateRegion = null;
         ChartManualLayout? manualLayout = null;
         await ChildrenAsync(xml, async () =>
@@ -656,6 +710,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     }
                     if (bars) { bar = style.Bar.GetValueOrDefault(); }
                     plotLabel = BindDataLabel(style);
+                    plotMarker = style.Marker;
                     includeHiddenCells = style.IncludeHiddenCells ?? true;
                     layout = style.Layout;
                     if (style.BlankMode is { } mode)
@@ -767,6 +822,33 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             };
             if (!supported) { xml.Unsupported("This chart data-label position has no qualified native mapping."); }
             return label with { Position = supported && !doughnut ? position : null };
+        }
+
+        ChartMarker ResolveMarker(MarkerStyle style, int seriesIndex, string? color)
+        {
+            if (style == default || style.Kind == MarkerKind.None) { return default; }
+            if (style.Kind is null or MarkerKind.Image || style.Kind == MarkerKind.Named && style.Name is null)
+            {
+                xml.Unsupported("A chart marker requires an automatic or named symbol. The marker is omitted.");
+                return default;
+            }
+            var name = style.Kind == MarkerKind.Automatic ? AutomaticSymbols[seriesIndex % AutomaticSymbols.Length] : style.Name;
+            var symbol = name switch
+            {
+                "square" or "diamond" or "circle" or "star" or "x" or "plus" => name,
+                "arrow-up" or "arrow-down" or "arrow-left" or "arrow-right" => "triangle",
+                "horizontal-bar" => "dash",
+                _ => "square"
+            };
+            if (name is "arrow-down" or "arrow-left" or "arrow-right" or "bow-tie" or "hourglass" or "asterisk" or "vertical-bar")
+            { xml.Unsupported("This chart marker glyph has no equivalent native symbol. A substitute glyph is used."); }
+            if (style.Width.HasValue && style.Height.HasValue && style.Width != style.Height)
+            { xml.Unsupported("A non-square chart marker uses the larger dimension as its native size."); }
+            var points = Math.Max(style.Width ?? style.Height ?? 5, style.Height ?? style.Width ?? 5);
+            var size = Math.Clamp(decimal.Round(points, 0, MidpointRounding.AwayFromZero), 2, 72);
+            if (size != points)
+            { xml.Unsupported("A chart marker size requires a whole number from 2 through 72 points. The nearest supported size is used."); }
+            return new(symbol, (int)size, color);
         }
 
         string? ReadLabelFormat(string? name, bool percentage)
@@ -991,7 +1073,11 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("Chart tick marks and intervals require a Cartesian axis style."); }
                 if (style.DataLabel != default && (use & ~DataLabelStyles) != 0)
                 { context.Unsupported("Chart data-label settings require a plot, series, data point or data-label style."); }
-                var strokedShapes = StyleUse.Grid | StyleUse.Series | (circular ? StyleUse.Point : StyleUse.None);
+                const StyleUse markerRoles = StyleUse.Plot | StyleUse.Series | StyleUse.Point;
+                if (style.Marker != default && (!connected || (use & ~markerRoles) != 0))
+                { context.Unsupported("Chart markers require a line or scatter plot, series or data-point style."); }
+                var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
+                var strokedShapes = StyleUse.Grid | StyleUse.Series | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : bars ? StyleUse.Series : StyleUse.None;
@@ -1152,6 +1238,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             var dataLabel = BindDataLabel(seriesStyle).Inherit(plotLabel);
             var stroke = seriesStyle is null ? default : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke);
             var fill = seriesStyle is null || !(bars || circular) ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
+            var marker = connected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
@@ -1224,22 +1312,37 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
             Admit(512);
             series.Add(new(range, label, xCoordinates)
-            { Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points, DataLabel = dataLabel });
+            { Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points, DataLabel = dataLabel, Marker = marker });
 
             void AddPointStyle(ChartStyle? style, ChartDataLabel pointLabel, int count, int withinRange)
             {
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke);
                 var offset = circular ? style?.SliceOffset : null;
-                if (area == default && outline == default && offset is null && pointLabel == default) { return; }
+                var pointMarker = connected && style is not null ? ReadPointMarker(style) : null;
+                if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }
                 if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }
                 if (withinRange == 0) { return; }
                 if (area.Visible is null && fill.Visible == false && (area.Color is not null || area.Opacity.HasValue))
                 { xml.Unsupported("A chart point inheriting no fill cannot retain its own fill color or opacity."); }
                 if (outline.Visible is null && stroke.Visible == false && (outline.Color is not null || outline.Opacity.HasValue))
                 { xml.Unsupported("A chart point inheriting no stroke cannot retain its own stroke color or opacity."); }
-                Admit(448);
-                (points ??= []).Add(new(pointIndex, withinRange, area, outline, offset) { DataLabel = pointLabel });
+                Admit(488);
+                (points ??= []).Add(new(pointIndex, withinRange, area, outline, offset) { DataLabel = pointLabel, Marker = pointMarker });
+            }
+
+            ChartMarker? ReadPointMarker(ChartStyle style)
+            {
+                var effectiveStyle = style.Marker.Inherit(markerStyle);
+                var point = effectiveStyle == markerStyle ? marker : ResolveMarker(effectiveStyle, series.Count, stroke.Color);
+                if (point.Symbol is not null && style.Graphic.Stroke.Color is { } sourceColor)
+                {
+                    if (!OdfLexical.TryRgbColor(sourceColor, out var color))
+                    { context.Invalid("A chart marker color requires an RGB value."); }
+                    style.MarkerPointColorUsed = true;
+                    point = point with { Color = color };
+                }
+                return point == marker ? null : point;
             }
 
             void CheckLabelFormat(ChartDataLabel caption)

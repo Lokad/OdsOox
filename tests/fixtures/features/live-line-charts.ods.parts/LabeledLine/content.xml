@@ -4,6 +4,9 @@
     <number:number-style style:name="TrendCaption">
       <number:number number:decimal-places="1" number:min-integer-digits="1"/>
     </number:number-style>
+    <style:style style:name="PlotMarkers" style:family="chart">
+      <style:chart-properties chart:symbol-type="automatic"/>
+    </style:style>
     <style:style style:name="CategoryLabels" style:family="chart">
       <style:chart-properties chart:display-label="true" style:rotation-angle="32.5" chart:tick-marks-major-inner="true" chart:tick-marks-major-outer="true" chart:tick-marks-minor-inner="true"/>
     </style:style>
@@ -23,11 +26,16 @@
       <style:graphic-properties svg:stroke-color="#2266ab"/>
     </style:style>
     <style:style style:name="SeriesWarm" style:family="chart" style:data-style-name="TrendCaption">
-      <style:chart-properties chart:data-label-number="value" chart:data-label-series="true" chart:label-position="top" chart:link-data-style-to-source="false"/>
+      <style:chart-properties chart:data-label-number="value" chart:data-label-series="true" chart:label-position="top" chart:link-data-style-to-source="false"
+                              chart:symbol-type="named-symbol" chart:symbol-name="circle"/>
       <style:graphic-properties draw:stroke="solid" svg:stroke-color="#bc3c20" svg:stroke-width="0.5mm" svg:stroke-opacity="75%"/>
     </style:style>
     <style:style style:name="LinkedCaption" style:family="chart">
-      <style:chart-properties chart:link-data-style-to-source="true"/>
+      <style:chart-properties chart:link-data-style-to-source="true" chart:symbol-type="none"/>
+    </style:style>
+    <style:style style:name="EmphasizedPoint" style:family="chart">
+      <style:chart-properties chart:symbol-width="6pt" chart:symbol-height="6pt"/>
+      <style:graphic-properties svg:stroke-color="#962ADE"/>
     </style:style>
     <style:style style:name="SeriesHidden" style:family="chart">
       <style:graphic-properties draw:stroke="none"/>
@@ -37,7 +45,7 @@
     <chart:chart chart:class="chart:line" svg:width="10cm" svg:height="6cm" xlink:href=".." xlink:type="simple">
       <chart:title><text:p>Quarterly trend</text:p></chart:title>
       <chart:legend chart:legend-position="bottom"/>
-      <chart:plot-area>
+      <chart:plot-area chart:style-name="PlotMarkers">
         <chart:axis chart:dimension="x" chart:style-name="CategoryLabels">
           <chart:title><text:p>Quarter<text:s text:c="2"/><text:span>測試</text:span></text:p></chart:title>
           <chart:categories table:cell-range-address="'Trend data'.A2:A3"/>
@@ -52,6 +60,7 @@
         <chart:series chart:style-name="SeriesWarm" chart:class="chart:line" chart:values-cell-range-address="'Trend data'.B2:B4" chart:label-cell-address="'Trend data'.B1">
           <chart:data-point/>
           <chart:data-point chart:style-name="LinkedCaption"/>
+          <chart:data-point chart:style-name="EmphasizedPoint"/>
         </chart:series>
         <chart:series chart:style-name="SeriesHidden" chart:values-cell-range-address="'Trend data'.C2:C4" chart:label-cell-address="'Trend data'.C1"/>
       </chart:plot-area>

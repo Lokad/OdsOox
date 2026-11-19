@@ -13,12 +13,17 @@
       <style:chart-properties chart:link-data-style-to-source="true" chart:display-label="true" style:direction="ttb" chart:tick-marks-major-outer="false" chart:tick-marks-minor-inner="true" chart:interval-major="6" chart:interval-minor-divisor="3"/>
     </style:style>
     <style:style style:name="TrialDark" style:family="chart">
-      <style:chart-properties chart:data-label-number="value" chart:label-position="right"/>
+      <style:chart-properties chart:data-label-number="value" chart:label-position="right"
+                              chart:symbol-type="named-symbol" chart:symbol-name="arrow-up" chart:symbol-width="7pt" chart:symbol-height="7pt"/>
       <style:graphic-properties svg:stroke-color="#003a51"/>
     </style:style>
     <style:style style:name="TrialWide" style:family="chart"><style:graphic-properties svg:stroke-width="0.6mm" svg:stroke-opacity=".52"/></style:style>
     <style:style style:name="TrialHidden" style:family="chart"><style:graphic-properties draw:stroke="none"/></style:style>
     <style:style style:name="TrialTransparent" style:family="chart"><style:graphic-properties svg:stroke-width="0.3mm" svg:stroke-opacity="0%"/></style:style>
+    <style:style style:name="TrialPoints" style:family="chart">
+      <style:chart-properties chart:symbol-type="named-symbol" chart:symbol-name="square" chart:symbol-width="4pt"/>
+      <style:graphic-properties svg:stroke-color="#5F7766"/>
+    </style:style>
   </office:automatic-styles>
   <office:body><office:chart>
     <chart:chart chart:class="chart:scatter" svg:width="12cm" svg:height="8cm" xlink:href=".." xlink:type="simple">
@@ -42,7 +47,9 @@
         <chart:series chart:style-name="TrialHidden" chart:values-cell-range-address="'XY data'.E2:E3" chart:label-cell-address="'XY data'.E1">
           <chart:domain table:cell-range-address="'XY data'.D2:D3"/>
         </chart:series>
-        <chart:series chart:style-name="TrialTransparent" chart:values-cell-range-address="'XY data'.F2:F3" chart:label-cell-address="'XY data'.F1"/>
+        <chart:series chart:style-name="TrialTransparent" chart:values-cell-range-address="'XY data'.F2:F3" chart:label-cell-address="'XY data'.F1">
+          <chart:data-point chart:style-name="TrialPoints" chart:repeated="2"/>
+        </chart:series>
       </chart:plot-area>
     </chart:chart>
   </office:chart></office:body>

@@ -96,10 +96,10 @@ internal static class SpreadsheetCharts
                 {
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
                     "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == "standard"
-                        && Value(nativePlot, "marker") == "0" && Value(nativePlot, "smooth") == "0"
-                        && Value(verticalAxis, "crossBetween") == "midCat" && StraightWithoutMarkers(),
+                        && Value(nativePlot, "smooth") == "0"
+                        && Value(verticalAxis, "crossBetween") == "midCat" && StraightSeries(),
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
-                        && ScatterAxesMatch() && StraightWithoutMarkers(),
+                        && ScatterAxesMatch() && StraightSeries(),
                     "pie" => CircularLayoutMatches("pieChart"),
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
@@ -116,6 +116,7 @@ internal static class SpreadsheetCharts
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
+                if (kind is "line" or "scatter") { Require(MarkersMatch(), "The chart markers differ."); }
                 Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
                 Require(DataLabelsMatch(), "The chart data labels differ.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
@@ -174,6 +175,48 @@ internal static class SpreadsheetCharts
                     var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "spPr")).ToArray();
                     var expected = paint.EnumerateArray().ToArray();
                     return actual.Length == expected.Length && actual.Zip(expected).All(pair => ShapePaintMatches(pair.First, pair.Second));
+                }
+
+                bool MarkersMatch()
+                {
+                    var actual = nativePlot.Elements(c + "ser").ToArray();
+                    if (!spec.TryGetProperty("seriesMarkers", out var markers))
+                    {
+                        return (kind != "line" || Value(nativePlot, "marker") == "0")
+                            && actual.All(item => MarkerMatches(item, default) && !item.Elements(c + "dPt").Any());
+                    }
+                    var expected = markers.EnumerateArray().ToArray();
+                    var visible = expected.Any(series => series.GetProperty("symbol").GetString() != "none"
+                        || series.TryGetProperty("points", out var points) && points.EnumerateArray().Any(
+                            point => point.GetProperty("symbol").GetString() != "none"));
+                    return (kind != "line" || Value(nativePlot, "marker") == (visible ? "1" : "0"))
+                        && actual.Length == expected.Length
+                        && actual.Zip(expected).All(pair => SeriesMatches(pair.First, pair.Second));
+
+                    bool SeriesMatches(XElement native, JsonElement definition)
+                    {
+                        if (!MarkerMatches(native, definition)) { return false; }
+                        var points = native.Elements(c + "dPt").ToArray();
+                        if (!definition.TryGetProperty("points", out var entries)) { return points.Length == 0; }
+                        var overrides = entries.EnumerateArray().ToArray();
+                        return points.Length == overrides.Length && points.Zip(overrides).All(pair =>
+                            (int?)pair.First.Element(c + "idx")?.Attribute("val") == pair.Second.GetProperty("index").GetInt32()
+                            && MarkerMatches(pair.First, pair.Second) && ShapePaintMatches(pair.First.Element(c + "spPr"), pair.Second));
+                    }
+
+                    bool MarkerMatches(XElement parent, JsonElement definition)
+                    {
+                        var marker = parent.Element(c + "marker");
+                        if (definition.ValueKind == JsonValueKind.Undefined)
+                        {
+                            return Value(marker, "symbol") == "none"
+                                && marker?.Element(c + "size") is null && marker?.Element(c + "spPr") is null;
+                        }
+                        return Value(marker, "symbol") == definition.GetProperty("symbol").GetString()
+                            && (int?)marker?.Element(c + "size")?.Attribute("val") ==
+                                (definition.TryGetProperty("size", out var size) ? size.GetInt32() : null)
+                            && ShapePaintMatches(marker?.Element(c + "spPr"), definition);
+                    }
                 }
 
                 bool DataLabelsMatch()
@@ -407,8 +450,7 @@ internal static class SpreadsheetCharts
                     && nativePlot.Element(c + "axId") is null
                     && plot is not null && !plot.Elements().Any(element => element.Name.Namespace == c
                         && element.Name.LocalName.EndsWith("Ax", StringComparison.Ordinal));
-                bool StraightWithoutMarkers() => nativePlot.Elements(c + "ser")
-                    .All(series => Value(series.Element(c + "marker"), "symbol") == "none" && Value(series, "smooth") == "0");
+                bool StraightSeries() => nativePlot.Elements(c + "ser").All(series => Value(series, "smooth") == "0");
                 bool ScatterAxesMatch()
                 {
                     var axes = plot?.Elements(c + "valAx").ToArray() ?? [];

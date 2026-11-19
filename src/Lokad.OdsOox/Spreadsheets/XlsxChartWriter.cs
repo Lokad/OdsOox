@@ -78,7 +78,7 @@ internal static class XlsxChartWriter
         }).ConfigureAwait(false);
         if (scatter)
         {
-            // Office uses lineMarker with each series' marker hidden for straight lines without markers.
+            // Series-level markers control visibility independently of the straight scatter lines.
             await Value("scatterStyle", "lineMarker").ConfigureAwait(false);
         }
         else if (circular)
@@ -101,6 +101,7 @@ internal static class XlsxChartWriter
         }
         var categories = chart.Categories is { } range ? Formula(range) : null;
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
+        var showsMarkers = false;
         for (var i = 0; i < chart.Series.Count; i++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -114,9 +115,24 @@ internal static class XlsxChartWriter
             else { await SeriesPaintAsync(series).ConfigureAwait(false); }
             if (line || scatter)
             {
-                await Start("marker").ConfigureAwait(false);
-                await Value("symbol", "none").ConfigureAwait(false);
-                await End().ConfigureAwait(false);
+                showsMarkers |= series.Marker.Symbol is not null;
+                await MarkerAsync(series.Marker).ConfigureAwait(false);
+                foreach (var run in series.Points ?? [])
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    if (run.Marker is not { } pointMarker) { continue; }
+                    showsMarkers |= pointMarker.Symbol is not null;
+                    for (var point = run.Start; point < run.Start + run.Count; point++)
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        await Start("dPt").ConfigureAwait(false);
+                        await Value("idx", Number(point)).ConfigureAwait(false);
+                        await MarkerAsync(pointMarker).ConfigureAwait(false);
+                        // Calc reads point paint from dPt when importing marker overrides.
+                        if (pointMarker.Symbol is not null) { await MarkerPaintAsync(pointMarker).ConfigureAwait(false); }
+                        await End().ConfigureAwait(false);
+                    }
+                }
             }
             await DataLabelsAsync(series).ConfigureAwait(false);
             if (series.XCoordinates is { } xCoordinates)
@@ -134,7 +150,7 @@ internal static class XlsxChartWriter
         }
         if (line)
         {
-            await Value("marker", "0").ConfigureAwait(false);
+            await Value("marker", showsMarkers ? "1" : "0").ConfigureAwait(false);
             await Value("smooth", "0").ConfigureAwait(false);
         }
         if (circular)
@@ -244,6 +260,25 @@ internal static class XlsxChartWriter
                 await StrokeAsync(series.Stroke, "000000").ConfigureAwait(false);
             }
             else { await StrokeAsync(series.Stroke, DefaultSeriesColor).ConfigureAwait(false); }
+            await End().ConfigureAwait(false);
+        }
+
+        async Task MarkerAsync(ChartMarker marker)
+        {
+            await Start("marker").ConfigureAwait(false);
+            await Value("symbol", marker.Symbol ?? "none").ConfigureAwait(false);
+            if (marker.Symbol is not null)
+            {
+                await Value("size", Number(marker.Size)).ConfigureAwait(false);
+                await MarkerPaintAsync(marker).ConfigureAwait(false);
+            }
+            await End().ConfigureAwait(false);
+        }
+
+        async Task MarkerPaintAsync(ChartMarker marker)
+        {
+            await Start("spPr").ConfigureAwait(false);
+            await DrawingShapeWriter.WriteSolidAsync(writer, marker.Color ?? DefaultSeriesColor, 100000).ConfigureAwait(false);
             await End().ConfigureAwait(false);
         }
 
