@@ -239,16 +239,16 @@ literal strings/quotes, relative/absolute A1 axes, quoted/cross-sheet/3D referen
 Separators, unions and intersections map to XLSX syntax. Repeated records repeat authored formulas;
 they are not copy/fill operations that rewrite addresses. The converter never evaluates a formula.
 
-Supported functions, with their existing argument order:
-
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, GEOMEAN, HARMEAN, TRIMMEAN, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
+| Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
+| Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MATCH, VLOOKUP, HLOOKUP; restricted modes below |
-| Dates/durations | DATE, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, TIME, HOUR, MINUTE, SECOND |
+| Dates/durations | DATE, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
 `SUMPRODUCT` evaluates each argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,
