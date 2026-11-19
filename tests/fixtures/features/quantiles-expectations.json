@@ -1,0 +1,387 @@
+{
+  "license": "MIT; original operands, exact interpolation cases, live worksheet edits and deliberately stale caches.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Quantiles",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": { "type": "number", "value": "30" },
+        "B1": { "type": "number", "value": "0.25" },
+        "C1": { "type": "number", "value": "987.125" },
+        "A2": { "type": "number", "value": "10" },
+        "B2": { "type": "number", "value": "1.75" },
+        "C2": { "type": "number", "value": "987.125" },
+        "A3": { "type": "number", "value": "80" },
+        "B3": { "type": "string", "value": "0.5" },
+        "C3": { "type": "number", "value": "987.125" },
+        "A4": { "type": "number", "value": "20" },
+        "B4": { "type": "blank", "value": "" },
+        "C4": { "type": "number", "value": "987.125" },
+        "A5": { "type": "number", "value": "90" },
+        "C5": { "type": "number", "value": "987.125" },
+        "A6": { "type": "number", "value": "40" },
+        "C6": { "type": "number", "value": "987.125" },
+        "A7": { "type": "blank", "value": "" },
+        "C7": { "type": "number", "value": "987.125" },
+        "A8": { "type": "string", "value": "200" },
+        "C8": { "type": "number", "value": "987.125" },
+        "A9": { "type": "boolean", "value": "1" },
+        "C9": { "type": "number", "value": "987.125" },
+        "C10": { "type": "number", "value": "987.125" },
+        "C11": { "type": "number", "value": "987.125" },
+        "C12": { "type": "number", "value": "987.125" },
+        "C13": { "type": "number", "value": "987.125" },
+        "C14": { "type": "number", "value": "987.125" },
+        "C15": { "type": "number", "value": "987.125" },
+        "C16": { "type": "number", "value": "987.125" },
+        "C17": { "type": "number", "value": "987.125" },
+        "C18": { "type": "number", "value": "987.125" },
+        "C19": { "type": "number", "value": "987.125" },
+        "C20": { "type": "number", "value": "987.125" },
+        "C21": { "type": "number", "value": "987.125" },
+        "C22": { "type": "number", "value": "987.125" },
+        "C23": { "type": "number", "value": "987.125" },
+        "C24": { "type": "number", "value": "987.125" },
+        "C25": { "type": "number", "value": "987.125" },
+        "C26": { "type": "number", "value": "987.125" },
+        "C27": { "type": "number", "value": "987.125" },
+        "C28": { "type": "number", "value": "987.125" }
+      }
+    },
+    "calculations": {
+      "sheet": "Quantiles",
+      "calculations": {
+        "data": [
+          { "sheet": "Quantiles", "bounds": [1, 1, 9, 2] }
+        ],
+        "cases": [
+          {
+            "cell": "C1",
+            "type": "number",
+            "value": "22.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [1, 2, 1, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "25",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" }
+                ]
+              },
+              {
+                "type": "number",
+                "value": "60",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" },
+                  { "sheet": "Quantiles", "cell": "B1", "type": "number", "value": "0.5" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C2",
+            "type": "number",
+            "value": "22.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [1, 2, 1, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "60",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" },
+                  { "sheet": "Quantiles", "cell": "B1", "type": "number", "value": "0.5" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C3",
+            "type": "number",
+            "value": "17.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [1, 2, 1, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "60",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" },
+                  { "sheet": "Quantiles", "cell": "B1", "type": "number", "value": "0.5" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C4",
+            "type": "number",
+            "value": "22.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [2, 2, 2, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+              "value": "70",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "B2", "type": "number", "value": "3.75" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C5",
+            "type": "number",
+            "value": "22.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [2, 2, 2, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "60",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "B2", "type": "number", "value": "2.75" },
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C6",
+            "type": "number",
+            "value": "17.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [2, 2, 2, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "82.5",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "B2", "type": "number", "value": "3.75" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C7",
+            "type": "number",
+            "value": "17.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 2, 1] },
+              { "sheet": "Quantiles", "bounds": [4, 1, 5, 1] },
+              { "sheet": "Quantiles", "bounds": [1, 2, 1, 2] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "55",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" },
+                  { "sheet": "Quantiles", "cell": "B1", "type": "number", "value": "0.5" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C8",
+            "type": "number",
+            "value": "30",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 1, 1] },
+              { "sheet": "Quantiles", "bounds": [6, 1, 6, 1] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "130",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C9",
+            "type": "number",
+            "value": "22.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 9, 1] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "25",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C10",
+            "type": "number",
+            "value": "17.5",
+            "ranges": []
+          },
+          {
+            "cell": "C11",
+            "type": "number",
+            "value": "20",
+            "ranges": []
+          },
+          {
+            "cell": "C12",
+            "type": "number",
+            "value": "8",
+            "ranges": []
+          },
+          {
+            "cell": "C13",
+            "type": "number",
+            "value": "1",
+            "ranges": []
+          },
+          {
+            "cell": "C14",
+            "type": "number",
+            "value": "35",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [3, 2, 3, 2] }
+            ]
+          },
+          {
+            "cell": "C15",
+            "type": "number",
+            "value": "10",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] },
+              { "sheet": "Quantiles", "bounds": [4, 2, 4, 2] }
+            ]
+          },
+          {
+            "cell": "C16",
+            "type": "number",
+            "value": "90",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C17",
+            "type": "number",
+            "value": "90",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C18",
+            "type": "error",
+            "value": "#NUM!",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C19",
+            "type": "error",
+            "value": "#NUM!",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C20",
+            "type": "error",
+            "value": "#NUM!",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C21",
+            "type": "number",
+            "value": "10",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C22",
+            "type": "number",
+            "value": "90",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C23",
+            "type": "error",
+            "value": "#N/A",
+            "ranges": []
+          },
+          {
+            "cell": "C24",
+            "type": "error",
+            "value": "#N/A",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          },
+          {
+            "cell": "C25",
+            "type": "error",
+            "value": "#NUM!",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [7, 1, 8, 1] }
+            ]
+          },
+          {
+            "cell": "C26",
+            "type": "number",
+            "value": "30",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 1, 1] }
+            ],
+            "probes": [
+              {
+                "type": "number",
+                "value": "130",
+                "changes": [
+                  { "sheet": "Quantiles", "cell": "A1", "type": "number", "value": "130" }
+                ]
+              }
+            ]
+          },
+          {
+            "cell": "C27",
+            "type": "error",
+            "value": "#DIV/0!",
+            "ranges": []
+          },
+          {
+            "cell": "C28",
+            "type": "number",
+            "value": "22.5",
+            "ranges": [
+              { "sheet": "Quantiles", "bounds": [1, 1, 6, 1] }
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

@@ -139,12 +139,19 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var weekend = businessDays.Arguments.Count == BusinessDayArgumentIndexes(businessDays.Name).Weekend;
                 if (weekend && IsIntlBusinessDay(businessDays.Name))
                 { return Unsupported(businessDays.Name + " requires a scalar weekend code or mask; this formula is omitted."); }
-                var array = ReadBusinessDayArray(source, ref position, weekend, businessDays.Name);
+                var array = ReadConstantArray(source, ref position, businessDays.Name,
+                    weekend ? ConstantArrayKind.Weekend : ConstantArrayKind.Holidays);
                 if (array is null) { return null; }
                 Add(array);
                 if (weekend) { tokens[^1] = tokens[^1] with { WeekendMask = true }; }
                 operand = false;
                 continue;
+            }
+            if (c == '{' && InnermostMappedCall() is { Arguments.Count: 0 } statistic && IsQuantile(statistic.Name))
+            {
+                var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Quantile);
+                if (array is null) { return null; }
+                Add(array); operand = false; continue;
             }
             if (c == '"')
             {
@@ -438,7 +445,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT";
-    private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE";
+    private static bool IsOrderStatistic(string name) => name is "SMALL" or "LARGE" || IsQuantile(name);
+    private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
+        or "COM.MICROSOFT.PERCENTILE.INC" or "COM.MICROSOFT.QUARTILE.INC"
+        or "COM.MICROSOFT.PERCENTILE.EXC" or "COM.MICROSOFT.QUARTILE.EXC";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
         or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
     private MappedCall? InnermostMappedCall()

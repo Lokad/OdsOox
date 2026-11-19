@@ -1334,6 +1334,16 @@
     ]
   },
   {
+    "name": "quantiles",
+    "family": "ods",
+    "source": "tests/fixtures/features/quantiles.ods.xml",
+    "expectations": "tests/fixtures/features/quantiles-expectations.json",
+    "intents": [
+      "content",
+      "calculations"
+    ]
+  },
+  {
     "name": "trailing-blanks",
     "family": "odt",
     "source": "tests/fixtures/features/trailing-blanks.odt.xml",

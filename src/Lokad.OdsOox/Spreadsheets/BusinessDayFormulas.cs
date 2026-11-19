@@ -217,7 +217,9 @@ internal sealed partial class OpenFormula
         return UnsupportedReference(function + " workdays require seven constant flags or a worksheet row or column of seven cells; this formula is omitted.");
     }
 
-    private string? ReadBusinessDayArray(string source, ref int position, bool weekend, string function)
+    private enum ConstantArrayKind { Weekend, Holidays, Quantile }
+
+    private string? ReadConstantArray(string source, ref int position, string function, ConstantArrayKind kind)
     {
         const string whitespace = " \t\r\n";
         var array = new StringBuilder("{");
@@ -227,11 +229,14 @@ internal sealed partial class OpenFormula
         var width = 0;
         var first = ++position;
         var quoted = false;
+        var weekend = kind == ConstantArrayKind.Weekend;
+        var quantile = kind == ConstantArrayKind.Quantile;
         var intl = IsIntlBusinessDay(function);
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
-            if (position - first >= MaxFormulaLength) { Limit("A business-day array exceeds the XLSX formula-length bound."); }
+            if (position - first >= MaxFormulaLength)
+            { Limit(quantile ? "A constant array exceeds the XLSX formula-length bound." : "A business-day array exceeds the XLSX formula-length bound."); }
             var delimiter = source[position++];
             if (delimiter == '"') { quoted = !quoted; continue; }
             if (quoted || delimiter is not (';' or '|' or '}')) { continue; }
@@ -249,10 +254,21 @@ internal sealed partial class OpenFormula
             }
             else
             {
-                if (array.Length + element.Length + 1 > MaxFormulaLength) { Limit("A holiday array exceeds the XLSX formula-length bound."); }
+                if (array.Length + element.Length + 1 > MaxFormulaLength)
+                { Limit(quantile ? "A constant array exceeds the XLSX formula-length bound." : "A holiday array exceeds the XLSX formula-length bound."); }
                 if (numeric) { array.Append(element); }
-                else if (isTrue || isFalse) { array.Append(isTrue ? '1' : '0'); }
+                else if (isTrue || isFalse)
+                {
+                    if (quantile) { array.Append(isTrue ? "TRUE" : "FALSE"); }
+                    else { array.Append(isTrue ? '1' : '0'); }
+                }
                 else if (IsError(element.ToString())) { array.Append(element); }
+                else if (quantile)
+                {
+                    if (!IsArrayText(element))
+                    { return UnsupportedReference(function + " requires constant entries in its data array; this formula is omitted."); }
+                    array.Append(element);
+                }
                 else if (!intl || !TryAppendIntlHolidayText(array, element))
                 {
                     var extra = intl ? ", empty or locale-independent date and numeric text" : "";
@@ -278,6 +294,16 @@ internal sealed partial class OpenFormula
         }
         Invalid();
         return null;
+    }
+
+    private static bool IsArrayText(ReadOnlySpan<char> value)
+    {
+        if (value.Length < 2 || value[0] != '"' || value[^1] != '"') { return false; }
+        for (var i = 1; i < value.Length - 1; i++)
+        {
+            if (value[i] == '"' && (++i == value.Length - 1 || value[i] != '"')) { return false; }
+        }
+        return true;
     }
 
     private static bool TryAppendIntlHolidayText(StringBuilder array, ReadOnlySpan<char> element)

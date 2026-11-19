@@ -242,7 +242,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -270,6 +270,11 @@ Rank rounding precedes bounds checking: SMALL rounds down, LARGE away from zero.
 formula makes this rounding explicit; caches stay unchanged. Explicit area/union ranks require
 diagnosed omission; scalar reductions such as `SUM(area)` are supported. References ignore
 text/logicals/blanks, direct values coerce, and invalid ranks or empty numeric data give `#NUM!`.
+`PERCENTILE(data;fraction)` and `QUARTILE(data;index)` support inclusive interpolation and Calc's
+`COM.MICROSOFT.*.INC` and `COM.MICROSOFT.*.EXC` variants. Data can include worksheet ranges,
+reference unions and rectangular constant arrays. The compiler floors quartile indices before
+validation and diagnoses area-valued selectors. Recalculation can differ by editor for
+logical data, direct numeric text and errors. Conversion retains the saved cache.
 `STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared

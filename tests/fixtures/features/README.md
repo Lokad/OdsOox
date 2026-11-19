@@ -109,6 +109,7 @@ Names below use the suffix `.ods.xml`.
 | validation-operands | Live cell/name comparison bounds, both operands, relative callers and base-sheet lookup; separate `validation-operands-expectations.json` |
 | validation-expressions | Composed bounds, scoped/global names, caller axes, repeated bindings, quoted delimiters and duration arithmetic; separate `validation-expressions-expectations.json` |
 | median | Odd/even aggregates, reference/scalar coercion, errors, composition, extreme values, stale caches and independent edits; separate `median-expectations.json` |
+| quantiles | Inclusive and exclusive interpolation, fractional quartile selectors, constant arrays, unions and live edits independent of saved caches |
 | dispersion | Standard deviation, variance, mean absolute deviation and squared deviations share operand rows, exact-math expectations, edits and stale caches |
 | distribution-shape | Sample and population skewness and excess kurtosis with editable data, short and constant sequences, mixed types, references and stale caches |
 | paired-statistics | Correlation and population covariance with rectangular pairs, mixed types, edits and independent saved-cache checks |

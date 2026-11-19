@@ -171,6 +171,7 @@ internal sealed partial class OpenFormula
         {
             if (call.Arguments.Count != 2) { Invalid(); }
             var rank = TokenText(call.Arguments[1]);
+            if (IsQuantile(call.Name)) { return CompileQuantile(call, rank); }
             // ODF rounds before checking the rank bounds. Native SMALL/LARGE can reject
             // the original fractional value first, even when its rounded rank is valid.
             var expression = call.Name + "(" + TokenText(call.Arguments[0]) + ","
@@ -180,6 +181,23 @@ internal sealed partial class OpenFormula
         }
         var function = call.Name == "SKEWP" ? "_xlfn.SKEW.P" : call.Name;
         return function + "(" + string.Join(',', call.Arguments.Select(TokenText)) + ")";
+    }
+
+    private string CompileQuantile(MappedCall call, string rank)
+    {
+        const string prefix = "COM.MICROSOFT.";
+        var native = call.Name.StartsWith(prefix, StringComparison.Ordinal) ? "_xlfn." + call.Name[prefix.Length..] : call.Name;
+        var data = TokenText(call.Arguments[0]);
+        var (start, end) = Unwrap(call.Arguments[0]);
+        // Coerce direct literals without turning text, logicals or blanks in a worksheet range into numbers.
+        if ((end == start + 1 && tokens[start].Text.StartsWith('"'))
+            || (end == start + 2 && tokens[start].Text is ("TRUE(" or "FALSE(") && tokens[start + 1].Text == ")"))
+        { data = "(" + data + ")*1"; }
+        // Calc rounds the selector down before range validation. Native Excel truncates it.
+        var selector = native.Contains("QUARTILE", StringComparison.Ordinal) ? "INT(" + rank + ")" : "(" + rank + ")*1";
+        var formula = native + "(" + data + "," + selector + ")";
+        CheckNesting(formula, call.Name);
+        return formula;
     }
 
     private string? CompileSubtotal(MappedCall call)
