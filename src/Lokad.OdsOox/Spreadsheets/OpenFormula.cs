@@ -133,7 +133,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (c is ':' or '!' && InScalarStatisticArgument() && !ReducesArea())
                 { return Unsupported("Scalar statistic arguments have no qualified mapping for explicit reference operators."); }
                 if (c == '!') { op = " "; }
-                Add(op); operand = true; continue;
+                Add(op);
+                if (c == '~') { tokens[^1] = tokens[^1] with { UnionOperator = true }; }
+                operand = true; continue;
             }
             if (!operand) { Invalid(); }
             if (c == '{' && InnermostMappedCall() is { Arguments.Count: 2 or 3 } businessDays && IsBusinessDayFunction(businessDays.Name))
@@ -150,7 +152,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 continue;
             }
             if (c == '{' && InnermostMappedCall() is { } statistic && IsStatisticDataArgument(statistic)
-                && (IsQuantile(statistic.Name) || IsRank(statistic.Name)))
+                && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name)))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
@@ -441,6 +443,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
     {
         public bool WeekendMask { get; init; }
+        public bool UnionOperator { get; init; }
         public CalendarProgram? Calendar { get; init; }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
@@ -453,6 +456,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         or "COM.MICROSOFT.PERCENTILE.INC" or "COM.MICROSOFT.QUARTILE.INC"
         or "COM.MICROSOFT.PERCENTILE.EXC" or "COM.MICROSOFT.QUARTILE.EXC";
     private static bool IsRank(string name) => name is "RANK" or "COM.MICROSOFT.RANK.EQ" or "COM.MICROSOFT.RANK.AVG";
+    private static bool IsPercentRank(string name) => name is "PERCENTRANK" or "COM.MICROSOFT.PERCENTRANK.INC" or "COM.MICROSOFT.PERCENTRANK.EXC";
     private static bool IsPairedStatistic(string name) => name is "CORREL" or "PEARSON" or "COVAR"
         or "SLOPE" or "INTERCEPT" or "RSQ" or "FORECAST" or "STEYX";
     private MappedCall? InnermostMappedCall()
@@ -462,12 +466,15 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return function < 0 ? null : frames[function].Mapped;
     }
     private static bool IsStatisticDataArgument(MappedCall call)
-        => IsRank(call.Name) ? call.Arguments.Count == 1 : IsOrderStatistic(call.Name) && call.Arguments.Count == 0;
+        => IsRank(call.Name) ? call.Arguments.Count == 1 : (IsOrderStatistic(call.Name) || IsPercentRank(call.Name)) && call.Arguments.Count == 0;
     private bool InScalarStatisticArgument() => frames.Any(static frame => frame.Mapped is { } call
-        && (IsRank(call.Name) ? call.Arguments.Count is 0 or 2 : IsOrderStatistic(call.Name) && call.Arguments.Count == 1));
+        && (IsRank(call.Name) && call.Arguments.Count is 0 or 2
+            || IsPercentRank(call.Name) && call.Arguments.Count is 1 or 2
+            || IsOrderStatistic(call.Name) && call.Arguments.Count == 1));
     private static bool IsLookupIndex(MappedCall? call) => call is { Name: "VLOOKUP" or "HLOOKUP", Arguments.Count: 2 };
     private static bool IsForecastPoint(MappedCall? call) => call is { Name: "FORECAST", Arguments.Count: 0 };
-    private static bool IsAggregate(string name) => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || name == "SUMPRODUCT";
+    private static bool IsAggregate(string name)
+        => IsSequenceAggregate(name) || IsOrderStatistic(name) || IsPairedStatistic(name) || IsRank(name) || IsPercentRank(name) || name == "SUMPRODUCT";
     private static bool IsDateTimeFunction(string name)
         => name is "TIME" or "DATE" or "DAYS" or "DAYS360" or "EDATE" or "EOMONTH" or "HOUR" or "MINUTE" or "SECOND"
             or "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" || IsBusinessDayFunction(name);

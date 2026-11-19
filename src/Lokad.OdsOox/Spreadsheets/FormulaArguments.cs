@@ -142,10 +142,11 @@ internal sealed partial class OpenFormula
         if (token.After) { output.Append(')'); }
     }
 
-    private string CompileAggregate(MappedCall call)
+    private string? CompileAggregate(MappedCall call)
     {
         if (IsPairedStatistic(call.Name)) { return CompilePairedStatistic(call); }
         if (IsRank(call.Name)) { return CompileRank(call); }
+        if (IsPercentRank(call.Name)) { return CompilePercentRank(call); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (call.Name == "SUMPRODUCT")
         {

@@ -243,7 +243,7 @@ Supported functions, with their existing argument order:
 
 | Group | Names |
 | --- | --- |
-| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
+| Aggregation | SUM, AVERAGE, MIN, MAX, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, VAR, VARP, AVEDEV, DEVSQ, SKEW, SKEWP, KURT, CORREL, PEARSON, COVAR |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, PI |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFERROR, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -282,6 +282,13 @@ ascending. `RANK` and `RANK.EQ` use the first rank among ties, and `RANK.AVG` av
 ranks. Data accepts ranges, reference unions and rectangular constant arrays. Explicit
 areas in the value or order are diagnosed. Direct text in the sample stays text.
 Calc can include logical cells in the sample. Conversion preserves the saved cache.
+`PERCENTRANK(data;value;precision)` and the Calc aliases `COM.MICROSOFT.PERCENTRANK.INC` and
+`COM.MICROSOFT.PERCENTRANK.EXC` use native `LET` formulas to round to significant digits.
+An omitted precision uses three digits. A supplied precision rounds down and must be at
+least one. Exact ties use the first rank. Between distinct values, the formula interpolates
+between the adjacent positions. A singleton match returns 1. Ranges, rectangular arrays and
+explicit unions of separate sample areas stay live. The value and precision are scalar.
+Three-dimensional samples and unions embedded in a sample expression require diagnosed omission.
 `STDEV`/`VAR` use the sample denominator `n-1`; `STDEVP`/`VARP` use population denominator `n`.
 Each requires nonempty arguments. Samples need two numbers; populations need one and return zero
 for a singleton. `AVEDEV` averages absolute deviations from the mean. `DEVSQ` sums squared

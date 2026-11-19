@@ -1,0 +1,117 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+  xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+  xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.4">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Percent ranks"><table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="13"/><table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A1:.A10];[.B1])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="12"/><table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC([.A1:.A10];[.B1];[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="11"/><table:table-cell office:value-type="string" office:string-value="2.9"/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.EXC([.A1:.A10];[.B1];[.B2])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="8"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC([.A1:.A10];1.5;4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.EXC([.A1:.A10];1;4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A1:.A10];13;2)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.EXC([.A5];4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC({0;10000};0.12;2)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC({0;1};1E-200;3)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC({0;1};1E-308;3)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC({0;1};0;400)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="4"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.EXC({0;1};0;310)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC({-9E307;9E307};1E307;3)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="error" office:string-value="#DIV/0!"/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A9]~([.A9]~[.A5]);2;4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK(([.A1:.A3]~[.A8:.A10]);11;3)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC({1;4|6;13};5)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A1:.A13];4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A1:.A14];4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A1:.A10];-1)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A1:.A10];4;)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC([.A1:.A10];4;[.B3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC([.A1:.A10];4;[.B4])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.EXC([.A1:.A10];NA())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC([.A1:.A10];4;NA())"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK([.A11:.A12];4)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=COM.MICROSOFT.PERCENTRANK.INC([.A1:.A10];NA();0.9)"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/><table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="987.125" table:formula="of:=PERCENTRANK(&quot;4&quot;;4)"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

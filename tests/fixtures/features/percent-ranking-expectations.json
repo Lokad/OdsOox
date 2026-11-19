@@ -1,0 +1,137 @@
+{
+  "license": "MIT; authored significant rounding, ties, error values and distinct stored caches.",
+  "spreadsheets": {
+    "content": {
+      "sheet": "Percent ranks",
+      "calculateOnLoad": true,
+      "cells": {
+        "A1": {"type":"number","value":"13"},
+        "A2": {"type":"number","value":"12"},
+        "A3": {"type":"number","value":"11"},
+        "A4": {"type":"number","value":"8"},
+        "A5": {"type":"number","value":"4"},
+        "A6": {"type":"number","value":"3"},
+        "A7": {"type":"number","value":"2"},
+        "A8": {"type":"number","value":"1"},
+        "A9": {"type":"number","value":"1"},
+        "A10": {"type":"number","value":"1"},
+        "A11": {"type":"blank","value":""},
+        "A12": {"type":"string","value":"4"},
+        "A13": {"type":"boolean","value":"1"},
+        "A14": {"type":"error","value":"#DIV/0!"},
+        "B1": {"type":"number","value":"4"},
+        "B2": {"type":"number","value":"3"},
+        "B3": {"type":"string","value":"2.9"},
+        "B4": {"type":"blank","value":""},
+        "C1": {"type":"number","value":"987.125"},
+        "C2": {"type":"number","value":"987.125"},
+        "C3": {"type":"number","value":"987.125"},
+        "C4": {"type":"number","value":"987.125"},
+        "C5": {"type":"number","value":"987.125"},
+        "C6": {"type":"number","value":"987.125"},
+        "C7": {"type":"number","value":"987.125"},
+        "C8": {"type":"number","value":"987.125"},
+        "C9": {"type":"number","value":"987.125"},
+        "C10": {"type":"number","value":"987.125"},
+        "C11": {"type":"number","value":"987.125"},
+        "C12": {"type":"number","value":"987.125"},
+        "C13": {"type":"number","value":"987.125"},
+        "C14": {"type":"number","value":"987.125"},
+        "C15": {"type":"number","value":"987.125"},
+        "C16": {"type":"number","value":"987.125"},
+        "C17": {"type":"number","value":"987.125"},
+        "C18": {"type":"number","value":"987.125"},
+        "C19": {"type":"number","value":"987.125"},
+        "C20": {"type":"number","value":"987.125"},
+        "C21": {"type":"number","value":"987.125"},
+        "C22": {"type":"number","value":"987.125"},
+        "C23": {"type":"number","value":"987.125"},
+        "C24": {"type":"number","value":"987.125"},
+        "C25": {"type":"number","value":"987.125"},
+        "C26": {"type":"number","value":"987.125"},
+        "C27": {"type":"number","value":"987.125"}
+      }
+    },
+    "calculations": {
+      "sheet": "Percent ranks",
+      "calculations": {
+        "array": true,
+        "maxUlps": 2,
+        "data": [{"sheet":"Percent ranks","bounds":[1,1,14,4]}],
+        "cases": [
+          {"cell":"C1","type":"number","value":"0.556","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]},{"sheet":"Percent ranks","bounds":[1,2,1,2]}],
+            "probes": [
+              {"type":"number","value":"0.583","changes":[{"sheet":"Percent ranks","cell":"B1","type":"number","value":"5"}]},
+              {"type":"number","value":"0.481","changes":[{"sheet":"Percent ranks","cell":"A5","type":"number","value":"6"}]}
+            ]
+          },
+          {"cell":"C2","type":"number","value":"0.556","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]},{"sheet":"Percent ranks","bounds":[1,2,1,2]},{"sheet":"Percent ranks","bounds":[2,2,2,2]}],
+            "probes": [
+              {"type":"number","value":"0.6","changes":[{"sheet":"Percent ranks","cell":"B2","type":"number","value":"1.9"}]},
+              {"type":"error","value":"#NUM!","changes":[{"sheet":"Percent ranks","cell":"B2","type":"number","value":"0.9"}]},
+              {"type":"number","value":"0.583","changes":[{"sheet":"Percent ranks","cell":"B1","type":"number","value":"5"}]}
+            ]
+          },
+          {"cell":"C3","type":"number","value":"0.545","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]},{"sheet":"Percent ranks","bounds":[1,2,1,2]},{"sheet":"Percent ranks","bounds":[2,2,2,2]}],
+            "probes": [
+              {"type":"number","value":"0.55","changes":[{"sheet":"Percent ranks","cell":"B2","type":"number","value":"2"}]},
+              {"type":"number","value":"0.568","changes":[{"sheet":"Percent ranks","cell":"B1","type":"number","value":"5"}]}
+            ]
+          },
+          {"cell":"C4","type":"number","value":"0.2778","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}]},
+          {"cell":"C5","type":"number","value":"0.09091","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}],
+            "probes": [
+              {"type":"number","value":"0.1818","changes":[{"sheet":"Percent ranks","cell":"A8","type":"number","value":"-1"}]}
+            ]
+          },
+          {"cell":"C6","type":"number","value":"1","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}],
+            "probes": [
+              {"type":"error","value":"#VALUE!","changes":[{"sheet":"Percent ranks","cell":"A1","type":"number","value":"10"}]}
+            ]
+          },
+          {"cell":"C7","type":"number","value":"1","ranges":[{"sheet":"Percent ranks","bounds":[5,1,5,1]}],
+            "probes": [
+              {"type":"error","value":"#VALUE!","changes":[{"sheet":"Percent ranks","cell":"A5","type":"number","value":"6"}]}
+            ]
+          },
+          {"cell":"C8","type":"number","value":"0.000012","ranges":[]},
+          {"cell":"C9","type":"number","value":"1e-200","ranges":[]},
+          {"cell":"C10","type":"error","value":"#NUM!","ranges":[]},
+          {"cell":"C11","type":"number","value":"0","ranges":[]},
+          {"cell":"C12","type":"error","value":"#NUM!","ranges":[]},
+          {"cell":"C13","type":"number","value":"0.556","ranges":[]},
+          {"cell":"C14","type":"number","value":"0.6667","ranges":[{"sheet":"Percent ranks","bounds":[9,1,9,1]},{"sheet":"Percent ranks","bounds":[5,1,5,1]}],
+            "probes": [
+              {"type":"number","value":"0.8333","changes":[{"sheet":"Percent ranks","cell":"A9","type":"number","value":"-2"}]}
+            ]
+          },
+          {"cell":"C15","type":"number","value":"0.6","ranges":[{"sheet":"Percent ranks","bounds":[1,1,3,1]},{"sheet":"Percent ranks","bounds":[8,1,10,1]}],
+            "probes": [
+              {"type":"number","value":"0.8","changes":[{"sheet":"Percent ranks","cell":"A2","type":"number","value":"0"}]}
+            ]
+          },
+          {"cell":"C16","type":"number","value":"0.5","ranges":[]},
+          {"cell":"C17","type":"number","value":"0.556","ranges":[{"sheet":"Percent ranks","bounds":[1,1,13,1]}]},
+          {"cell":"C18","type":"error","value":"#DIV/0!","ranges":[{"sheet":"Percent ranks","bounds":[1,1,14,1]}],
+            "probes": [
+              {"type":"number","value":"0.6","changes":[{"sheet":"Percent ranks","cell":"A14","type":"number","value":"0"}]}
+            ]
+          },
+          {"cell":"C19","type":"error","value":"#VALUE!","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}]},
+          {"cell":"C20","type":"error","value":"#NUM!","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}]},
+          {"cell":"C21","type":"number","value":"0.56","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]},{"sheet":"Percent ranks","bounds":[3,2,3,2]}]},
+          {"cell":"C22","type":"error","value":"#NUM!","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]},{"sheet":"Percent ranks","bounds":[4,2,4,2]}],
+            "probes": [
+              {"type":"number","value":"0.556","changes":[{"sheet":"Percent ranks","cell":"B4","type":"number","value":"3"}]}
+            ]
+          },
+          {"cell":"C23","type":"error","value":"#N/A","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}]},
+          {"cell":"C24","type":"error","value":"#N/A","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}]},
+          {"cell":"C25","type":"error","value":"#VALUE!","ranges":[{"sheet":"Percent ranks","bounds":[11,1,12,1]}]},
+          {"cell":"C26","type":"error","value":"#N/A","ranges":[{"sheet":"Percent ranks","bounds":[1,1,10,1]}]},
+          {"cell":"C27","type":"error","value":"#VALUE!","ranges":[]}
+        ]
+      }
+    }
+  }
+}

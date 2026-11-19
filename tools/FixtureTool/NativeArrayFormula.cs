@@ -168,25 +168,16 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 {
                     if (CollectNumbers(group.Members, row, column, numbers) is { } error) { return error; }
                 }
-                else if (item is Reference area)
+                else if (Shape(item) is { } size && (item is Reference or Matrix || size != (1, 1)))
                 {
-                    for (var y = 0; y <= area.Bounds.Bottom - area.Bounds.Top; y++)
+                    for (var y = 0; y < size.Rows; y++)
                     {
-                        for (var x = 0; x <= area.Bounds.Right - area.Bounds.Left; x++)
+                        for (var x = 0; x < size.Columns; x++)
                         {
-                            var scalar = cell(area.Bounds, y, x);
+                            var scalar = Evaluate(item, y, x);
                             if (scalar.Error is not null) { return scalar; }
                             if (scalar.Number is { } number) { numbers.Add(number); }
                         }
-                    }
-                }
-                else if (item is Matrix matrix)
-                {
-                    foreach (var entry in matrix.Rows.SelectMany(values => values))
-                    {
-                        var scalar = Evaluate(entry, 0, 0);
-                        if (scalar.Error is not null) { return scalar; }
-                        if (scalar.Number is { } number) { numbers.Add(number); }
                     }
                 }
                 else
@@ -559,14 +550,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 return FormulaScalar.Failure("#VALUE!");
             }
-            if (call.Name == "ROUNDUP")
+            if (call.Name is "ROUND" or "ROUNDDOWN" or "ROUNDUP")
             {
-                if (call.Arguments.Length != 2) { throw new FormatException("A qualified ROUNDUP requires two arguments."); }
+                if (call.Arguments.Length != 2) { throw new FormatException("A rounding call requires two arguments."); }
                 var operand = Evaluate(call.Arguments[0], row, column); var digits = Evaluate(call.Arguments[1], row, column);
                 if (operand.Error is not null) { return operand; } if (digits.Error is not null) { return digits; }
                 if (!Number(operand, out var number) || !Number(digits, out var places)) { return FormulaScalar.Failure("#VALUE!"); }
-                if (places != 0) { throw new FormatException("The fixture reader qualifies ROUNDUP only to an integer."); }
-                return FormulaScalar.Numeric(number < 0 ? Math.Floor(number) : Math.Ceiling(number));
+                if (call.Name == "ROUNDUP")
+                {
+                    if (places != 0) { throw new FormatException("The fixture reader qualifies ROUNDUP only to an integer."); }
+                    return FormulaScalar.Numeric(number < 0 ? Math.Floor(number) : Math.Ceiling(number));
+                }
+                var scale = Math.Pow(10, Math.Truncate(places));
+                var scaled = number * scale;
+                var result = (call.Name == "ROUNDDOWN" ? Math.Truncate(scaled) : Math.Round(scaled, MidpointRounding.AwayFromZero)) / scale;
+                return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             if (call.Name == "N")
@@ -575,6 +573,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return first.Error is not null ? first : FormulaScalar.Numeric(first.Number ?? (first.Logical == true ? 1 : 0));
             }
             var argument = Evaluate(call.Arguments[0], row, column);
+            if (call.Name is "SQRT" or "LOG10")
+            {
+                if (argument.Error is not null) { return argument; }
+                if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                var result = call.Name == "SQRT" ? Math.Sqrt(number) : Math.Log10(number);
+                return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
+            }
             if (call.Name is "SIGN" or "ABS")
             {
                 if (argument.Error is not null) { return argument; }
@@ -907,6 +912,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var name = Word(); if (Take("!")) { target = name; } else { position = saved; }
         }
         if (!Coordinate(out var row, out var column)) { position = saved; return false; }
+        // A function such as LOG10 also has the spelling of an A1 coordinate.
+        if (Take("(")) { position = saved; return false; }
         var bottom = row; var right = column;
         if (Take(":")) { if (!Coordinate(out bottom, out right)) { throw new FormatException(); } }
         area = new(target, Math.Min(row, bottom), Math.Min(column, right), Math.Max(row, bottom), Math.Max(column, right));

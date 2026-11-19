@@ -1358,6 +1358,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "percent-ranking",
+    "family": "ods",
+    "source": "tests/fixtures/features/percent-ranking.ods.xml",
+    "expectations": "tests/fixtures/features/percent-ranking-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "trailing-blanks",
     "family": "odt",
     "source": "tests/fixtures/features/trailing-blanks.odt.xml",
