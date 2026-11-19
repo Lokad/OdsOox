@@ -412,6 +412,7 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     [Theory]
     [InlineData("display-label", "false", "axis label visibility")]
     [InlineData("minimum", "0", "numeric axis style")]
+    [InlineData("axis-position", "0", "Cartesian axis style")]
     public async Task CircularDirectionStylesDiagnoseUnmappedProperties(string property, string value, string message)
     {
         using var input = await WithRegionalChartAsync(doc => doc.Descendants(Style + "chart-properties").Single()

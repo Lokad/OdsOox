@@ -241,7 +241,18 @@ internal static class XlsxChartWriter
             }
             await Value("tickLblPos", axis.ShowLabels ? "nextTo" : "none").ConfigureAwait(false);
             await Value("crossAx", cross).ConfigureAwait(false);
-            await Value("crosses", "autoZero").ConfigureAwait(false);
+            // Excel and Calc apply this setting to the line of the axis that owns it.
+            if (axis.Crossing.Kind == ChartCrossingKind.Value)
+            { await Value("crossesAt", XmlConvert.ToString(axis.Crossing.Value)).ConfigureAwait(false); }
+            else
+            {
+                await Value("crosses", axis.Crossing.Kind switch
+                {
+                    ChartCrossingKind.Minimum => "min",
+                    ChartCrossingKind.Maximum => "max",
+                    _ => "autoZero"
+                }).ConfigureAwait(false);
+            }
             if (!scatter && kind == "valAx") { await Value("crossBetween", line ? "midCat" : "between").ConfigureAwait(false); }
             await End().ConfigureAwait(false);
         }

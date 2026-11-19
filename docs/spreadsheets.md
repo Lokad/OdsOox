@@ -558,7 +558,8 @@ Numeric axes preserve independent finite minimum and maximum bounds, including f
 percentage stacks. They support linear and base-10 logarithmic scales. Missing endpoints stay
 automatic. Non-finite endpoints, nonpositive logarithmic endpoints, equal or inverted bounds,
 and numeric scaling on category axes require loss permission. Cartesian axes preserve direction
-independently of scaling.
+and start, end or numeric crossing positions. The consuming editor may clip crossings outside
+the plotted range.
 Automatic layouts ignore the corresponding cached coordinates and dimensions. A complete manual
 rectangle within the authored chart viewport maps to native plot layout. A `chart:coordinate-region`
 sets the inner rectangle and takes precedence over the outer `chart:plot-area` rectangle.

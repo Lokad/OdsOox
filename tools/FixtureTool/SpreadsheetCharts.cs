@@ -113,6 +113,8 @@ internal static class SpreadsheetCharts
                     "The chart plot layout differs.");
                 Require(DirectionMatches(firstAxis, "xReversed") && DirectionMatches(verticalAxis, "yReversed"),
                     "The chart axis direction differs.");
+                Require(CrossingMatches(firstAxis, "xCrossing") && CrossingMatches(verticalAxis, "yCrossing"),
+                    "The chart axis crossing differs.");
                 Require(BoundsMatch(firstAxis, "xBounds") && BoundsMatch(verticalAxis, "yBounds"),
                     "The chart axis bounds differ.");
                 Require(LogarithmicScaleMatches(firstAxis, "xLogarithmic") && LogarithmicScaleMatches(verticalAxis, "yLogarithmic"),
@@ -138,6 +140,14 @@ internal static class SpreadsheetCharts
                     var orientation = Value(axis?.Element(c + "scaling"), "orientation");
                     return spec.TryGetProperty(key, out var reversed) && reversed.GetBoolean()
                         ? orientation == "maxMin" : orientation is null or "minMax";
+                }
+                bool CrossingMatches(XElement? axis, string key)
+                {
+                    var mode = Value(axis, "crosses");
+                    var position = (double?)axis?.Element(c + "crossesAt")?.Attribute("val");
+                    if (!spec.TryGetProperty(key, out var crossing)) { return mode is null or "autoZero" && position is null; }
+                    if (crossing.ValueKind == JsonValueKind.Number) { return mode is null && position == crossing.GetDouble(); }
+                    return position is null && (crossing.GetString() switch { "start" => mode == "min", "end" => mode == "max", _ => false });
                 }
                 bool BoundsMatch(XElement? axis, string key)
                 {

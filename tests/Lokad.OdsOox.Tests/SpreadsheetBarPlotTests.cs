@@ -57,6 +57,12 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     public Task ChangingLiveAxisDirectionFailsOnlyLayout(string part, string axis)
         => ChangeLiveAxisLayoutAsync(part, axis, "orientation", "minMax", "The chart axis direction differs.");
 
+    [Theory]
+    [InlineData("xl/charts/chart1.xml", "catAx", "crossesAt", "1")]
+    [InlineData("xl/charts/chart3.xml", "valAx", "crosses", "max")]
+    public Task ChangingLiveCrossingFailsOnlyLayout(string part, string axis, string field, string replacement)
+        => ChangeLiveAxisLayoutAsync(part, axis, field, replacement, "The chart axis crossing differs.");
+
     private Task ChangeLiveAxisLayoutAsync(string part, string axis, string property, string? replacement, string expectedMessage)
         => fixture.WithCopyAsync((path, expected) =>
         {
@@ -152,6 +158,24 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     }
 
     [Theory]
+    [InlineData("0", "crossesAt", "0")]
+    [InlineData("1.5", "crossesAt", "1.5")]
+    [InlineData("4.5", "crossesAt", "4.5")]
+    [InlineData("end", "crosses", "max")]
+    [InlineData(" +25e-1 ", "crossesAt", "2.5")]
+    public async Task CrossingsStayOnTheirOwnAxis(string source, string field, string value)
+    {
+        using var input = await AlterAxisAsync((_, style) => style.SetAttributeValue(OdfChart + "axis-position", source));
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read);
+        var chart = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var valueAxis = chart.Descendants(C + "valAx").Single();
+        Assert.Equal(value, (string?)valueAxis.Element(C + field)?.Attribute("val"));
+        Assert.Null(valueAxis.Element(C + (field == "crossesAt" ? "crosses" : "crossesAt")));
+        Assert.Equal("-2.5", (string?)chart.Descendants(C + "catAx").Single().Element(C + "crossesAt")?.Attribute("val"));
+    }
+
+    [Theory]
     [InlineData("vertical")]
     [InlineData("stacked")]
     [InlineData("percentage")]
@@ -178,6 +202,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("hole-size", "hole size", "bar")]
     [InlineData("three-dimensional", "three-dimensional", "bar")]
     [InlineData("reverse-direction", "Cartesian axis style", "bar")]
+    [InlineData("axis-position", "Cartesian axis style", "bar")]
     public async Task UnrepresentablePlotPropertiesRequireDiagnosedLoss(string condition, string diagnostic, string orientation)
     {
         using var source = await AlterPlotAsync((plot, properties) =>
@@ -188,7 +213,7 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
                 plot.SetAttributeValue(OdfChart + "style-name", "Absent");
                 properties.Parent?.Remove();
             }
-            else { properties.SetAttributeValue(OdfChart + condition, condition == "hole-size" ? "50%" : "true"); }
+            else { properties.SetAttributeValue(OdfChart + condition, condition switch { "hole-size" => "50%", "axis-position" => "start", _ => "true" }); }
         });
         using var budget = new TrackingBudget(32 * 1024 * 1024);
         using var failed = new MemoryStream();
@@ -226,6 +251,8 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("maximum", "Infinity", ConversionFailure.InvalidInput)]
     [InlineData("logarithmic", "yes", ConversionFailure.InvalidInput)]
     [InlineData("reverse-direction", "2", ConversionFailure.InvalidInput)]
+    [InlineData("axis-position", "middle", ConversionFailure.InvalidInput)]
+    [InlineData("axis-position", "INF", ConversionFailure.UnsupportedContent)]
     [InlineData("gap-width", "-1", ConversionFailure.UnsupportedContent)]
     [InlineData("gap-width", "501", ConversionFailure.UnsupportedContent)]
     [InlineData("overlap", "-101", ConversionFailure.UnsupportedContent)]
