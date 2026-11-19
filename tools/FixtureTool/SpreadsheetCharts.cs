@@ -42,17 +42,17 @@ internal static class SpreadsheetCharts
             var chart = Part(chartPart).Root?.Element(c + "chart");
             var plot = chart?.Element(c + "plotArea");
             var plots = plot?.Elements().Where(element => element.Name.Namespace == c
-                && element.Name.LocalName.EndsWith("Chart", StringComparison.Ordinal)).Take(2).ToArray() ?? [];
-            if (plots.Length != 1) { errors.Add("The linked chart must have one plot."); continue; }
+                && element.Name.LocalName.EndsWith("Chart", StringComparison.Ordinal)).ToArray() ?? [];
+            if (plots.Length == 0) { errors.Add("The linked chart has no plot."); continue; }
             var nativePlot = plots[0];
+            var plotSeries = plots.SelectMany(group => group.Elements(c + "ser")).ToArray();
             if (bindings)
             {
-                var series = nativePlot.Elements(c + "ser").ToArray();
                 var want = spec.GetProperty("series").EnumerateArray().ToArray();
-                Require(series.Length == want.Length, "The chart series count differs.");
-                for (var index = 0; index < Math.Min(series.Length, want.Length); index++)
+                Require(plotSeries.Length == want.Length, "The chart series count differs.");
+                for (var index = 0; index < Math.Min(plotSeries.Length, want.Length); index++)
                 {
-                    var item = series[index];
+                    var item = plotSeries[index];
                     var expectedSeries = want[index];
                     Require((int?)item.Element(c + "idx")?.Attribute("val") == index && (int?)item.Element(c + "order")?.Attribute("val") == index,
                         "The chart series order or identity differs.");
@@ -90,6 +90,9 @@ internal static class SpreadsheetCharts
                 Require(TitleMatches(title, "title"), "The chart title differs.");
                 Require((string?)chart?.Element(c + "legend")?.Element(c + "legendPos")?.Attribute("val") == spec.GetProperty("legend").GetString(), "The chart legend differs.");
                 var kind = spec.TryGetProperty("kind", out var chartKind) ? chartKind.GetString() : "column";
+                var combo = kind == "column-line";
+                if (plots.Length != (combo ? 2 : 1))
+                { errors.Add("The linked chart plot count differs."); continue; }
                 var verticalAxis = kind == "scatter"
                     ? plot?.Elements(c + "valAx").FirstOrDefault(axis => Value(axis, "axPos") == "l")
                     : plot?.Element(c + "valAx");
@@ -97,14 +100,13 @@ internal static class SpreadsheetCharts
                 var layoutMatches = kind switch
                 {
                     "bar" or "column" => BarLayoutMatches(kind == "bar"),
-                    "line" => nativePlot.Name == c + "lineChart" && Value(nativePlot, "grouping") == (grouping ?? "standard")
-                        && Value(nativePlot, "smooth") == "0"
-                        && Value(verticalAxis, "crossBetween") == "midCat" && StraightSeries(),
+                    "column-line" => BarLayoutMatches(false) && CombinationLayoutMatches(plots[1]),
+                    "line" => LineLayoutMatches(nativePlot, grouping ?? "standard") && Value(verticalAxis, "crossBetween") == "midCat",
                     "area" => nativePlot.Name == c + "areaChart" && Value(nativePlot, "grouping") == grouping
                         && Value(plot?.Element(c + "catAx"), "axPos") == "b" && Value(verticalAxis, "axPos") == "l"
                         && Value(verticalAxis, "crossBetween") == "midCat",
                     "scatter" => nativePlot.Name == c + "scatterChart" && Value(nativePlot, "scatterStyle") == "lineMarker"
-                        && ScatterAxesMatch() && StraightSeries(),
+                        && ScatterAxesMatch() && StraightSeries(nativePlot),
                     "pie" => CircularLayoutMatches("pieChart"),
                     "doughnut" => CircularLayoutMatches("doughnutChart") && Value(nativePlot, "holeSize") == spec.GetProperty("holeSize").GetString(),
                     _ => false
@@ -121,7 +123,8 @@ internal static class SpreadsheetCharts
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
-                if (kind is "line" or "scatter") { Require(MarkersMatch(), "The chart markers differ."); }
+                if (combo || kind is "line" or "scatter")
+                { Require(MarkersMatch(plots[^1]), "The chart markers differ."); }
                 Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
                 Require(DataLabelsMatch(), "The chart data labels differ.");
                 Require(TrendlinesMatch(), "The chart trendlines differ.");
@@ -178,14 +181,14 @@ internal static class SpreadsheetCharts
                 bool SeriesPaintMatches()
                 {
                     if (!spec.TryGetProperty("seriesPaint", out var paint)) { return true; }
-                    var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "spPr")).ToArray();
+                    var actual = plotSeries.Select(item => item.Element(c + "spPr")).ToArray();
                     var expected = paint.EnumerateArray().ToArray();
                     return actual.Length == expected.Length && actual.Zip(expected).All(pair => ShapePaintMatches(pair.First, pair.Second));
                 }
 
                 bool TrendlinesMatch()
                 {
-                    var series = nativePlot.Elements(c + "ser").ToArray();
+                    var series = plotSeries;
                     if (!spec.TryGetProperty("trendlines", out var trendlines))
                     { return series.All(item => !item.Elements(c + "trendline").Any()); }
                     var definitions = trendlines.EnumerateArray().ToArray();
@@ -216,7 +219,7 @@ internal static class SpreadsheetCharts
 
                 bool ErrorBarsMatch()
                 {
-                    var series = nativePlot.Elements(c + "ser").ToArray();
+                    var series = plotSeries;
                     if (!spec.TryGetProperty("errorBars", out var errorBars))
                     { return series.All(item => !item.Elements(c + "errBars").Any()); }
                     var expectedSeries = errorBars.EnumerateArray().ToArray();
@@ -239,19 +242,20 @@ internal static class SpreadsheetCharts
                     });
                 }
 
-                bool MarkersMatch()
+                bool MarkersMatch(XElement markerPlot)
                 {
-                    var actual = nativePlot.Elements(c + "ser").ToArray();
+                    var actual = markerPlot.Elements(c + "ser").ToArray();
+                    var line = markerPlot.Name == c + "lineChart";
                     if (!spec.TryGetProperty("seriesMarkers", out var markers))
                     {
-                        return (kind != "line" || Value(nativePlot, "marker") == "0")
+                        return (!line || Value(markerPlot, "marker") == "0")
                             && actual.All(item => MarkerMatches(item, default) && !item.Elements(c + "dPt").Any());
                     }
                     var expected = markers.EnumerateArray().ToArray();
                     var visible = expected.Any(series => series.GetProperty("symbol").GetString() != "none"
                         || series.TryGetProperty("points", out var points) && points.EnumerateArray().Any(
                             point => point.GetProperty("symbol").GetString() != "none"));
-                    return (kind != "line" || Value(nativePlot, "marker") == (visible ? "1" : "0"))
+                    return (!line || Value(markerPlot, "marker") == (visible ? "1" : "0"))
                         && actual.Length == expected.Length
                         && actual.Zip(expected).All(pair => SeriesMatches(pair.First, pair.Second));
 
@@ -284,9 +288,9 @@ internal static class SpreadsheetCharts
                 bool DataLabelsMatch()
                 {
                     if (!spec.TryGetProperty("dataLabels", out var labels)) { return true; }
-                    var actual = nativePlot.Elements(c + "ser").Select(item => item.Element(c + "dLbls")).ToArray();
+                    var actual = plotSeries.Select(item => item.Element(c + "dLbls")).ToArray();
                     var expected = labels.EnumerateArray().ToArray();
-                    return nativePlot.Element(c + "dLbls") is null && actual.Length == expected.Length
+                    return plots.All(group => group.Element(c + "dLbls") is null) && actual.Length == expected.Length
                         && actual.Zip(expected).All(pair => SeriesMatches(pair.First, pair.Second));
 
                     bool SeriesMatches(XElement? native, JsonElement definition)
@@ -512,7 +516,25 @@ internal static class SpreadsheetCharts
                     && nativePlot.Element(c + "axId") is null
                     && plot is not null && !plot.Elements().Any(element => element.Name.Namespace == c
                         && element.Name.LocalName.EndsWith("Ax", StringComparison.Ordinal));
-                bool StraightSeries() => nativePlot.Elements(c + "ser").All(series => Value(series, "smooth") == "0");
+                bool LineLayoutMatches(XElement group, string expected)
+                    => group.Name == c + "lineChart" && Value(group, "grouping") == expected
+                        && Value(group, "smooth") == "0" && StraightSeries(group);
+
+                bool CombinationLayoutMatches(XElement overlay)
+                {
+                    var category = plot?.Element(c + "catAx");
+                    var categoryId = Value(category, "axId");
+                    var valueId = Value(verticalAxis, "axId");
+                    return LineLayoutMatches(overlay, "standard")
+                        && overlay.Elements(c + "ser").Count() == spec.GetProperty("lineSeriesCount").GetInt32()
+                        && Value(category, "crossAx") == valueId && Value(verticalAxis, "crossAx") == categoryId
+                        && plot?.Elements(c + "catAx").Count() == 1 && plot?.Elements(c + "valAx").Count() == 1
+                        && categoryId is not null && valueId is not null && categoryId != valueId
+                        && plots.All(group => group.Elements(c + "axId").Select(id => (string?)id.Attribute("val"))
+                            .SequenceEqual([categoryId, valueId]));
+                }
+
+                bool StraightSeries(XElement group) => group.Elements(c + "ser").All(series => Value(series, "smooth") == "0");
                 bool ScatterAxesMatch()
                 {
                     var axes = plot?.Elements(c + "valAx").ToArray() ?? [];

@@ -64,117 +64,14 @@ internal static class XlsxChartWriter
         }
         var line = chart.Kind == SpreadsheetChartKind.Line;
         var scatter = chart.Kind == SpreadsheetChartKind.Scatter;
-        var bars = chart.Kind == SpreadsheetChartKind.Bar;
         var area = chart.Kind == SpreadsheetChartKind.Area;
         var circular = chart.IsCircular;
         var horizontal = chart.Bar.Horizontal;
-        var grouping = chart.Grouping;
-        await Start(chart.Kind switch
-        {
-            SpreadsheetChartKind.Line => "lineChart",
-            SpreadsheetChartKind.Area => "areaChart",
-            SpreadsheetChartKind.Scatter => "scatterChart",
-            SpreadsheetChartKind.Pie => "pieChart",
-            SpreadsheetChartKind.Doughnut => "doughnutChart",
-            _ => "barChart"
-        }).ConfigureAwait(false);
-        if (scatter)
-        {
-            // Series settings control line and marker visibility independently of the scatter mode.
-            await Value("scatterStyle", chart.Smooth ? "smoothMarker" : "lineMarker").ConfigureAwait(false);
-        }
-        else if (circular)
-        {
-            await Value("varyColors", "1").ConfigureAwait(false);
-        }
-        else
-        {
-            if (bars) { await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false); }
-            await Value("grouping", grouping switch
-            {
-                ChartGrouping.Stacked => "stacked",
-                ChartGrouping.PercentStacked => "percentStacked",
-                _ => bars ? "clustered" : "standard"
-            }).ConfigureAwait(false);
-        }
         var categories = chart.Categories is { } range ? Formula(range) : null;
         var reverseRings = chart.Kind == SpreadsheetChartKind.Doughnut && chart.XAxis.Reversed;
-        var showsMarkers = false;
-        for (var i = 0; i < chart.Series.Count; i++)
-        {
-            context.CancellationToken.ThrowIfCancellationRequested();
-            var series = chart.Series[reverseRings ? chart.Series.Count - 1 - i : i];
-            await Start("ser").ConfigureAwait(false);
-            var index = Number(i);
-            await Value("idx", index).ConfigureAwait(false);
-            await Value("order", index).ConfigureAwait(false);
-            if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
-            else { await SeriesPaintAsync(series).ConfigureAwait(false); }
-            if (line || scatter)
-            {
-                showsMarkers |= series.Marker.Symbol is not null;
-                await MarkerAsync(series.Marker).ConfigureAwait(false);
-                foreach (var run in series.Points ?? [])
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    if (run.Marker is not { } pointMarker) { continue; }
-                    showsMarkers |= pointMarker.Symbol is not null;
-                    for (var point = run.Start; point < run.Start + run.Count; point++)
-                    {
-                        context.CancellationToken.ThrowIfCancellationRequested();
-                        await Start("dPt").ConfigureAwait(false);
-                        await Value("idx", Number(point)).ConfigureAwait(false);
-                        await MarkerAsync(pointMarker).ConfigureAwait(false);
-                        // Calc reads point paint from dPt when importing marker overrides.
-                        if (pointMarker.Symbol is not null) { await MarkerPaintAsync(pointMarker).ConfigureAwait(false); }
-                        await End().ConfigureAwait(false);
-                    }
-                }
-            }
-            await DataLabelsAsync(series).ConfigureAwait(false);
-            foreach (var trendline in series.Trendlines ?? [])
-            {
-                context.CancellationToken.ThrowIfCancellationRequested();
-                await TrendlineAsync(trendline).ConfigureAwait(false);
-            }
-            if (series.YErrorBar is { } yErrors) { await ErrorBarsAsync(yErrors, "y").ConfigureAwait(false); }
-            if (series.XErrorBar is { } xErrors) { await ErrorBarsAsync(xErrors, "x").ConfigureAwait(false); }
-            if (series.XCoordinates is { } xCoordinates)
-            {
-                await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
-                await ReferenceAsync("yVal", "numRef", Formula(series.Values)).ConfigureAwait(false);
-            }
-            else
-            {
-                if (categories is not null) { await ReferenceAsync("cat", "strRef", categories).ConfigureAwait(false); }
-                await ReferenceAsync("val", "numRef", Formula(series.Values)).ConfigureAwait(false);
-            }
-            if (line || scatter) { await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false); }
-            await End().ConfigureAwait(false);
-        }
-        if (line)
-        {
-            await Value("marker", showsMarkers ? "1" : "0").ConfigureAwait(false);
-            await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false);
-        }
-        if (circular)
-        {
-            await Value("firstSliceAng", Number(chart.FirstSliceAngle)).ConfigureAwait(false);
-            if (chart.HoleSize is { } hole) { await Value("holeSize", Number(hole)).ConfigureAwait(false); }
-        }
-        else
-        {
-            if (bars)
-            {
-                await Value("gapWidth", Number(chart.Bar.GapWidth ?? 100)).ConfigureAwait(false);
-                var overlap = chart.Bar.Overlap ?? (grouping == ChartGrouping.Standard ? (int?)null : 100);
-                if (overlap.HasValue) { await Value("overlap", Number(overlap.Value)).ConfigureAwait(false); }
-            }
-            await Value("axId", "1").ConfigureAwait(false);
-            await Value("axId", "2").ConfigureAwait(false);
-        }
-        await End().ConfigureAwait(false);
+        await WritePlotAsync(chart.Kind, 0, chart.LineSeriesStart ?? chart.Series.Count).ConfigureAwait(false);
+        if (chart.LineSeriesStart is { } lineStart)
+        { await WritePlotAsync(SpreadsheetChartKind.Line, lineStart, chart.Series.Count).ConfigureAwait(false); }
         if (!circular)
         {
             await AxisAsync(scatter ? "valAx" : "catAx", "1", "2", horizontal ? "l" : "b", chart.XAxis).ConfigureAwait(false);
@@ -197,6 +94,117 @@ internal static class XlsxChartWriter
         }).ConfigureAwait(false);
         await End().ConfigureAwait(false);
         await End().ConfigureAwait(false);
+
+        async Task WritePlotAsync(SpreadsheetChartKind kind, int first, int end)
+        {
+            var line = kind == SpreadsheetChartKind.Line;
+            var bars = kind == SpreadsheetChartKind.Bar;
+            var grouping = kind == chart.Kind ? chart.Grouping : ChartGrouping.Standard;
+            await Start(kind switch
+            {
+                SpreadsheetChartKind.Line => "lineChart",
+                SpreadsheetChartKind.Area => "areaChart",
+                SpreadsheetChartKind.Scatter => "scatterChart",
+                SpreadsheetChartKind.Pie => "pieChart",
+                SpreadsheetChartKind.Doughnut => "doughnutChart",
+                _ => "barChart"
+            }).ConfigureAwait(false);
+            if (scatter)
+            {
+                // Series settings control line and marker visibility independently of the scatter mode.
+                await Value("scatterStyle", chart.Smooth ? "smoothMarker" : "lineMarker").ConfigureAwait(false);
+            }
+            else if (circular)
+            {
+                await Value("varyColors", "1").ConfigureAwait(false);
+            }
+            else
+            {
+                if (bars) { await Value("barDir", horizontal ? "bar" : "col").ConfigureAwait(false); }
+                await Value("grouping", grouping switch
+                {
+                    ChartGrouping.Stacked => "stacked",
+                    ChartGrouping.PercentStacked => "percentStacked",
+                    _ => bars ? "clustered" : "standard"
+                }).ConfigureAwait(false);
+            }
+            var showsMarkers = false;
+            for (var i = first; i < end; i++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                var series = chart.Series[reverseRings ? chart.Series.Count - 1 - i : i];
+                await Start("ser").ConfigureAwait(false);
+                var index = Number(i);
+                await Value("idx", index).ConfigureAwait(false);
+                await Value("order", index).ConfigureAwait(false);
+                if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
+                if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
+                else { await SeriesPaintAsync(series, kind).ConfigureAwait(false); }
+                if (line || scatter)
+                {
+                    showsMarkers |= series.Marker.Symbol is not null;
+                    await MarkerAsync(series.Marker).ConfigureAwait(false);
+                    foreach (var run in series.Points ?? [])
+                    {
+                        context.CancellationToken.ThrowIfCancellationRequested();
+                        if (run.Marker is not { } pointMarker) { continue; }
+                        showsMarkers |= pointMarker.Symbol is not null;
+                        for (var point = run.Start; point < run.Start + run.Count; point++)
+                        {
+                            context.CancellationToken.ThrowIfCancellationRequested();
+                            await Start("dPt").ConfigureAwait(false);
+                            await Value("idx", Number(point)).ConfigureAwait(false);
+                            await MarkerAsync(pointMarker).ConfigureAwait(false);
+                            // Calc reads point paint from dPt when importing marker overrides.
+                            if (pointMarker.Symbol is not null) { await MarkerPaintAsync(pointMarker).ConfigureAwait(false); }
+                            await End().ConfigureAwait(false);
+                        }
+                    }
+                }
+                await DataLabelsAsync(series).ConfigureAwait(false);
+                foreach (var trendline in series.Trendlines ?? [])
+                {
+                    context.CancellationToken.ThrowIfCancellationRequested();
+                    await TrendlineAsync(trendline).ConfigureAwait(false);
+                }
+                if (series.YErrorBar is { } yErrors) { await ErrorBarsAsync(yErrors, "y").ConfigureAwait(false); }
+                if (series.XErrorBar is { } xErrors) { await ErrorBarsAsync(xErrors, "x").ConfigureAwait(false); }
+                if (series.XCoordinates is { } xCoordinates)
+                {
+                    await ReferenceAsync("xVal", "numRef", Formula(xCoordinates)).ConfigureAwait(false);
+                    await ReferenceAsync("yVal", "numRef", Formula(series.Values)).ConfigureAwait(false);
+                }
+                else
+                {
+                    if (categories is not null) { await ReferenceAsync("cat", "strRef", categories).ConfigureAwait(false); }
+                    await ReferenceAsync("val", "numRef", Formula(series.Values)).ConfigureAwait(false);
+                }
+                if (line || scatter) { await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false); }
+                await End().ConfigureAwait(false);
+            }
+            if (line)
+            {
+                await Value("marker", showsMarkers ? "1" : "0").ConfigureAwait(false);
+                await Value("smooth", chart.Smooth ? "1" : "0").ConfigureAwait(false);
+            }
+            if (circular)
+            {
+                await Value("firstSliceAng", Number(chart.FirstSliceAngle)).ConfigureAwait(false);
+                if (chart.HoleSize is { } hole) { await Value("holeSize", Number(hole)).ConfigureAwait(false); }
+            }
+            else
+            {
+                if (bars)
+                {
+                    await Value("gapWidth", Number(chart.Bar.GapWidth ?? 100)).ConfigureAwait(false);
+                    var overlap = chart.Bar.Overlap ?? (grouping == ChartGrouping.Standard ? (int?)null : 100);
+                    if (overlap.HasValue) { await Value("overlap", Number(overlap.Value)).ConfigureAwait(false); }
+                }
+                await Value("axId", "1").ConfigureAwait(false);
+                await Value("axId", "2").ConfigureAwait(false);
+            }
+            await End().ConfigureAwait(false);
+        }
 
         Task Start(string name) => writer.WriteStartElementAsync("c", name, C);
         Task End() => writer.WriteEndElementAsync();
@@ -322,8 +330,10 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
         }
 
-        async Task SeriesPaintAsync(ChartSeries series)
+        async Task SeriesPaintAsync(ChartSeries series, SpreadsheetChartKind kind)
         {
+            var area = kind == SpreadsheetChartKind.Area;
+            var bars = kind == SpreadsheetChartKind.Bar;
             if (area && series.Fill == default && series.Stroke == default) { return; }
             await Start("spPr").ConfigureAwait(false);
             if (bars || area || circular)
@@ -425,7 +435,7 @@ internal static class XlsxChartWriter
         async Task CircularSeriesAsync(ChartSeries series)
         {
             var hasSeriesPaint = series.Fill != default || series.Stroke != default;
-            if (hasSeriesPaint) { await SeriesPaintAsync(series).ConfigureAwait(false); }
+            if (hasSeriesPaint) { await SeriesPaintAsync(series, chart.Kind).ConfigureAwait(false); }
             if (series.SliceOffset is { } offset) { await Value("explosion", Number(offset)).ConfigureAwait(false); }
 
             // A hidden series fill otherwise opens as automatic point colors in Calc.

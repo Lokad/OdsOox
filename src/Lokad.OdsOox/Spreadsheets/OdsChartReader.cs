@@ -86,6 +86,7 @@ internal sealed record SpreadsheetChartContent(SpreadsheetChartKind Kind, ChartR
     public bool IsCircular => Kind is SpreadsheetChartKind.Pie or SpreadsheetChartKind.Doughnut;
     public ChartManualLayout? ManualLayout { get; init; }
     public bool Smooth { get; init; }
+    public int? LineSeriesStart { get; init; }
 }
 
 // One parser for inline chart documents and chart parts. References remain live workbook ranges.
@@ -103,9 +104,11 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
     private enum StyleUse
     {
         None = 0, Plot = 1, XAxis = 2, YAxis = 4, Axes = XAxis | YAxis, Grid = 8,
-        Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256
+        Series = 16, Point = 32, Label = 64, Trendline = 128, ErrorBar = 256,
+        OverlaySeries = 512, OverlayPoint = 1024
     }
-    private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label;
+    private const StyleUse DataLabelStyles = StyleUse.Plot | StyleUse.Series | StyleUse.Point | StyleUse.Label
+        | StyleUse.OverlaySeries | StyleUse.OverlayPoint;
     private readonly record struct PlotLayout(bool? AutomaticPosition, bool? AutomaticSize);
     private readonly record struct PlotRectangle(string? X, string? Y, string? Width, string? Height);
     private readonly record struct TickStyle(ChartTickMark? Major, ChartTickMark? Minor, bool? MarksAtLabels,
@@ -716,6 +719,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var legendSeen = false;
         var xAxis = false;
         var yAxis = false;
+        string? primaryValueAxisName = null;
         var categoriesSeen = false;
         ChartGridlines xGrid = default, yGrid = default;
         var valid = true;
@@ -740,6 +744,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
         var worksheetLinked = reader.GetAttribute("href", Xlink) == "..";
         var localTable = false;
         List<ChartSeries> series = [];
+        int? lineSeriesStart = null;
         ChartRange? categories = null;
         ChartRange? sharedDomain = null;
         int? holeSize = null;
@@ -760,7 +765,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             if (xml.Is(Chart, "plot-area"))
             {
                 Once(ref plot);
-                if (BindStyle(StyleUse.Plot, "plot") is { } style)
+                var style = BindStyle(StyleUse.Plot, "plot");
+                if (style is not null)
                 {
                     if (doughnut) { holeSize = style.HoleSize; }
                     if (circular && style.AngleOffset is { } offset)
@@ -800,6 +806,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 xml.CheckAttributes((Chart, "style-name"), (Svg, "x"), (Svg, "y"), (Svg, "width"), (Svg, "height"));
                 var outer = ReadPlotRectangle();
                 await ChildrenAsync(xml, PlotChildAsync).ConfigureAwait(false);
+                if (lineSeriesStart.HasValue && style is not null) { smooth = ResolveSmoothing(style.Curve); }
                 manualLayout = ManualLayout(coordinateRegion ?? outer, coordinateRegion.HasValue);
             }
             else if (xml.Is(Chart, "title"))
@@ -860,7 +867,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             new(yGrid, yReversed, yLabels, yScale, yCrossing)
             { NumberFormat = yFormat, Title = yTitle, LabelText = yAxisStyle?.LabelText ?? default, Ticks = AxisTicks(yAxisStyle, true) }, holeSize, firstSliceAngle,
             grouping, new(horizontalBars, gapWidth, overlap), includeHiddenCells, blankMode, retainedBytes)
-        { ManualLayout = manualLayout, Smooth = smooth };
+        { ManualLayout = manualLayout, Smooth = smooth, LineSeriesStart = lineSeriesStart };
 
         ChartStyle? BindStyle(StyleUse use, string role)
         {
@@ -1171,21 +1178,23 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 { context.Unsupported("Chart tick marks and intervals require a Cartesian axis style."); }
                 if (style.DataLabel != default && (use & ~DataLabelStyles) != 0)
                 { context.Unsupported("Chart data-label settings require a plot, series, data point or data-label style."); }
-                const StyleUse markerRoles = StyleUse.Plot | StyleUse.Series | StyleUse.Point;
-                if (style.Marker != default && (!connected || (use & ~markerRoles) != 0))
+                var markerRoles = connected ? StyleUse.Plot | StyleUse.Series | StyleUse.Point
+                    : lineSeriesStart.HasValue ? StyleUse.Plot | StyleUse.OverlaySeries | StyleUse.OverlayPoint : StyleUse.None;
+                if (style.Marker != default && (use & ~markerRoles) != 0)
                 { context.Unsupported("Chart markers require a line or scatter plot, series or data-point style."); }
-                var lineRoles = scatter ? StyleUse.Plot | StyleUse.Series : connected ? StyleUse.Series : StyleUse.None;
+                var lineRoles = scatter ? StyleUse.Plot | StyleUse.Series : line ? StyleUse.Series : StyleUse.OverlaySeries;
                 if (style.Lines.HasValue && (use & lineRoles) == 0)
                 { context.Unsupported("The chart lines flag requires a scatter plot or a line or scatter series."); }
-                if (style.Curve != default && (!connected || (use & StyleUse.Plot) == 0))
+                if (style.Curve != default && (!(connected || lineSeriesStart.HasValue) || (use & StyleUse.Plot) == 0))
                 { context.Unsupported("Chart interpolation requires a line or scatter plot style."); }
                 if (style.Regression != default && (use & ~StyleUse.Trendline) != 0)
                 { context.Unsupported("Chart regression settings require an explicit regression curve style. Other style roles are unsupported."); }
                 if (style.ErrorBar != default && (use & ~StyleUse.ErrorBar) != 0)
                 { context.Unsupported("Chart error settings require a local error indicator style. Plot and series error settings are unsupported."); }
                 var pointMarkerColor = style.MarkerPointColorUsed && style.Graphic.Stroke with { Color = null } == default;
-                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.Trendline | StyleUse.ErrorBar
-                    | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None);
+                var strokedShapes = StyleUse.Grid | StyleUse.Series | StyleUse.OverlaySeries | StyleUse.Trendline | StyleUse.ErrorBar
+                    | (circular || pointMarkerColor ? StyleUse.Point : StyleUse.None)
+                    | (pointMarkerColor ? StyleUse.OverlayPoint : StyleUse.None);
                 if (style.Graphic.Stroke != default && (use & ~strokedShapes) != 0)
                 { context.Unsupported("Chart stroke formatting requires gridlines or Cartesian series or circular series or data points."); }
                 var filledShapes = circular ? StyleUse.Series | StyleUse.Point : supportsSeriesFill ? StyleUse.Series : StyleUse.None;
@@ -1288,6 +1297,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 }
                 else
                 {
+                    if (bars) { primaryValueAxisName = reader.GetAttribute("name", Chart); }
                     yAxisStyle = style;
                     yLabels = AxisLabels(style);
                     yReversed = style?.Reversed == true;
@@ -1338,21 +1348,31 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             { await OmitAsync(xml, "This plot-area element is omitted.").ConfigureAwait(false); return; }
             var seriesClass = reader.GetAttribute("class", Chart);
             var seriesKind = seriesClass is null ? kind : Kind(reader, seriesClass);
+            var overlay = bars && seriesKind == SpreadsheetChartKind.Line;
+            var attachedAxis = reader.GetAttribute("attached-axis", Chart);
             // Calc writes circle series for ring charts. The enclosing plot makes them concentric rings.
-            var compatibleSeries = seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
-            if (!compatibleSeries || reader.GetAttribute("attached-axis", Chart) is not null)
+            var compatibleSeries = overlay || seriesKind == kind || (doughnut && seriesKind == SpreadsheetChartKind.Pie);
+            if (!compatibleSeries || attachedAxis is not null && (!bars || attachedAxis != primaryValueAxisName))
             { valid = false; await OmitAsync(xml, "Mixed series and explicit alternate axes are unsupported.").ConfigureAwait(false); return; }
-            var seriesStyle = BindStyle(StyleUse.Series, "chart series");
+            if (overlay && (horizontalBars || grouping != ChartGrouping.Standard || series.Count == 0)
+                || !overlay && lineSeriesStart.HasValue)
+            {
+                valid = false;
+                await OmitAsync(xml, "A column and line chart requires clustered columns followed by lines on the primary axis.").ConfigureAwait(false);
+                return;
+            }
+            var seriesConnected = connected || overlay;
+            var seriesStyle = BindStyle(overlay ? StyleUse.OverlaySeries : StyleUse.Series, "chart series");
             var dataLabel = BindDataLabel(seriesStyle).Inherit(plotLabel);
             // A series flag takes precedence over the legacy scatter plot default and graphic stroke visibility.
-            var lineVisibility = connected ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
+            var lineVisibility = seriesConnected ? seriesStyle?.Lines ?? (hideScatterLines ? false : null) : null;
             var stroke = seriesStyle is null ? new ChartStroke(null, null, null, lineVisibility)
                 : lineVisibility.HasValue ? ReadStroke(seriesStyle.Graphic.Stroke, lineVisibility)
                 : seriesStyle.NativeStroke ??= ReadStroke(seriesStyle.Graphic.Stroke, null);
-            var fill = seriesStyle is null || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
+            var fill = seriesStyle is null || overlay || !supportsSeriesFill ? default : seriesStyle.NativeFill ??= ReadFill(seriesStyle.Graphic.Fill);
             var supportsTrendlinesAndValueErrors = scatter || (line || bars) && grouping == ChartGrouping.Standard;
             var markerStyle = (seriesStyle?.Marker ?? default).Inherit(plotMarker);
-            var marker = connected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
+            var marker = seriesConnected ? ResolveMarker(markerStyle, series.Count, stroke.Color) : default;
             var values = Range(reader.GetAttribute("values-cell-range-address", Chart), sheet);
             var labelText = reader.GetAttribute("label-cell-address", Chart);
             var label = labelText is null ? null : Range(labelText, sheet);
@@ -1365,7 +1385,8 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             List<ChartPointRun>? points = null;
             List<ChartTrendline>? trendlines = null;
             var pointIndex = 0;
-            xml.CheckAttributes((Chart, "class"), (Chart, "values-cell-range-address"), (Chart, "label-cell-address"), (Chart, "style-name"));
+            xml.CheckAttributes((Chart, "class"), (Chart, "values-cell-range-address"), (Chart, "label-cell-address"), (Chart, "style-name"),
+                (Chart, "attached-axis"));
             await ChildrenAsync(xml, async () =>
             {
                 if (xml.Is(Chart, "domain") && scatter)
@@ -1415,7 +1436,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 {
                     var count = OdsTextTokens.Repetitions(reader.GetAttribute("repeated", Chart), int.MaxValue, context);
                     var withinRange = Math.Min(count, (values?.Count ?? 0) - pointIndex);
-                    var pointStyle = BindStyle(StyleUse.Point, "chart data point");
+                    var pointStyle = BindStyle(overlay ? StyleUse.OverlayPoint : StyleUse.Point, "chart data point");
                     var pointLabel = BindDataLabel(pointStyle);
                     var manualOffset = ReadLabelOffset();
                     xml.CheckAttributes((Chart, "repeated"), (Chart, "style-name"), (Loext, "custom-label-pos-x"), (Loext, "custom-label-pos-y"));
@@ -1462,6 +1483,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             var xBar = ErrorBar(xError, scatter, xCoordinates?.Count ?? 0);
             var yBar = ErrorBar(yError, supportsTrendlinesAndValueErrors, range.Count);
             Admit(512);
+            if (overlay) { lineSeriesStart ??= series.Count; }
             series.Add(new(range, label, xCoordinates)
             {
                 Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points,
@@ -1479,7 +1501,7 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                 var area = !circular || style is null ? default : style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = !circular || style is null ? default : style.NativeStroke ??= ReadStroke(style.Graphic.Stroke, null);
                 var offset = circular ? style?.SliceOffset : null;
-                var pointMarker = connected && style is not null ? ReadPointMarker(style) : null;
+                var pointMarker = seriesConnected && style is not null ? ReadPointMarker(style) : null;
                 if (area == default && outline == default && offset is null && pointLabel == default && pointMarker is null) { return; }
                 if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }
                 if (withinRange == 0) { return; }
