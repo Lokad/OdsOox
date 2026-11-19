@@ -110,7 +110,7 @@ internal static class XlsxChartWriter
             await Value("idx", index).ConfigureAwait(false);
             await Value("order", index).ConfigureAwait(false);
             if (series.Label is { } label) { await ReferenceAsync("tx", "strRef", Formula(label)).ConfigureAwait(false); }
-            if (circular) { await PointPaintAsync(series).ConfigureAwait(false); }
+            if (circular) { await CircularSeriesAsync(series).ConfigureAwait(false); }
             else { await SeriesPaintAsync(series).ConfigureAwait(false); }
             if (line || scatter)
             {
@@ -312,20 +312,26 @@ internal static class XlsxChartWriter
             await End().ConfigureAwait(false);
         }
 
-        async Task PointPaintAsync(ChartSeries series)
+        async Task CircularSeriesAsync(ChartSeries series)
         {
-            if (series.PointPaint is not { } points) { return; }
+            if (series.SliceOffset is { } offset) { await Value("explosion", Number(offset)).ConfigureAwait(false); }
+            if (series.Points is not { } points) { return; }
             foreach (var run in points)
             {
+                var hasPaint = run.Fill != default || run.Stroke != default;
                 for (var index = run.Start; index < run.Start + run.Count; index++)
                 {
                     context.CancellationToken.ThrowIfCancellationRequested();
                     await Start("dPt").ConfigureAwait(false);
                     await Value("idx", Number(index)).ConfigureAwait(false);
-                    await Start("spPr").ConfigureAwait(false);
-                    await PointFillAsync(run.Fill, index, series.Values.Count).ConfigureAwait(false);
-                    await StrokeAsync(run.Stroke, "000000").ConfigureAwait(false);
-                    await End().ConfigureAwait(false);
+                    if (run.SliceOffset is { } pointOffset) { await Value("explosion", Number(pointOffset)).ConfigureAwait(false); }
+                    if (hasPaint)
+                    {
+                        await Start("spPr").ConfigureAwait(false);
+                        await PointFillAsync(run.Fill, index, series.Values.Count).ConfigureAwait(false);
+                        await StrokeAsync(run.Stroke, "000000").ConfigureAwait(false);
+                        await End().ConfigureAwait(false);
+                    }
                     await End().ConfigureAwait(false);
                 }
             }

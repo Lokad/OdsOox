@@ -633,10 +633,13 @@ workbook theme colors. Local point styles preserve solid RGB fills and outlines,
 absolute outline width, and explicit no fill or outline. Repeated points keep their worksheet
 indices within each series. A styled point without an explicit fill color uses its category's
 workbook theme color and keeps any authored opacity. Styled points outside the value range
-require loss permission. An authored clockwise direction uses native slice order. An explicit
+require loss permission. Series and point styles preserve whole-percent slice offsets from
+0% to 100%, including explicit zero overrides. Larger offsets require loss permission.
+Calc renders multi-ring offsets on the outer ring. An authored clockwise direction uses
+native slice order. An explicit
 counterclockwise direction requires loss permission and uses clockwise slices. With no direction
 axis, slices use the native default. Doughnut ring direction preserves which series sits outside
-while keeping the worksheet references live. Circular plot offsets accept degrees, gradians or
+while keeping the worksheet references live. Circular plot angles accept degrees, gradians or
 radians. Whole-degree rotations map directly. Fractional rotations require loss permission and
 round to the nearest whole degree clockwise at a tie. Other chart styles, chart-local data,
 other plot types, external workbooks and replacement images require loss permission.

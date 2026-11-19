@@ -116,7 +116,7 @@ internal static class SpreadsheetCharts
                 Require(layoutMatches && LabelVisibilityMatches(firstAxis, "xLabels") && LabelVisibilityMatches(verticalAxis, "yLabels"),
                     "The chart plot layout differs.");
                 Require(SeriesPaintMatches(), "The chart series paint differs.");
-                Require(PointPaintMatches(), "The chart point paint differs.");
+                Require(CircularSeriesMatches(), "The chart slice offsets or point styles differ.");
                 Require(LabelPositionMatches(firstAxis, "xLabelPosition") && LabelPositionMatches(verticalAxis, "yLabelPosition"),
                     "The chart axis label position differs.");
                 Require(LabelTextMatches(firstAxis, "xLabelText") && LabelTextMatches(verticalAxis, "yLabelText"),
@@ -171,21 +171,33 @@ internal static class SpreadsheetCharts
                     return actual.Length == expected.Length && actual.Zip(expected).All(pair => ShapePaintMatches(pair.First, pair.Second));
                 }
 
-                bool PointPaintMatches()
+                bool CircularSeriesMatches()
                 {
-                    if (!spec.TryGetProperty("pointPaint", out var paint)) { return true; }
+                    if (!spec.TryGetProperty("seriesPoints", out var series)) { return true; }
                     var actual = nativePlot.Elements(c + "ser").ToArray();
-                    var expected = paint.EnumerateArray().ToArray();
-                    return actual.Length == expected.Length && actual.Zip(expected).All(pair => PointsMatch(pair.First, pair.Second));
+                    var expected = series.EnumerateArray().ToArray();
+                    return actual.Length == expected.Length && actual.Zip(expected).All(pair => SeriesPointsMatch(pair.First, pair.Second));
 
-                    bool PointsMatch(XElement series, JsonElement points)
+                    bool SeriesPointsMatch(XElement nativeSeries, JsonElement expectedSeries)
                     {
-                        var native = series.Elements(c + "dPt").ToArray();
-                        var definitions = points.EnumerateArray().ToArray();
-                        return native.Length == definitions.Length && native.Zip(definitions).All(pair =>
-                            (int?)pair.First.Element(c + "idx")?.Attribute("val") == pair.Second.GetProperty("index").GetInt32()
-                            && ShapePaintMatches(pair.First.Element(c + "spPr"), pair.Second));
+                        var native = nativeSeries.Elements(c + "dPt").ToArray();
+                        var definitions = expectedSeries.GetProperty("points").EnumerateArray().ToArray();
+                        return OffsetMatches(nativeSeries, expectedSeries) && native.Length == definitions.Length
+                            && native.Zip(definitions).All(pair => PointMatches(pair.First, pair.Second));
                     }
+
+                    bool PointMatches(XElement point, JsonElement definition)
+                    {
+                        var shape = point.Element(c + "spPr");
+                        return (int?)point.Element(c + "idx")?.Attribute("val") == definition.GetProperty("index").GetInt32()
+                            && OffsetMatches(point, definition)
+                            && (definition.TryGetProperty("stroke", out _) || definition.TryGetProperty("fill", out _)
+                                ? ShapePaintMatches(shape, definition) : shape is null);
+                    }
+
+                    bool OffsetMatches(XElement node, JsonElement definition)
+                        => (int?)node.Element(c + "explosion")?.Attribute("val")
+                            == (definition.TryGetProperty("offset", out var offset) ? offset.GetInt32() : null);
                 }
 
                 bool ShapePaintMatches(XElement? item, JsonElement expected)

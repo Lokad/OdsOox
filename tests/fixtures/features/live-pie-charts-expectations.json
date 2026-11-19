@@ -51,11 +51,11 @@
           "legend": "r",
           "grid": false,
           "firstSliceAngle": "0",
-          "pointPaint": [[
-            {"index": 1, "fill": {"color": "BA256E", "opacity": 45000}, "stroke": {"color": "26485F", "width": 28800, "opacity": 75000}},
-            {"index": 2, "fill": {"color": "BA256E", "opacity": 45000}, "stroke": {"color": "26485F", "width": 28800, "opacity": 75000}},
-            {"index": 3, "fill": {}, "stroke": {"width": 0}}
-          ]],
+          "seriesPoints": [{"offset": 18, "points": [
+            {"index": 1, "offset": 27, "fill": {"color": "BA256E", "opacity": 45000}, "stroke": {"color": "26485F", "width": 28800, "opacity": 75000}},
+            {"index": 2, "offset": 27, "fill": {"color": "BA256E", "opacity": 45000}, "stroke": {"color": "26485F", "width": 28800, "opacity": 75000}},
+            {"index": 3, "offset": 0, "fill": {}, "stroke": {"width": 0}}
+          ]}],
           "anchor": "absoluteAnchor",
           "position": [360000, 720000],
           "size": [4320000, 2880000]
@@ -69,7 +69,7 @@
           "legend": "b",
           "grid": false,
           "firstSliceAngle": "120",
-          "pointPaint": [[]],
+          "seriesPoints": [{"points": [{"index": 1, "offset": 31}]}],
           "anchor": "absoluteAnchor",
           "position": [360000, 3960000],
           "size": [4320000, 2880000]

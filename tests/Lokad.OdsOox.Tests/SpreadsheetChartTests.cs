@@ -810,7 +810,7 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     [InlineData("axis-position", "0", "Cartesian axis style")]
     public async Task CircularDirectionStylesDiagnoseUnmappedProperties(string property, string value, string message)
     {
-        using var input = await WithRegionalChartAsync(doc => doc.Descendants(Style + "chart-properties").Single()
+        using var input = await WithRegionalChartAsync(doc => RegionalPlotProperties(doc)
             .SetAttributeValue(OdfChart + property, value));
         await AssertCircularAxisLossAsync(input, message);
     }
@@ -867,8 +867,11 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
     }
 
     private static Task<MemoryStream> WithRingAngleAsync(string angle)
-        => WithRegionalChartAsync(doc => doc.Descendants(Style + "chart-properties").Single()
+        => WithRegionalChartAsync(doc => RegionalPlotProperties(doc)
             .SetAttributeValue(OdfChart + "angle-offset", angle));
+
+    private static XElement RegionalPlotProperties(XDocument chart) => chart.Descendants(Style + "style")
+        .Single(style => (string?)style.Attribute(Style + "name") == "RingLayout").Elements(Style + "chart-properties").Single();
 
     private static int SliceAngle(MemoryStream output)
     {
@@ -884,7 +887,7 @@ public sealed class SpreadsheetDoughnutChartTests(SpreadsheetDoughnutChartFixtur
             const string name = "TestDirection";
             axis.SetAttributeValue(OdfChart + "style-name", direction is null ? null : name);
             if (direction is null) { return; }
-            var styles = doc.Descendants(Style + "chart-properties").Single().Parent?.Parent ?? throw new InvalidDataException();
+            var styles = RegionalPlotProperties(doc).Parent?.Parent ?? throw new InvalidDataException();
             styles.Add(new XElement(Style + "style", new XAttribute(Style + "name", name), new XAttribute(Style + "family", "chart"),
                 new XElement(Style + "chart-properties", new XAttribute(OdfChart + "reverse-direction", direction))));
         });
@@ -1081,6 +1084,8 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
     [InlineData("color", "layout")]
     [InlineData("point-index", "layout")]
     [InlineData("point-opacity", "layout")]
+    [InlineData("series-offset", "layout")]
+    [InlineData("point-offset", "layout")]
     public Task PieCategoriesAndSliceLayoutAreIndependent(string mutation, string changed) => fixture.WithCopyAsync((path, expected) =>
     {
         const string part = "xl/charts/chart1.xml";
@@ -1095,6 +1100,14 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             {
                 var property = mutation == "angle" ? "firstSliceAng" : "varyColors";
                 document.Descendants(C + property).Single().SetAttributeValue("val", mutation == "angle" ? "45" : "0");
+            }
+            else if (mutation == "series-offset")
+            {
+                document.Descendants(C + "ser").Single().Element(C + "explosion")?.SetAttributeValue("val", "25");
+            }
+            else if (mutation == "point-offset")
+            {
+                document.Descendants(C + "dPt").Last().Element(C + "explosion")?.Remove();
             }
             else
             {
@@ -1112,6 +1125,54 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
             else { Assert.Empty(differences); }
         }
     });
+
+    [Theory]
+    [InlineData("-1")]
+    [InlineData("27.0")]
+    public async Task MalformedSliceOffsetsFail(string value)
+    {
+        using var source = await WithRegionalPieAsync(chart => SetHighlightedOffset(chart, value));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.InvalidInput);
+    }
+
+    [Fact]
+    public async Task TheLargestQualifiedSliceOffsetPreservesItsIntegerValue()
+    {
+        using var source = await WithRegionalPieAsync(chart => SetHighlightedOffset(chart, "+00100"));
+        using var output = await SpreadsheetFormulaTests.Convert(source);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        Assert.Equal(["100", "100", "0"], target.Descendants(C + "dPt").Elements(C + "explosion").Select(element => (string?)element.Attribute("val")));
+    }
+
+    [Fact]
+    public async Task OversizedPointOffsetFallsBackToTheSeriesOffsetAndKeepsPaint()
+    {
+        using var source = await WithRegionalPieAsync(chart => SetHighlightedOffset(chart, "101"));
+        await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+        source.Position = 0;
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var diagnostics = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output, new(UnsupportedContentHandling.AllowLossy), budget, diagnostics, CancellationToken.None);
+        var warning = Assert.Single(diagnostics.Diagnostics);
+        Assert.Equal(Regional, warning.Part);
+        Assert.Contains("outside the qualified 0–100% range", warning.Message, StringComparison.Ordinal);
+        Assert.Equal(0, budget.Current);
+
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var target = SpreadsheetConversionTests.ReadXml(zip, "xl/charts/chart1.xml");
+        var series = Assert.Single(target.Descendants(C + "ser"));
+        Assert.Equal("18", (string?)series.Element(C + "explosion")?.Attribute("val"));
+        Assert.Collection(series.Elements(C + "dPt"), Highlighted, Highlighted,
+            point => Assert.Equal("0", (string?)point.Element(C + "explosion")?.Attribute("val")));
+
+        static void Highlighted(XElement point)
+        {
+            Assert.Null(point.Element(C + "explosion"));
+            Assert.Equal("BA256E", (string?)point.Element(C + "spPr")?.Element(A + "solidFill")?.Element(A + "srgbClr")?.Attribute("val"));
+        }
+    }
 
     [Fact]
     public async Task ZeroPointRepetitionIsInvalid()
@@ -1185,6 +1246,10 @@ public sealed class SpreadsheetPieChartTests(SpreadsheetPieChartFixture fixture)
         change(chart);
         SpreadsheetChartTests.Write(zip, Regional, chart);
     }, "live-pie-charts.ods.xml");
+
+    private static void SetHighlightedOffset(XDocument chart, string value) => chart.Descendants(Style + "style")
+        .Single(style => (string?)style.Attribute(Style + "name") == "Highlighted").Elements(Style + "chart-properties").Single()
+        .SetAttributeValue(OdfChart + "pie-offset", value);
 
     [Fact]
     public Task ApplicationMetadataIsIndependentOfTheLiveChart() => fixture.WithCopyAsync((path, expected) =>

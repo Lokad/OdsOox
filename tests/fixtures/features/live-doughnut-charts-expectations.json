@@ -50,13 +50,13 @@
           "legend": "r",
           "grid": false,
           "firstSliceAngle": "45",
-          "pointPaint": [
-            [
+          "seriesPoints": [
+            {"offset": 12, "points": [
               {"index": 0, "fill": {}, "stroke": {"width": 0}},
               {"index": 1, "fill": {"scheme": "accent2"}, "stroke": {"color": "77284B", "width": 36000}},
               {"index": 2, "fill": {"color": "CA83AB", "opacity": 50000}, "stroke": {"color": "000000", "width": 0}}
-            ],
-            [{"index": 2, "fill": {"color": "346390"}, "stroke": {"color": "735B2A", "width": 18000}}]
+            ]},
+            {"offset": 12, "points": [{"index": 2, "offset": 27, "fill": {"color": "346390"}, "stroke": {"color": "735B2A", "width": 18000}}]}
           ],
           "anchor": "absoluteAnchor",
           "position": [360000, 720000],
@@ -73,7 +73,7 @@
           "legend": "b",
           "grid": false,
           "firstSliceAngle": "0",
-          "pointPaint": [[]],
+          "seriesPoints": [{"points": []}],
           "anchor": "absoluteAnchor",
           "position": [360000, 3960000],
           "size": [4320000, 2880000],

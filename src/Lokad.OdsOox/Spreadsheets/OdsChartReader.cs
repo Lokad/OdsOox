@@ -13,9 +13,10 @@ internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRa
 {
     public ChartStroke Stroke { get; init; }
     public ChartFill Fill { get; init; }
-    public IReadOnlyList<ChartPointRun>? PointPaint { get; init; }
+    public int? SliceOffset { get; init; }
+    public IReadOnlyList<ChartPointRun>? Points { get; init; }
 }
-internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fill, ChartStroke Stroke);
+internal readonly record struct ChartPointRun(int Start, int Count, ChartFill Fill, ChartStroke Stroke, int? SliceOffset);
 internal sealed record ChartTitle(string? Text, ChartRange? Source);
 internal enum SpreadsheetChartKind { Bar, Line, Scatter, Pie, Doughnut }
 internal enum BarGrouping { Clustered, Stacked, PercentStacked }
@@ -75,6 +76,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
         public ChartLabelPosition? LabelPosition { get; init; }
         public ChartLabelText LabelText { get; init; }
         public TickStyle Ticks { get; init; }
+        public int? SliceOffset { get; init; }
         public GraphicStyle Graphic { get; set; }
         public ChartStroke? NativeStroke { get; set; }
         public ChartFill? NativeFill { get; set; }
@@ -261,17 +263,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     var grouping = percentage == true ? BarGrouping.PercentStacked : stacked == true ? BarGrouping.Stacked : BarGrouping.Clustered;
                     bar = new(vertical == true, grouping, null, null);
                 }
-                definition = new(hole, offset, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"), ReadInteger("gap-width", 0, 500),
-                    ReadInteger("overlap", -100, 100), ReadBoolean("include-hidden-cells"), ReadBlankMode(),
+                definition = new(hole, offset, bar, ReadBoolean("display-label"), ReadBoolean("reverse-direction"),
+                    ReadInteger("gap-width", 0, 500, nonnegative: false), ReadInteger("overlap", -100, 100, nonnegative: false),
+                    ReadBoolean("include-hidden-cells"), ReadBlankMode(),
                     new(ReadBoolean("auto-position"), ReadBoolean("auto-size")), ReadScale())
                 {
                     Crossing = ReadCrossing(),
                     LabelPosition = ReadLabelPosition(),
                     LabelText = ReadLabelText(),
                     Ticks = ReadTicks(),
+                    SliceOffset = ReadInteger("pie-offset", 0, 100, nonnegative: true),
                     LinkNumberFormat = ReadBoolean("link-data-style-to-source")
                 };
-                xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
+                xml.CheckAttributes((Chart, "hole-size"), (Chart, "angle-offset"), (Chart, "pie-offset"), (Chart, "vertical"), (Chart, "stacked"), (Chart, "percentage"),
                     (Chart, "display-label"), (Chart, "reverse-direction"), (Chart, "gap-width"), (Chart, "overlap"),
                     (Chart, "include-hidden-cells"), (Chart, "treat-empty-cells"), (Chart, "auto-position"), (Chart, "auto-size"),
                     (Chart, "logarithmic"), (Chart, "minimum"), (Chart, "maximum"), (Chart, "axis-position"), (Chart, "axis-label-position"),
@@ -438,16 +442,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             }
         }
 
-        int? ReadInteger(string name, int minimum, int maximum)
+        int? ReadInteger(string name, int minimum, int maximum, bool nonnegative)
         {
             if (reader.GetAttribute(name, Chart) is not { } value) { return null; }
             var text = value.AsSpan().Trim();
             var digits = !text.IsEmpty && text[0] is '+' or '-' ? text[1..] : text;
-            if (digits.IsEmpty || digits.IndexOfAnyExceptInRange('0', '9') >= 0)
-            { context.Invalid("The chart " + name + " property requires an integer."); }
+            if (digits.IsEmpty || digits.IndexOfAnyExceptInRange('0', '9') >= 0
+                || nonnegative && text[0] == '-' && digits.IndexOfAnyExcept('0') >= 0)
+            { context.Invalid("The chart " + name + (nonnegative ? " property requires a nonnegative integer." : " property requires an integer.")); }
             if (int.TryParse(text, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var number)
                 && number >= minimum && number <= maximum) { return number; }
-            xml.Unsupported("The chart " + name + " is outside the native range. The default is used.");
+            xml.Unsupported("The chart " + name + (nonnegative
+                ? " is outside the qualified 0–100% range. The offset is omitted."
+                : " is outside the native range. The default is used."));
             return null;
         }
     }
@@ -786,6 +793,8 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                 { context.Unsupported("A doughnut hole size requires a doughnut plot style."); }
                 if (style.AngleOffset.HasValue && (!circular || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("A chart angle-offset requires a circular plot style."); }
+                if (style.SliceOffset.HasValue && (!circular || (use & (StyleUse.Series | StyleUse.Point)) == 0))
+                { context.Unsupported("A chart pie-offset requires a pie or doughnut series or data-point style."); }
                 if (style.Bar.HasValue && (!bars || !use.HasFlag(StyleUse.Plot)))
                 { context.Unsupported("Bar and column grouping and orientation require a bar or column plot style."); }
                 if (style.ShowLabels.HasValue && (circular || (use & StyleUse.Axes) == 0))
@@ -960,7 +969,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             var label = labelText is null ? null : Range(labelText, sheet);
             var domainSeen = false;
             ChartRange? domain = null;
-            List<ChartPointRun>? pointPaint = null;
+            List<ChartPointRun>? points = null;
             var pointIndex = 0;
             xml.CheckAttributes((Chart, "class"), (Chart, "values-cell-range-address"), (Chart, "label-cell-address"), (Chart, "style-name"));
             await ChildrenAsync(xml, async () =>
@@ -982,7 +991,7 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
                     {
                         var count = OdsTextTokens.Repetitions(reader.GetAttribute("repeated", Chart), int.MaxValue, context);
                         var withinRange = Math.Min(count, (values?.Count ?? 0) - pointIndex);
-                        AddPointPaint(count, withinRange);
+                        AddPointStyle(count, withinRange);
                         pointIndex += withinRange;
                         xml.CheckAttributes((Chart, "repeated"), (Chart, "style-name"));
                     }
@@ -1003,18 +1012,19 @@ internal sealed class OdsChartReader(OdfPackage package, IMemoryBudget budget, I
             if (series.Count == 255)
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "A chart exceeds the native 255-series limit."); }
             Admit(512);
-            series.Add(new(range, label, xCoordinates) { Stroke = stroke, Fill = fill, PointPaint = pointPaint });
+            series.Add(new(range, label, xCoordinates)
+            { Stroke = stroke, Fill = fill, SliceOffset = circular ? seriesStyle?.SliceOffset : null, Points = points });
 
-            void AddPointPaint(int count, int withinRange)
+            void AddPointStyle(int count, int withinRange)
             {
                 if (BindStyle(StyleUse.Point, "chart data point") is not { } style) { return; }
                 var area = style.NativeFill ??= ReadFill(style.Graphic.Fill);
                 var outline = style.NativeStroke ??= ReadStroke(style.Graphic.Stroke);
-                if (area == default && outline == default) { return; }
-                if (withinRange < count) { xml.Unsupported("Chart point paint outside the worksheet value range is omitted."); }
+                if (area == default && outline == default && !style.SliceOffset.HasValue) { return; }
+                if (withinRange < count) { xml.Unsupported("Chart point styles outside the worksheet value range are omitted."); }
                 if (withinRange == 0) { return; }
                 Admit(320);
-                (pointPaint ??= []).Add(new(pointIndex, withinRange, area, outline));
+                (points ??= []).Add(new(pointIndex, withinRange, area, outline, style.SliceOffset));
             }
         }
     }

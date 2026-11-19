@@ -80,8 +80,8 @@ Names below use the suffix `.ods.xml`.
 | live-bar-plots | Clustered bars, stacked columns and percentage bars with live ranges, bar spacing and independent tick labels |
 | live-line-charts | Straight lines with live ranges, optional categories, editable and worksheet-linked titles, and separate blank and hidden-cell policies |
 | live-scatter-charts | Numeric XY axes with titles, shared and independent X ranges, and unequal vector lengths |
-| live-pie-charts | Worksheet-linked pies with independent cell, binding, layout and metadata checks |
-| live-doughnut-charts | Inherited rings and Calc's explicit circle series, with live ranges, optional labels, hole size and automatic plot layout |
+| live-pie-charts | Live pies with point paint, series and slice offsets, and metadata |
+| live-doughnut-charts | Live rings with Calc circle series, slice paint and offsets, hole size and plot layout |
 | average-criteria | Conditional averages, omitted/blank/text/logical values, selected errors and area geometry; separate cache and live-calculation intents in `average-criteria-expectations.json` |
 | lookups | First-match positions and typed results across vertical/horizontal areas, escaped literals, duplicate keys and recalculation independent of typed saved caches; separate `lookup-expectations.json` |
 | live-lookup-indexes | Editable exact lookup result indexes, boundary errors and independent saved caches |
