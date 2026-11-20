@@ -87,13 +87,7 @@ internal sealed partial class SpreadsheetValidations
             if (sheet == 0 || list.Entries.Count > SourceRows - nextRow + 1)
             {
                 if (sourceSheets.Count != 0) { sourceSheets[^1] = sourceSheets[^1] with { LastList = i - 1 }; }
-                string name;
-                do
-                {
-                    context.CancellationToken.ThrowIfCancellationRequested();
-                    name = SourceSheetPrefix + (candidate == 1 ? "" : candidate.ToString(CultureInfo.InvariantCulture)); candidate++;
-                } while (workbook.IsAuxiliaryNameTaken(name));
-                sheet = workbook.Add(name); nextRow = 1;
+                sheet = workbook.AddAuxiliary(SourceSheetPrefix, ref candidate); nextRow = 1;
                 // Source plans/list growth overlap are covered by the definition's per-list charge.
                 sourceSheets.Add(new(sheet, i, lists.Count - 1));
             }

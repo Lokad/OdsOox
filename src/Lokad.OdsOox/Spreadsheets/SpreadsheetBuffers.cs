@@ -124,13 +124,24 @@ internal sealed class SheetNames : IDisposable
     public IReadOnlyList<string> Names => names;
     public bool ContainsSheet(string name) => unique.ContainsKey(name);
     public int IndexOfSheet(string name) => unique.TryGetValue(name, out var index) ? index : -1;
-    public bool IsAuxiliaryNameTaken(string name) => unique.ContainsKey(name) || referenced.Contains(name);
+    public int AddAuxiliary(string prefix, ref int candidate)
+    {
+        string name;
+        do
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            name = prefix + (candidate == 1 ? "" : candidate.ToString(System.Globalization.CultureInfo.InvariantCulture));
+            candidate++;
+        } while (unique.ContainsKey(name) || referenced.Contains(name));
+        return Add(name);
+    }
 
     public void Reference(string name)
     {
         // Helper-like identities must stay unavailable even when the original worksheet is
         // missing. Retain distinct referenced identities, never processed formula/link history.
-        if (name.Length > 31 || !name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
+        if (name.Length > 31 || !(name.StartsWith(SpreadsheetValidations.SourceSheetPrefix, StringComparison.OrdinalIgnoreCase)
+                || name.StartsWith(NumberCodePoints.SheetPrefix, StringComparison.OrdinalIgnoreCase))
             || unique.ContainsKey(name) || referenced.Contains(name)) { return; }
         referenceBytes = checked(referenceBytes + 512);
         Admit(names.Capacity);

@@ -347,7 +347,8 @@ or Calc. Unicode assignments and decimal separators follow the recalculating con
 `UNICHAR` converts one scalar number to text, including NUL, Unicode noncharacters and
 isolated UTF-16 surrogates. Excel uses `REGEXREPLACE` for NUL and noncharacters.
 `UNICODE` reads the first code point of scalar text, including isolated surrogates.
-Logicals use `1` and `0` as in Calc. Numeric text formatting follows the consumer.
+Logicals use `1` and `0` as in Calc. Normal finite numbers use Calc's leading-digit
+rounding through a shared hidden lookup worksheet. Subnormals use the consumer's decoder.
 Explicit area operands require loss permission.
 
 `ISFORMULA` tests whether a referenced cell contains a formula, even when its result is an

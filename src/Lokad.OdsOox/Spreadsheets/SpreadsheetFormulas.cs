@@ -20,6 +20,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
     public string? ValidationSelfReference(string basis) => compiler.ValidationSelfReference(basis);
     public bool HasCells { get; private set; }
     public bool NeedsUnicodeTextPositions => compiler.NeedsUnicodeTextPositions;
+    public bool UsesNumberCodePoints { get; private set; }
 
     public async Task ReadCalculationSettingsAsync(XmlPart xml)
     {
@@ -95,7 +96,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         void Unmapped(string message) { compiler.MatchingEnabled = false; context.Unsupported(message); }
     }
 
-    public string? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
+    public CellFormula? CompileValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
     {
         if (!TryValidationBase(basis, out _)) { return null; }
         var expression = compiler.TranslateValidationFormula(source, basis, kind, resolveName);
@@ -135,10 +136,11 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
         if (value is null) { return null; }
         Admit();
         var formula = Translate(xml, value, false);
-        if (formula is not null)
+        if (formula is { } parsed)
         {
             if (earlyCalendar) { CalendarConflict(); }
             HasCells = true;
+            UsesNumberCodePoints |= parsed.UsesNumberCodePoints;
         }
         return formula;
     }
@@ -205,6 +207,7 @@ internal sealed class SpreadsheetFormulas(SheetNames sheets, SpreadsheetFilters 
                 xml.CheckAttributes((table, "name"), (table, range ? "cell-range-address" : "expression"), (table, "base-cell-address"));
                 if (formula is { } compiled)
                 {
+                    UsesNumberCodePoints |= compiled.UsesNumberCodePoints;
                     if (compiler.RelativeBaseSheet is { } basis) { RequireBase(basis); }
                     strings = checked(strings + compiled.Expression.Length * 4L);
                     Admit();

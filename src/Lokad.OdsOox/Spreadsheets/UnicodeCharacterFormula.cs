@@ -21,8 +21,15 @@ internal sealed partial class OpenFormula
         var native = scope.Prefix + "result";
         var pair = scope.Prefix + "pair";
         scope.Bind("raw", operand, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+        var codePoint = $"_xlfn.UNICODE({raw})";
+        if (end != start + 1 || !tokens[start].GeneratedCharacter)
+        {
+            var numeric = BindNumberCodePoint(scope, raw);
+            codePoint = $"IF(ISNUMBER({raw}),{numeric},{codePoint})";
+            usesNumberCodePoints = true;
+        }
         // Calc coerces logical operands to the digits 1 and 0.
-        scope.Bind("result", $"IF(ISLOGICAL({raw}),IF({raw},49,48),_xlfn.UNICODE({raw}))");
+        scope.Bind("result", $"IF(ISLOGICAL({raw}),IF({raw},49,48),{codePoint})");
 
         // Excel can decode the high surrogate after completing it with U+DC00.
         // An empty operand or an unrelated error cannot produce a supplementary pair.

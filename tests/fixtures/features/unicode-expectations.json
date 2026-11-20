@@ -2,6 +2,8 @@
   "spreadsheets": {
     "content": {
       "sheet": "Code points",
+      "sheetCount": 2,
+      "definedNames": [{ "name": "_OdsOox.NumberCodePoints", "expression": "'_OdsOoxNumberCodePoints'!$A$1:$A$5545" }],
       "calculateOnLoad": true,
       "cells": {
         "A1": { "type": "string", "value": "🧮tail" },
@@ -31,29 +33,38 @@
         "A13": { "type": "number", "value": "3" },
         "B13": { "type": "number", "value": "913" },
         "A14": { "type": "boolean", "value": "1" },
-        "B14": { "type": "number", "value": "914" }
+        "B14": { "type": "number", "value": "914" },
+        "A15": { "type": "number", "value": "999999999999999.5" },
+        "B15": { "type": "number", "value": "915" },
+        "A16": { "type": "number", "value": "9E-15" },
+        "B16": { "type": "number", "value": "916" }
       }
     },
     "calculations": {
       "sheet": "Code points",
       "calculations": {
-        "data": [{ "sheet": "Code points", "bounds": [1, 1, 14, 1] }],
+        "lookupNames": ["_OdsOox.NumberCodePoints"],
+        "data": [{ "sheet": "Code points", "bounds": [1, 1, 16, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
         "cases": [
-          { "cell": "B1", "type": "number", "value": "129518", "ranges": [{ "sheet": "Code points", "bounds": [1, 1, 1, 1] }],
+          { "cell": "B1", "type": "number", "value": "129518", "ranges": [{ "sheet": "Code points", "bounds": [1, 1, 1, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "number", "value": "937", "changes": [{ "sheet": "Code points", "cell": "A1", "type": "string", "value": "Ωtail" }] }] },
-          { "cell": "B2", "type": "number", "value": "101", "ranges": [{ "sheet": "Code points", "bounds": [2, 1, 2, 1] }],
+          { "cell": "B2", "type": "number", "value": "101", "ranges": [{ "sheet": "Code points", "bounds": [2, 1, 2, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "number", "value": "233", "changes": [{ "sheet": "Code points", "cell": "A2", "type": "string", "value": "érest" }] }] },
-          { "cell": "B3", "type": "number", "value": "233", "ranges": [{ "sheet": "Code points", "bounds": [3, 1, 3, 1] }] },
-          { "cell": "B4", "type": "number", "value": "32", "ranges": [{ "sheet": "Code points", "bounds": [4, 1, 4, 1] }] },
-          { "cell": "B5", "type": "number", "value": "9992", "ranges": [{ "sheet": "Code points", "bounds": [5, 1, 5, 1] }],
+          { "cell": "B3", "type": "number", "value": "233", "ranges": [{ "sheet": "Code points", "bounds": [3, 1, 3, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }] },
+          { "cell": "B4", "type": "number", "value": "32", "ranges": [{ "sheet": "Code points", "bounds": [4, 1, 4, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }] },
+          { "cell": "B5", "type": "number", "value": "9992", "ranges": [{ "sheet": "Code points", "bounds": [5, 1, 5, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "number", "value": "769", "changes": [{ "sheet": "Code points", "cell": "A5", "type": "string", "value": "\u0301rest" }] }] },
-          { "cell": "B6", "type": "number", "value": "52", "ranges": [{ "sheet": "Code points", "bounds": [6, 1, 6, 1] }],
-            "probes": [{ "type": "number", "value": "55", "changes": [{ "sheet": "Code points", "cell": "A6", "type": "number", "value": "7" }] }] },
-          { "cell": "B7", "type": "boolean", "value": "true", "ranges": [{ "sheet": "Code points", "bounds": [7, 1, 7, 1] }],
+          { "cell": "B6", "type": "number", "value": "52", "ranges": [{ "sheet": "Code points", "bounds": [6, 1, 6, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
+            "probes": [
+              { "type": "number", "value": "55", "changes": [{ "sheet": "Code points", "cell": "A6", "type": "number", "value": "7" }] },
+              { "type": "number", "value": "49", "changes": [{ "sheet": "Code points", "cell": "A6", "type": "number", "value": "1999999999999999" }] },
+              { "type": "number", "value": "45", "changes": [{ "sheet": "Code points", "cell": "A6", "type": "number", "value": "-0.1" }] }
+            ] },
+          { "cell": "B7", "type": "boolean", "value": "true", "ranges": [{ "sheet": "Code points", "bounds": [7, 1, 7, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "boolean", "value": "false", "changes": [{ "sheet": "Code points", "cell": "A7", "type": "string", "value": "A" }] }] },
-          { "cell": "B8", "type": "boolean", "value": "true", "ranges": [{ "sheet": "Code points", "bounds": [8, 1, 8, 1] }],
+          { "cell": "B8", "type": "boolean", "value": "true", "ranges": [{ "sheet": "Code points", "bounds": [8, 1, 8, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "boolean", "value": "false", "changes": [{ "sheet": "Code points", "cell": "A8", "type": "string", "value": " " }] }] },
-          { "cell": "B9", "type": "error", "value": "#N/A", "ranges": [{ "sheet": "Code points", "bounds": [9, 1, 9, 1] }],
+          { "cell": "B9", "type": "error", "value": "#N/A", "ranges": [{ "sheet": "Code points", "bounds": [9, 1, 9, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "number", "value": "223", "changes": [{ "sheet": "Code points", "cell": "A9", "type": "string", "value": "ß" }] }] },
           { "cell": "B10", "type": "number", "value": "55296", "ranges": [{ "sheet": "Code points", "bounds": [10, 1, 10, 1] }],
             "probes": [
@@ -67,15 +78,26 @@
               { "type": "number", "value": "55297", "changes": [{ "sheet": "Code points", "cell": "A11", "type": "number", "value": "55297" }] },
               { "type": "number", "value": "128512", "changes": [{ "sheet": "Code points", "cell": "A11", "type": "number", "value": "128512" }] }
             ] },
-          { "cell": "B12", "type": "number", "value": "49", "ranges": [{ "sheet": "Code points", "bounds": [12, 1, 12, 1] }],
+          { "cell": "B12", "type": "number", "value": "49", "ranges": [{ "sheet": "Code points", "bounds": [12, 1, 12, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [
               { "type": "number", "value": "48", "changes": [{ "sheet": "Code points", "cell": "A12", "type": "boolean", "value": "false" }] },
               { "type": "number", "value": "84", "changes": [{ "sheet": "Code points", "cell": "A12", "type": "string", "value": "TRUE" }] }
             ] },
-          { "cell": "B13", "type": "number", "value": "83", "ranges": [{ "sheet": "Code points", "bounds": [13, 1, 13, 1] }, { "sheet": "Code points", "bounds": [4, 1, 4, 1] }],
+          { "cell": "B13", "type": "number", "value": "83", "ranges": [{ "sheet": "Code points", "bounds": [13, 1, 13, 1] }, { "sheet": "Code points", "bounds": [4, 1, 4, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
             "probes": [{ "type": "number", "value": "98", "changes": [{ "sheet": "Code points", "cell": "A13", "type": "string", "value": "B" }] }] },
-          { "cell": "B14", "type": "number", "value": "56319", "ranges": [{ "sheet": "Code points", "bounds": [14, 1, 14, 1] }],
-            "probes": [{ "type": "error", "value": "#N/A", "changes": [{ "sheet": "Code points", "cell": "A14", "type": "boolean", "value": "false" }] }] }
+          { "cell": "B14", "type": "number", "value": "56319", "ranges": [{ "sheet": "Code points", "bounds": [14, 1, 14, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
+            "probes": [{ "type": "error", "value": "#N/A", "changes": [{ "sheet": "Code points", "cell": "A14", "type": "boolean", "value": "false" }] }] },
+          { "cell": "B15", "type": "number", "value": "49", "ranges": [{ "sheet": "Code points", "bounds": [15, 1, 15, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
+            "probes": [
+              { "type": "number", "value": "57", "changes": [{ "sheet": "Code points", "cell": "A15", "type": "number", "value": "999999999999999.375" }] },
+              { "type": "number", "value": "49", "changes": [{ "sheet": "Code points", "cell": "A15", "type": "number", "value": "999999999999999.625" }] }
+            ] },
+          { "cell": "B16", "type": "number", "value": "57", "ranges": [{ "sheet": "Code points", "bounds": [16, 1, 16, 1] }, { "sheet": "_OdsOoxNumberCodePoints", "bounds": [1, 1, 5545, 1] }],
+            "probes": [
+              { "type": "number", "value": "49", "changes": [{ "sheet": "Code points", "cell": "A16", "type": "number", "value": "9.999999999999998E-15" }] },
+              { "type": "number", "value": "48", "changes": [{ "sheet": "Code points", "cell": "A16", "type": "number", "value": "1E-14" }] },
+              { "type": "number", "value": "57", "changes": [{ "sheet": "Code points", "cell": "A16", "type": "number", "value": "9.99999999999999E+307" }] }
+            ] }
         ]
       }
     }

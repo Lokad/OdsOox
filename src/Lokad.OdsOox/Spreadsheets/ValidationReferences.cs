@@ -13,12 +13,14 @@ internal sealed class ReferencedValidationSource(string name, string? expression
     public ValidationFormulaKind Kind { get; } = kind;
     public bool? PredicateAllowEmpty { get; } = predicateAllowEmpty;
     public ReferencedValidationSource? Parent { get; set; }
+    public bool UsesNumberCodePoints { get; set; }
 }
 
 internal sealed partial class SpreadsheetValidations
 {
     private readonly List<ReferencedValidationSource> references = [];
     private bool referencesPrepared;
+    public bool UsesNumberCodePoints => references.Any(reference => reference.Used && reference.UsesNumberCodePoints);
 
     private ValidationCondition? CompileSourceList(ReadOnlySpan<char> source, string? basis)
     {
@@ -55,7 +57,7 @@ internal sealed partial class SpreadsheetValidations
             if (area && kind == ValidationFormulaKind.ScalarExpression && predicateAllowEmpty is null) { kind = ValidationFormulaKind.CellReference; }
             Bound(body.Length, 8192, "A validation source reference exceeds the native formula bound.");
             if (basis is not null && kind != ValidationFormulaKind.ScalarExpression)
-            { expression = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null); }
+            { expression = formulas.CompileValidationFormula(body.ToString(), basis, kind, static _ => null)?.Expression; }
             else { pending = body.ToString(); expression = null; }
         }
         if (expression is null && pending is null) { return null; }
@@ -89,7 +91,7 @@ internal sealed partial class SpreadsheetValidations
             source = "IF(ISBLANK(" + self + ");" + (allowEmpty ? "TRUE()" : "FALSE()") + ";" + predicate + ")";
         }
         Dictionary<string, ReferencedValidationSource>? aliases = null;
-        var expression = formulas.CompileValidationFormula(source, basis, reference.Kind, identifier =>
+        var compiled = formulas.CompileValidationFormula(source, basis, reference.Kind, identifier =>
         {
             // Keep name lookup at the rule's base without moving caller-relative
             // cell references to that sheet. A local alias also permits global fallback.
@@ -103,7 +105,9 @@ internal sealed partial class SpreadsheetValidations
             }
             return SourceFormula(alias);
         });
+        var expression = compiled?.Expression;
         if (expression is not null) { Retain(expression.Length); }
+        reference.UsesNumberCodePoints = compiled?.UsesNumberCodePoints == true;
         reference.Expression = expression; reference.PendingExpression = null;
         characters = checked(characters - sourceLength);
     }
@@ -183,18 +187,18 @@ internal sealed partial class SpreadsheetValidations
 
 internal sealed partial class OpenFormula
 {
-    public string? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
+    public CellFormula? TranslateValidationFormula(string source, string basis, ValidationFormulaKind kind, Func<string, string?> resolveName)
     {
         validationRange = true;
         validationScalar = kind != ValidationFormulaKind.ListReference;
         validationName = kind == ValidationFormulaKind.ScalarExpression ? resolveName : null;
         try
         {
-            var expression = Translate(source, Namespace, 0, true, basis)?.Expression;
+            var expression = Translate(source, Namespace, 0, true, basis);
             if (expression is null) { return null; }
             var (start, end) = Unwrap((0, tokens.Count));
             if (validationName is not null && end == start + 1 && tokens[start].Text.StartsWith('"'))
-            { return UnsupportedReference("Standalone text validation bounds have no qualified numeric or time mapping."); }
+            { return Unsupported("Standalone text validation bounds have no qualified numeric or time mapping."); }
             return expression;
         }
         finally { validationRange = false; validationScalar = false; validationName = null; }

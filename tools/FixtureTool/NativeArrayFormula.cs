@@ -16,8 +16,12 @@ internal readonly record struct FormulaScalar(double? Number, string? Text, bool
 
 // Development-only expression reader for bounded, authored array-calculation probes.
 // It has no source-formula compiler dependency and accepts equivalent native arithmetic.
-internal sealed class NativeArrayFormula(string source, string sheet, bool date1904, bool unicodePositions)
+internal sealed class NativeArrayFormula(string source, string sheet, bool date1904, bool unicodePositions,
+    IReadOnlyDictionary<string, NativeArrayFormula.Area>? namedAreas)
 {
+    public NativeArrayFormula(string source, string sheet, bool date1904, bool unicodePositions)
+        : this(source, sheet, date1904, unicodePositions, null) { }
+
     private const string UnicodeScalar = "(?:[\\uD800-\\uDBFF][\\uDC00-\\uDFFF]|[^\\uD800-\\uDFFF])";
     internal sealed record Area(string Sheet, int Top, int Left, int Bottom, int Right);
     internal abstract record Node;
@@ -50,6 +54,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         if (position != source.Length) { throw new FormatException("Unexpected native expression text."); }
         return node;
     }
+
+    public Area ParseArea() => Parse() is Reference reference ? reference.Bounds
+        : throw new FormatException("A bound lookup name must refer to one worksheet area.");
 
     public FormulaScalar Calculate(Node node, Func<Area, int, int, FormulaScalar> cell, Func<Area, bool> containsFormula)
     {
@@ -776,7 +783,22 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var key = Evaluate(call.Arguments[0], 0, 0);
                 if (key.Error is not null) { return key; }
                 var mode = Evaluate(call.Arguments[2], 0, 0);
-                if (mode.Number != 0) { throw new FormatException("Only exact native matching is part of the fixture grammar."); }
+                if (mode.Number == 1 && key.Number is { } lookupValue && call.Arguments[1] is Reference { Bounds: var vector }
+                    && vector.Left == vector.Right)
+                {
+                    var low = 0;
+                    var high = vector.Bottom - vector.Top + 1;
+                    while (low < high)
+                    {
+                        var middle = low + (high - low) / 2;
+                        var candidate = cell(vector, middle, 0);
+                        if (candidate.Number is not { } cutoff) { throw new FormatException("A sorted numeric lookup has a nonnumeric entry."); }
+                        if (cutoff > lookupValue) { high = middle; }
+                        else { low = middle + 1; }
+                    }
+                    return low == 0 ? FormulaScalar.Failure("#N/A") : FormulaScalar.Numeric(low);
+                }
+                if (mode.Number != 0) { throw new FormatException("This native matching mode is outside the fixture grammar."); }
                 var areas = Areas(call.Arguments[1]).ToArray();
                 if (areas.Length == 0) { throw new FormatException("The lookup mask has no live operands."); }
                 var first = areas[0];
@@ -1338,6 +1360,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 if (word.Equals("TRUE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(true)); }
                 if (word.Equals("FALSE", StringComparison.OrdinalIgnoreCase)) { return new Constant(FormulaScalar.Boolean(false)); }
+                if (namedAreas?.TryGetValue(word, out var area) == true)
+                { References.Add(area); return new Reference(area); }
                 return new Variable(word);
             }
             var name = word.ToUpperInvariant();

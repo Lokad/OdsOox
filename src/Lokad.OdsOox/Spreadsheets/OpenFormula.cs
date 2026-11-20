@@ -3,7 +3,10 @@ using System.Text;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array);
+internal readonly record struct CellFormula(string Expression, bool Recalculate, bool Array)
+{
+    public bool UsesNumberCodePoints { get; init; }
+}
 internal enum FormulaMatchSyntax { RegularExpression, Literal, Wildcard }
 
 // The two grammars have the same operator precedence. Tokens are translated without
@@ -27,6 +30,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool arrayFormula;
     private bool usesSearch;
     private bool usesUnicodeCharacter;
+    private bool usesNumberCodePoints;
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
@@ -50,6 +54,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         arrayFormula = false;
         usesSearch = false;
         usesUnicodeCharacter = false;
+        usesNumberCodePoints = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         var recalculate = false;
@@ -350,7 +355,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
-        return new(output.ToString(), recalculate, arrayFormula);
+        return new(output.ToString(), recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
     }
 
     private string? Reference(string source, out FormulaArea? area, out bool explicitRange)

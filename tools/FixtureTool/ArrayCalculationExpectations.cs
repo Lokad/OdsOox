@@ -27,15 +27,40 @@ public static class ArrayCalculationExpectations
             .SingleOrDefault(e => (string?)e.Attribute("uri") == "{D14903EA-33C4-47F7-8F05-3474C54BE107}")
             ?.Element(compatibility + "version");
         var unicodePositions = (string?)textVersion?.Attribute("setVersion") == "2";
+        var resultSheet = intent.GetProperty("sheet").GetString() ?? "";
+        var namedAreas = new Dictionary<string, NativeArrayFormula.Area>(StringComparer.OrdinalIgnoreCase);
+        if (calculations.TryGetProperty("lookupNames", out var lookupNames))
+        {
+            foreach (var lookup in lookupNames.EnumerateArray())
+            {
+                var name = lookup.GetString() ?? "";
+                var definition = workbook.Descendants(s + "definedName").SingleOrDefault(element => element.Attribute("localSheetId") is null
+                    && string.Equals((string?)element.Attribute("name"), name, StringComparison.OrdinalIgnoreCase));
+                if (definition is null) { errors.Add("A named lookup source is missing: " + name + "."); continue; }
+                try { namedAreas.Add(name, new NativeArrayFormula(definition.Value, resultSheet, date1904, unicodePositions).ParseArea()); }
+                catch (FormatException error) { errors.Add("The named lookup source is invalid: " + error.Message); }
+            }
+        }
         var sheets = new Dictionary<string, Dictionary<(int Row, int Column), XElement>>(StringComparer.OrdinalIgnoreCase);
         foreach (var sheet in workbook.Descendants(s + "sheet"))
         {
             var relation = relations.Single(e => (string?)e.Attribute("Id") == (string?)sheet.Attribute(r + "id")
                 && (string?)e.Attribute("Type") == r.NamespaceName + "/worksheet" && e.Attribute("TargetMode") is null);
-            sheets.Add((string?)sheet.Attribute("name") ?? "", Read(Target(bookPart, relation)).Descendants(s + "c")
-                .ToDictionary(c => Position((string?)c.Attribute("r") ?? "")));
+            var cells = new Dictionary<(int Row, int Column), XElement>();
+            var rowNumber = 0;
+            foreach (var row in Read(Target(bookPart, relation)).Descendants(s + "row"))
+            {
+                rowNumber = (int?)row.Attribute("r") ?? rowNumber + 1;
+                var column = 0;
+                foreach (var cell in row.Elements(s + "c"))
+                {
+                    var position = (string?)cell.Attribute("r") is { } address ? Position(address) : (rowNumber, column + 1);
+                    column = position.Item2;
+                    cells.Add(position, cell);
+                }
+            }
+            sheets.Add((string?)sheet.Attribute("name") ?? "", cells);
         }
-        var resultSheet = intent.GetProperty("sheet").GetString() ?? "";
         foreach (var result in calculations.GetProperty("cases").EnumerateArray())
         {
             var address = result.GetProperty("cell").GetString() ?? "";
@@ -47,7 +72,7 @@ public static class ArrayCalculationExpectations
                 if (calculations.TryGetProperty("array", out var array) && array.GetBoolean()
                     && ((string?)formula.Attribute("t") != "array" || (string?)formula.Attribute("ref") != address))
                 { errors.Add(address + ": single-cell array calculation binding differs."); }
-                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904, unicodePositions);
+                var reader = new NativeArrayFormula(ContentExpectations.DecodeXstring(formula.Value), resultSheet, date1904, unicodePositions, namedAreas);
                 var expression = reader.Parse();
                 if (reader.References.Any(a => !data.Any(d => Covers(d, a))))
                 { errors.Add(address + ": calculation references data outside authored regions."); continue; }
