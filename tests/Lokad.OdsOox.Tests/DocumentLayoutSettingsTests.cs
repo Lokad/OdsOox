@@ -117,6 +117,52 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Theory]
+    [InlineData("false", false)]
+    [InlineData(" &#x9;0 ", true)]
+    public async Task ExplicitFontMetricSpacingUsesTheNativeLayout(string flag, bool graphicDefault)
+    {
+        using var baseline = FontMetricSource(null, graphicDefault);
+        using var source = FontMetricSource(flag, graphicDefault);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline),
+            await TextDocumentConversionTests.ConvertBytes(source));
+    }
+
+    [Theory]
+    [InlineData("true", ConversionFailure.UnsupportedContent)]
+    [InlineData("1", ConversionFailure.UnsupportedContent)]
+    [InlineData("on", ConversionFailure.InvalidInput)]
+    public async Task FontIndependentSpacingIsDiagnosedWithoutChangingHeight(string flag, ConversionFailure failure)
+    {
+        using var source = FontMetricSource(flag, false);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(failure, error.Failure);
+        source.Position = 0; sink.Diagnostics.Clear();
+        if (failure == ConversionFailure.InvalidInput)
+        {
+            var lossyError = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink));
+            Assert.Equal(ConversionFailure.InvalidInput, lossyError.Failure);
+            Assert.Equal("content.xml", lossyError.Diagnostic.Part);
+            return;
+        }
+        using var baseline = FontMetricSource(null, false);
+        var actual = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), actual);
+    }
+
+    private static MemoryStream FontMetricSource(string? flag, bool graphicDefault)
+    {
+        var attribute = flag is null ? "" : " style:font-independent-line-spacing=\"" + flag + "\"";
+        var paragraph = "<style:style style:name=\"P\" style:family=\"paragraph\"><style:paragraph-properties fo:line-height=\"120%\""
+            + (graphicDefault ? "" : attribute) + "/></style:style>";
+        var common = graphicDefault
+            ? "<office:styles><style:default-style style:family=\"graphic\"><style:paragraph-properties" + attribute + "/></style:default-style></office:styles>"
+            : "";
+        return TextDocumentConversionTests.Package("<text:p text:style-name=\"P\">first<text:line-break/>second</text:p>", paragraph, common);
+    }
+
+    [Theory]
     [InlineData("disabled", true)]
     [InlineData("high-resolution", false)]
     public async Task PrinterMetricsFollowTheActualLayoutSelector(string mode, bool printerMetrics)
@@ -159,6 +205,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaTableSpacingAtStart", "boolean", "on")]
     [InlineData("UseFormerLineSpacing", "string", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "on")]
+    [InlineData("SmallCapsPercentage66", "string", "false")]
     [InlineData("GutterAtTop", "string", "false")]
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
     public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
@@ -169,6 +216,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaTableSpacing", "boolean", "false")]
     [InlineData("AddParaTableSpacingAtStart", "boolean", "true")]
     [InlineData("UseFormerLineSpacing", "boolean", "false")]
+    [InlineData("SmallCapsPercentage66", "boolean", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]
     [InlineData("GutterAtTop", "boolean", "false")]
     [InlineData("PrinterIndependentLayout", "string", "disabled")]

@@ -83,6 +83,8 @@ rewriting stored character case. `fo:text-transform="none"` is accepted; active 
 lowercase and capitalization transformations require diagnosed loss, retaining characters and
 the independent font variant. Word and pinned Writer retain native small caps and formatting
 edits; their ODT imports misread some declarations/resets.
+`SmallCapsPercentage66=false` uses Word's normal 80% small caps with native font-size rounding.
+The 66% setting requires loss permission.
 
 Text `style:text-emphasize` retains Asian-only filled circles above/below, hollow circles above,
 accents above and explicit `none` resets. Script selection follows the ODF ranges; Latin and
@@ -294,8 +296,10 @@ its own spacing identity and inherits its named style or document defaults. Loca
 explicit resets and automatic run and paragraph-mark formatting take precedence. Conditional styles
 remain unsupported, and general pagination remains unqualified.
 
-Line height inherits as one property across normal, proportional, fixed and minimum modes. A local
-`fo:line-height` overrides minimum height and extra leading. Percentages round to 1/240 of a native
+Line height inherits as one property across normal, proportional, fixed and minimum modes.
+`style:font-independent-line-spacing="false"` uses native font metrics. Font-independent spacing
+requires loss permission. A local `fo:line-height` overrides minimum height and extra leading.
+Percentages round to 1/240 of a native
 line; fixed/minimum physical heights round to twips. Values must fit positive native units;
 nonpositive or rounded-zero heights fail with `FormatLimit`. Pixel lengths, extra leading alone
 and concurrent minimum/extra declarations require diagnosed loss. Proportional metrics and

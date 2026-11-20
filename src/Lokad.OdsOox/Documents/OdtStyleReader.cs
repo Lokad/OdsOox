@@ -335,6 +335,13 @@ internal sealed class OdtStyleReader(TextStyles styles, TextNumbering numbering,
             if (reader.NamespaceURI == Fo && name == "line-height"
                 || reader.NamespaceURI == Style && name is "line-height-at-least" or "line-spacing") { continue; }
             if (reader.NamespaceURI == Fo && name == "background-color") { format = format with { Background = BackgroundColor(value) }; }
+            else if (reader.NamespaceURI == Style && name == "font-independent-line-spacing")
+            {
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var independent))
+                { context.Invalid("Font-independent line spacing requires a Boolean value."); }
+                // Native automatic line spacing uses the effective font metrics.
+                if (independent) { xml.Unsupported("Font-independent line spacing has no native mapping. Font metrics remain in use."); }
+            }
             else if (reader.NamespaceURI == Style && name == "text-autospace")
             {
                 var mode = value.AsSpan().Trim(" \t\r\n");

@@ -599,8 +599,8 @@ public sealed class DocumentSettingsTests
         }
         input.Position = 0;
     }
-    private static string Group(string name, string properties) => "<c:config-item-set c:name=\"app:" + name + "\">" + properties + "</c:config-item-set>";
-    private static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
+    internal static string Group(string name, string properties) => "<c:config-item-set c:name=\"app:" + name + "\">" + properties + "</c:config-item-set>";
+    internal static string Item(string name, string type, string value) => "<c:config-item c:name=\"" + name + "\" c:type=\"" + type + "\">" + value + "</c:config-item>";
     private static string RevisionIds(string? root, string? session) => (root is null ? "" : Item("RsidRoot", "int", root))
         + (session is null ? "" : Item("Rsid", "int", session));
     private static string ViewArea(string value) => Item("ViewAreaTop", "long", value) + Item("ViewAreaLeft", "long", value)

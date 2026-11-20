@@ -26,7 +26,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         || (seen & ~(Property.ReadOnly | Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
         | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession
-        | Property.FormerLineSpacing | Property.ShrinkFirstLine)) != Property.None;
+        | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -100,6 +100,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "AddParaTableSpacingAtStart") => Property.PageStartSpacing,
                     (Group.Configuration, "UseFormerLineSpacing") => Property.FormerLineSpacing,
                     (Group.Configuration, "PropLineSpacingShrinksFirstLine") => Property.ShrinkFirstLine,
+                    (Group.Configuration, "SmallCapsPercentage66") => Property.LegacySmallCaps,
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
@@ -227,6 +228,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.ShrinkFirstLine:
                         if (!value) { context.Unsupported("PropLineSpacingShrinksFirstLine=false preserves a full-height first line at reduced spacing. Native Word first-line shrinking is retained."); }
+                        break;
+                    case Property.LegacySmallCaps:
+                        if (value) { context.Unsupported("SmallCapsPercentage66=true selects Writer's 66 percent small caps. Native Word small caps are retained."); }
                         break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
@@ -377,5 +381,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
         ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30,
         ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34,
-        FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36 }
+        FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37 }
 }

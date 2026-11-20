@@ -19,6 +19,36 @@ public sealed class SmallCapsTests
     }
 
     [Theory]
+    [InlineData("false")]
+    [InlineData(" &#x9;0 ")]
+    public async Task EightyPercentSmallCapsUseNativeFormattingWithoutExtraSettings(string value)
+    {
+        using var baseline = ScalingSource();
+        using var source = ScalingSource();
+        AddScale(source, value);
+        var actual = await ConvertBytes(source);
+        Assert.Equal(await ConvertBytes(baseline), actual);
+        using var zip = new ZipArchive(new MemoryStream(actual));
+        Assert.Null(zip.GetEntry("word/settings.xml"));
+    }
+
+    [Fact]
+    public async Task LegacySmallCapsScaleRequiresLossPermission()
+    {
+        using var source = ScalingSource();
+        AddScale(source, "true");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(source, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Contains("SmallCapsPercentage66=true", Assert.Single(sink.Diagnostics).Message);
+
+        source.Position = 0; sink.Diagnostics.Clear();
+        var actual = await DocumentSettingsTests.Convert(source, UnsupportedContentHandling.AllowLossy, sink);
+        Assert.Equal(ConversionDiagnosticSeverity.Warning, Assert.Single(sink.Diagnostics).Severity);
+        await DocumentOutputAssertions.Inspect(actual, path => Check(path, "Keep MiXeD", true));
+    }
+
+    [Theory]
     [InlineData("")] [InlineData("SMALL-CAPS")] [InlineData("inherit")] [InlineData("smallcaps")]
     [InlineData("all-small-caps")] [InlineData(" normal ")]
     public async Task InvalidUnusedVariantsFailUnderBothPolicies(string value)
@@ -123,5 +153,10 @@ public sealed class SmallCapsTests
 
     internal static string Style(string name, string family, string? parent, string attributes)
         => "<style:style style:name=\"" + name + "\" style:family=\"" + family + "\"" + (parent is null ? "" : " style:parent-style-name=\"" + parent + "\"") + "><style:text-properties " + attributes + "/></style:style>";
+    private static MemoryStream ScalingSource() => Package("<text:p text:style-name=\"Caps\">Keep MiXeD</text:p>",
+        Style("Caps", "paragraph", null, "fo:font-variant=\"small-caps\""), "");
+    private static void AddScale(MemoryStream source, string value)
+        => DocumentSettingsTests.AddSettings(source, DocumentSettingsTests.Group("configuration-settings",
+            DocumentSettingsTests.Item("SmallCapsPercentage66", "boolean", value)));
     private static void Check(string path, string text, bool smallCaps) => Assert.Empty(RunFormattingExpectations.Check(path, JsonSerializer.SerializeToElement(new[] { new { text, smallCaps, allCaps = false } })));
 }

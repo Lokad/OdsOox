@@ -186,7 +186,7 @@ Names below use the suffix `.odt.xml`.
 | capital-hyphenation | All-capital, lowercase and mixed-case words; independent stored text, paragraph masks, capital-word permission, consecutive-line limits and zero-zone intent |
 | hyphenation-boundaries | Independent stored text, paragraph masks and page/column keeping; standard and explicit word/whole-line controls, inheritance and mode conflicts |
 | hidden-text | Stored Unicode text and independent hidden/visible policies, inherited character/paragraph styles, nested visible resets and the fixed hidden condition |
-| small-caps | Original character case, independent small-cap/normal policies, inherited paragraph/character styles and nested resets; separate `small-caps-expectations.json` |
+| small-caps | Original character case, inherited small-cap/normal policies and nested resets, explicit 80% scale and font-metric line spacing |
 | text-emphasis | Asian-only mark kind/position, mixed scripts, inherited styles and nested resets; separate stored characters and native-mark intent in `text-emphasis-expectations.json` |
 | images | Original media, anchors/geometry/wrap, repeats, mirrors, metadata and picture links |
 | svg-images | SVG-only and authored raster fallbacks in body/repeated/header/note pictures; separate content/image intents in `svg-images-expectations.json` |
