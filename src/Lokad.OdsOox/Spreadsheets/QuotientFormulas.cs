@@ -43,19 +43,21 @@ internal sealed partial class OpenFormula
         var calculation = roundToMultiple ? $"{signed}*{divisor}" : signed;
         var result = $"IF(ISERROR({divisor}),{divisor},IF(ISERROR({value}),{value},"
             + $"IF({divisor}=0,{zeroDivisor},IFERROR({calculation},#VALUE!))))";
-        result = PreserveEagerOperandError(call.Arguments[0], rawValue, result);
+        result = PreserveEagerOperandError(call.Arguments[0], rawValue, result, null);
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
     }
 
-    private string PreserveEagerOperandError((int Start, int End) argument, string raw, string result)
+    private string PreserveEagerOperandError((int Start, int End) argument, string raw, string result, string? pairedOperand)
     {
         // Expression errors occur before the function coerces the operands in reverse order.
         // A bare error constant, like a reference to an error, is read during coercion.
         var (start, end) = Unwrap(argument);
-        return end == start + 1 && IsError(tokens[start].Text) ? result
-            : $"IF(AND(ISERROR({raw}),NOT(ISREF({raw}))),{raw},{result})";
+        if (end == start + 1 && IsError(tokens[start].Text)) { return result; }
+        var eagerError = pairedOperand is null ? $"AND(ISERROR({raw}),NOT(ISREF({raw})))"
+            : $"IF(ISREF({raw}),0,ISERROR({raw}))*(1+ISERROR({pairedOperand}))";
+        return $"IF({eagerError},{raw},{result})";
     }
 
     private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw)

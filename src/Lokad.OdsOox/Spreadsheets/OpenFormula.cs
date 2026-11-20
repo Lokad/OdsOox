@@ -91,6 +91,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
+                        _ when IsElementaryMath(call.Name) => CompileElementaryMath(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
@@ -110,6 +111,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "WORKDAY" or WorkdayIntl => CompileWorkday(call),
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileComposedIf(call),
+                        "IFERROR" => CompileComposedIfError(call),
+                        _ when ComposesNativeArguments(call.Name) => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
@@ -331,13 +334,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
-                    || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function);
+                    || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var composedIf = function == "IF" && InLetComposition();
-                var call = matching || aggregate || dateTime || composedIf || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
+                var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function)) && InLetComposition();
+                var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
                 Add(function + "(");
@@ -529,7 +532,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (usesUnicodeCharacter && !frame.Union) { ComposeCharacterConcatenation(frame.Start); }
         if (frame.Mapped is { } call)
         {
-            if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name)
+            if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name) && !ComposesNativeArguments(call.Name)
                 && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
@@ -627,8 +630,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static readonly HashSet<string> FunctionNames = new(StringComparer.Ordinal)
     {
         "SUM", "AVERAGE", "MIN", "MAX", "COUNT", "COUNTA", "COUNTBLANK", "PRODUCT", "SUMSQ",
-        "ABS", "SQRT", "POWER", "MOD", "INT", "TRUNC", "ROUND", "ROUNDUP", "ROUNDDOWN", "SIGN",
-        "EXP", "LN", "LOG", "LOG10", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2", "PI",
+        "ABS", "POWER", "MOD", "INT", "TRUNC", "ROUND", "ROUNDUP", "ROUNDDOWN", "SIGN",
+        "SIN", "COS", "TAN", "ATAN", "ATAN2", "PI",
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
         "UPPER", "TRIM", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",

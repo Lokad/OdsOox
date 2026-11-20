@@ -331,6 +331,13 @@ All variants use Calc's near-integer approximation and require a `LET`-capable c
 Sign checks use the operand signs even when their product would underflow in Calc.
 Explicit unreduced ranges require loss permission.
 
+`SQRT`, `LN`, `LOG10`, `LOG`, `ASIN`, `ACOS` and `EXP` use Calc-style numeric
+coercion. Blank cells and empty literal cells supply zero. Formula-produced empty
+text produces `#VALUE!`. Negative square roots, nonpositive logarithm inputs and
+invalid logarithm bases produce `#VALUE!`. A one-argument `LOG` uses base ten.
+In a two-argument `LOG`, an empty argument supplies zero. These mappings require
+`LET` and retain worksheet intersection and element-wise `SUMPRODUCT` calculations.
+
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and
 300, respectively, return `#VALUE!`. `FACT` also returns this error for negative inputs.

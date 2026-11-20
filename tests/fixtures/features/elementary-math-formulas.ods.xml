@@ -1,0 +1,77 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Math">
+      <table:table-column table:number-columns-repeated="6"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-4"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=SQRT([.A1])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LN([.B1])" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="TRUE"/>
+        <table:table-cell office:value-type="string" office:string-value=""/>
+        <table:table-cell table:formula="of:=SQRT([.A2])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=EXP([.B2])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=ACOS([.A2])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=ASIN([.B2])" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="100"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=LOG([.A3];[.B3])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG([.A3])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG([.A3];)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG(;10)" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="8"/>
+        <table:table-cell office:value-type="float" office:value="1.0000000000000002"/>
+        <table:table-cell table:formula="of:=LOG([.A4];[.B4])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=ACOS(1.0000000000000002)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG10([.A4])" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=LOG([.A5];1/0)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG(1/0;[.A5])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG(#DIV/0!;[.A5])" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="9"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(ABS(IFERROR(SQRT([.A6:.A9]);0)))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(IFERROR(LOG([.A6:.A9];[.B6:.B9]);0))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(ISNA(LOG([.A6:.A9];NA())))" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-4"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(IF(ISERROR(SQRT([.A6:.A9]));0;ABS(SQRT([.A6:.A9]))))" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="TRUE"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula='of:=""' office:value-type="string" office:string-value=""/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=EXP([.A10])" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=IFERROR(SQRT(LN([.A11]));9)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SQRT(IFERROR(LN([.A11]);ABS(LN(0))))" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

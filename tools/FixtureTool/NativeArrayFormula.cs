@@ -1013,7 +1013,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return text.Length > 0 && Rune.TryGetRuneAt(text, 0, out var first)
                     ? FormulaScalar.Numeric(first.Value) : FormulaScalar.Failure("#VALUE!");
             }
-            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP" or "SIN" or "COS" or "TAN" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH"
+            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP" or "SIN" or "COS" or "TAN" or "ASIN" or "ACOS"
+                or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH"
                 or "_XLFN.ACOT" or "_XLFN.ACOTH" or "DEGREES" or "RADIANS")
             {
                 if (argument.Error is not null) { return argument; }
@@ -1026,6 +1027,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     "SIN" => Math.Sin(number),
                     "COS" => Math.Cos(number),
                     "TAN" => Math.Tan(number),
+                    "ASIN" => Math.Asin(number),
+                    "ACOS" => Math.Acos(number),
                     "SINH" => Math.Sinh(number),
                     "COSH" => Math.Cosh(number),
                     "TANH" => Math.Tanh(number),
@@ -1062,6 +1065,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 "ISLOGICAL" => argument.Logical is not null,
                 "ISTEXT" => argument.Text is not null,
                 "ISERROR" => argument.Error is not null,
+                "ISNA" => argument.Error == "#N/A",
                 "ISBLANK" => argument.Blank,
                 _ => throw new FormatException("Unexpected native calculation function.")
             });

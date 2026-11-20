@@ -1915,6 +1915,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "elementary-math-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/elementary-math-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/elementary-math-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "formula-number-limits",
     "family": "ods",
     "source": "tests/fixtures/features/formula-number-limits.ods.xml",

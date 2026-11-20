@@ -51,9 +51,9 @@ internal sealed partial class OpenFormula
         result = KeepCoercionError(rawStep, significance, result);
         result = KeepCoercionError(rawMode, mode, result);
         if (rawStep is not null && rawMode is not null)
-        { result = PreserveEagerOperandError(call.Arguments[1], rawStep, result); }
+        { result = PreserveEagerOperandError(call.Arguments[1], rawStep, result, null); }
         if (rawNumber is not null && (rawStep is not null || rawMode is not null))
-        { result = PreserveEagerOperandError(call.Arguments[0], rawNumber, result); }
+        { result = PreserveEagerOperandError(call.Arguments[0], rawNumber, result, null); }
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;

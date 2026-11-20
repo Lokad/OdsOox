@@ -23,7 +23,13 @@ internal sealed partial class OpenFormula
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
-            || IsDirectedRounding(call.Name) || call.Name == "UNICODE"));
+            || IsDirectedRounding(call.Name) || IsElementaryMath(call.Name) || call.Name is "UNICODE" or "SUMPRODUCT"));
+
+    private static bool ComposesNativeArguments(string name)
+        => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "POWER" or "MOD"
+            or "SIN" or "COS" or "TAN" or "ATAN" or "ATAN2" or "ISERROR" or "ISERR" or "ISNA"
+            or "ISNUMBER" or "ISTEXT" or "ISLOGICAL" or "ISBLANK" or "ISNONTEXT"
+            or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
@@ -114,15 +120,19 @@ internal sealed partial class OpenFormula
     {
         var original = TokenText((call.Opening, tokens.Count)) + ")";
         if (call.Arguments.Count != 3 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
+        var predicate = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var whenTrue = GeneratedLetOperand(call.Arguments[1]);
         var whenFalse = GeneratedLetOperand(call.Arguments[2]);
-        if (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0])) { return original; }
-        if (1 + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings) { return original; }
+        if (predicate is null && (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0]))) { return original; }
+        if (1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings)
+        { return original; }
 
         var compact = CompactCalendarBindings(call);
         var prefix = CalendarPrefix(call, compact ? CompactCalendarBindingPrefix : CalendarBindingPrefix, true);
         var selection = prefix + (compact ? "s" : "selected");
-        List<LetDeclaration> declarations = [new(selection, "IF(" + Argument(call.Arguments[0]) + ",1,0)")];
+        List<LetDeclaration> declarations = [];
+        if (predicate is { } condition) { declarations.AddRange(condition.Program.Declarations); }
+        declarations.Add(new(selection, "IF(" + (predicate?.Result ?? Argument(call.Arguments[0])) + ",1,0)"));
         var chosen = Branch(whenTrue, call.Arguments[1], "1");
         var alternate = Branch(whenFalse, call.Arguments[2], "0");
         // The original IF remains available if the surrounding scope cannot join it.
@@ -140,8 +150,7 @@ internal sealed partial class OpenFormula
             // An invalid predicate selects neither branch and still reaches the
             // final IF as its original error.
             declarations.Add(new(guard, "IFERROR(" + selection + "=" + selected + ",FALSE())"));
-            foreach (var declaration in branch.Program.Declarations)
-            { declarations.Add(new(declaration.Name, "IF(" + guard + "," + declaration.Value + ",0)")); }
+            AppendGuardedBindings(declarations, branch.Program, guard);
             return branch.Result;
         }
     }
@@ -166,6 +175,51 @@ internal sealed partial class OpenFormula
             return false;
         }
         return true;
+    }
+
+    private string CompileComposedIfError(MappedCall call)
+    {
+        var original = TokenText((call.Opening, tokens.Count)) + ")";
+        if (call.Arguments.Count != 2 || call.Arguments.Exists(arg => arg.Start == arg.End)) { return original; }
+        var value = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
+        var fallback = GeneratedLetOperand(call.Arguments[1]) ?? GeneratedLetArithmetic(call.Arguments[1]);
+        if (value is null && fallback is null) { return original; }
+        List<LetDeclaration> declarations = [];
+        if (value is { } primary) { declarations.AddRange(primary.Program.Declarations); }
+        var operand = value?.Result ?? Argument(call.Arguments[0]);
+        if (fallback is { } alternate)
+        {
+            var name = CalendarPrefix(call, "_xlpm.fe.", true) + "value";
+            declarations.Add(new(name, operand));
+            operand = name;
+            AppendGuardedBindings(declarations, alternate.Program, $"ISERROR({name})");
+        }
+        if (declarations.Count <= MaxLetBindings)
+        { call.GeneratedLet = new(declarations, $"IFERROR({operand},{fallback?.Result ?? Argument(call.Arguments[1])})"); }
+        return original;
+    }
+
+    private string CompileComposedNative(MappedCall call, string name, string original)
+    {
+        var arguments = new string[call.Arguments.Count];
+        List<LetDeclaration> declarations = [];
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var argument = call.Arguments[index];
+            var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
+            if (generated is { } operand) { declarations.AddRange(operand.Program.Declarations); }
+            arguments[index] = generated?.Result ?? TokenText(argument);
+        }
+        if (declarations.Count is > 0 and <= MaxLetBindings)
+        { call.GeneratedLet = new(declarations, NativeCall(name, arguments)); }
+        return original;
+    }
+
+    private static void AppendGuardedBindings(List<LetDeclaration> declarations, LetProgram program, string guard)
+    {
+        foreach (var declaration in program.Declarations)
+        { declarations.Add(new(declaration.Name, $"IF({guard},{declaration.Value},0)")); }
     }
 
     private (int First, int Last, bool Signed, bool Negative) UnwrapSignedOperand((int Start, int End) argument)

@@ -121,8 +121,8 @@ internal sealed partial class OpenFormula
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
-        Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name)
-            || call.Name is "MULTINOMIAL" or "UNICODE");
+        Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
+            || ComposesNativeArguments(call.Name) || call.Name is "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || returnsText)
         { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText }; }
@@ -159,17 +159,17 @@ internal sealed partial class OpenFormula
             // Dots prevent collisions with source names and native cell references;
             // the opening index keeps nested source calls in separate binding namespaces.
             var prefix = "_xlpm.p" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
-            var names = Enumerable.Range(1, call.Arguments.Count).Select(index => prefix + index.ToString(CultureInfo.InvariantCulture)).ToArray();
-            var expression = "SUMPRODUCT(" + string.Join(',', names.Select(name => "IF(ISTEXT(" + name + "),0," + name + "*1)")) + ")";
-            // LET permits 126 bindings. Nested scopes retain the source 255-argument
-            // limit without exceeding the native argument count in any generated call.
-            for (var end = names.Length; end > 0;)
+            var scope = new LetScope(prefix, InLetComposition());
+            var operands = new string[call.Arguments.Count];
+            for (var index = 0; index < operands.Length; index++)
             {
-                var start = Math.Max(0, end - 126); var bindings = new StringBuilder("_xlfn.LET(");
-                for (var index = start; index < end; index++)
-                { bindings.Append(names[index]).Append(',').Append(TokenText(call.Arguments[index])).Append(','); }
-                expression = bindings.Append(expression).Append(')').ToString(); end = start;
+                var stem = (index + 1).ToString(CultureInfo.InvariantCulture);
+                var argument = call.Arguments[index];
+                scope.Bind(stem, TokenText(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+                var name = prefix + stem;
+                operands[index] = $"IF(ISTEXT({name}),0,{name}*1)";
             }
+            var expression = scope.Finish(call, NativeCall("SUMPRODUCT", operands));
             CheckNesting(expression, call.Name); arrayFormula = true;
             return expression;
         }
@@ -326,7 +326,8 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, arity);
         if (!ScalarArguments(call)) { return null; }
-        return NativeCall(nativeName, call.Arguments.Select(Argument));
+        var expression = NativeCall(nativeName, call.Arguments.Select(Argument));
+        return nativeName != "_xlfn.IFNA" && InLetComposition() ? CompileComposedNative(call, nativeName, expression) : expression;
     }
 
     private string CompileReferencePredicate(MappedCall call)
