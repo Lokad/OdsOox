@@ -253,15 +253,22 @@ internal sealed partial class OpenFormula
         return (first, last, signed, negative);
     }
 
-    private sealed class LetScope(string prefix, bool nested)
+    private sealed class LetScope(string prefix, bool nested, Func<string>? allocateName)
     {
         private readonly List<Binding> bindings = [];
+        public LetScope(string prefix, bool nested) : this(prefix, nested, null) { }
         public string Prefix { get; } = prefix;
 
-        public void Bind(string name, string expression) => Bind(name, expression, null);
-        public void Bind(string name, string expression, LetOperand? operand)
-            => bindings.Add(new(Prefix + name, expression, operand));
-        public void BindName(string name, string expression) => bindings.Add(new(name, expression, null));
+        public string Bind(string name, string expression) => Bind(name, expression, null);
+        public string Bind(string name, string expression, LetOperand? operand)
+            => Add(allocateName?.Invoke() ?? Prefix + name, expression, operand);
+        public string BindName(string name, string expression) => Add(name, expression, null);
+
+        private string Add(string name, string expression, LetOperand? operand)
+        {
+            bindings.Add(new(name, expression, operand));
+            return name;
+        }
 
         public string Finish(MappedCall call, string result)
             => Finish(call, result, logical: false);

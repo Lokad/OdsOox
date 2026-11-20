@@ -31,7 +31,7 @@
         <table:table-cell office:value-type="float" office:value="2"/>
         <table:table-cell/>
         <table:table-cell table:formula="of:=SUMPRODUCT(INDEX(PERMUT([.A1:.A4];[.B1:.B4]);4;1))" office:value-type="float" office:value="-99"/>
-        <table:table-cell table:formula="of:=SUMX2PY2(PERMUT([.A1:.A2];[.B1:.B2]);PERMUT([.C1:.C2];0))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMX2PY2(PERMUT([.A1:.A2];[.B1:.B2]);PERMUT([.C1:.C2];1))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="9007199254740994"/>

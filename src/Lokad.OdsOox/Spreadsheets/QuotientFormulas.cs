@@ -72,8 +72,7 @@ internal sealed partial class OpenFormula
         var number = BindCalcScalarCoercion(scope, stem, raw);
         // Calc imports an empty literal cell as blank. Formula-produced empty text gives #VALUE!.
         var emptyCell = $"IF({raw}=\"\",IF(ISREF({raw}),NOT(_xlfn.ISFORMULA({raw})),FALSE()),FALSE())";
-        scope.Bind(stem + "val", $"IF({emptyCell},0,{number})");
-        return scope.Prefix + stem + "val";
+        return scope.Bind(stem + "val", $"IF({emptyCell},0,{number})");
     }
 
     private static string BindRoundingApproximation(LetScope scope, string stem, string magnitude, bool pointwise)

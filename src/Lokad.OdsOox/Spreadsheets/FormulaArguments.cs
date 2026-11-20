@@ -310,11 +310,15 @@ internal sealed partial class OpenFormula
         // OpenFormula pairs positions in equally shaped arrays. Equal element counts
         // alone do not establish that correspondence. Keep both operands live.
         var prefix = "_xlpm.pair" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
-        var scope = new LetScope(prefix, nested: false);
-        var left = prefix + "left";
-        var right = prefix + "right";
-        BindOperand("left", call.Arguments[pair]);
-        BindOperand("right", call.Arguments[pair + 1]);
+        var leftArgument = call.Arguments[pair];
+        var rightArgument = call.Arguments[pair + 1];
+        var leftOperand = ArithmeticOperand(leftArgument);
+        var rightOperand = ArithmeticOperand(rightArgument);
+        var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
+        var compact = UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
+        var scope = new LetScope(prefix, false, compact ? NextPermutationBinding : null);
+        var left = scope.Bind("left", TokenText(leftArgument), leftOperand);
+        var right = scope.Bind("right", TokenText(rightArgument), rightOperand);
         // Some consumers reject scalar values in ROWS/COLUMNS. A scalar has
         // one row and column; its original value still goes to the statistic.
         var rows = SameDimension("ROWS");
@@ -323,8 +327,7 @@ internal sealed partial class OpenFormula
         var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)
         {
-            var point = prefix + "point";
-            BindOperand("point", call.Arguments[0]);
+            var point = scope.Bind("point", TokenText(call.Arguments[0]), pointOperand);
             statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
         }
         // A failed literal search gives the #VALUE! that Calc returns for mismatched squares.
@@ -334,13 +337,14 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         return expression;
 
-        void BindOperand(string name, (int Start, int End) argument)
+        LetOperand? ArithmeticOperand((int Start, int End) argument)
         {
             var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
-            if (generated is { } value && !value.Program.Declarations.Any(IsArithmeticBinding))
-            { generated = null; }
-            scope.Bind(name, TokenText(argument), generated);
+            return generated is { } value && value.Program.Declarations.Any(IsArithmeticBinding) ? value : null;
         }
+
+        static bool UsesPermutationBindings(LetOperand? operand)
+            => operand is { } value && value.Program.Declarations.Any(IsPermutationProductBinding);
 
         string SameDimension(string dimension)
             => $"IFERROR({dimension}({left}),1)=IFERROR({dimension}({right}),1)";

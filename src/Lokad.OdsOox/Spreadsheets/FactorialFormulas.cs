@@ -36,20 +36,16 @@ internal sealed partial class OpenFormula
     {
         var raw = BindCalcScalarOperand(scope, stem, argument);
         var number = BindCalcScalarCoercion(scope, stem, raw);
-        scope.Bind(stem + "val", emptyTextIsZero ? $"IF({raw}=\"\",0,{number})" : number);
-        return scope.Prefix + stem + "val";
+        return scope.Bind(stem + "val", emptyTextIsZero ? $"IF({raw}=\"\",0,{number})" : number);
     }
 
     private string BindCalcScalarOperand(LetScope scope, string stem, (int Start, int End) argument)
-    {
-        scope.Bind(stem + "raw", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
-        return scope.Prefix + stem + "raw";
-    }
+        => scope.Bind(stem + "raw", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
 
     private static string BindCalcScalarCoercion(LetScope scope, string stem, string raw)
     {
-        scope.Bind(stem + "txt", $"IF(ISTEXT({raw}),TRIM({raw}),{raw})");
-        return CoerceCalcScalarText(scope.Prefix + stem + "txt");
+        var text = scope.Bind(stem + "txt", $"IF(ISTEXT({raw}),TRIM({raw}),{raw})");
+        return CoerceCalcScalarText(text);
     }
 
     private static string CoerceCalcScalarText(string text) => $"IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{text}*1))";

@@ -5,16 +5,22 @@ internal sealed partial class OpenFormula
     private const string PowerBindingPrefix = "_xlpm.pw";
     private const string PermutationArrayBindingPrefix = "_xlpm.pa";
     private const string PermutationProductBindingPrefix = "_xlpm.v";
+    private const string ExtraPermutationProductBindingPrefix = "_xlpm.z";
 
     private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
         || declaration.Name.StartsWith(PermutationArrayBindingPrefix, StringComparison.Ordinal)
-        || declaration.Name.StartsWith(PermutationProductBindingPrefix, StringComparison.Ordinal);
+        || IsPermutationProductBinding(declaration);
+
+    private static bool IsPermutationProductBinding(LetDeclaration declaration)
+        => declaration.Name.StartsWith(PermutationProductBindingPrefix, StringComparison.Ordinal)
+        || declaration.Name.StartsWith(ExtraPermutationProductBindingPrefix, StringComparison.Ordinal);
 
     private static bool HasSeparateArithmeticScopes(string expression)
     {
         if (!expression.Contains(PowerBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(PermutationArrayBindingPrefix, StringComparison.Ordinal)
-            && !expression.Contains(PermutationProductBindingPrefix, StringComparison.Ordinal)) { return false; }
+            && !expression.Contains(PermutationProductBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(ExtraPermutationProductBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
     }

@@ -14,9 +14,9 @@ internal sealed partial class OpenFormula
 
     private static (string Left, string Right) BindOperandExtents(LetScope scope, string stem, string dimension, string left, string right)
     {
-        scope.Bind(stem + "1", $"IFERROR({dimension}({left}),1)");
-        scope.Bind(stem + "2", $"IFERROR({dimension}({right}),1)");
-        return (scope.Prefix + stem + "1", scope.Prefix + stem + "2");
+        var first = scope.Bind(stem + "1", $"IFERROR({dimension}({left}),1)");
+        var second = scope.Bind(stem + "2", $"IFERROR({dimension}({right}),1)");
+        return (first, second);
     }
 
     private static bool BroadcastCompatible(int left, int right) => left == right || left == 1 || right == 1;

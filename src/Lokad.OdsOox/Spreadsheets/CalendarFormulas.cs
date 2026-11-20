@@ -164,7 +164,7 @@ internal sealed partial class OpenFormula
         else
         {
             BindCalendarOperand(scope, "raw", start);
-            BindDateParameter(prefix, scope.Bind);
+            BindDateParameter(prefix, (name, value) => scope.Bind(name, value));
         }
         scope.Bind("startDay", "TRUNC(" + prefix + "number)");
         BindCalendarOperand(scope, "rawMonths", call.Arguments[1]);

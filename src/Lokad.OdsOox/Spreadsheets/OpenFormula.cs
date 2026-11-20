@@ -28,7 +28,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int characters;
     private int functions;
     private int mappedFunctions;
-    private int permutationProductScopes;
+    private int permutationBindings;
+    private bool hasPermutationProduct;
     private bool arrayFormula;
     private bool usesSearch;
     private bool usesUnicodeCharacter;
@@ -54,7 +55,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         characters = 0;
         functions = 0;
         mappedFunctions = 0;
-        permutationProductScopes = 0;
+        permutationBindings = 0;
+        hasPermutationProduct = false;
         arrayFormula = false;
         usesSearch = false;
         usesUnicodeCharacter = false;

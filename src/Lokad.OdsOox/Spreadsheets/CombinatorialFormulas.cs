@@ -51,9 +51,8 @@ internal sealed partial class OpenFormula
         var repetition = call.Name == "PERMUTATIONA";
         double? fixedCount = !repetition && TryPowerLiteral(call.Arguments[1], out var literal) && literal == Math.Truncate(literal)
             ? literal : null;
-        var prefix = repetition ? CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true)
-            : fixedCount is not null ? CalendarPrefix(call, PermutationProductBindingPrefix + "l", nested: true) : PermutationProductPrefix();
-        var scope = new LetScope(prefix, nested: true);
+        var scope = repetition ? new LetScope(CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true), nested: true)
+            : new LetScope(PermutationProductBindingPrefix, true, NextPermutationBinding);
         var rawItems = BindCalcScalarOperand(scope, "n", call.Arguments[0]);
         if (fixedCount is { } count)
         { return Finish(BindFixedPermutationProduct(scope, call, BindCalcNumberWithBlankCells(scope, "n", rawItems), count)); }
@@ -100,13 +99,13 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private string PermutationProductPrefix()
+    private string NextPermutationBinding()
     {
-        // Keep the repeated names short in the first product. Additional calls
-        // need distinct names when an enclosing formula merges the LET bindings.
-        var index = permutationProductScopes++;
-        return index == 0 ? PermutationProductBindingPrefix
-            : PermutationProductBindingPrefix + index.ToString(CultureInfo.InvariantCulture) + ".";
+        // The compiler can merge adjacent LETs. Allocate distinct names across the entire formula.
+        var index = permutationBindings++;
+        if (index < 26) { return PermutationProductBindingPrefix + (char)('a' + index); }
+        if (index < 52) { return ExtraPermutationProductBindingPrefix + (char)('a' + index - 26); }
+        return ExtraPermutationProductBindingPrefix + "_" + index.ToString(CultureInfo.InvariantCulture);
     }
 
     private string BindFixedPermutationProduct(LetScope scope, MappedCall call, string items, double count)
@@ -129,15 +128,12 @@ internal sealed partial class OpenFormula
 
     private string BindPermutationProduct(LetScope scope, string n, string k)
     {
-        // Reserve three single-letter names for the first product's repeated operands.
-        var aliases = scope.Prefix == PermutationProductBindingPrefix ? "_xlpm." : scope.Prefix;
-        var basis = aliases + "j";
-        var count = aliases + "u";
-        var start = aliases + "w";
-        var value = scope.Prefix + "product";
-        scope.BindName(basis, n);
-        scope.BindName(count, k);
-        scope.BindName(start, $"{basis}-{count}");
+        // The first product repeats these three names many times.
+        var first = !hasPermutationProduct;
+        hasPermutationProduct = true;
+        var basis = BindFactorOperand("j", n);
+        var count = BindFactorOperand("u", k);
+        var start = BindFactorOperand("w", $"{basis}-{count}");
         var factors = new StringBuilder(basis);
         for (var offset = 1; offset < MaxPermutationProductCount; offset++)
         {
@@ -148,8 +144,11 @@ internal sealed partial class OpenFormula
             { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},{basis}+({offset}-{count}),1)"); }
             else { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},{start}+{offset},1)"); }
         }
-        scope.Bind("product", factors.ToString());
+        var value = scope.Bind("product", factors.ToString());
         return $"IF({count}=0,1,IF({count}>{MaxPermutationProductCount},#NUM!,{value}))";
+
+        string BindFactorOperand(string name, string expression)
+            => first ? scope.BindName("_xlpm." + name, expression) : scope.Bind(name, expression);
     }
 
     // Handle zero selections and zero or unit bases before the consumer applies POWER.
