@@ -98,7 +98,7 @@ internal sealed partial class OpenFormula
             }
             else { return null; }
         }
-        if (hasRange && !declarations.Exists(static declaration => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal))) { return null; }
+        if (hasRange && !declarations.Exists(IsArithmeticBinding)) { return null; }
         return declarations.Count == 0 ? null : new(new(declarations, expression.ToString()), false);
     }
 
@@ -131,7 +131,7 @@ internal sealed partial class OpenFormula
         var predicate = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var whenTrue = GeneratedLetOperand(call.Arguments[1]);
         var whenFalse = GeneratedLetOperand(call.Arguments[2]);
-        if (HasSeparatePowerScopes(original))
+        if (HasSeparateArithmeticScopes(original))
         {
             whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]);
             whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);

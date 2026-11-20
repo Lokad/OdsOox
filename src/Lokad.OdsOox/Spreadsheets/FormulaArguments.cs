@@ -337,7 +337,7 @@ internal sealed partial class OpenFormula
         void BindOperand(string name, (int Start, int End) argument)
         {
             var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
-            if (generated is { } value && !value.Program.Declarations.Any(static declaration => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)))
+            if (generated is { } value && !value.Program.Declarations.Any(IsArithmeticBinding))
             { generated = null; }
             scope.Bind(name, TokenText(argument), generated);
         }

@@ -7,6 +7,9 @@ internal sealed partial class OpenFormula
     private string? CompileCombinatorialFunction(MappedCall call)
     {
         RequireArguments(call, 2);
+        if (call.Name == "PERMUTATIONA" && InArrayCalculation()
+            && (!IsScalarTest(call.Arguments[0]) || !IsScalarTest(call.Arguments[1])))
+        { return CompilePermutationArray(call); }
         if (!ScalarArguments(call)) { return null; }
 
         var nested = InLetComposition();
@@ -22,8 +25,7 @@ internal sealed partial class OpenFormula
         string result;
         if (call.Name == "PERMUTATIONA")
         {
-            // Handle 0^0 and zero or unit bases before POWER applies native domain checks.
-            result = $"IF(OR({negative}),#VALUE!,IF({k}=0,1,IF({n}<=1,{n},POWER({n},{k}))))";
+            result = $"IF(OR({negative}),#VALUE!,{PermutationPower(n, k)})";
         }
         else
         {
@@ -37,6 +39,50 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         return expression;
     }
+
+    private string CompilePermutationArray(MappedCall call)
+    {
+        var scope = new LetScope(CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true), nested: true);
+        var rawItems = BindCalcScalarOperand(scope, "n", call.Arguments[0]);
+        var rawChosen = BindCalcScalarOperand(scope, "k", call.Arguments[1]);
+        var items = BindCalcNumberWithBlankCells(scope, "n", rawItems);
+        var chosen = BindCalcNumberWithBlankCells(scope, "k", rawChosen);
+        var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
+        var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);
+        var negative = $"(SIGN({items})<0)+(SIGN({chosen})<0)";
+        var number = $"IF({negative},#VALUE!,{PermutationPower(n, k)})";
+        // The count is coerced first. Scalar expression errors occur before matrix coercion.
+        var result = $"IF(ISERROR({chosen})+ISERROR({items}),IF(ISERROR({chosen}),{chosen},{items}),{number})";
+        if (IsLiteralOperandError(call.Arguments[0]))
+        {
+            result = $"IF(1+ISERROR({chosen}),{rawItems},0)";
+            result = KeepEagerScalarError(call.Arguments[1], rawChosen, items, result);
+        }
+        else { result = KeepEagerScalarError(call.Arguments[0], rawItems, chosen, result); }
+        result = GuardMissingArrayOperands(scope, call, items, chosen, result);
+        var expression = scope.Finish(call, result);
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        string KeepEagerScalarError((int Start, int End) argument, string raw, string peer, string fallback)
+        {
+            if (StaticOperandExtent(argument) is not null) { return fallback; }
+            var (start, end) = Unwrap(argument);
+            // Calc's LET can coerce an INDEX result to a value, so test the call for reference identity.
+            var reference = end == start + 1 && tokens[start].Text.StartsWith("INDEX(", StringComparison.Ordinal)
+                ? tokens[start].Text : raw;
+            var error = PairedEagerOperandError(raw, peer, reference);
+            if (!IsScalarTest(argument))
+            {
+                var shape = $"ISERROR({raw})";
+                error = $"({error})*(IFERROR(ROWS({shape})*COLUMNS({shape}),1)=1)";
+            }
+            return $"IF({error},{raw},{fallback})";
+        }
+    }
+
+    // Handle zero selections and zero or unit bases before the consumer applies POWER.
+    private static string PermutationPower(string n, string k) => $"IF({k}=0,1,IF({n}<=1,{n},POWER({n},{k})))";
 
     private static string BindCombination(LetScope scope, string n, string k, string outside, bool withRepetitions)
     {

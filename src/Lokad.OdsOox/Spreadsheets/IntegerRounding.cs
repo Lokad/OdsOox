@@ -24,11 +24,14 @@ internal sealed partial class OpenFormula
         => $"IF(SIGN(STANDARDIZE({magnitude}*{scale},({floor}+1)*{scale}-0.5,1))>=0,1,0)";
 
     private static string BindApproximateNonnegativeFloor(LetScope scope, string stem, string value, string boundary)
+        => BindApproximateNonnegativeFloor(scope, stem, value, boundary, pointwise: false);
+
+    private static string BindApproximateNonnegativeFloor(LetScope scope, string stem, string value, string boundary, bool pointwise)
     {
         var prefix = scope.Prefix + stem;
         var magnitude = prefix + "arg";
         scope.Bind(stem + "arg", $"ABS({value})");
-        var (bounded, floor, scale, skipApproximation) = BindIntegerApproximation(scope, stem, magnitude, boundary);
+        var (bounded, floor, scale, skipApproximation) = BindIntegerApproximation(scope, stem, magnitude, boundary, pointwise);
         var crossed = RoundAcrossInteger(bounded, floor, scale);
         var integral = $"SIGN(STANDARDIZE({magnitude},{boundary},1))>=0";
         scope.Bind(stem + "whole", $"IF({integral},{magnitude},{floor}+IF({skipApproximation},0,{crossed}))");
@@ -36,15 +39,18 @@ internal sealed partial class OpenFormula
     }
 
     private static (string Bounded, string Floor, string Scale, string Skip) BindIntegerApproximation(
-        LetScope scope, string stem, string magnitude, string boundary)
+        LetScope scope, string stem, string magnitude, string boundary, bool pointwise)
     {
         var prefix = scope.Prefix + stem;
         var bounded = prefix + "b";
         var scale = prefix + "s";
-        scope.Bind(stem + "b", $"MIN({magnitude},{boundary})");
-        var floor = BindNonnegativeFloor(scope, stem, bounded);
-        scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10(MAX(0.1,{floor}))))");
-        return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise: false));
+        scope.Bind(stem + "b", pointwise
+            ? $"IF(SIGN(STANDARDIZE({magnitude},{boundary},1))<0,{magnitude},{boundary})"
+            : $"MIN({magnitude},{boundary})");
+        var floor = BindNonnegativeFloor(scope, stem, bounded, pointwise);
+        var positive = pointwise ? $"IF({floor}<0.1,0.1,{floor})" : $"MAX(0.1,{floor})";
+        scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10({positive})))");
+        return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise));
     }
 
     private static string BindSkipDecimalApproximation(LetScope scope, string stem, string magnitude, string bounded, string floor,

@@ -70,6 +70,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var operand = true;
         var callSequence = 0;
         bool? hasPowerSyntax = null;
+        bool? hasPermutationSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -135,7 +136,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ => CompileLookup(call)
                     };
                     if (expression is null) { return null; }
-                    ReplaceMapped(call, CombinePowerScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
+                    ReplaceMapped(call, CombineArithmeticScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     position++;
                     operand = false;
                     continue;
@@ -193,7 +194,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InBitwiseArgument() && !ReducesArea())
                 { return Unsupported("Bitwise functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
-                if (c is '~' or ':' or '!' && ScalarFunctionRequirement() is { } scalar && !ReducesArea())
+                if (c is '~' or ':' or '!' && ScalarFunctionRequirement(allowPermutationArrays: c != '~') is { } scalar && !ReducesArea())
                 { return Unsupported(scalar + " Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
@@ -346,7 +347,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var mappedIndex = function == "INDEX" && (InScalarIndexContext() || InArrayCalculation() && HasPowerSyntax());
+                var mappedIndex = function == "INDEX" && (InScalarIndexContext() || InArrayCalculation()
+                    && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUTATIONA", StringComparison.OrdinalIgnoreCase))));
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
                     || mappedIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
@@ -385,8 +387,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
         var formula = output.ToString();
-        if (HasSeparatePowerScopes(formula) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
-        { formula = RenderCombinedScope(generated.Program, 0, "POWER expression") ?? formula; }
+        if (HasSeparateArithmeticScopes(formula) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
+        { formula = RenderCombinedScope(generated.Program, 0, "arithmetic expression") ?? formula; }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         return new(formula, recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
 
@@ -449,7 +451,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
             if (InBitwiseArgument() && !ReducesArea())
             { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
-            if (ScalarFunctionRequirement() is { } scalar && !ReducesArea())
+            if (ScalarFunctionRequirement(allowPermutationArrays: true) is { } scalar && !ReducesArea())
             { return UnsupportedReference(scalar + " Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
@@ -633,9 +635,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         || IsQuotientFunction(name) || IsDirectedRounding(name);
     private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
-    private string? ScalarFunctionRequirement()
+    private string? ScalarFunctionRequirement(bool allowPermutationArrays)
     {
-        if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarFunction(call.Name)).Mapped is not { } consumer)
+        if (mappedFunctions == 0) { return null; }
+        var permitsPermutation = allowPermutationArrays && InArrayCalculation();
+        if (frames.FindLast(frame => frame.Mapped is { } call && IsMappedScalarFunction(call.Name)
+            && (!permitsPermutation || call.Name != "PERMUTATIONA")).Mapped is not { } consumer)
         { return null; }
         if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)
             || IsQuotientFunction(consumer.Name) || IsDirectedRounding(consumer.Name))

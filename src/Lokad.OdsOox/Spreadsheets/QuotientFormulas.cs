@@ -58,8 +58,8 @@ internal sealed partial class OpenFormula
         return $"IF({eagerError},{raw},{result})";
     }
 
-    private static string PairedEagerOperandError(string raw, string peer)
-        => $"IF(ISREF({raw}),0,ISERROR({raw}))*(1+ISERROR({peer}))";
+    private static string PairedEagerOperandError(string raw, string peer, string? reference = null)
+        => $"IF(ISREF({reference ?? raw}),0,ISERROR({raw}))*(1+ISERROR({peer}))";
 
     private bool IsLiteralOperandError((int Start, int End) argument)
     {

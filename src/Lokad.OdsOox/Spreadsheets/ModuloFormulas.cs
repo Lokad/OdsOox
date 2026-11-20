@@ -33,14 +33,7 @@ internal sealed partial class OpenFormula
         {
             result = PreserveEagerOperandError(call.Arguments[0], raw, result, $"({number}+{divisor})");
         }
-        if (NeedsShapeGuard())
-        {
-            // Native arithmetic can truncate or pad unequal arrays. Use the input
-            // extents to retain Calc MOD's #VALUE! at each missing operand position.
-            var rowsPresent = Present("r", "ROWS");
-            var columnsPresent = Present("c", "COLUMNS");
-            result = $"IF(({rowsPresent})*({columnsPresent}),{result},#VALUE!)";
-        }
+        if (InArrayCalculation()) { result = GuardMissingArrayOperands(scope, call, number, divisor, result); }
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
@@ -86,27 +79,6 @@ internal sealed partial class OpenFormula
             if (argument.Start == argument.End) { return (null, "0"); }
             var operand = BindCalcScalarOperand(scope, stem, argument);
             return (operand, BindCalcNumberWithBlankCells(scope, stem, operand));
-        }
-
-        bool NeedsShapeGuard()
-        {
-            // Extent expressions force array evaluation. Retain implicit intersection
-            // at scalar worksheet entry points.
-            if (!InArrayCalculation()) { return false; }
-            if (IsScalarTest(call.Arguments[0]) || IsScalarTest(call.Arguments[1])) { return false; }
-            var numerator = StaticOperandExtent(call.Arguments[0]);
-            var denominator = StaticOperandExtent(call.Arguments[1]);
-            return numerator is not { } a || denominator is not { } b
-                || !BroadcastCompatible(a.Rows, b.Rows) || !BroadcastCompatible(a.Columns, b.Columns);
-        }
-
-        string Present(string stem, string dimension)
-        {
-            var (left, right) = BindOperandExtents(scope, stem, dimension, number, divisor);
-            var longer = $"MAX({left},{right})";
-            var shorter = BroadcastOverlap(left, right);
-            var size = stem == "r" ? longer + ",1" : "1," + longer;
-            return $"_xlfn.SEQUENCE({size},1,1)<={shorter}";
         }
 
         string Bind(string name, string value)

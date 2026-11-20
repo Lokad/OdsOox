@@ -360,9 +360,10 @@ They preserve Calc's rounding near integers. Rounded arguments above 170 and
 300, respectively, return `#VALUE!`. `FACT` also returns this error for negative inputs.
 Explicit unreduced ranges require loss permission.
 
-`PERMUTATIONA` counts ordered selections with repetition. It keeps both scalar operands live,
-rounds them down with Calc's near-integer policy and returns `#VALUE!` for negative inputs.
-Zero selections return one. Recalculation requires a `LET`-capable consumer.
+`PERMUTATIONA` rounds both operands down with Calc's near-integer policy. Negative inputs
+return `#VALUE!` and zero selections return one. In supported matrix contexts, including
+`SUMPRODUCT` and paired statistics, singleton axes broadcast and missing positions in unequal
+operands return `#VALUE!`. Recalculation requires `LET`, plus `SEQUENCE` for unequal arrays.
 
 `COMBIN`, `COMBINA` and `PERMUT` use the same scalar rounding. Calc rejects selecting more
 items than supplied, including for `COMBINA`. `COMBINA(0;0)` returns zero. Recalculation

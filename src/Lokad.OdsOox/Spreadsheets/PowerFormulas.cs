@@ -3,16 +3,21 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string PowerBindingPrefix = "_xlpm.pw";
+    private const string PermutationArrayBindingPrefix = "_xlpm.pa";
 
-    private static bool HasSeparatePowerScopes(string expression)
+    private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
+        || declaration.Name.StartsWith(PermutationArrayBindingPrefix, StringComparison.Ordinal);
+
+    private static bool HasSeparateArithmeticScopes(string expression)
     {
-        if (!expression.Contains(PowerBindingPrefix, StringComparison.Ordinal)) { return false; }
+        if (!expression.Contains(PowerBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(PermutationArrayBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
     }
 
-    private string CombinePowerScopes(string expression, LetProgram? program, int prefixLength, string name)
-        => program is not null && HasSeparatePowerScopes(expression)
+    private string CombineArithmeticScopes(string expression, LetProgram? program, int prefixLength, string name)
+        => program is not null && HasSeparateArithmeticScopes(expression)
             ? RenderCombinedScope(program, prefixLength, name) ?? expression : expression;
 
     private void ReducePower(Frame frame, ref int callSequence)

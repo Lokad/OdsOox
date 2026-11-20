@@ -1985,6 +1985,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "permutationa-array-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/permutationa-array-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/permutationa-array-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "value-projection",
     "family": "ods",
     "source": "tests/fixtures/features/value-projection.ods.xml",

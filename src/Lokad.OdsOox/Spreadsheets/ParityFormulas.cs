@@ -41,7 +41,7 @@ internal sealed partial class OpenFormula
         var unit = call.Name == "EVEN" ? "2" : "1";
         scope.Bind("arg", $"ABS({value})/{unit}");
         scope.Bind("boundary", "POWER(2,52)");
-        var (bounded, floor, scale, skipApproximation) = BindIntegerApproximation(scope, "n", magnitude, boundary);
+        var (bounded, floor, scale, skipApproximation) = BindIntegerApproximation(scope, "n", magnitude, boundary, pointwise: false);
         var roundsToFloor = $"SIGN(STANDARDIZE({bounded}*{scale},{floor}*{scale}+0.5,1))<0";
         var adjusted = $"IF(AND({floor}>0,NOT({skipApproximation}),{roundsToFloor}),SIGN({value})*{floor}*{unit},{value})";
         return scope.Finish(call, $"{call.Name}({adjusted})");
