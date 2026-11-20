@@ -34,7 +34,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
     private sealed record Call(string Name, Node[] Arguments) : Node;
     private sealed record Variable(string Name) : Node;
     private sealed record Binding(string Name, Func<int, int, FormulaScalar> Evaluate, IReadOnlyList<Area> References, (int Rows, int Columns)? Size,
-        bool IsReference, Binding? Parent);
+        bool IsReferenceUnion, Area? ReferenceAddress, Binding? Parent);
     private static bool IsQuantile(string name) => name is "PERCENTILE" or "QUARTILE"
         or "_XLFN.PERCENTILE.INC" or "_XLFN.PERCENTILE.EXC" or "_XLFN.QUARTILE.INC" or "_XLFN.QUARTILE.EXC";
     private static bool IsRank(string name) => name is "RANK" or "_XLFN.RANK.EQ" or "_XLFN.RANK.AVG";
@@ -255,9 +255,16 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             throw new FormatException("An identifier is not bound by the native LET expression.");
         }
 
-        bool IsReference(Node expression)
-            => expression is Reference or ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReference
-                || expression is Call { Name: "INDEX", Arguments: [Reference table, _, _] } call && IndexedCell(call, table, out _) is not null;
+        bool IsReferenceUnion(Node expression)
+            => expression is ReferenceUnion || expression is Variable variable && Resolve(variable.Name).IsReferenceUnion;
+
+        Area? ReferenceAddress(Node expression) => expression switch
+        {
+            Reference direct => direct.Bounds,
+            Variable variable => Resolve(variable.Name).ReferenceAddress,
+            Call { Name: "INDEX", Arguments: [Reference table, _, _] } index => IndexedCell(index, table, out _),
+            _ => null
+        };
 
         Area? IndexedCell(Call call, Reference table, out FormulaScalar failure)
         {
@@ -316,7 +323,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                             return result;
                         }
                         finally { bindings = saved; }
-                    }, areas, size, IsReference(expression), environment);
+                    }, areas, size, IsReferenceUnion(expression), ReferenceAddress(expression), environment);
                 }
                 return body(call.Arguments[^1]);
             }
@@ -496,7 +503,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return FormulaScalar.Numeric(call.Name == "ROWS" ? extent.Rows : extent.Columns);
             }
             if (call.Name == "ISREF" && call.Arguments.Length == 1)
-            { return FormulaScalar.Boolean(IsReference(call.Arguments[0])); }
+            { return FormulaScalar.Boolean(IsReferenceUnion(call.Arguments[0]) || ReferenceAddress(call.Arguments[0]) is not null); }
             if (call.Name == "ERROR.TYPE" && call.Arguments.Length == 1)
             {
                 return Evaluate(call.Arguments[0], row, column).Error switch
@@ -532,13 +539,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "_XLFN.ISFORMULA" && call.Arguments.Length == 1)
             {
-                var argumentAddress = call.Arguments[0] switch
-                {
-                    Reference direct => direct.Bounds,
-                    Call { Name: "INDEX", Arguments: [Reference sourceRange, _, _] } index => IndexedCell(index, sourceRange, out _),
-                    _ => null
-                };
-                return argumentAddress is { } area && area.Top == area.Bottom && area.Left == area.Right
+                return ReferenceAddress(call.Arguments[0]) is { } area && area.Top == area.Bottom && area.Left == area.Right
                     ? FormulaScalar.Boolean(containsFormula(area)) : FormulaScalar.Failure("#VALUE!");
             }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)

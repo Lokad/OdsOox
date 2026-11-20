@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Multiples">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="6.05"/>
+        <table:table-cell office:value-type="float" office:value="0.1"/>
+        <table:table-cell table:formula="of:=MROUND([.A1];[.B1])" office:value-type="float" office:value="99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-15"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MROUND([.A2];[.B2])" office:value-type="float" office:value="-16"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="9.499999999999993"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=MROUND([.A3];[.B3])" office:value-type="float" office:value="9"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1099511627776.4995"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=MROUND([.A4];[.B4])" office:value-type="float" office:value="1099511627776"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="string" office:string-value="2"/>
+        <table:table-cell table:formula="of:=MROUND([.A5];[.B5])" office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula='of:=""' office:value-type="string" office:string-value=""/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MROUND([.A6];[.B6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=MROUND(1/0;[.B7])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="7.5"/>
+        <table:table-cell office:value-type="float" office:value="-3"/>
+        <table:table-cell table:formula="of:=mround(MROUND([.A8];[.B8]);2)+1" office:value-type="float" office:value="11"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=MROUND(IF([.A9]&gt;0;EVEN([.A9]);1/0);[.B9])" office:value-type="float" office:value="3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1e300"/>
+        <table:table-cell office:value-type="float" office:value="1e-100"/>
+        <table:table-cell table:formula="of:=MROUND([.A10];[.B10])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1.75e308"/>
+        <table:table-cell office:value-type="float" office:value="1.1e308"/>
+        <table:table-cell table:formula="of:=MROUND([.A11];[.B11])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell office:value-type="string" office:string-value="word"/>
+        <table:table-cell table:formula="of:=MROUND([.A12];[.B12])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MROUND([.A13];[.B13])" office:value-type="float" office:value="0"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

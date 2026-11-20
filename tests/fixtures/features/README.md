@@ -139,6 +139,7 @@ Names below use the suffix `.ods.xml`.
 | validation-operands | Live cell/name comparison bounds, both operands, relative callers and base-sheet lookup; separate `validation-operands-expectations.json` |
 | validation-expressions | Composed bounds, scoped/global names, caller axes, repeated bindings, quoted delimiters and duration arithmetic; separate `validation-expressions-expectations.json` |
 | median | Odd/even aggregates, reference/scalar coercion, errors, composition, extreme values, stale caches and independent edits; separate `median-expectations.json` |
+| multiple-rounding-formulas | Live `MROUND` with signed multiples, adjacent binary values, independent operand edits, and saved caches |
 | quantiles | Inclusive and exclusive interpolation, fractional quartile selectors, constant arrays, unions and live edits independent of saved caches |
 | ranking | Rank ordering, duplicate and averaged ranks, separate edits to value, data and sort order, and stale caches |
 | percent-ranking | Significant rounding, inclusive and exclusive ties, singleton samples, grouped unions and live precision |

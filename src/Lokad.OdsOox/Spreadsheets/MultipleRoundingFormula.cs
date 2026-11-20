@@ -1,0 +1,79 @@
+namespace Lokad.OdsOox;
+
+internal sealed partial class OpenFormula
+{
+    private string? CompileMultipleRounding(MappedCall call)
+    {
+        RequireArguments(call, 2);
+        if (!ScalarArguments(call)) { return null; }
+
+        var nested = InLetComposition();
+        var scope = new LetScope(CalendarPrefix(call, "_xlpm.mr.", nested), nested);
+        var prefix = scope.Prefix;
+        var rawValue = BindCalcScalarOperand(scope, "v", call.Arguments[0]);
+        var rawMultiple = BindCalcScalarOperand(scope, "m", call.Arguments[1]);
+        var value = BindMultipleRoundingNumber(scope, "v", rawValue);
+        var multiple = BindMultipleRoundingNumber(scope, "m", rawMultiple);
+        var quotient = prefix + "ratio";
+        var magnitude = prefix + "mag";
+        var shifted = prefix + "shifted";
+        var bounded = prefix + "bounded";
+        var rounded = prefix + "rounded";
+        const string integralLimit = "4503599627370496"; // 2^52
+        scope.Bind("ratio", $"IF({multiple}=0,0,{value}/{multiple})");
+        scope.Bind("mag", $"ABS({quotient})");
+        var approximated = BindRoundingApproximation(scope, "a", magnitude);
+
+        // Calc approximates the quotient, then adds one half and approximates again before flooring.
+        scope.Bind("shifted", $"{approximated}+0.5");
+        var floorInput = BindRoundingApproximation(scope, "b", shifted);
+        scope.Bind("bounded", $"MIN({floorInput},{integralLimit})");
+        var floor = BindNonnegativeFloor(scope, "final", bounded);
+        scope.Bind("rounded", $"IF(SIGN(STANDARDIZE({approximated},{integralLimit},1))>=0,{approximated},{floor})");
+
+        // Expression errors occur before the add-in reads the arguments in reverse order.
+        // A bare error constant, like a reference to an error, is read during coercion.
+        var result = $"IF(ISERROR({multiple}),{multiple},IF(ISERROR({value}),{value},"
+            + $"IF({multiple}=0,0,IFERROR({rounded}*SIGN({quotient})*{multiple},#VALUE!))))";
+        var (start, end) = Unwrap(call.Arguments[0]);
+        if (end != start + 1 || !IsError(tokens[start].Text))
+        { result = $"IF(AND(ISERROR({rawValue}),NOT(ISREF({rawValue}))),{rawValue},{result})"; }
+        var expression = scope.Finish(call, result);
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
+    private static string BindMultipleRoundingNumber(LetScope scope, string stem, string raw)
+    {
+        var number = BindCalcScalarCoercion(scope, stem, raw);
+        // Calc imports an empty literal cell as blank. Formula-produced empty text gives #VALUE!.
+        var emptyCell = $"IF({raw}=\"\",IF(ISREF({raw}),NOT(_xlfn.ISFORMULA({raw})),FALSE()),FALSE())";
+        scope.Bind(stem + "val", $"IF({emptyCell},0,{number})");
+        return scope.Prefix + stem + "val";
+    }
+
+    private static string BindRoundingApproximation(LetScope scope, string stem, string magnitude)
+    {
+        var prefix = scope.Prefix + stem;
+        var bounded = prefix + "bounded";
+        var positive = prefix + "pos";
+        var exponent = prefix + "exp";
+        var scale = prefix + "scale";
+        var scaled = prefix + "scaled";
+        scope.Bind(stem + "bounded", $"MIN({magnitude},{DecimalApproximationLimit})");
+        var floor = BindNonnegativeFloor(scope, stem, bounded);
+        var skip = BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor);
+
+        // Quotients below 0.1 round to zero. Keeping the scale bounded also avoids LOG10(0).
+        scope.Bind(stem + "pos", $"MAX(0.1,{bounded})");
+        scope.Bind(stem + "exp", $"INT(LOG10({positive}))");
+        // LOG10 may give an exact integer just below a power of ten in Excel.
+        var correction = $"IF(SIGN(STANDARDIZE({positive},POWER(10,{exponent}),1))<0,1,0)";
+        scope.Bind(stem + "scale", $"POWER(10,14-{exponent}+{correction})");
+        scope.Bind(stem + "scaled", $"{bounded}*{scale}");
+        var scaledFloor = BindNonnegativeFloor(scope, stem + "s", scaled);
+        var roundUp = $"IF(SIGN(STANDARDIZE({scaled},{scaledFloor}+0.5,1))>=0,1,0)";
+        scope.Bind(stem + "apx", $"IF({skip},{magnitude},({scaledFloor}+{roundUp})/{scale})");
+        return prefix + "apx";
+    }
+}

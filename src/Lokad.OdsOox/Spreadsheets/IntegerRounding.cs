@@ -2,6 +2,8 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private const string DecimalApproximationLimit = "2199023255552"; // 2^41
+
     private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
     {
         var quotient = scope.Prefix + stem + "q";
@@ -29,19 +31,23 @@ internal sealed partial class OpenFormula
     private static (string Bounded, string Floor, string Scale, string Skip) BindIntegerApproximation(
         LetScope scope, string stem, string magnitude, string boundary)
     {
-        const string ApproximationLimit = "2199023255552"; // 2^41
         var prefix = scope.Prefix + stem;
         var bounded = prefix + "b";
         var scale = prefix + "s";
-        var fraction = prefix + "frac";
-        var dyadic = prefix + "d";
         scope.Bind(stem + "b", $"MIN({magnitude},{boundary})");
         var floor = BindNonnegativeFloor(scope, stem, bounded);
         scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10(MAX(0.1,{floor}))))");
+        return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor));
+    }
+
+    private static string BindSkipDecimalApproximation(LetScope scope, string stem, string magnitude, string bounded, string floor)
+    {
         // Calc skips decimal approximation above 2^41 and for fractions with at most eleven binary places.
+        var fraction = scope.Prefix + stem + "frac";
+        var dyadic = scope.Prefix + stem + "d";
         scope.Bind(stem + "frac", $"STANDARDIZE({bounded},{floor},1)*2048");
         scope.Bind(stem + "d", $"SIGN(STANDARDIZE({fraction},QUOTIENT({fraction},1),1))=0");
-        var aboveApproximation = $"SIGN(STANDARDIZE({magnitude},{ApproximationLimit},1))>0";
-        return (bounded, floor, scale, $"OR({aboveApproximation},{dyadic})");
+        var aboveApproximation = $"SIGN(STANDARDIZE({magnitude},{DecimalApproximationLimit},1))>0";
+        return $"OR({aboveApproximation},{dyadic})";
     }
 }

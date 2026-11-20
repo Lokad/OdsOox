@@ -22,7 +22,7 @@ internal sealed partial class OpenFormula
             || call.Name == "MULTINOMIAL" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
-            || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || call.Name == "UNICODE"));
+            || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || call.Name is "MROUND" or "UNICODE"));
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));

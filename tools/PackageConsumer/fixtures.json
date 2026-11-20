@@ -1894,6 +1894,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "multiple-rounding-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/multiple-rounding-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/multiple-rounding-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "formula-number-limits",
     "family": "ods",
     "source": "tests/fixtures/features/formula-number-limits.ods.xml",
