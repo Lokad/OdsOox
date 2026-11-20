@@ -19,7 +19,7 @@ internal sealed partial class OpenFormula
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
         && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
-            || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)));
+            || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name) || IsFactorial(call.Name)));
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));

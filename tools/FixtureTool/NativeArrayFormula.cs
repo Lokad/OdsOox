@@ -841,6 +841,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     : FormulaScalar.String(operand.Text ?? "");
             }
             var argument = Evaluate(call.Arguments[0], row, column);
+            if (call.Name is "FACT" or "FACTDOUBLE")
+            {
+                if (argument.Error is not null) { return argument; }
+                if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                var integer = Math.Truncate(number);
+                var doubleFactorial = call.Name == "FACTDOUBLE";
+                if (integer < 0 || integer > (doubleFactorial ? 300 : 170)) { return FormulaScalar.Failure("#NUM!"); }
+                var product = 1.0;
+                var step = doubleFactorial ? 2 : 1;
+                for (var factor = (int)integer; factor > 1; factor -= step) { product *= factor; }
+                return FormulaScalar.Numeric(product);
+            }
             if (call.Name == "_XLFN.UNICODE")
             {
                 if (argument.Error is not null) { return argument; }

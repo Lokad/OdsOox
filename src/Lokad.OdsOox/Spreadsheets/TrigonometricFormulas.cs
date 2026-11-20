@@ -8,9 +8,6 @@ internal sealed partial class OpenFormula
 
     private static bool UsesHyperbolicBindings(string name) => name is "COTH" or "SECH" or "CSCH";
 
-    private bool InMappedTrigonometricArgument()
-        => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped is { } call && IsMappedTrigonometricFunction(call.Name));
-
     private string? CompileTrigonometric(MappedCall call)
     {
         RequireArguments(call, 1);

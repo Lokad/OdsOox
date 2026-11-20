@@ -165,6 +165,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=ASINH(1;2)")]
     [InlineData("of:=ACOT()")]
     [InlineData("of:=RADIANS(1;2)")]
+    [InlineData("of:=FACT()")]
+    [InlineData("of:=FACTDOUBLE(1;2)")]
     public async Task MalformedExpressionsFailInBothPolicies(string formula)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -189,6 +191,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=COTH([.A1]~[.B1])", "trigonometric functions require scalar arguments. Explicit reference operators")]
     [InlineData("of:=SUMPRODUCT(ACOT([.A2:.A3]+1))", "trigonometric functions require scalar arguments. Explicit areas")]
     [InlineData("of:=DEGREES([.A1]~[.B1])", "trigonometric functions require scalar arguments. Explicit reference operators")]
+    [InlineData("of:=SUMPRODUCT(FACT([.A2:.A3]+1))", "FACT requires a scalar argument. Explicit areas")]
+    [InlineData("of:=FACTDOUBLE([.A1]~[.B1])", "FACTDOUBLE requires a scalar argument. Explicit reference operators")]
     [InlineData("of:=T([.A1]~[.B1])", "Explicit reference operators")]
     [InlineData("of:=ORG.OPENOFFICE.ERRORTYPE([.A1])", "Unsupported formula function: ORG.OPENOFFICE.ERRORTYPE.")]
     [InlineData("of:=UNICODE([.A1:.A2])", "UNICODE arguments require scalar values")]
