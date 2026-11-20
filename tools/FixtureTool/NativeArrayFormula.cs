@@ -269,6 +269,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             return new(area.Sheet, top, left, top, left);
         }
 
+        FormulaScalar EvaluateIndex(Call call, Reference table, bool preserveBlank)
+        {
+            if (IndexedCell(call, table, out var failure) is not { } address) { return failure; }
+            var selected = cell(address, 0, 0);
+            return !preserveBlank && selected.Blank ? FormulaScalar.Numeric(0) : selected;
+        }
+
         T InBindings<T>(Call call, Func<Node, T> body)
         {
             if (call.Arguments.Length < 3 || call.Arguments.Length % 2 != 1) { throw new FormatException("Invalid native LET bindings."); }
@@ -287,7 +294,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         if (size is { } extent) { r = extent.Rows == 1 ? 0 : r; c = extent.Columns == 1 ? 0 : c; }
                         if (values.TryGetValue((r, c), out var cached)) { return cached; }
                         var saved = bindings; bindings = environment;
-                        try { var result = Evaluate(expression, r, c); values.Add((r, c), result); return result; }
+                        try
+                        {
+                            var result = expression is Call { Name: "INDEX", Arguments: [Reference table, _, _] } index
+                                ? EvaluateIndex(index, table, preserveBlank: true) : Evaluate(expression, r, c);
+                            values.Add((r, c), result);
+                            return result;
+                        }
                         finally { bindings = saved; }
                     }, areas, size, IsReference(expression), environment);
                 }
@@ -694,6 +707,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 return FormulaScalar.Boolean(result);
             }
+            if (call.Name is "ISEVEN" or "ISODD" && call.Arguments.Length == 1)
+            {
+                var input = Evaluate(call.Arguments[0], row, column);
+                if (input.Error is not null) { return input; }
+                if (input.Number is not { } number) { return FormulaScalar.Failure("#VALUE!"); }
+                var even = Math.Truncate(number) % 2 == 0;
+                return FormulaScalar.Boolean(even == (call.Name == "ISEVEN"));
+            }
             if (call.Name is "MOD" or "QUOTIENT" && call.Arguments.Length == 2)
             {
                 var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);
@@ -768,11 +789,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (IsExtendedLookup(call.Name)) { return ExtendedLookup(call, row, column); }
             if (call.Name == "INDEX" && call.Arguments.Length == 3 && call.Arguments[0] is Reference table)
-            {
-                if (IndexedCell(call, table, out var failure) is not { } address) { return failure; }
-                var selected = cell(address, 0, 0);
-                return selected.Blank ? FormulaScalar.Numeric(0) : selected;
-            }
+            { return EvaluateIndex(call, table, preserveBlank: false); }
             if (call.Name == "IF" && call.Arguments.Length == 3)
             {
                 var condition = Evaluate(call.Arguments[0], row, column);

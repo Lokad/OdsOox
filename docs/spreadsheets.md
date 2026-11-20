@@ -264,7 +264,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Angles | SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
-| Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, N, T, NA |
+| Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
@@ -296,6 +296,10 @@ angle in radians. Explicit unreduced ranges require loss permission.
 
 `DELTA` tests numeric equality and `GESTEP` tests whether a value meets a numeric threshold.
 An omitted or empty-text second operand uses zero. Recalculation requires `LET`.
+
+`ISEVEN` and `ISODD` use Calc's rounding near integers, accept numbers and logicals,
+and return an error for text or a blank reference. They take one scalar argument and require `LET`.
+A direct `INDEX` operand can select a cell with positive literal row and column indexes.
 
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and

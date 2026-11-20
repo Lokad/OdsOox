@@ -1838,6 +1838,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "parity-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/parity-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/parity-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "multinomial-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/multinomial-formulas.ods.xml",

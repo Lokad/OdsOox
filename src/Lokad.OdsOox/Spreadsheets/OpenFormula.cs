@@ -83,6 +83,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
+                        _ when IsParityFunction(call.Name) => CompileParity(call),
+                        "INDEX" => CompileParityIndex(call),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
@@ -302,8 +304,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
+                var parityIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsParityFunction(parent.Name);
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" || IsBitwiseOperation(function) || IsMappedScalarMath(function);
+                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
+                    || parityIndex || IsBitwiseOperation(function) || IsMappedScalarMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -553,13 +557,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool InScalarBranchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name is Ifs or Switch);
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
-        || IsCombinatorialFunction(name) || IsStepComparison(name);
+        || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name);
     private string? ScalarMathRequirement()
     {
         if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarMath(call.Name)).Mapped is not { } consumer)
         { return null; }
         if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)) { return consumer.Name + " requires scalar arguments."; }
-        return IsFactorial(consumer.Name) ? consumer.Name + " requires a scalar argument."
+        return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) ? consumer.Name + " requires a scalar argument."
             : "These trigonometric functions require scalar arguments.";
     }
 

@@ -20,7 +20,8 @@ internal sealed partial class OpenFormula
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
         && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
             || call.Name == "MULTINOMIAL" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
-            || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)));
+            || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
+            || IsParityFunction(call.Name)));
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
@@ -176,6 +177,13 @@ internal sealed partial class OpenFormula
             => bindings.Add(new(name, expression, operand));
 
         public string Finish(MappedCall call, string result)
+            => Finish(call, result, logical: false);
+
+        // Calc can display a logical returned by LET as a number. Compare after LET to retain the logical type.
+        public string FinishLogical(MappedCall call, string result)
+            => Finish(call, result, logical: true);
+
+        private string Finish(MappedCall call, string result, bool logical)
         {
             var formula = Render(true);
             return formula.Length + call.PrefixLength <= MaxFormulaLength ? formula : Render(false);
@@ -198,8 +206,9 @@ internal sealed partial class OpenFormula
                     }
                     Append(new(Prefix + binding.Name, value));
                 }
-                call.GeneratedLet = declarations is null ? null : new(declarations, result);
-                return output.Append(result).Append(')', scopes).ToString();
+                call.GeneratedLet = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result);
+                var expression = output.Append(result).Append(')', scopes).ToString();
+                return logical ? AsLogical(expression) : expression;
 
                 void Append(LetDeclaration declaration)
                 {
@@ -214,6 +223,8 @@ internal sealed partial class OpenFormula
                     emitted++;
                 }
             }
+
+            static string AsLogical(string expression) => $"({expression}*1=1)";
         }
 
         private readonly record struct Binding(string Name, string Expression, LetOperand? Operand);
