@@ -59,11 +59,14 @@
         "D9": {"type": "number", "value": "-99"},
         "E9": {"type": "number", "value": "-99"},
         "F9": {"type": "number", "value": "-99"},
+        "G9": {"type": "number", "value": "-99"},
         "A10": {"type": "number", "value": "1"},
         "B10": {"type": "number", "value": "-0.1"},
         "D10": {"type": "number", "value": "-99"},
         "E10": {"type": "number", "value": "-99"},
-        "F10": {"type": "number", "value": "-99"}
+        "F10": {"type": "number", "value": "-99"},
+        "G10": {"type": "number", "value": "-99"},
+        "G11": {"type": "number", "value": "-99"}
       }
     },
     "calculations": {
@@ -149,11 +152,23 @@
           {"cell": "D9", "type": "error", "value": "#N/A", "ranges": [{"sheet": "DistinctSelections", "bounds": [8, 1, 10, 1]}, {"sheet": "DistinctSelections", "bounds": [8, 2, 10, 2]}]},
           {"cell": "E9", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 3]}]},
           {"cell": "F9", "type": "number", "value": "924", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 3]}]},
+          {"cell": "G9", "type": "number", "value": "1685", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 4, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 3, 3]}], "probes": [
+            {"type": "number", "value": "425", "changes": [{"sheet": "DistinctSelections", "cell": "B2", "type": "number", "value": "1"}]},
+            {"type": "number", "value": "2526", "changes": [{"sheet": "DistinctSelections", "cell": "A2", "type": "number", "value": "6"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "DistinctSelections", "cell": "A2", "type": "string", "value": "bad"}]}
+          ]},
           {"cell": "D10", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "DistinctSelections", "bounds": [8, 1, 10, 1]}, {"sheet": "DistinctSelections", "bounds": [8, 2, 10, 2]}]},
           {"cell": "E10", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 2, 1]}]},
           {"cell": "F10", "type": "number", "value": "41", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [8, 1, 8, 1]}], "probes": [
             {"type": "number", "value": "61", "changes": [{"sheet": "DistinctSelections", "cell": "A2", "type": "number", "value": "6"}]},
             {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "DistinctSelections", "cell": "A8", "type": "string", "value": "_xlpm.va"}]}
+          ]},
+          {"cell": "G10", "type": "number", "value": "7076", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 3]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}], "probes": [
+            {"type": "number", "value": "8945", "changes": [{"sheet": "DistinctSelections", "cell": "B1", "type": "number", "value": "1"}]}
+          ]},
+          {"cell": "G11", "type": "number", "value": "82", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}], "probes": [
+            {"type": "number", "value": "242", "changes": [{"sheet": "DistinctSelections", "cell": "A1", "type": "number", "value": "1"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "DistinctSelections", "cell": "B1", "type": "number", "value": "2"}]}
           ]}
         ]
       }

@@ -49,7 +49,7 @@ internal sealed partial class OpenFormula
     private string CompileCombinatorialArray(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var repetition = call.Name == "PERMUTATIONA";
-        double? fixedCount = !repetition && TryPowerLiteral(call.Arguments[1], out var literal) && literal == Math.Truncate(literal)
+        double? fixedCount = !repetition && TrySignedNumericLiteral(call.Arguments[1], out var literal) && literal == Math.Truncate(literal)
             ? literal : null;
         var scope = repetition ? new LetScope(CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true), nested: true)
             : new LetScope(PermutationProductBindingPrefix, true, NextPermutationBinding);

@@ -119,11 +119,23 @@ internal sealed partial class OpenFormula
         return (start, end);
     }
 
+    private bool TrySignedNumericLiteral((int Start, int End) argument, out double value)
+    {
+        var (first, last, _, negative) = UnwrapSignedOperand(argument);
+        value = 0;
+        if (last != first + 1 || !tokens[first].TryNumericLiteral(out value)) { return false; }
+        if (negative) { value = -value; }
+        return true;
+    }
+
     private void ReplaceMapped(MappedCall call, string expression)
     {
-        // These native functions preserve an explicit rectangular array's extent.
-        var extent = (call.Name is "ABS" or "SIGN" or "INT") && call.Arguments.Count == 1 && InArrayCalculation()
-            ? StaticOperandExtent(call.Arguments[0]) : null;
+        var extent = call.Name switch
+        {
+            "ABS" or "SIGN" or "INT" when call.Arguments.Count == 1 && InArrayCalculation() => StaticOperandExtent(call.Arguments[0]),
+            "INDEX" when expression.StartsWith("INDEX(", StringComparison.Ordinal) && InArrayCalculation() => StaticIndexExtent(call),
+            _ => null
+        };
         var opening = call.Opening;
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }

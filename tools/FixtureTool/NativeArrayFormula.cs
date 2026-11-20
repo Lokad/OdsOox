@@ -239,9 +239,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Variable variable) { return Resolve(variable.Name).Size; }
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
+            if (call.Name == "INDEX")
+            {
+                return call.Arguments is [var array, _, _] && Shape(array) is { } extent && IndexSelection(call, extent, out _) is { } selected
+                    ? (selected.Rows, selected.Columns) : (1, 1);
+            }
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
                 || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
-                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
+                or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "ROWS" or "COLUMNS" or "ISREF" or "N"
                 or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
             if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
@@ -319,39 +324,47 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         {
             Reference direct => direct.Bounds,
             Variable variable => Resolve(variable.Name).ReferenceAddress,
-            Call { Name: "INDEX", Arguments: [Reference table, _, _] } index => IndexedCell(index, table, out _),
+            Call { Name: "INDEX", Arguments: [Reference table, _, _] } index => IndexedArea(index, table, out _),
             _ => null
         };
 
-        Area? IndexedCell(Call call, Reference table, out FormulaScalar failure)
+        Area? IndexedArea(Call call, Reference table, out FormulaScalar failure)
         {
             var area = table.Bounds;
             var size = (area.Bottom - area.Top + 1, area.Right - area.Left + 1);
-            if (IndexPosition(call, size, out failure) is not { } position) { return null; }
-            var top = area.Top + position.Row;
-            var left = area.Left + position.Column;
-            return new(area.Sheet, top, left, top, left);
+            if (IndexSelection(call, size, out failure) is not { } selected) { return null; }
+            var top = area.Top + selected.Row;
+            var left = area.Left + selected.Column;
+            return new(area.Sheet, top, left, top + selected.Rows - 1, left + selected.Columns - 1);
         }
 
-        (int Row, int Column)? IndexPosition(Call call, (int Rows, int Columns) size, out FormulaScalar failure)
+        (int Row, int Column, int Rows, int Columns)? IndexSelection(Call call, (int Rows, int Columns) size, out FormulaScalar failure)
         {
             var row = Evaluate(call.Arguments[1], 0, 0);
             var column = Evaluate(call.Arguments[2], 0, 0);
             if (row.Error is not null) { failure = row; return null; }
             if (column.Error is not null) { failure = column; return null; }
-            if (row.Number is not { } y || column.Number is not { } x || y < 1 || x < 1)
+            if (row.Number is not { } y || column.Number is not { } x || y != 0 && y < 1 || x != 0 && x < 1)
             { failure = FormulaScalar.Failure("#VALUE!"); return null; }
             if (y > size.Rows || x > size.Columns)
             { failure = FormulaScalar.Failure("#REF!"); return null; }
             failure = default;
-            return ((int)y - 1, (int)x - 1);
+            return (y == 0 ? 0 : (int)y - 1, x == 0 ? 0 : (int)x - 1, y == 0 ? size.Rows : 1, x == 0 ? size.Columns : 1);
         }
 
-        FormulaScalar EvaluateIndex(Call call, Reference table, bool preserveBlank)
+        FormulaScalar EvaluateIndex(Call call, Reference table, int row, int column, bool preserveBlank)
         {
-            if (IndexedCell(call, table, out var failure) is not { } address) { return failure; }
-            var selected = cell(address, 0, 0);
+            if (IndexedArea(call, table, out var failure) is not { } address) { return failure; }
+            var selected = ReadReference(address, row, column);
             return !preserveBlank && selected.Blank ? FormulaScalar.Numeric(0) : selected;
+        }
+
+        FormulaScalar ReadReference(Area area, int row, int column)
+        {
+            var y = area.Top == area.Bottom ? 0 : row;
+            var x = area.Left == area.Right ? 0 : column;
+            return y <= area.Bottom - area.Top && x <= area.Right - area.Left
+                ? cell(area, y, x) : FormulaScalar.Failure("#N/A");
         }
 
         T InBindings<T>(Call call, Func<Node, T> body)
@@ -375,7 +388,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                         try
                         {
                             var result = expression is Call { Name: "INDEX", Arguments: [Reference table, _, _] } index
-                                ? EvaluateIndex(index, table, preserveBlank: true) : Evaluate(expression, r, c);
+                                ? EvaluateIndex(index, table, r, c, preserveBlank: true) : Evaluate(expression, r, c);
                             values.Add((r, c), result);
                             return result;
                         }
@@ -492,14 +505,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (value is Variable variable)
             { return Resolve(variable.Name).Evaluate(row, column); }
-            if (value is Reference reference)
-            {
-                var area = reference.Bounds;
-                var y = area.Top == area.Bottom ? 0 : row;
-                var x = area.Left == area.Right ? 0 : column;
-                return y <= area.Bottom - area.Top && x <= area.Right - area.Left
-                    ? cell(area, y, x) : FormulaScalar.Failure("#N/A");
-            }
+            if (value is Reference reference) { return ReadReference(reference.Bounds, row, column); }
             if (value is ReferenceUnion) { throw new FormatException("A reference union requires a numeric sequence argument."); }
             if (value is Binary { Operator: "*", Left: Binary { Operator: "*" } })
             {
@@ -936,10 +942,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name == "INDEX" && call.Arguments.Length == 3)
             {
                 var array = call.Arguments[0];
-                if (array is Reference table) { return EvaluateIndex(call, table, preserveBlank: false); }
+                if (array is Reference table) { return EvaluateIndex(call, table, row, column, preserveBlank: false); }
                 if (Shape(array) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
-                if (IndexPosition(call, extent, out var failure) is not { } position) { return failure; }
-                return Evaluate(array, position.Row, position.Column);
+                if (IndexSelection(call, extent, out var failure) is not { } selected) { return failure; }
+                var y = selected.Rows == 1 ? 0 : row;
+                var x = selected.Columns == 1 ? 0 : column;
+                return y < selected.Rows && x < selected.Columns
+                    ? Evaluate(array, selected.Row + y, selected.Column + x) : FormulaScalar.Failure("#N/A");
             }
             if (call.Name == "IF" && call.Arguments.Length == 3)
             {

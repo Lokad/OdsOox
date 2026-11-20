@@ -12,6 +12,19 @@ internal sealed partial class OpenFormula
         return (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1);
     }
 
+    private (int Rows, int Columns)? StaticIndexExtent(MappedCall call)
+    {
+        if (call.Arguments.Count != 3 || StaticOperandExtent(call.Arguments[0]) is not { } extent
+            || !InRange(call.Arguments[1], extent.Rows, out var row)
+            || !InRange(call.Arguments[2], extent.Columns, out var column)) { return null; }
+
+        // Keep the native reference expression intact. Only its extent is known.
+        return (row == 0 ? extent.Rows : 1, column == 0 ? extent.Columns : 1);
+
+        bool InRange((int Start, int End) argument, int limit, out double index)
+            => TrySignedNumericLiteral(argument, out index) && index >= 0 && index <= limit && Math.Truncate(index) == index;
+    }
+
     private static (string Left, string Right) BindOperandExtents(LetScope scope, string stem, string dimension, string left, string right)
         => (BindOperandExtent(scope, stem + "1", dimension, left, null),
             BindOperandExtent(scope, stem + "2", dimension, right, null));

@@ -374,8 +374,9 @@ Matrix `PERMUT` in `SUMPRODUCT` and paired statistics uses the same array shape 
 overflow. Direct `PERMUT` operands in `SUMPRODUCT` or a paired statistic share the
 factor calculation. An argument that multiplies live `PERMUT` calls can also share
 that calculation. Multiplication keeps the authored grouping, input errors and the
-overlap of unequal non-singleton axes. Recalculation requires `VSTACK`, `HSTACK` and `TAKE`.
-Translated formulas must fit the XLSX length limit.
+overlap of unequal non-singleton axes. In products of three or more calls, `INDEX` can supply
+a live cell, row, column or full range using an explicit rectangle and in-range integer literals.
+Recalculation requires `VSTACK`, `HSTACK` and `TAKE`. Translated formulas must fit the XLSX length limit.
 
 `MULTINOMIAL` keeps scalar operands, rectangular ranges and constant arrays live. It preserves
 Calc's first-operand signed 32-bit coercion and later-operand rounding. Recalculation requires

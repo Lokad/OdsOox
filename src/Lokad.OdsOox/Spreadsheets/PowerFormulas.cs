@@ -103,8 +103,8 @@ internal sealed partial class OpenFormula
 
     private string BindPowerSign(MappedCall call, LetScope scope, string basis, string absoluteExponent, string? allowOddRoots)
     {
-        if (TryPowerLiteral(call.Arguments[0], out var literalBase) && literalBase >= 0) { return "1"; }
-        if (TryPowerLiteral(call.Arguments[1], out var literalExponent) && Math.Truncate(literalExponent) == literalExponent)
+        if (TrySignedNumericLiteral(call.Arguments[0], out var literalBase) && literalBase >= 0) { return "1"; }
+        if (TrySignedNumericLiteral(call.Arguments[1], out var literalExponent) && Math.Truncate(literalExponent) == literalExponent)
         { return Math.Abs(literalExponent % 2) == 1 ? $"IF({basis}<0,-1,1)" : "1"; }
 
         var parityOperand = Bind("p", $"IF({ComparePowerNumbers(absoluteExponent, "POWER(2,53)")}<0,{absoluteExponent},0)");
@@ -144,7 +144,7 @@ internal sealed partial class OpenFormula
     {
         if (argument.Start == argument.End) { return (null, "0"); }
         if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
-        if (TryPowerLiteral(argument, out _)) { return (null, BindPowerValue(scope, stem + "val", TokenText(argument))); }
+        if (TrySignedNumericLiteral(argument, out _)) { return (null, BindPowerValue(scope, stem + "val", TokenText(argument))); }
         var (first, last, signed, negative) = UnwrapSignedOperand(argument);
         if (signed && last == first + 1)
         {
@@ -180,20 +180,11 @@ internal sealed partial class OpenFormula
         return false;
     }
 
-    private bool TryPowerLiteral((int Start, int End) argument, out double value)
-    {
-        var (first, last, _, negative) = UnwrapSignedOperand(argument);
-        value = 0;
-        if (last != first + 1 || !tokens[first].TryNumericLiteral(out value)) { return false; }
-        if (negative) { value = -value; }
-        return true;
-    }
-
     private bool TryNativePower(MappedCall call, out double value)
     {
         value = 0;
-        if (!TryPowerLiteral(call.Arguments[0], out var basis)
-            || !TryPowerLiteral(call.Arguments[1], out var exponent) || exponent != Math.Truncate(exponent)
+        if (!TrySignedNumericLiteral(call.Arguments[0], out var basis)
+            || !TrySignedNumericLiteral(call.Arguments[1], out var exponent) || exponent != Math.Truncate(exponent)
             || basis == 0 && exponent == 0) { return false; }
         // Both editors agree on normal binary powers and small exact integer results.
         // Keep the authored expression and retain its value for a following caret.
