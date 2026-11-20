@@ -1550,6 +1550,13 @@
     ]
   },
   {
+    "name": "arabic-hebrew-formats",
+    "family": "ods",
+    "source": "tests/fixtures/features/arabic-hebrew-formats.ods.xml",
+    "expectations": "tests/fixtures/features/arabic-hebrew-formats-expectations.json",
+    "intents": ["content", "dates", "locales", "fractions"]
+  },
+  {
     "name": "spanish-formats",
     "family": "ods",
     "source": "tests/fixtures/features/spanish-formats.ods.xml",

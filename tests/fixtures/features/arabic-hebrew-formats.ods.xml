@@ -1,0 +1,422 @@
+<?xml version="1.0" encoding="utf-8"?>
+<office:document-content xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0"
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:family="table-column" style:name="Wide">
+      <style:table-column-properties style:column-width="8cm"/>
+    </style:style>
+    <number:date-style style:name="B1" number:language="ar" number:country="AE">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB1" style:data-style-name="B1"/>
+    <number:date-style style:name="C1" number:language="ar" number:country="AE" number:transliteration-format="١">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC1" style:data-style-name="C1"/>
+    <number:currency-style style:name="D1" number:language="ar" number:country="AE">
+      <number:currency-symbol number:language="ar" number:country="AE">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD1" style:data-style-name="D1"/>
+    <number:number-style style:name="E1" number:language="ar" number:country="AE" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="AE" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE1" style:data-style-name="E1"/>
+    <number:time-style style:name="F1" number:language="ar" number:country="AE" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="AE" number:transliteration-style="short">
+      <number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text> </number:text><number:am-pm/>
+    </number:time-style>
+    <style:style style:family="table-cell" style:name="CellF1" style:data-style-name="F1"/>
+    <number:time-style style:name="G1" number:language="ar" number:country="AE" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="AE" number:transliteration-style="short" number:truncate-on-overflow="false">
+      <number:hours number:style="long"/><number:text>:</number:text><number:minutes number:style="long"/><number:text>:</number:text><number:seconds number:style="long"/>
+    </number:time-style>
+    <style:style style:family="table-cell" style:name="CellG1" style:data-style-name="G1"/>
+    <number:percentage-style style:name="H1" number:language="ar" number:country="AE" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="AE" number:transliteration-style="short">
+      <number:number number:decimal-places="2"/><number:text>%</number:text>
+    </number:percentage-style>
+    <style:style style:family="table-cell" style:name="CellH1" style:data-style-name="H1"/>
+    <number:date-style style:name="B2" number:rfc-language-tag="ar-BH">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB2" style:data-style-name="B2"/>
+    <number:date-style style:name="C2" number:rfc-language-tag="ar-BH" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="BH" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC2" style:data-style-name="C2"/>
+    <number:currency-style style:name="D2" number:rfc-language-tag="ar-BH">
+      <number:currency-symbol number:rfc-language-tag="ar-BH">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD2" style:data-style-name="D2"/>
+    <number:number-style style:name="E2" number:rfc-language-tag="ar-BH" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="BH" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE2" style:data-style-name="E2"/>
+    <number:date-style style:name="B3" number:language="ar" number:country="DZ">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB3" style:data-style-name="B3"/>
+    <number:date-style style:name="C3" number:language="ar" number:country="DZ" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="DZ" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC3" style:data-style-name="C3"/>
+    <number:currency-style style:name="D3" number:language="ar" number:country="DZ">
+      <number:currency-symbol number:language="ar" number:country="DZ">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD3" style:data-style-name="D3"/>
+    <number:number-style style:name="E3" number:language="ar" number:country="DZ" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="DZ" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE3" style:data-style-name="E3"/>
+    <number:date-style style:name="B4" number:rfc-language-tag="ar-EG">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB4" style:data-style-name="B4"/>
+    <number:date-style style:name="C4" number:rfc-language-tag="ar-EG" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="EG" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC4" style:data-style-name="C4"/>
+    <number:currency-style style:name="D4" number:rfc-language-tag="ar-EG">
+      <number:currency-symbol number:rfc-language-tag="ar-EG">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD4" style:data-style-name="D4"/>
+    <number:number-style style:name="E4" number:rfc-language-tag="ar-EG" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="EG" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE4" style:data-style-name="E4"/>
+    <number:date-style style:name="B5" number:language="ar" number:country="IQ">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB5" style:data-style-name="B5"/>
+    <number:date-style style:name="C5" number:language="ar" number:country="IQ" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="IQ" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC5" style:data-style-name="C5"/>
+    <number:currency-style style:name="D5" number:language="ar" number:country="IQ">
+      <number:currency-symbol number:language="ar" number:country="IQ">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD5" style:data-style-name="D5"/>
+    <number:number-style style:name="E5" number:language="ar" number:country="IQ" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="IQ" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE5" style:data-style-name="E5"/>
+    <number:date-style style:name="B6" number:rfc-language-tag="ar-JO">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB6" style:data-style-name="B6"/>
+    <number:date-style style:name="C6" number:rfc-language-tag="ar-JO" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="JO" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC6" style:data-style-name="C6"/>
+    <number:currency-style style:name="D6" number:rfc-language-tag="ar-JO">
+      <number:currency-symbol number:rfc-language-tag="ar-JO">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD6" style:data-style-name="D6"/>
+    <number:number-style style:name="E6" number:rfc-language-tag="ar-JO" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="JO" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE6" style:data-style-name="E6"/>
+    <number:date-style style:name="B7" number:language="ar" number:country="KW">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB7" style:data-style-name="B7"/>
+    <number:date-style style:name="C7" number:language="ar" number:country="KW" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="KW" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC7" style:data-style-name="C7"/>
+    <number:currency-style style:name="D7" number:language="ar" number:country="KW">
+      <number:currency-symbol number:language="ar" number:country="KW">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD7" style:data-style-name="D7"/>
+    <number:number-style style:name="E7" number:language="ar" number:country="KW" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="KW" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE7" style:data-style-name="E7"/>
+    <number:date-style style:name="B8" number:rfc-language-tag="ar-LB">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB8" style:data-style-name="B8"/>
+    <number:date-style style:name="C8" number:rfc-language-tag="ar-LB" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="LB" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC8" style:data-style-name="C8"/>
+    <number:currency-style style:name="D8" number:rfc-language-tag="ar-LB">
+      <number:currency-symbol number:rfc-language-tag="ar-LB">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD8" style:data-style-name="D8"/>
+    <number:number-style style:name="E8" number:rfc-language-tag="ar-LB" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="LB" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE8" style:data-style-name="E8"/>
+    <number:date-style style:name="B9" number:language="ar" number:country="LY">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB9" style:data-style-name="B9"/>
+    <number:date-style style:name="C9" number:language="ar" number:country="LY" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="LY" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC9" style:data-style-name="C9"/>
+    <number:currency-style style:name="D9" number:language="ar" number:country="LY">
+      <number:currency-symbol number:language="ar" number:country="LY">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD9" style:data-style-name="D9"/>
+    <number:number-style style:name="E9" number:language="ar" number:country="LY" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="LY" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE9" style:data-style-name="E9"/>
+    <number:date-style style:name="B10" number:rfc-language-tag="ar-MA">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB10" style:data-style-name="B10"/>
+    <number:date-style style:name="C10" number:rfc-language-tag="ar-MA" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="MA" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC10" style:data-style-name="C10"/>
+    <number:currency-style style:name="D10" number:rfc-language-tag="ar-MA">
+      <number:currency-symbol number:rfc-language-tag="ar-MA">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD10" style:data-style-name="D10"/>
+    <number:number-style style:name="E10" number:rfc-language-tag="ar-MA" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="MA" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE10" style:data-style-name="E10"/>
+    <number:date-style style:name="B11" number:language="ar" number:country="OM">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB11" style:data-style-name="B11"/>
+    <number:date-style style:name="C11" number:language="ar" number:country="OM" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="OM" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC11" style:data-style-name="C11"/>
+    <number:currency-style style:name="D11" number:language="ar" number:country="OM">
+      <number:currency-symbol number:language="ar" number:country="OM">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD11" style:data-style-name="D11"/>
+    <number:number-style style:name="E11" number:language="ar" number:country="OM" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="OM" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE11" style:data-style-name="E11"/>
+    <number:date-style style:name="B12" number:rfc-language-tag="ar-QA">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB12" style:data-style-name="B12"/>
+    <number:date-style style:name="C12" number:rfc-language-tag="ar-QA" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="QA" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC12" style:data-style-name="C12"/>
+    <number:currency-style style:name="D12" number:rfc-language-tag="ar-QA">
+      <number:currency-symbol number:rfc-language-tag="ar-QA">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD12" style:data-style-name="D12"/>
+    <number:number-style style:name="E12" number:rfc-language-tag="ar-QA" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="QA" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE12" style:data-style-name="E12"/>
+    <number:date-style style:name="B13" number:language="ar" number:country="SA">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB13" style:data-style-name="B13"/>
+    <number:date-style style:name="C13" number:language="ar" number:country="SA" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="SA" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC13" style:data-style-name="C13"/>
+    <number:currency-style style:name="D13" number:language="ar" number:country="SA">
+      <number:currency-symbol number:language="ar" number:country="SA">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD13" style:data-style-name="D13"/>
+    <number:number-style style:name="E13" number:language="ar" number:country="SA" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="SA" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE13" style:data-style-name="E13"/>
+    <number:date-style style:name="B14" number:rfc-language-tag="ar-SY">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB14" style:data-style-name="B14"/>
+    <number:date-style style:name="C14" number:rfc-language-tag="ar-SY" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="SY" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC14" style:data-style-name="C14"/>
+    <number:currency-style style:name="D14" number:rfc-language-tag="ar-SY">
+      <number:currency-symbol number:rfc-language-tag="ar-SY">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD14" style:data-style-name="D14"/>
+    <number:number-style style:name="E14" number:rfc-language-tag="ar-SY" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="SY" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE14" style:data-style-name="E14"/>
+    <number:date-style style:name="B15" number:language="ar" number:country="TN">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB15" style:data-style-name="B15"/>
+    <number:date-style style:name="C15" number:language="ar" number:country="TN" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="TN" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC15" style:data-style-name="C15"/>
+    <number:currency-style style:name="D15" number:language="ar" number:country="TN">
+      <number:currency-symbol number:language="ar" number:country="TN">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD15" style:data-style-name="D15"/>
+    <number:number-style style:name="E15" number:language="ar" number:country="TN" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="TN" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE15" style:data-style-name="E15"/>
+    <number:date-style style:name="B16" number:rfc-language-tag="ar-YE">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB16" style:data-style-name="B16"/>
+    <number:date-style style:name="C16" number:rfc-language-tag="ar-YE" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="YE" number:transliteration-style="short">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC16" style:data-style-name="C16"/>
+    <number:currency-style style:name="D16" number:rfc-language-tag="ar-YE">
+      <number:currency-symbol number:rfc-language-tag="ar-YE">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD16" style:data-style-name="D16"/>
+    <number:number-style style:name="E16" number:rfc-language-tag="ar-YE" number:transliteration-format="١" number:transliteration-language="ar" number:transliteration-country="YE" number:transliteration-style="short">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE16" style:data-style-name="E16"/>
+    <number:date-style style:name="B17" number:language="he" number:country="IL">
+      <number:day-of-week number:style="long"/><number:text> | </number:text><number:month number:style="long" number:textual="true"/><number:text> | </number:text><number:year number:style="long"/><number:text>/</number:text><number:month number:style="long"/><number:text>/</number:text><number:day number:style="long"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellB17" style:data-style-name="B17"/>
+    <number:date-style style:name="C17" number:language="he" number:country="IL">
+      <number:year number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:month number:style="long" number:calendar="gregorian"/><number:text>/</number:text><number:day number:style="long" number:calendar="gregorian"/>
+    </number:date-style>
+    <style:style style:family="table-cell" style:name="CellC17" style:data-style-name="C17"/>
+    <number:currency-style style:name="D17" number:language="he" number:country="IL">
+      <number:currency-symbol number:language="he" number:country="IL">US$</number:currency-symbol><number:text> </number:text><number:number number:decimal-places="2" number:grouping="true"/>
+    </number:currency-style>
+    <style:style style:family="table-cell" style:name="CellD17" style:data-style-name="D17"/>
+    <number:number-style style:name="E17" number:language="he" number:country="IL">
+      <number:fraction number:min-integer-digits="0" number:min-numerator-digits="1" number:min-denominator-digits="1" number:denominator-value="16"/>
+    </number:number-style>
+    <style:style style:family="table-cell" style:name="CellE17" style:data-style-name="E17"/>
+  </office:automatic-styles>
+  <office:body><office:spreadsheet>
+    <table:table table:name="Calendars">
+      <table:table-column table:number-columns-repeated="8" table:style-name="Wide"/>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-AE"/>
+        <table:table-cell table:style-name="CellB1" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellC1" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellD1" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE1" office:value-type="float" office:value="19.1875"/>
+        <table:table-cell table:style-name="CellF1" office:value-type="time" office:time-value="PT13H5M"/>
+        <table:table-cell table:style-name="CellG1" office:value-type="time" office:time-value="PT37H2M12S"/>
+        <table:table-cell table:style-name="CellH1" office:value-type="percentage" office:value="0.125"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-BH"/>
+        <table:table-cell table:style-name="CellB2" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellC2" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellD2" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE2" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-DZ"/>
+        <table:table-cell table:style-name="CellB3" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellC3" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellD3" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE3" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-EG"/>
+        <table:table-cell table:style-name="CellB4" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellC4" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellD4" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE4" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-IQ"/>
+        <table:table-cell table:style-name="CellB5" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellC5" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellD5" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE5" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-JO"/>
+        <table:table-cell table:style-name="CellB6" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellC6" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellD6" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE6" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-KW"/>
+        <table:table-cell table:style-name="CellB7" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellC7" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellD7" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE7" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-LB"/>
+        <table:table-cell table:style-name="CellB8" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellC8" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellD8" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE8" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-LY"/>
+        <table:table-cell table:style-name="CellB9" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellC9" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellD9" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE9" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-MA"/>
+        <table:table-cell table:style-name="CellB10" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellC10" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellD10" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE10" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-OM"/>
+        <table:table-cell table:style-name="CellB11" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellC11" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellD11" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE11" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-QA"/>
+        <table:table-cell table:style-name="CellB12" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellC12" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellD12" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE12" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-SA"/>
+        <table:table-cell table:style-name="CellB13" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellC13" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellD13" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE13" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-SY"/>
+        <table:table-cell table:style-name="CellB14" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellC14" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellD14" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE14" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-TN"/>
+        <table:table-cell table:style-name="CellB15" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellC15" office:value-type="date" office:date-value="9999-12-31"/>
+        <table:table-cell table:style-name="CellD15" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE15" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="ar-YE"/>
+        <table:table-cell table:style-name="CellB16" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellC16" office:value-type="date" office:date-value="1900-03-01"/>
+        <table:table-cell table:style-name="CellD16" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE16" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="he-IL"/>
+        <table:table-cell table:style-name="CellB17" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellC17" office:value-type="date" office:date-value="2024-02-29"/>
+        <table:table-cell table:style-name="CellD17" office:value-type="currency" office:value="4702.125" office:currency="USD"/>
+        <table:table-cell table:style-name="CellE17" office:value-type="float" office:value="19.1875"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

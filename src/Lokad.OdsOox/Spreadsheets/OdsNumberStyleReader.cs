@@ -9,6 +9,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
     public const string Number = "urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0";
     private const string Style = OdsStyleReader.Style;
     private const string UsEnglishLocale = "409";
+    private const string HebrewLocale = "40D";
     private const string JapaneseLocale = "411";
     private const string TaiwaneseLocale = "404";
     private const string ThaiLocale = "41E";
@@ -33,7 +34,8 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         if (string.IsNullOrEmpty(name)) { context.Invalid("A number style requires a name."); }
         var locale = ReadLocale(xml.Reader);
         var thaiDate = kind == NumberFormatKind.Date && locale == ThaiLocale;
-        var thaiDigits = ReadThaiDigits(xml.Reader, thaiDate);
+        var arabic = IsArabicLocale(locale);
+        var digits = ReadDigits(xml.Reader, thaiDate, arabic && kind != NumberFormatKind.Text);
         if (Boolean(xml.Reader.GetAttribute("automatic-order", Number), false)) { context.Unsupported("Automatic locale-dependent format ordering is not implemented."); }
         var truncate = Boolean(xml.Reader.GetAttribute("truncate-on-overflow", Number), true);
         var formatSource = xml.Reader.GetAttribute("format-source", Number);
@@ -213,7 +215,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             // extended XLSX locale selects a calendar for the entire picture.
             if (buddhistYear && gregorianYear)
             { context.Unsupported("The date style combines Buddhist and Gregorian years; Gregorian years are used in lossy mode."); }
-            locale = (thaiDigits, buddhistField && !gregorianYear) switch
+            locale = (digits == DigitSystem.Thai, buddhistField && !gregorianYear) switch
             {
                 (true, true) => "D07041E",
                 (true, false) => "D01041E",
@@ -221,7 +223,13 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
                 _ => "101041E"
             };
         }
-        else if (thaiDigits) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
+        else if (digits == DigitSystem.Thai) { context.Unsupported("Thai numerals in a style without date fields have no qualified mapping; Western digits are used."); }
+        else if (locale is not null && (digits == DigitSystem.ArabicIndic || hasDateField && (arabic || locale == HebrewLocale)))
+        {
+            // The extended locale pins the Gregorian calendar and chooses Western or Arabic-Indic digits.
+            var numeral = digits == DigitSystem.ArabicIndic ? '2' : '1';
+            locale = $"{numeral}01{locale.PadLeft(4, '0')}";
+        }
         var result = new StringBuilder();
         if (locale is not null && tokens.Count != 0) { result.Append("[$-").Append(locale).Append(']'); }
         var nextFields = new char[tokens.Count];
@@ -279,19 +287,40 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         }
     }
 
-    private bool ReadThaiDigits(XmlReader reader, bool thaiDate)
+    private enum DigitSystem { Western, Thai, ArabicIndic }
+
+    // The fixed Arabic locale IDs have primary language ID 0x01.
+    private static bool IsArabicLocale(string? locale) => locale?.EndsWith("01", StringComparison.Ordinal) == true;
+
+    private DigitSystem ReadDigits(XmlReader reader, bool thaiDate, bool arabic)
     {
         var format = reader.GetAttribute("transliteration-format", Number);
         // ODF ignores the remaining transliteration attributes when the digit is absent.
-        if (format is null) { return false; }
+        if (format is null) { return DigitSystem.Western; }
         var language = reader.GetAttribute("transliteration-language", Number);
         var country = reader.GetAttribute("transliteration-country", Number);
         var style = reader.GetAttribute("transliteration-style", Number);
-        var thai = language is null && country is null
-            || string.Equals(language, "th", StringComparison.OrdinalIgnoreCase) && string.Equals(country, "TH", StringComparison.OrdinalIgnoreCase);
-        if (thaiDate && thai && style is null or "short" && format is "1" or "\u0e51") { return format == "\u0e51"; }
+        if (style is null or "short")
+        {
+            if (thaiDate && (format is "1" or "\u0e51") && (language is null && country is null
+                || string.Equals(language, "th", StringComparison.OrdinalIgnoreCase) && string.Equals(country, "TH", StringComparison.OrdinalIgnoreCase)))
+            { return format == "\u0e51" ? DigitSystem.Thai : DigitSystem.Western; }
+            if (arabic && (format is "1" or "\u0661") && ArabicTransliterationLocale(language, country))
+            { return format == "\u0661" ? DigitSystem.ArabicIndic : DigitSystem.Western; }
+        }
         context.Unsupported("This numeral transliteration has no qualified mapping; Western digits are used.");
-        return false;
+        return DigitSystem.Western;
+
+        static bool ArabicTransliterationLocale(string? language, string? country)
+        {
+            if (language is not null && !language.Equals("ar", StringComparison.OrdinalIgnoreCase)) { return false; }
+            if (country is null) { return true; }
+            if (country.Length != 2) { return false; }
+            Span<char> tag = stackalloc char[5];
+            "ar-".AsSpan().CopyTo(tag);
+            country.AsSpan().CopyTo(tag[3..]);
+            return IsArabicLocale(FixedLocaleId(tag));
+        }
     }
 
     private string ReadFraction(XmlPart xml)
@@ -416,6 +445,22 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
         tag.ToLowerInvariant(lower);
         return lower[..tag.Length] switch
         {
+            "ar-ae" => "3801",
+            "ar-bh" => "3C01",
+            "ar-dz" => "1401",
+            "ar-eg" => "C01",
+            "ar-iq" => "801",
+            "ar-jo" => "2C01",
+            "ar-kw" => "3401",
+            "ar-lb" => "3001",
+            "ar-ly" => "1001",
+            "ar-ma" => "1801",
+            "ar-om" => "2001",
+            "ar-qa" => "4001",
+            "ar-sa" => "401",
+            "ar-sy" => "2801",
+            "ar-tn" => "1C01",
+            "ar-ye" => "2401",
             "be-by" => "423",
             "bg-bg" => "402",
             "bs-cyrl-ba" => "201A",
@@ -471,6 +516,7 @@ internal sealed class OdsNumberStyleReader(SpreadsheetNumberFormats formats, Con
             "et-ee" => "425",
             "hr-ba" => "101A",
             "hr-hr" => "41A",
+            "he-il" => HebrewLocale,
             "hu-hu" => "40E",
             "it-it" => "410",
             "it-ch" => "810",

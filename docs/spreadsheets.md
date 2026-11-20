@@ -82,13 +82,14 @@ quoted literals, Gregorian fields, localized month/day names, clock/elapsed fiel
 percentage scaling and text placeholders. Native locale tags support be-BY, bg-BG, cs-CZ, da-DK,
 de-AT, de-CH, de-DE, de-LI, de-LU, el-GR, en-AU, en-CA, en-GB, en-US,
 et-EE, fi-FI, fo-FO, fr-029, fr-BE, fr-CA, fr-CD, fr-CH, fr-CI, fr-CM, fr-FR, fr-HT, fr-LU, fr-MA,
-fr-MC, fr-ML, fr-RE, fr-SN, hr-BA, hr-HR, hu-HU, is-IS, it-CH, it-IT, ja-JP, ko-KR, lt-LT, lv-LV,
+fr-MC, fr-ML, fr-RE, fr-SN, he-IL, hr-BA, hr-HR, hu-HU, is-IS, it-CH, it-IT, ja-JP, ko-KR, lt-LT, lv-LV,
 mk-MK, nb-NO, nl-BE, nl-NL, nn-NO, pl-PL, pt-BR, pt-PT, ro-MD, ro-RO, ru-MD, ru-RU, sk-SK, sl-SI,
 sq-AL, sv-FI, sv-SE, th-TH, tr-TR, uk-UA, zh-CN, zh-HK, zh-MO, zh-SG and zh-TW. Bosnian supports explicit
 Cyrillic and Latin scripts in BA. Serbian supports both scripts in BA, ME and RS.
 Chinese accepts Hans for CN and SG and Hant for HK, MO and TW.
 Spanish supports es-419 and the fixed regions AR, BO, CL, CO, CR, CU, DO, EC, ES, GT, HN, MX, NI,
 PA, PE, PR, PY, SV, US, UY and VE.
+Arabic supports AE, BH, DZ, EG, IQ, JO, KW, LB, LY, MA, OM, QA, SA, SY, TN and YE.
 `number:rfc-language-tag` takes precedence over the split language, script and country attributes.
 Split attributes require language and country, with en-US as the default for a lone `en` or `US`.
 In ja-JP date styles, explicit `gengou` fields preserve short and long Japanese era names and
@@ -98,11 +99,13 @@ mixed Gregorian years. A saved date before 1912 with a Minguo year or era field 
 loss permission because editor displays differ.
 Thai date styles support Gregorian and Buddhist fields with Western or Thai digits. Mixing
 Buddhist and Gregorian years in one style requires diagnosed fallback to Gregorian years.
+Arabic and Hebrew date pictures select the Gregorian calendar. Arabic Gregorian dates and
+numeric pictures also support explicit short Arabic-Indic transliteration.
 Other calendar and numeral systems require diagnosed fallback.
 Editors use recognized tags for date names. On XLSX import, Calc uses its profile locale for
 bs-Cyrl-BA, es-419, es-CU, es-US, fr-029, fr-CD, fr-CM, fr-HT, fr-MA, fr-RE, hr-BA, ru-MD and both Serbian
 scripts in BA.
-Decimal/group separators and AM/PM captions can follow the editor's regional settings.
+Month and weekday names, decimal/group separators and AM/PM captions can vary by editor and region.
 Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,
 conditional/colored formats and implicit currency symbols require diagnosed fallback.
