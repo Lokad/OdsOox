@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Permutations">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A1];[.B1])" office:value-type="float" office:value="99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A2];[.B2])" office:value-type="float" office:value="1"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=5-POWER(2;-50)" office:value-type="float" office:value="4.999999999999999"/>
+        <table:table-cell office:value-type="string" office:string-value=" 2 "/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A3];[.B3])" office:value-type="float" office:value="25"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1e12"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A4];[.B4])" office:value-type="float" office:value="1e24"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="1e200"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A5];[.B5])" office:value-type="float" office:value="1"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell office:value-type="string" office:string-value="TRUE"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A6];[.B6])" office:value-type="float" office:value="0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A7];[.B7])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA(PERMUTATIONA([.A8];[.B8])+1;FACT([.B8]))" office:value-type="float" office:value="100"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=POWER(10;12)-POWER(2;-11)" office:value-type="float" office:value="999999999999.9995"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A9];[.B9])" office:value-type="float" office:value="999999999999"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA(SUM([.A1:.A2]);[.B10])" office:value-type="float" office:value="25"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

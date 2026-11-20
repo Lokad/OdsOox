@@ -262,7 +262,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10 |
 | Angles | SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
-| Factorials | FACT, FACTDOUBLE |
+| Combinatorics | FACT, FACTDOUBLE, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -298,6 +298,10 @@ angle in radians. Explicit unreduced ranges require loss permission.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and
 300, respectively, return `#VALUE!`. `FACT` also returns this error for negative inputs.
 Explicit unreduced ranges require loss permission.
+
+`PERMUTATIONA` counts ordered selections with repetition. It keeps both scalar operands live,
+rounds them down with Calc's near-integer policy and returns `#VALUE!` for negative inputs.
+Zero selections return one. Recalculation requires a `LET`-capable consumer.
 
 Hyperbolic functions take one scalar argument. `COTH`, `SECH` and `CSCH` use reciprocal
 `TANH`, `COSH` and `SINH`, respectively, in a `LET`-capable consumer. `COTH` and `CSCH`

@@ -1,0 +1,88 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Permutations",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "5"},
+        "B1": {"type": "number", "value": "3"},
+        "C1": {"type": "number", "value": "99"},
+        "A2": {"type": "number", "value": "0"},
+        "B2": {"type": "number", "value": "0"},
+        "C2": {"type": "number", "value": "1"},
+        "A3": {"type": "number", "value": "4.999999999999999"},
+        "B3": {"type": "string", "value": " 2 "},
+        "C3": {"type": "number", "value": "25"},
+        "A4": {"type": "number", "value": "1e12"},
+        "B4": {"type": "number", "value": "2"},
+        "C4": {"type": "number", "value": "1e24"},
+        "A5": {"type": "number", "value": "1"},
+        "B5": {"type": "number", "value": "1e200"},
+        "C5": {"type": "number", "value": "1"},
+        "A6": {"type": "blank", "value": ""},
+        "B6": {"type": "string", "value": "TRUE"},
+        "C6": {"type": "number", "value": "0"},
+        "A7": {"type": "number", "value": "3"},
+        "B7": {"type": "missing-cache", "value": ""},
+        "C7": {"type": "missing-cache", "value": ""},
+        "A8": {"type": "number", "value": "3"},
+        "B8": {"type": "number", "value": "2"},
+        "C8": {"type": "number", "value": "100"},
+        "A9": {"type": "number", "value": "999999999999.9995"},
+        "B9": {"type": "number", "value": "1"},
+        "C9": {"type": "number", "value": "999999999999"},
+        "A10": {"type": "blank", "value": ""},
+        "B10": {"type": "number", "value": "2"},
+        "C10": {"type": "number", "value": "25"}
+      }
+    },
+    "calculations": {
+      "sheet": "Permutations",
+      "calculations": {
+        "data": [{"sheet": "Permutations", "bounds": [1, 1, 10, 2]}],
+        "maxUlps": 4,
+        "cases": [
+          {"cell": "C1", "type": "number", "value": "125", "ranges": [{"sheet": "Permutations", "bounds": [1, 1, 1, 1]}, {"sheet": "Permutations", "bounds": [1, 2, 1, 2]}], "probes": [
+            {"type": "number", "value": "64", "changes": [{"sheet": "Permutations", "cell": "A1", "type": "number", "value": "4"}]},
+            {"type": "number", "value": "25", "changes": [{"sheet": "Permutations", "cell": "B1", "type": "number", "value": "2"}]}
+          ]},
+          {"cell": "C2", "type": "number", "value": "1", "ranges": [{"sheet": "Permutations", "bounds": [2, 1, 2, 1]}, {"sheet": "Permutations", "bounds": [2, 2, 2, 2]}], "probes": [
+            {"type": "number", "value": "0", "changes": [{"sheet": "Permutations", "cell": "B2", "type": "number", "value": "3"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Permutations", "cell": "B2", "type": "number", "value": "-.25"}]}
+          ]},
+          {"cell": "C3", "type": "number", "value": "25", "ranges": [{"sheet": "Permutations", "bounds": [3, 1, 3, 1]}, {"sheet": "Permutations", "bounds": [3, 2, 3, 2]}], "probes": [
+            {"type": "number", "value": "16", "changes": [{"sheet": "Permutations", "cell": "A3", "type": "number", "value": "4.99999999999999"}]},
+            {"type": "number", "value": "125", "changes": [{"sheet": "Permutations", "cell": "B3", "type": "string", "value": "3"}]}
+          ]},
+          {"cell": "C4", "type": "number", "value": "1e24", "ranges": [{"sheet": "Permutations", "bounds": [4, 1, 4, 1]}, {"sheet": "Permutations", "bounds": [4, 2, 4, 2]}], "probes": [
+            {"type": "number", "value": "1e12", "changes": [{"sheet": "Permutations", "cell": "B4", "type": "number", "value": "1"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Permutations", "cell": "A4", "type": "number", "value": "-.25"}]}
+          ]},
+          {"cell": "C5", "type": "number", "value": "1", "ranges": [{"sheet": "Permutations", "bounds": [5, 1, 5, 1]}, {"sheet": "Permutations", "bounds": [5, 2, 5, 2]}], "probes": [
+            {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Permutations", "cell": "A5", "type": "number", "value": "2"}]},
+            {"type": "number", "value": "0", "changes": [{"sheet": "Permutations", "cell": "A5", "type": "number", "value": "0"}]}
+          ]},
+          {"cell": "C6", "type": "number", "value": "0", "ranges": [{"sheet": "Permutations", "bounds": [6, 1, 6, 1]}, {"sheet": "Permutations", "bounds": [6, 2, 6, 2]}], "probes": [
+            {"type": "number", "value": "1", "changes": [{"sheet": "Permutations", "cell": "A6", "type": "boolean", "value": "true"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Permutations", "cell": "B6", "type": "string", "value": ""}]}
+          ]},
+          {"cell": "C7", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Permutations", "bounds": [7, 1, 7, 1]}, {"sheet": "Permutations", "bounds": [7, 2, 7, 2]}], "probes": [
+            {"type": "number", "value": "9", "changes": [{"sheet": "Permutations", "cell": "B7", "type": "number", "value": "2"}]}
+          ]},
+          {"cell": "C8", "type": "number", "value": "100", "ranges": [{"sheet": "Permutations", "bounds": [8, 1, 8, 1]}, {"sheet": "Permutations", "bounds": [8, 2, 8, 2]}], "probes": [
+            {"type": "number", "value": "25", "changes": [{"sheet": "Permutations", "cell": "A8", "type": "number", "value": "2"}]},
+            {"type": "number", "value": "481890304", "changes": [{"sheet": "Permutations", "cell": "B8", "type": "number", "value": "3"}]}
+          ]},
+          {"cell": "C9", "type": "number", "value": "999999999999", "ranges": [{"sheet": "Permutations", "bounds": [9, 1, 9, 1]}, {"sheet": "Permutations", "bounds": [9, 2, 9, 2]}], "probes": [
+            {"type": "number", "value": "999999999998000000000001", "changes": [{"sheet": "Permutations", "cell": "B9", "type": "number", "value": "2"}]},
+            {"type": "number", "value": "1e12", "changes": [{"sheet": "Permutations", "cell": "A9", "type": "number", "value": "999999999999.9999"}]}
+          ]},
+          {"cell": "C10", "type": "number", "value": "25", "ranges": [{"sheet": "Permutations", "bounds": [1, 1, 2, 1]}, {"sheet": "Permutations", "bounds": [10, 2, 10, 2]}], "probes": [
+            {"type": "number", "value": "9", "changes": [{"sheet": "Permutations", "cell": "A1", "type": "number", "value": "3"}]},
+            {"type": "number", "value": "125", "changes": [{"sheet": "Permutations", "cell": "B10", "type": "number", "value": "3"}]}
+          ]}
+        ]
+      }
+    }
+  }
+}

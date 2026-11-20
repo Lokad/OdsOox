@@ -1831,6 +1831,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "permutationa-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/permutationa-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/permutationa-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "value-projection",
     "family": "ods",
     "source": "tests/fixtures/features/value-projection.ods.xml",
