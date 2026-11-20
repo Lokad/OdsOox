@@ -11,6 +11,9 @@ public sealed class SpreadsheetNumberLocaleFixture() : SemanticFeatureFixture("n
 public sealed class RegionalFormatsFixture() : SemanticFeatureFixture("regional-formats.ods.xml",
     "features/regional-formats-expectations.json", ["content", "locales", "fractions"]) { }
 
+public sealed class SpanishFormatsFixture() : SemanticFeatureFixture("spanish-formats.ods.xml",
+    "features/spanish-formats-expectations.json", ["content", "locales", "fractions"]) { }
+
 public sealed class TaggedFormatsFixture() : SemanticFeatureFixture("tagged-formats.ods.xml",
     "features/tagged-formats-expectations.json", ["content", "locales"]) { }
 
@@ -197,6 +200,29 @@ public sealed class SpreadsheetRegionalFormatTests(RegionalFormatsFixture fixtur
         }
 
         static string Code(XElement node) => (string?)node.Attribute("formatCode") ?? "";
+    });
+}
+
+public sealed class SpreadsheetSpanishFormatTests(SpanishFormatsFixture fixture) : IClassFixture<SpanishFormatsFixture>
+{
+    [Fact]
+    public Task ReplacingPeruWithMexicoInTheLiveStylesPartFailsOnlyTheLocaleIntent() => fixture.WithCopyAsync((path, expected) =>
+    {
+        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+        {
+            const string part = "xl/styles.xml";
+            XNamespace s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            var styles = SpreadsheetConversionTests.ReadXml(zip, part);
+            var format = styles.Descendants(s + "numFmt").Single(node =>
+                ((string?)node.Attribute("formatCode"))?.StartsWith("[$-280A]dddd", StringComparison.Ordinal) == true);
+            var code = Assert.IsType<XAttribute>(format.Attribute("formatCode"));
+            code.Value = code.Value.Replace("[$-280A]", "[$-80A]", StringComparison.Ordinal);
+            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/workbook.xml", part, "xl/spanish-styles.xml", "styles", styles);
+        }
+        Assert.Empty(TargetValidation.Validate(path));
+        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+        Assert.Empty(ContentExpectations.Check(path, expected, "fractions"));
+        Assert.Contains("B13", Assert.Single(ContentExpectations.Check(path, expected, "locales")), StringComparison.Ordinal);
     });
 }
 

@@ -1550,6 +1550,13 @@
     ]
   },
   {
+    "name": "spanish-formats",
+    "family": "ods",
+    "source": "tests/fixtures/features/spanish-formats.ods.xml",
+    "expectations": "tests/fixtures/features/spanish-formats-expectations.json",
+    "intents": ["content", "locales", "fractions"]
+  },
+  {
     "name": "tagged-formats",
     "family": "ods",
     "source": "tests/fixtures/features/tagged-formats.ods.xml",
