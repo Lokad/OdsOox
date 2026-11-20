@@ -25,7 +25,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool Any => recommendReadOnly || revisionRoot is not null || revisionSession is not null
         || (seen & ~(Property.ReadOnly | Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
-        | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession)) != Property.None;
+        | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession
+        | Property.FormerLineSpacing | Property.ShrinkFirstLine)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -97,6 +98,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "BalanceSpacesAndIdeographicSpaces") => Property.BalanceSpaces,
                     (Group.Configuration, "AddParaTableSpacing") => Property.ParagraphSpacing,
                     (Group.Configuration, "AddParaTableSpacingAtStart") => Property.PageStartSpacing,
+                    (Group.Configuration, "UseFormerLineSpacing") => Property.FormerLineSpacing,
+                    (Group.Configuration, "PropLineSpacingShrinksFirstLine") => Property.ShrinkFirstLine,
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
@@ -218,6 +221,12 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         // explicit breaks. Mode 15 is selected separately for hyphenation.
                         KeepsPageStartSpacing = value;
                         if (!value) { context.Unsupported("AddParaTableSpacingAtStart=false has no native page-start spacing mapping."); }
+                        break;
+                    case Property.FormerLineSpacing:
+                        if (value) { context.Unsupported("UseFormerLineSpacing=true requests legacy proportional spacing between paragraphs. Native Word spacing is retained."); }
+                        break;
+                    case Property.ShrinkFirstLine:
+                        if (!value) { context.Unsupported("PropLineSpacingShrinksFirstLine=false preserves a full-height first line at reduced spacing. Native Word first-line shrinking is retained."); }
                         break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
@@ -367,5 +376,6 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         EmbeddedDatabaseName = 1 << 24, DatabaseDataSource = 1 << 25, DatabaseCommand = 1 << 26, DatabaseCommandType = 1 << 27,
         DatabaseNames = EmbeddedDatabaseName | DatabaseDataSource | DatabaseCommand, Database = DatabaseNames | DatabaseCommandType,
         ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30,
-        ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34 }
+        ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34,
+        FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36 }
 }

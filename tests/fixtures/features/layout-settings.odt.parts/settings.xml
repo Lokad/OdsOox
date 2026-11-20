@@ -5,5 +5,7 @@
     <c:config-item c:name="AddParaTableSpacing" c:type="boolean">false</c:config-item>
     <c:config-item c:name="PrinterIndependentLayout" c:type="string">disabled</c:config-item>
     <c:config-item c:name="GutterAtTop" c:type="boolean">true</c:config-item>
+    <c:config-item c:name="UseFormerLineSpacing" c:type="boolean">false</c:config-item>
+    <c:config-item c:name="PropLineSpacingShrinksFirstLine" c:type="boolean">true</c:config-item>
   </c:config-item-set></office:settings>
 </office:document-settings>

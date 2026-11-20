@@ -65,6 +65,58 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Theory]
+    [InlineData("false", "true")]
+    [InlineData(" &#x9;0 ", " 1&#xA; ")]
+    public async Task WordCompatibleLineSpacingRetainsTheAuthoredProportion(string former, string firstLine)
+    {
+        const string body = "<text:p text:style-name=\"Narrow\">first<text:line-break/>second</text:p>";
+        const string styles = "<style:style style:name=\"Narrow\" style:family=\"paragraph\"><style:paragraph-properties fo:line-height=\"65%\"/></style:style>";
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("UseFormerLineSpacing", "boolean", former)
+            + Item("PropLineSpacingShrinksFirstLine", "boolean", firstLine)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+        await Inspect(result, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            Assert.Null(zip.GetEntry("word/settings.xml"));
+            var w = TextDocumentConversionTests.W;
+            var styleId = Assert.Single(TextDocumentConversionTests.Read(zip, "word/document.xml").Descendants(w + "pStyle"))
+                .Attribute(w + "val")?.Value;
+            Assert.NotNull(styleId);
+            var paragraphStyle = Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(w + "style"),
+                style => (string?)style.Attribute(w + "styleId") == styleId);
+            var spacing = Assert.Single(paragraphStyle.Descendants(w + "spacing"));
+            Assert.Equal("156", (string?)spacing.Attribute(w + "line"));
+            Assert.Equal("auto", (string?)spacing.Attribute(w + "lineRule"));
+        });
+    }
+
+    [Theory]
+    [InlineData("UseFormerLineSpacing", "true", "PropLineSpacingShrinksFirstLine", "true")]
+    [InlineData("PropLineSpacingShrinksFirstLine", "false", "UseFormerLineSpacing", "false")]
+    public async Task EachWriterSpecificLineSpacingModeRequiresLossPermission(string name, string value, string other, string compatible)
+    {
+        using var baseline = Source(other, "boolean", compatible);
+        using var input = TextDocumentConversionTests.Package("<text:p>keep</text:p>", "", "");
+        DocumentSettingsTests.AddSettings(input, Group(Item(other, "boolean", compatible) + Item(name, "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        Assert.Contains(name + "=" + value, Assert.Single(sink.Diagnostics).Message);
+
+        input.Position = 0;
+        var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, warnings);
+        Assert.Contains(name + "=" + value, Assert.Single(warnings.Diagnostics).Message);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+    }
+
+    [Theory]
     [InlineData("disabled", true)]
     [InlineData("high-resolution", false)]
     public async Task PrinterMetricsFollowTheActualLayoutSelector(string mode, bool printerMetrics)
@@ -105,6 +157,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaTableSpacing", "short", "1")]
     [InlineData("AddParaTableSpacingAtStart", "string", "true")]
     [InlineData("AddParaTableSpacingAtStart", "boolean", "on")]
+    [InlineData("UseFormerLineSpacing", "string", "false")]
+    [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "on")]
     [InlineData("GutterAtTop", "string", "false")]
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
     public async Task KnownPropertiesRequireTheirOwnScalarType(string name, string type, string value)
@@ -114,6 +168,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("BalanceSpacesAndIdeographicSpaces", "boolean", "true")]
     [InlineData("AddParaTableSpacing", "boolean", "false")]
     [InlineData("AddParaTableSpacingAtStart", "boolean", "true")]
+    [InlineData("UseFormerLineSpacing", "boolean", "false")]
+    [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]
     [InlineData("GutterAtTop", "boolean", "false")]
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
     public async Task DuplicateKnownPropertiesCannotOverrideEarlierValues(string name, string type, string value)

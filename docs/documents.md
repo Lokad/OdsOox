@@ -29,6 +29,8 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
 | `AddParaTableSpacing` | Word adds adjoining paragraph margins with `true` and takes the larger margin with `false` or when omitted. |
 | `AddParaTableSpacingAtStart` | `true` uses Word’s default before-spacing behavior at supported page, column, and story starts. `false` requires loss permission. |
+| `UseFormerLineSpacing` | `false` uses native proportional spacing between paragraphs. `true` requires loss permission. |
+| `PropLineSpacingShrinksFirstLine` | `true` lets reduced proportional spacing shrink the first line. `false` requires loss permission. |
 | `GutterAtTop` | Place declared page gutters at the top; omitted widths stay zero |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
@@ -296,9 +298,9 @@ Line height inherits as one property across normal, proportional, fixed and mini
 `fo:line-height` overrides minimum height and extra leading. Percentages round to 1/240 of a native
 line; fixed/minimum physical heights round to twips. Values must fit positive native units;
 nonpositive or rounded-zero heights fail with `FormatLimit`. Pixel lengths, extra leading alone
-and concurrent minimum/extra declarations require diagnosed loss. Native proportional line metrics
-and baseline placement remain reader-dependent; bounded render checks do not establish general
-font, clipping or editor parity.
+and concurrent minimum/extra declarations require diagnosed loss. Proportional metrics and
+baselines depend on the editor. Writer clamps percentages below 50% in the tested layout,
+while Word can lay out lines at the requested smaller percentage.
 
 Run hyperlinks retain text, formatting, tabs/breaks, target boundaries, tooltip/frame metadata
 and supported on-request/new/replace behavior. Equal external destinations share relationships;
