@@ -600,7 +600,11 @@ size/aspect fallback is diagnosed and requires raster data. An SVG-only frame wi
 dimensions or explicit cell endpoints is diagnosed and omitted. Names/title/description and inherited mirrors survive.
 Image opacity supports inherited values and opaque resets from 0–100% in increments of 0.001%.
 The native multiplier preserves encoded pixel alpha, media bytes and geometry.
-External images, other embedded objects, cropping, transforms, other effects and picture
+Inherited raster crop rectangles and `fo:clip="auto"` resets stay editable. For PNG/JPEG with
+explicit physical density and no EXIF metadata, signed insets round to 0.001% of the original
+image independently of frame size. The encoded image survives. Crops with no visible original
+area fail. SVG, missing physical density and EXIF metadata require loss permission to omit the crop.
+External images, other embedded objects, transforms, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
 
 Drawing groups with positive extents stay editable, including nested groups of supported shapes,

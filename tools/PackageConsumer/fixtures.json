@@ -661,6 +661,20 @@
     "intents": ["image-opacity"]
   },
   {
+    "name": "document-image-crop",
+    "family": "odt",
+    "source": "tests/fixtures/features/image-crop.odt.xml",
+    "expectations": "tests/fixtures/features/image-crop-expectations.json",
+    "intents": ["image-crop"]
+  },
+  {
+    "name": "spreadsheet-image-crop",
+    "family": "ods",
+    "source": "tests/fixtures/features/image-crop.ods.xml",
+    "expectations": "tests/fixtures/features/image-crop-expectations.json",
+    "intents": ["image-crop"]
+  },
+  {
     "name": "headings",
     "family": "odt",
     "source": "tests/fixtures/features/headings.odt.xml",

@@ -93,7 +93,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             var y = r.GetAttribute("end-y", OdfPackage.Table);
             AddMemory(checked(1024 + (name.Length + (long)(cell?.Length ?? 0) + (x?.Length ?? 0) + (y?.Length ?? 0)) * 8));
             var style = r.GetAttribute("style-name", Draw);
-            if (style is not null && styles.Layout(StyleFamily.Graphic, style) != styles.Layout(StyleFamily.Graphic, null))
+            var format = styles.Layout(StyleFamily.Graphic, style);
+            if (format.ImageCrop is { IsEmpty: false } || style is not null && format != styles.Layout(StyleFamily.Graphic, null))
             { xml.Unsupported("Unmapped drawing group style effects are omitted."); }
             var anchor = r.GetAttribute("anchor-type", OdfPackage.Text);
             if (anchor is not null && anchor != (parents.Count == 0 && column != 0 ? "paragraph" : "page"))
@@ -386,7 +387,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         {
             if (end is null && (width is not > 0 || height is not > 0))
             { context.Unsupported("A chart frame needs positive extents or cell endpoints and is omitted."); return; }
-            if (paragraphStyle is not null || flipHorizontal || flipVertical || style.PictureOpacity is not (null or 100000)
+            if (paragraphStyle is not null || flipHorizontal || flipVertical || style.PictureOpacity is not (null or 100000) || style.ImageCrop is { IsEmpty: false }
                 || style.Shape.Fill is not (null or "none") || style.Shape.Stroke is not (null or "none") || style.Shape.Shadow.Resolve(context) is not null)
             { context.Unsupported("Unmapped chart frame effects are omitted."); }
             if (chart.Categories is { } categories) { sheets.RequireChartSource(categories.Sheet); }
@@ -424,9 +425,10 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         { context.Unsupported("Missing image dimensions have no qualified layout mapping; intrinsic/aspect dimensions are used only with loss permission."); }
         var metrics = image.Metrics;
         var intrinsicX = metrics.Width * 914400m / metrics.DpiX; var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
+        var crop = style.ImageCrop?.Resolve(image, ref intrinsicX, ref intrinsicY, context);
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+        add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000, crop) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
             style.PictureFlipHorizontal == true, style.PictureFlipVertical == true));
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
@@ -442,6 +444,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             width ?? 0, height ?? 0, order, shape && flipHorizontal, shape && flipVertical));
         async Task<SpreadsheetShapeContent?> ReadShapeAsync(RowBuffer scratch, bool textBox)
         {
+            if (style.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a sheet shape has no qualified native mapping and is omitted."); }
             List<DrawingParagraph> paragraphs = [];
             var baseParagraph = styles.Layout(StyleFamily.Paragraph, paragraphStyle);
             var defaults = styles.Layout(StyleFamily.Paragraph, null);

@@ -7,7 +7,7 @@ internal static class ImageBlip
 {
     private const string A = "http://schemas.openxmlformats.org/drawingml/2006/main";
     private const string R = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
-    public static async Task WriteAsync(XmlWriter writer, ImageContent image, int opacity)
+    public static async Task WriteFillAsync(XmlWriter writer, ImageContent image, int opacity, ImageCrop? crop)
     {
         await writer.WriteStartElementAsync("a", "blip", A).ConfigureAwait(false);
         if (image.Raster is { } raster) { await writer.WriteAttributeStringAsync("r", "embed", R, raster.Relationship).ConfigureAwait(false); }
@@ -29,5 +29,21 @@ internal static class ImageBlip
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         await writer.WriteEndElementAsync().ConfigureAwait(false);
+        if (crop is { } rectangle)
+        {
+            await writer.WriteStartElementAsync("a", "srcRect", A).ConfigureAwait(false);
+            await Offset("l", rectangle.Left).ConfigureAwait(false);
+            await Offset("t", rectangle.Top).ConfigureAwait(false);
+            await Offset("r", rectangle.Right).ConfigureAwait(false);
+            await Offset("b", rectangle.Bottom).ConfigureAwait(false);
+            await writer.WriteEndElementAsync().ConfigureAwait(false);
+        }
+        await writer.WriteStartElementAsync("a", "stretch", A).ConfigureAwait(false);
+        await writer.WriteStartElementAsync("a", "fillRect", A).ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+        await writer.WriteEndElementAsync().ConfigureAwait(false);
+
+        Task Offset(string edge, int value)
+            => writer.WriteAttributeStringAsync(null, edge, null, value.ToString(CultureInfo.InvariantCulture));
     }
 }

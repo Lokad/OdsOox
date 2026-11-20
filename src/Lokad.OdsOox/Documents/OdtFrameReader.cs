@@ -160,13 +160,14 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             { context.Unsupported("Missing or unrepresented frame dimensions have no qualified layout mapping; intrinsic image dimensions are used only with loss permission."); }
             var intrinsicX = metrics.Width * 914400m / metrics.DpiX;
             var intrinsicY = metrics.Height * 914400m / metrics.DpiY;
+            var crop = format.ImageCrop?.Resolve(image, ref intrinsicX, ref intrinsicY, context);
             var resolvedWidth = width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX);
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
             var layout = grouped ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
                 : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
             return new ImageFrame(memory)
             {
-                Image = image, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
+                Image = image, Crop = crop, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = layout.Format, Anchor = anchor, PhysicalPage = physicalPage, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder

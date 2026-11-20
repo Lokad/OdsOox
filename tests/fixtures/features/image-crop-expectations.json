@@ -1,0 +1,59 @@
+{
+  "documents": {
+    "image-crop": {
+      "paragraphs": [
+        "Inherited ",
+        "Resized ",
+        "Reset ",
+        "Outset ",
+        "Jpeg "
+      ],
+      "images": [
+        {"paragraph": 0, "offset": 10, "inline": true, "name": "Inherited", "width": 1828800, "height": 1097280, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "crop": {"left": 25000, "top": 12500, "right": 15000, "bottom": 16667}},
+        {"paragraph": 1, "offset": 8, "inline": true, "name": "Resized", "width": 2286000, "height": 822960, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "crop": {"left": 25000, "top": 12500, "right": 15000, "bottom": 16667}},
+        {"paragraph": 2, "offset": 6, "inline": true, "name": "Reset", "width": 1828800, "height": 1097280, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E"},
+        {"paragraph": 3, "offset": 7, "inline": true, "name": "Outset", "width": 1828800, "height": 1097280, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "crop": {"left": 25000, "top": -8333, "right": -15000, "bottom": 0}},
+        {"paragraph": 4, "offset": 5, "inline": true, "name": "Jpeg", "width": 1828800, "height": 1097280, "media": "image/jpeg", "sha256": "4B8F10CAB8D82F5F5C85A1341F2CF803843F4D5A20B2625AA225BD62A9512101", "crop": {"left": 12500, "top": 12500, "right": 7500, "bottom": 16667}}
+      ],
+      "imageParts": [
+        {
+          "media": "image/png",
+          "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E"
+        },
+        {
+          "media": "image/jpeg",
+          "sha256": "4B8F10CAB8D82F5F5C85A1341F2CF803843F4D5A20B2625AA225BD62A9512101"
+        }
+      ]
+    }
+  },
+  "spreadsheets": {
+    "image-crop": {
+      "sheet": "Crop",
+      "pictures": {
+        "media": [
+          {
+            "type": "image/png",
+            "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E"
+          },
+          {
+            "type": "image/jpeg",
+            "sha256": "4B8F10CAB8D82F5F5C85A1341F2CF803843F4D5A20B2625AA225BD62A9512101"
+          }
+        ],
+        "sheets": [
+          {
+            "sheet": "Crop",
+            "placements": [
+              {"name": "Inherited", "title": null, "description": null, "anchor": "oneCell", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "start": [1, 0, 182880, 45720], "extent": [1828800, 1097280], "crop": {"left": 25000, "top": 12500, "right": 15000, "bottom": 16667}},
+              {"name": "Resized", "title": null, "description": null, "anchor": "oneCell", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "start": [1, 1, 182880, 45720], "extent": [2286000, 822960], "crop": {"left": 25000, "top": 12500, "right": 15000, "bottom": 16667}},
+              {"name": "Reset", "title": null, "description": null, "anchor": "oneCell", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "start": [1, 2, 182880, 45720], "extent": [1828800, 1097280]},
+              {"name": "Outset", "title": null, "description": null, "anchor": "oneCell", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "start": [1, 3, 182880, 45720], "extent": [1828800, 1097280], "crop": {"left": 25000, "top": -8333, "right": -15000, "bottom": 0}},
+              {"name": "Jpeg", "title": null, "description": null, "anchor": "oneCell", "imageSha256": "4B8F10CAB8D82F5F5C85A1341F2CF803843F4D5A20B2625AA225BD62A9512101", "flipHorizontal": false, "flipVertical": false, "start": [1, 4, 182880, 45720], "extent": [1828800, 1097280], "crop": {"left": 12500, "top": 12500, "right": 7500, "bottom": 16667}}
+            ]
+          }
+        ]
+      }
+    }
+  }
+}

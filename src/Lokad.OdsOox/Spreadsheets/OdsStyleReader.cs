@@ -213,6 +213,7 @@ internal sealed class OdsStyleReader(SpreadsheetStyles styles, ConversionContext
                         } }; }
                     }
                     else if (ns == Draw && name == "image-opacity") { patch = patch with { PictureOpacity = OdfOpacity.Read(value, context) }; }
+                    else if (ns == Fo && name == "clip") { patch = patch with { ImageCrop = OdfImageCrop.Read(value, context) }; }
                     else if (ns == Style && name == "mirror")
                     {
                         if (value is not ("none" or "horizontal" or "vertical" or "horizontal vertical" or "vertical horizontal"))

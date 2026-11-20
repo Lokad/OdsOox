@@ -11,7 +11,7 @@ namespace Lokad.OdsOox.FixtureTool;
 public static class SpreadsheetPictures
 {
     private sealed record Picture(string Name, string? Title, string? Description, string Anchor, string ImageSha256,
-        bool FlipHorizontal, bool FlipVertical, decimal Opacity, long[] Start, long[] End, long[] Position, long[] Extent, PicturePart? Fallback, XElement Drawing);
+        bool FlipHorizontal, bool FlipVertical, decimal Opacity, PictureCrop? Crop, long[] Start, long[] End, long[] Position, long[] Extent, PicturePart? Fallback, XElement Drawing);
     public static IReadOnlyList<string> Check(string path, JsonElement intent)
     {
         using var zip = ZipFile.OpenRead(path); var errors = new List<string>();
@@ -56,7 +56,7 @@ public static class SpreadsheetPictures
                 var extent = anchor.Element(x + "ext") ?? transform?.Element(a + "ext");
                 var position = anchor.Element(x + "pos") ?? transform?.Element(a + "off");
                 actual.Add(new((string?)props?.Attribute("name") ?? "", (string?)props?.Attribute("title"), (string?)props?.Attribute("descr"), mode,
-                    binding.Primary.Sha256, Flag(transform, "flipH"), Flag(transform, "flipV"), NativeImageOpacity.Read(blip, errors),
+                    binding.Primary.Sha256, Flag(transform, "flipH"), Flag(transform, "flipV"), NativeImageOpacity.Read(blip, errors), NativeImageCrop.Read(blip?.Parent, errors),
                     Marker(anchor.Element(x + "from")), Marker(anchor.Element(x + "to")), Pair(position, "x", "y"), Pair(extent, "cx", "cy"), binding.Fallback, pic));
             }
             var wanted = spec.GetProperty("placements").EnumerateArray().ToArray();
@@ -73,6 +73,8 @@ public static class SpreadsheetPictures
                 Require(p.Fallback == fallback, "A picture has another compatibility image binding.");
                 Require(p.FlipHorizontal == e.GetProperty("flipHorizontal").GetBoolean() && p.FlipVertical == e.GetProperty("flipVertical").GetBoolean(), "Picture mirroring differs.");
                 Require(p.Opacity == (e.TryGetProperty("opacity", out var opacity) ? opacity.GetDecimal() : 100000), "Picture opacity differs.");
+                var crop = e.TryGetProperty("crop", out var sourceRectangle) ? JsonSerializer.Deserialize<PictureCrop>(sourceRectangle.GetRawText(), new JsonSerializerOptions { PropertyNameCaseInsensitive = true }) : null;
+                Require(p.Crop == crop, "Picture crop differs.");
                 foreach (var (property, value) in new[] { ("start", p.Start), ("end", p.End), ("position", p.Position), ("extent", p.Extent) })
                 { if (e.TryGetProperty(property, out var numbers)) { Require(value.SequenceEqual(numbers.EnumerateArray().Select(n => n.GetInt64())), "Picture geometry differs: " + property); } }
             }

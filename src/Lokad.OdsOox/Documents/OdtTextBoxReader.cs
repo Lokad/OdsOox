@@ -14,6 +14,7 @@ internal static class OdtTextBoxReader
         const string Fo = OdtStyleReader.Fo;
         const string Draw = OdtGraphicStyleReader.Draw;
         var reader = xml.Reader;
+        if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a text frame has no qualified native mapping and is omitted."); }
         var minHeight = Length("min-height");
         var maxHeight = Length("max-height");
         var minWidth = Length("min-width");

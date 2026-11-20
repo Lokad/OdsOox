@@ -24,8 +24,11 @@ internal static class OdfDrawingLength
 
     // Geometry derived from several lengths must be rounded after the derivation.
     public static bool TryReadValue(string? value, ConversionContext context, out decimal result, string subject)
+        => TryReadValue(value.AsSpan(), context, out result, subject);
+
+    public static bool TryReadValue(ReadOnlySpan<char> value, ConversionContext context, out decimal result, string subject)
     {
-        var text = value.AsSpan().Trim();
+        var text = value.Trim();
         var factor = OdfLexical.LengthUnit(text) switch
         {
             OdfLengthUnit.Inch => 914400m, OdfLengthUnit.Centimeter => 360000m, OdfLengthUnit.Millimeter => 36000m,

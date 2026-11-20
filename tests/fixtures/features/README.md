@@ -131,6 +131,7 @@ Names below use the suffix `.ods.xml`.
 | svg-images | Author-ordered SVG/raster alternatives, per-frame fallbacks, repeats, opacity and independent cell/image intents; separate `svg-images-expectations.json` |
 | theme-palettes | Twelve named RGB roles, Unicode palette names and independent scalar/font/palette bindings; separate `theme-palettes-expectations.json` |
 | image-opacity | Inherited/default/fractional opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
+| image-crop | Inherited and reset PNG/JPEG crops, signed outsets, resize-independent insets and original media |
 | comments | Note authors/text/fonts, empty/repeated attachments, VML geometry and visibility |
 | validation | Literal numeric/text-length rules, prompts/actions, repeated blank bindings and unchanged invalid data |
 | temporal-validation | Date/time literal bounds, all comparisons, unchanged fractional dates/multi-day durations and native epoch; separate `temporal-validation-expectations.json` |
@@ -190,6 +191,7 @@ Names below use the suffix `.odt.xml`.
 | svg-images | SVG-only and authored raster fallbacks in body/repeated/header/note pictures; separate content/image intents in `svg-images-expectations.json` |
 | theme-palettes | Twelve named RGB roles and independent paragraph/font/palette bindings; separate `theme-palettes-expectations.json` |
 | image-opacity | Default/named/automatic opacity, opaque/transparent resets and original PNG alpha/JPEG bytes; separate `image-opacity-expectations.json` |
+| image-crop | Inherited and reset PNG/JPEG crops, signed outsets, resize-independent insets and original media |
 | headings | Actual outline levels, numbering/counters, keep flags and distinct style-assignment metadata |
 | pages | Master/page assignments, geometry, breaks, columns/restoration, numbering and region links |
 | headers | Story variants/clearing, scoped styles, lists/pictures and part-local relationships |

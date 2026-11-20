@@ -78,10 +78,8 @@ internal static class XlsxDrawingWriter
             await Start("pic").ConfigureAwait(false); await Start("nvPicPr").ConfigureAwait(false); await WriteIdentityAsync(writer, item).ConfigureAwait(false);
             await Start("cNvPicPr").ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
             await Start("blipFill").ConfigureAwait(false);
-            await ImageBlip.WriteAsync(writer, image.Image, image.Opacity).ConfigureAwait(false);
-            await writer.WriteStartElementAsync("a", "stretch", A).ConfigureAwait(false);
-            await writer.WriteStartElementAsync("a", "fillRect", A).ConfigureAwait(false);
-            await End().ConfigureAwait(false); await End().ConfigureAwait(false); await End().ConfigureAwait(false);
+            await ImageBlip.WriteFillAsync(writer, image.Image, image.Opacity, image.Crop).ConfigureAwait(false);
+            await End().ConfigureAwait(false);
             await Start("spPr").ConfigureAwait(false);
             if (grouped || drawing.FlipHorizontal || drawing.FlipVertical)
             {

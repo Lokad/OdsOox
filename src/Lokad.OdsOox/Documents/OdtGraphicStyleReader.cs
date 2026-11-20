@@ -103,6 +103,7 @@ internal sealed class OdtGraphicStyleReader(DocumentGraphicStyles styles, OdtSty
                 else { Unsupported(); }
             }
             else if (ns == Draw && name == "image-opacity") { value = value with { ImageOpacity = OdfOpacity.Read(reader.Value, context) }; }
+            else if (ns == Fo && name == "clip") { value = value with { ImageCrop = OdfImageCrop.Read(reader.Value, context) }; }
             else if (ns == Draw && value.Shadow.TryRead(name, reader.Value, context, out var shadow))
             { value = value with { Shadow = shadow }; }
             else if (ns == Draw && name is "fill" or "stroke")

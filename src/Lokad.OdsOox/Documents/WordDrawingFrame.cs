@@ -25,6 +25,7 @@ internal abstract class WordDrawingFrame(IMemoryReservation memory) : IDisposabl
 internal sealed class ImageFrame(IMemoryReservation memory) : WordDrawingFrame(memory)
 {
     public required ImageContent Image { get; init; }
+    public ImageCrop? Crop { get; init; }
 }
 
 internal readonly record struct WordDrawingBox(int X, int Y, int Width, int Height);

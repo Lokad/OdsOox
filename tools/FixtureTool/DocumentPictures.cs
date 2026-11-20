@@ -18,6 +18,7 @@ public sealed record ImagePlacement
     public long Width { get; init; }
     public long Height { get; init; }
     public decimal Opacity { get; init; } = 100000;
+    public PictureCrop? Crop { get; init; }
     public string Media { get; init; } = "";
     public string Sha256 { get; init; } = "";
     public PicturePart? Fallback { get; init; }
@@ -68,7 +69,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         var errors = pictures.Errors.ToList();
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var images = intent.GetProperty("images").EnumerateArray().Select(item => JsonSerializer.Deserialize<ImagePlacement>(item.GetRawText(), options));
-        if (!pictures.Placements.SequenceEqual(images)) { errors.Add("Image payload, opacity, position, geometry, metadata or click target differs."); }
+        if (!pictures.Placements.SequenceEqual(images)) { errors.Add("Image payload, crop, opacity, position, geometry, metadata or click target differs."); }
         var parts = intent.GetProperty("imageParts").EnumerateArray().Select(item => JsonSerializer.Deserialize<PicturePart>(item.GetRawText(), options));
         if (!pictures.Parts.OrderBy(p => p.Sha256, StringComparer.Ordinal).ThenBy(p => p.Media, StringComparer.Ordinal)
             .SequenceEqual(parts.OrderBy(p => p?.Sha256, StringComparer.Ordinal).ThenBy(p => p?.Media, StringComparer.Ordinal)))
@@ -132,7 +133,8 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                 if (pictures.Length == 1) { effects.Add(new((string?)properties?.Attribute("name") ?? "", pictures[0], frame.Element(wp + "effectExtent"))); }
                 else { errors.Add("A drawing picture binding is missing or ambiguous."); }
                 if (!ids.Add((string?)properties?.Attribute("id") ?? "")) { errors.Add("Drawing IDs are duplicated."); }
-                var binding = NativeImageBinding.Read(frame.Descendants(a + "blip").SingleOrDefault(), ResolveImage, errors);
+                var blip = frame.Descendants(a + "blip").SingleOrDefault();
+                var binding = NativeImageBinding.Read(blip, ResolveImage, errors);
                 if (binding is null) { continue; }
                 var image = binding.Primary;
                 var extent = frame.Element(wp + "extent");
@@ -153,7 +155,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                     Title = (string?)properties?.Attribute("title"), Description = (string?)properties?.Attribute("descr"),
                     Width = (long?)extent?.Attribute("cx") ?? 0, Height = (long?)extent?.Attribute("cy") ?? 0, Media = image.Media, Sha256 = image.Sha256,
                     Fallback = binding.Fallback,
-                    Opacity = NativeImageOpacity.Read(element.Descendants(a + "blip").SingleOrDefault(), errors),
+                    Opacity = NativeImageOpacity.Read(blip, errors), Crop = NativeImageCrop.Read(blip?.Parent, errors),
                     HorizontalReference = (string?)frame.Element(wp + "positionH")?.Attribute("relativeFrom") ?? "",
                     HorizontalPosition = frame.Element(wp + "positionH")?.Elements().FirstOrDefault()?.Value ?? "",
                     VerticalReference = (string?)frame.Element(wp + "positionV")?.Attribute("relativeFrom") ?? "",

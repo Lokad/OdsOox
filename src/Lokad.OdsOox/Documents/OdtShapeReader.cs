@@ -129,7 +129,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
         {
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Text, "anchor-type"), (Text, "anchor-page-number"));
             if (header.Format.Shape != styles.Find(null, stylesDocument).Shape || header.Format.Shadow.Resolve(context) is not null
-                || header.Format.Borders.Visible || header.Format.Background is not (null or "transparent"))
+                || header.Format.Borders.Visible || header.Format.Background is not (null or "transparent") || header.Format.ImageCrop is { IsEmpty: false })
             { xml.Unsupported("Unmapped style effects on the drawing group are omitted."); }
             return new(header, r.Depth, startBytes);
         }
@@ -211,6 +211,7 @@ internal sealed class OdtShapeReader(PackageImages images, DocumentGraphicStyles
                 format = format with { Shape = paint };
             }
             if (format.ImageOpacity is not (null or 100000)) { xml.Unsupported("Image opacity on a shape has no qualified native mapping and is omitted."); }
+            if (format.ImageCrop is { IsEmpty: false }) { xml.Unsupported("Cropping a drawing primitive has no qualified native mapping and is omitted."); }
             var metadata = new AlternativeText();
             var label = await ReadPrimitiveContentAsync(metadata, format, labelStyle).ConfigureAwait(false);
             return Member(shape, metadata, box, new WordPrimitive(preset, radius, format, format.Shadow.Resolve(context), flipH, flipV, label));

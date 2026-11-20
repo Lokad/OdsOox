@@ -2,7 +2,8 @@ using System.Buffers.Binary;
 
 namespace Lokad.OdsOox;
 
-internal readonly record struct ImageMetrics(uint Width, uint Height, decimal DpiX, decimal DpiY);
+internal readonly record struct ImageMetrics(uint Width, uint Height, decimal DpiX, decimal DpiY,
+    bool HasPhysicalDensity = false, bool HasExif = false);
 
 // Checks encoded containers and metadata while bytes are copied. It neither decodes pixels
 // nor certifies compressed scan data. No storage is proportional to image dimensions.
@@ -19,6 +20,8 @@ internal sealed class ImageContainer(string media, ConversionContext context)
     private uint height;
     private decimal dpiX = 96;
     private decimal dpiY = 96;
+    private bool hasPhysicalDensity;
+    private bool hasExif;
     private bool imageData;
     private bool palette;
     private byte color;
@@ -36,7 +39,7 @@ internal sealed class ImageContainer(string media, ConversionContext context)
     {
         if (!ended || !imageData) { Bad(); }
         var dimensions = Dimensions;
-        return new(dimensions.Width, dimensions.Height, dpiX, dpiY);
+        return new(dimensions.Width, dimensions.Height, dpiX, dpiY, hasPhysicalDensity, hasExif);
     }
 
     public (uint Width, uint Height) Dimensions
@@ -96,8 +99,10 @@ internal sealed class ImageContainer(string media, ConversionContext context)
                     {
                         var x = BinaryPrimitives.ReadUInt32BigEndian(header);
                         var y = BinaryPrimitives.ReadUInt32BigEndian(header.AsSpan(4));
-                        if (x != 0 && y != 0) { dpiX = x * 0.0254m; dpiY = y * 0.0254m; }
+                        if (x != 0 && y != 0)
+                        { dpiX = x * 0.0254m; dpiY = y * 0.0254m; hasPhysicalDensity = true; }
                     }
+                    hasExif |= kind == 0x65584966; // eXIf
                     ended = kind == 0x49454e44;
                     capturedData = 0; number = 0; state = 1;
                 }
@@ -184,8 +189,9 @@ internal sealed class ImageContainer(string media, ConversionContext context)
             var x = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(8));
             var y = BinaryPrimitives.ReadUInt16BigEndian(header.AsSpan(10));
             if (x != 0 && y != 0 && header[7] is 1 or 2)
-            { dpiX = header[7] == 1 ? x : x * 2.54m; dpiY = header[7] == 1 ? y : y * 2.54m; }
+            { dpiX = header[7] == 1 ? x : x * 2.54m; dpiY = header[7] == 1 ? y : y * 2.54m; hasPhysicalDensity = true; }
         }
+        if (marker == 225 && captured >= 6 && header.AsSpan(0, 6).SequenceEqual("Exif\0\0"u8)) { hasExif = true; }
         if (marker == 218)
         {
             if (width == 0 || captured < 4 || number != 6 + header[0] * 2) { Bad(); }

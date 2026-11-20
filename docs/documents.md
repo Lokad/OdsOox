@@ -416,6 +416,10 @@ require pagination support and are unsupported.
 Inline image and text baseline shifts compose under the same ±22-inch compatibility bound.
 Image opacity supports 0–100% in increments of 0.001%, with inherited values and explicit opaque
 resets. It multiplies existing pixel alpha through a native effect; media bytes and geometry survive.
+Inherited raster crop rectangles and `fo:clip="auto"` resets stay editable. For PNG/JPEG with
+explicit physical density and no EXIF metadata, signed insets round to 0.001% of the original
+image independently of frame size. The encoded image survives. Crops with no visible original
+area fail. SVG, missing physical density and EXIF metadata require loss permission to omit the crop.
 Picture `draw:shadow` styles preserve inherited visibility, RGB, opacity and signed page offsets,
 independently of image opacity and mirrors, in body text, repeated cells and supported stories.
 Visible shadows need a resolved color and both offsets; hidden shadows retain no inactive effect.
@@ -423,7 +427,7 @@ Native offsets round to EMUs and 1/60000 degree and remain physical after resizi
 reserves geometric shadow extents; transparent-pixel and antialiasing bounds can differ by editor.
 Zero image/shadow opacity adds no shadow extent. Blur and `style:shadow` remain unmapped.
 
-Other media/base64/external sources, image text, frame objects, crop/rotation/other effects, conditional
+Other media/base64/external sources, image text, frame objects, rotation/other effects, conditional
 mirrors and dynamic wrap are unsupported. Missing dimensions need diagnosed intrinsic-size/aspect
 fallback using PNG/JFIF density or 96 dpi; SVG-only frames require explicit dimensions or are
 diagnosed and omitted. EXIF orientation/color management and layout equivalence

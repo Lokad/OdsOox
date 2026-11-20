@@ -49,6 +49,7 @@ internal sealed record StylePatch
     public bool? PictureFlipHorizontal { get; init; }
     public bool? PictureFlipVertical { get; init; }
     public int? PictureOpacity { get; init; }
+    public OdfImageCrop? ImageCrop { get; init; }
     public DrawingShapeFormat Shape { get; init; } = DrawingShapeFormat.Empty;
 
     public StylePatch Overlay(StylePatch child) => new()
@@ -66,7 +67,7 @@ internal sealed record StylePatch
         Direction = child.Direction ?? Direction, AutomaticDirection = child.AutomaticDirection ?? AutomaticDirection,
         DataStyle = child.DataStyle ?? DataStyle, MasterPage = child.MasterPage ?? MasterPage, PrintStart = child.PrintStart ?? PrintStart,
         PictureFlipHorizontal = child.PictureFlipHorizontal ?? PictureFlipHorizontal, PictureFlipVertical = child.PictureFlipVertical ?? PictureFlipVertical,
-        PictureOpacity = child.PictureOpacity ?? PictureOpacity, Shape = Shape.Overlay(child.Shape)
+        PictureOpacity = child.PictureOpacity ?? PictureOpacity, ImageCrop = child.ImageCrop ?? ImageCrop, Shape = Shape.Overlay(child.Shape)
     };
 }
 
