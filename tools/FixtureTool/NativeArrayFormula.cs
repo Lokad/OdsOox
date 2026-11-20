@@ -258,17 +258,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 return Shape(call.Arguments[0]) is { } size ? (checked(size.Rows * size.Columns), 1) : null;
             }
-            if (call.Name == "_XLFN.TAKE") { return TakeExtent(call); }
-            if (call.Name == "_XLFN.VSTACK")
+            if (call.Name == "_XLFN.TAKE")
             {
-                var rows = 0;
-                foreach (var item in call.Arguments)
-                {
-                    if (Shape(item) is not { Columns: 1 } extent) { return null; }
-                    rows = checked(rows + extent.Rows);
-                }
-                return (rows, 1);
+                return TakeSlice(call) is { } slice ? (slice.Rows, slice.Columns) : null;
             }
+            if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK") { return StackExtent(call); }
             return Merge(call.Arguments.Select(Shape));
 
             static (int Rows, int Columns)? Extent(Area area) => (area.Bottom - area.Top + 1, area.Right - area.Left + 1);
@@ -284,13 +278,29 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
         }
 
-        (int Rows, int Columns)? TakeExtent(Call call)
+        (int Top, int Left, int Rows, int Columns)? TakeSlice(Call call)
         {
             if (call.Arguments is not [var source, var rows, var columns] || Shape(source) is not { } size
                 || !Number(Evaluate(rows, 0, 0), out var height) || !Number(Evaluate(columns, 0, 0), out var width)
-                || height < 1 || width < 1)
+                || Math.Abs(height) < 1 || Math.Abs(width) < 1)
             { return null; }
-            return ((int)Math.Min(height, size.Rows), (int)Math.Min(width, size.Columns));
+            var rowCount = (int)Math.Min(Math.Abs(height), size.Rows);
+            var columnCount = (int)Math.Min(Math.Abs(width), size.Columns);
+            return (height < 0 ? size.Rows - rowCount : 0, width < 0 ? size.Columns - columnCount : 0, rowCount, columnCount);
+        }
+
+        (int Rows, int Columns)? StackExtent(Call call)
+        {
+            var vertical = call.Name == "_XLFN.VSTACK";
+            var rows = 0;
+            var columns = 0;
+            foreach (var item in call.Arguments)
+            {
+                if (Shape(item) is not { } size) { return null; }
+                rows = vertical ? checked(rows + size.Rows) : Math.Max(rows, size.Rows);
+                columns = vertical ? Math.Max(columns, size.Columns) : checked(columns + size.Columns);
+            }
+            return (rows, columns);
         }
 
         Binding Resolve(string name)
@@ -619,19 +629,27 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
             if (call.Name == "_XLFN.TAKE")
             {
-                if (TakeExtent(call) is not { } size) { return FormulaScalar.Failure("#VALUE!"); }
-                var y = size.Rows == 1 ? 0 : row;
-                var x = size.Columns == 1 ? 0 : column;
-                return y < size.Rows && x < size.Columns
-                    ? Evaluate(call.Arguments[0], y, x) : FormulaScalar.Failure("#N/A");
+                if (TakeSlice(call) is not { } slice) { return FormulaScalar.Failure("#VALUE!"); }
+                var y = slice.Rows == 1 ? 0 : row;
+                var x = slice.Columns == 1 ? 0 : column;
+                return y < slice.Rows && x < slice.Columns
+                    ? Evaluate(call.Arguments[0], slice.Top + y, slice.Left + x) : FormulaScalar.Failure("#N/A");
             }
-            if (call.Name == "_XLFN.VSTACK")
+            if (call.Name is "_XLFN.VSTACK" or "_XLFN.HSTACK")
             {
+                var vertical = call.Name == "_XLFN.VSTACK";
+                var position = vertical ? row : column;
                 foreach (var item in call.Arguments)
                 {
-                    if (Shape(item) is not { Columns: 1 } extent) { return FormulaScalar.Failure("#VALUE!"); }
-                    if (row < extent.Rows) { return Evaluate(item, row, 0); }
-                    row -= extent.Rows;
+                    if (Shape(item) is not { } size) { return FormulaScalar.Failure("#VALUE!"); }
+                    var length = vertical ? size.Rows : size.Columns;
+                    if (position < length)
+                    {
+                        var y = vertical ? position : row;
+                        var x = vertical ? column : position;
+                        return y < size.Rows && x < size.Columns ? Evaluate(item, y, x) : FormulaScalar.Failure("#N/A");
+                    }
+                    position -= length;
                 }
                 return FormulaScalar.Failure("#REF!");
             }
@@ -1141,6 +1159,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (argument.Error is not null) { return argument; }
                 return Number(argument, out var flag) ? FormulaScalar.Boolean(flag == 0) : FormulaScalar.Failure("#VALUE!");
             }
+            // A pointwise predicate yields a result only within its operand's rectangle.
+            if (Shape(call.Arguments[0]) is { } predicateBounds
+                && (predicateBounds.Rows != 1 && row >= predicateBounds.Rows
+                    || predicateBounds.Columns != 1 && column >= predicateBounds.Columns))
+            { return FormulaScalar.Failure("#N/A"); }
             return FormulaScalar.Boolean(call.Name switch
             {
                 "ISNUMBER" => argument.Number is not null,

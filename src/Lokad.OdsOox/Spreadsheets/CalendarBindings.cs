@@ -258,6 +258,12 @@ internal sealed partial class OpenFormula
         private readonly List<Binding> bindings = [];
         public LetScope(string prefix, bool nested) : this(prefix, nested, null) { }
         public string Prefix { get; } = prefix;
+        public int Count => bindings.Count;
+
+        public void Append(LetScope source, int count)
+        {
+            for (var index = 0; index < count; index++) { bindings.Add(source.bindings[index]); }
+        }
 
         public string Bind(string name, string expression) => Bind(name, expression, null);
         public string Bind(string name, string expression, LetOperand? operand)

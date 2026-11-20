@@ -11,12 +11,12 @@ internal sealed partial class OpenFormula
     private static bool IsCombinatorialFunction(string name) => name is "COMBIN" or "COMBINA" or "PERMUT" or "PERMUTATIONA";
     private static bool IsArrayCombinatorialFunction(string name) => name is "PERMUT" or "PERMUTATIONA";
 
-    private string? CompileCombinatorialFunction(MappedCall call)
+    private string? CompileCombinatorialFunction(MappedCall call, ReadOnlySpan<char> remaining)
     {
         RequireArguments(call, 2);
         if (IsArrayCombinatorialFunction(call.Name) && InArrayCalculation()
             && (!IsScalarTest(call.Arguments[0]) || !IsScalarTest(call.Arguments[1])))
-        { return CompileCombinatorialArray(call); }
+        { return CompileCombinatorialArray(call, remaining); }
         if (!ScalarArguments(call)) { return null; }
 
         var nested = InLetComposition();
@@ -46,7 +46,7 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string CompileCombinatorialArray(MappedCall call)
+    private string CompileCombinatorialArray(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var repetition = call.Name == "PERMUTATIONA";
         double? fixedCount = !repetition && TryPowerLiteral(call.Arguments[1], out var literal) && literal == Math.Truncate(literal)
@@ -60,19 +60,26 @@ internal sealed partial class OpenFormula
         var rawChosen = BindCalcScalarOperand(scope, "k", call.Arguments[1]);
         var items = BindCalcNumberWithBlankCells(scope, "n", rawItems);
         var chosen = BindCalcNumberWithBlankCells(scope, "k", rawChosen);
+        var first = DescribeCombinatorialOperand(call.Arguments[0], rawItems);
+        var second = DescribeCombinatorialOperand(call.Arguments[1], rawChosen);
+        if (!repetition && DirectPairedConsumer(call, remaining) is { } parent)
+        {
+            var prepared = new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct);
+            if (parent.FirstPermutation is { } earlier)
+            {
+                // The parser is at the end of the second paired operand. Its consumer
+                // renders both products in one LET before applying the formula limit.
+                parent.SharedPermutations = (earlier, prepared);
+                return "";
+            }
+            if (parent.Arguments.Count == PairedDataOffset(parent.Name)) { parent.FirstPermutation = prepared; }
+        }
         var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
         var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);
-        var negative = $"(SIGN({items})<0)+(SIGN({chosen})<0)";
-        var number = repetition ? $"IF({negative},#VALUE!,{PermutationPower(n, k)})"
-            : $"IF({negative}+(SIGN(STANDARDIZE({k},{n},1))>0),#VALUE!,{BindPermutationProduct(scope, n, k)})";
-        // The count is coerced first. Scalar expression errors occur before matrix coercion.
-        var result = $"IF(ISERROR({chosen})+ISERROR({items}),IF(ISERROR({chosen}),{chosen},{items}),{number})";
-        if (IsLiteralOperandError(call.Arguments[0]))
-        {
-            result = $"IF(1+ISERROR({chosen}),{rawItems},0)";
-            result = KeepEagerScalarError(call.Arguments[1], rawChosen, items, result);
-        }
-        else { result = KeepEagerScalarError(call.Arguments[0], rawItems, chosen, result); }
+        var number = repetition ? $"IF({NegativePermutationOperands(items, chosen)},#VALUE!,{PermutationPower(n, k)})"
+            : GuardPermutationDomain(items, chosen, n, k, BindPermutationProduct(scope, n, k, !hasPermutationProduct, compact: false));
+        var numberOrError = KeepCombinatorialCoercionError(items, chosen, number);
+        var result = KeepCombinatorialEagerError(first, second, items, chosen, numberOrError);
         return Finish(GuardMissingArrayOperands(scope, call, items, chosen, result));
 
         string Finish(string result)
@@ -81,21 +88,44 @@ internal sealed partial class OpenFormula
             CheckNesting(expression, call.Name);
             return expression;
         }
+    }
 
-        string KeepEagerScalarError((int Start, int End) argument, string raw, string peer, string fallback)
+    private readonly record struct CombinatorialOperand(string Raw, string Reference, bool IsArea, bool IsScalar, bool IsLiteralError);
+
+    private CombinatorialOperand DescribeCombinatorialOperand((int Start, int End) argument, string raw)
+    {
+        var (start, end) = Unwrap(argument);
+        // Calc's LET can coerce an INDEX result to a value, so test the call for reference identity.
+        var reference = end == start + 1 && tokens[start].Text.StartsWith("INDEX(", StringComparison.Ordinal)
+            ? tokens[start].Text : raw;
+        return new(raw, reference, StaticOperandExtent(argument) is not null, IsScalarTest(argument), IsLiteralOperandError(argument));
+    }
+
+    private static string NegativePermutationOperands(string items, string chosen) => $"(SIGN({items})<0)+(SIGN({chosen})<0)";
+
+    private static string GuardPermutationDomain(string items, string chosen, string n, string k, string number)
+        => $"IF({NegativePermutationOperands(items, chosen)}+(SIGN(STANDARDIZE({k},{n},1))>0),#VALUE!,{number})";
+
+    // The count is coerced first. Scalar expression errors occur before matrix coercion.
+    private static string KeepCombinatorialCoercionError(string items, string chosen, string number)
+        => $"IF(ISERROR({chosen})+ISERROR({items}),IF(ISERROR({chosen}),{chosen},{items}),{number})";
+
+    private static string KeepCombinatorialEagerError(CombinatorialOperand first, CombinatorialOperand second,
+        string items, string chosen, string result)
+    {
+        if (!first.IsLiteralError) { return KeepEagerScalarError(first, chosen, result); }
+        return KeepEagerScalarError(second, items, $"IF(1+ISERROR({chosen}),{first.Raw},0)");
+
+        static string KeepEagerScalarError(CombinatorialOperand operand, string peer, string fallback)
         {
-            if (StaticOperandExtent(argument) is not null) { return fallback; }
-            var (start, end) = Unwrap(argument);
-            // Calc's LET can coerce an INDEX result to a value, so test the call for reference identity.
-            var reference = end == start + 1 && tokens[start].Text.StartsWith("INDEX(", StringComparison.Ordinal)
-                ? tokens[start].Text : raw;
-            var error = PairedEagerOperandError(raw, peer, reference);
-            if (!IsScalarTest(argument))
+            if (operand.IsArea) { return fallback; }
+            var error = PairedEagerOperandError(operand.Raw, peer, operand.Reference);
+            if (!operand.IsScalar)
             {
-                var shape = $"ISERROR({raw})";
+                var shape = $"ISERROR({operand.Raw})";
                 error = $"({error})*(IFERROR(ROWS({shape})*COLUMNS({shape}),1)=1)";
             }
-            return $"IF({error},{raw},{fallback})";
+            return $"IF({error},{operand.Raw},{fallback})";
         }
     }
 
@@ -126,10 +156,9 @@ internal sealed partial class OpenFormula
         return $"IF({outside},#VALUE!,{product})";
     }
 
-    private string BindPermutationProduct(LetScope scope, string n, string k)
+    private string BindPermutationProduct(LetScope scope, string n, string k, bool shortNames, bool compact)
     {
-        // The first product repeats these three names many times.
-        var first = !hasPermutationProduct;
+        // Reserve three single-letter names for the first product's repeated operands.
         hasPermutationProduct = true;
         var basis = BindFactorOperand("j", n);
         var count = BindFactorOperand("u", k);
@@ -140,15 +169,18 @@ internal sealed partial class OpenFormula
             context.CancellationToken.ThrowIfCancellationRequested();
             // Subtract once from the original base if rounding n-k might lose
             // a bit. A base above 2^53 already overflows at 20 factors.
-            if (offset < 20)
-            { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},{basis}+({offset}-{count}),1)"); }
-            else { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},{start}+{offset},1)"); }
+            if (compact) { factors.Append("*("); }
+            else { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},"); }
+            if (offset < 20) { factors.Append(CultureInfo.InvariantCulture, $"{basis}+({offset}-{count})"); }
+            else { factors.Append(CultureInfo.InvariantCulture, $"{start}+{offset}"); }
+            if (compact) { factors.Append(CultureInfo.InvariantCulture, $")^({count}>{offset})"); }
+            else { factors.Append(",1)"); }
         }
         var value = scope.Bind("product", factors.ToString());
         return $"IF({count}=0,1,IF({count}>{MaxPermutationProductCount},#NUM!,{value}))";
 
         string BindFactorOperand(string name, string expression)
-            => first ? scope.BindName("_xlpm." + name, expression) : scope.Bind(name, expression);
+            => shortNames ? scope.BindName("_xlpm." + name, expression) : scope.Bind(name, expression);
     }
 
     // Handle zero selections and zero or unit bases before the consumer applies POWER.

@@ -13,6 +13,8 @@ internal sealed partial class OpenFormula
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
         public LetProgram? GeneratedLet { get; set; }
+        public LivePermutation? FirstPermutation { get; set; }
+        public (LivePermutation Left, LivePermutation Right)? SharedPermutations { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -141,6 +143,7 @@ internal sealed partial class OpenFormula
 
     private static void AppendToken(StringBuilder output, Token token)
     {
+        if (token.Text.Length == 0) { throw new InvalidOperationException("A deferred permutation has no paired consumer."); }
         if (token.Before) { output.Append('('); }
         output.Append(token.Text);
         if (token.After) { output.Append(')'); }
@@ -305,24 +308,20 @@ internal sealed partial class OpenFormula
     private string CompilePairedStatistic(MappedCall call)
     {
         var forecast = call.Name == "FORECAST";
-        var pair = forecast ? 1 : 0;
+        var pair = PairedDataOffset(call.Name);
         RequireArguments(call, pair + 2);
         // OpenFormula pairs positions in equally shaped arrays. Equal element counts
         // alone do not establish that correspondence. Keep both operands live.
         var prefix = "_xlpm.pair" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
         var leftArgument = call.Arguments[pair];
         var rightArgument = call.Arguments[pair + 1];
-        var leftOperand = ArithmeticOperand(leftArgument);
-        var rightOperand = ArithmeticOperand(rightArgument);
+        var shared = call.SharedPermutations;
+        var leftOperand = shared is null ? ArithmeticOperand(leftArgument) : null;
+        var rightOperand = shared is null ? ArithmeticOperand(rightArgument) : null;
         var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
-        var compact = UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
+        var compact = shared is not null || UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
         var scope = new LetScope(prefix, false, compact ? NextPermutationBinding : null);
-        var left = scope.Bind("left", TokenText(leftArgument), leftOperand);
-        var right = scope.Bind("right", TokenText(rightArgument), rightOperand);
-        // Some consumers reject scalar values in ROWS/COLUMNS. A scalar has
-        // one row and column; its original value still goes to the statistic.
-        var rows = SameDimension("ROWS");
-        var columns = SameDimension("COLUMNS");
+        var (left, right, shape) = shared is { } permutations ? BindSharedPermutations(scope, permutations.Left, permutations.Right) : BindSeparate();
         var pairedSquares = IsPairedSquare(call.Name);
         var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)
@@ -330,9 +329,9 @@ internal sealed partial class OpenFormula
             var point = scope.Bind("point", TokenText(call.Arguments[0]), pointOperand);
             statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
         }
-        // A failed literal search gives the #VALUE! that Calc returns for mismatched squares.
-        var mismatch = pairedSquares ? "FIND(\"x\",\"\")" : "NA()";
-        var expression = scope.Finish(call, $"IF(AND({rows},{columns}),{statistic},{mismatch})");
+        // Calc returns #VALUE! for mismatched squares and computed permutation arrays.
+        var mismatch = pairedSquares || shared is not null ? "FIND(\"x\",\"\")" : "NA()";
+        var expression = scope.Finish(call, $"IF({shape},{statistic},{mismatch})");
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
@@ -346,8 +345,13 @@ internal sealed partial class OpenFormula
         static bool UsesPermutationBindings(LetOperand? operand)
             => operand is { } value && value.Program.Declarations.Any(IsPermutationProductBinding);
 
-        string SameDimension(string dimension)
-            => $"IFERROR({dimension}({left}),1)=IFERROR({dimension}({right}),1)";
+        (string Left, string Right, string SameShape) BindSeparate()
+        {
+            var a = scope.Bind("left", TokenText(leftArgument), leftOperand);
+            var b = scope.Bind("right", TokenText(rightArgument), rightOperand);
+            // Some consumers reject scalar values in ROWS/COLUMNS.
+            return (a, b, $"AND(IFERROR(ROWS({a}),1)=IFERROR(ROWS({b}),1),IFERROR(COLUMNS({a}),1)=IFERROR(COLUMNS({b}),1))");
+        }
 
         string SumSquares()
         {

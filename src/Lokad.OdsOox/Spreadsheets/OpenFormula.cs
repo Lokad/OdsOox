@@ -102,7 +102,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "MOD" => CompileModulo(call),
                         "POWER" => CompilePower(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
-                        _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
+                        _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call, source.AsSpan(position + 1)),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
                         _ when IsParityFunction(call.Name) => CompileParity(call),
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
