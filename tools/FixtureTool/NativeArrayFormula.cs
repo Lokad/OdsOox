@@ -280,9 +280,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         (int Top, int Left, int Rows, int Columns)? TakeSlice(Call call)
         {
-            if (call.Arguments is not [var source, var rows, var columns] || Shape(source) is not { } size
-                || !Number(Evaluate(rows, 0, 0), out var height) || !Number(Evaluate(columns, 0, 0), out var width)
-                || Math.Abs(height) < 1 || Math.Abs(width) < 1)
+            if (call.Arguments.Length is not (2 or 3) || Shape(call.Arguments[0]) is not { } size
+                || !Number(Evaluate(call.Arguments[1], 0, 0), out var height) || Math.Abs(height) < 1)
+            { return null; }
+            double width = size.Columns;
+            if (call.Arguments.Length == 3 && (!Number(Evaluate(call.Arguments[2], 0, 0), out width) || Math.Abs(width) < 1))
             { return null; }
             var rowCount = (int)Math.Min(Math.Abs(height), size.Rows);
             var columnCount = (int)Math.Min(Math.Abs(width), size.Columns);

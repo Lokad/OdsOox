@@ -53,22 +53,23 @@ internal sealed partial class OpenFormula
             ? literal : null;
         var scope = repetition ? new LetScope(CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true), nested: true)
             : new LetScope(PermutationProductBindingPrefix, true, NextPermutationBinding);
-        var rawItems = BindCalcScalarOperand(scope, "n", call.Arguments[0]);
+        var rawItems = BindOperand("n", call.Arguments[0]);
         if (fixedCount is { } count)
         { return Finish(BindFixedPermutationProduct(scope, call, BindCalcNumberWithBlankCells(scope, "n", rawItems), count)); }
 
-        var rawChosen = BindCalcScalarOperand(scope, "k", call.Arguments[1]);
+        var rawChosen = BindOperand("k", call.Arguments[1]);
         var items = BindCalcNumberWithBlankCells(scope, "n", rawItems);
         var chosen = BindCalcNumberWithBlankCells(scope, "k", rawChosen);
         var first = DescribeCombinatorialOperand(call.Arguments[0], rawItems);
         var second = DescribeCombinatorialOperand(call.Arguments[1], rawChosen);
-        if (!repetition && DirectPermutationConsumer(call, remaining) is { } parent)
+        if (!repetition && FindPermutationConsumer(call, remaining) is { } capture)
         {
+            var parent = capture.Consumer;
             var prepared = new PermutationArgument(parent.Arguments.Count,
-                new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct));
-            if (parent.FirstPermutation is { } earlier)
+                new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct), capture.ProductStart);
+            if (capture.Earlier is { } earlier)
             {
-                // The consumer renders these direct operands in one LET and applies
+                // The consumer renders both operands in one LET and applies
                 // the formula limit to that expression.
                 parent.SharedPermutations = (earlier, prepared);
                 return "";
@@ -83,6 +84,15 @@ internal sealed partial class OpenFormula
         var result = KeepCombinatorialEagerError(first, second, items, chosen, numberOrError);
         return Finish(GuardMissingArrayOperands(scope, call, items, chosen, result));
 
+        string BindOperand(string stem, (int Start, int End) argument)
+        {
+            var (start, end) = Unwrap(argument);
+            // Calc imports a bare #REF! in a generated LET as an unknown name.
+            return !repetition && end == start + 1 && tokens[start].Text == "#REF!"
+                ? scope.Bind(stem + "raw", "INDEX(0,2,1)")
+                : BindCalcScalarOperand(scope, stem, argument);
+        }
+
         string Finish(string result)
         {
             var expression = scope.Finish(call, result);
@@ -91,7 +101,11 @@ internal sealed partial class OpenFormula
         }
     }
 
-    private readonly record struct CombinatorialOperand(string Raw, string Reference, bool IsArea, bool IsScalar, bool IsLiteralError);
+    private readonly record struct CombinatorialOperand(string Raw, string Reference, (int Rows, int Columns)? Extent,
+        bool IsScalar, bool IsLiteralError)
+    {
+        public bool IsArea => Extent is not null;
+    }
 
     private CombinatorialOperand DescribeCombinatorialOperand((int Start, int End) argument, string raw)
     {
@@ -99,7 +113,7 @@ internal sealed partial class OpenFormula
         // Calc's LET can coerce an INDEX result to a value, so test the call for reference identity.
         var reference = end == start + 1 && tokens[start].Text.StartsWith("INDEX(", StringComparison.Ordinal)
             ? tokens[start].Text : raw;
-        return new(raw, reference, StaticOperandExtent(argument) is not null, IsScalarTest(argument), IsLiteralOperandError(argument));
+        return new(raw, reference, StaticOperandExtent(argument), IsScalarTest(argument), IsLiteralOperandError(argument));
     }
 
     private static string NegativePermutationOperands(string items, string chosen) => $"(SIGN({items})<0)+(SIGN({chosen})<0)";

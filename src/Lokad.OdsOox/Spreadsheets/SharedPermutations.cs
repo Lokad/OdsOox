@@ -1,47 +1,75 @@
+using System.Globalization;
+
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
     private sealed record LivePermutation(LetScope Scope, int InputBindings, string Items, string Chosen,
         CombinatorialOperand First, CombinatorialOperand Second, bool ShortNames);
-    private readonly record struct PermutationArgument(int Position, LivePermutation Value);
+    private readonly record struct PermutationArgument(int Position, LivePermutation Value, int? ProductStart);
+    private readonly record struct PermutationCapture(MappedCall Consumer, PermutationArgument? Earlier, int? ProductStart);
 
     private static int PairedDataOffset(string name) => name == "FORECAST" ? 1 : 0;
 
-    private MappedCall? DirectPermutationConsumer(MappedCall call, ReadOnlySpan<char> remaining)
+    private PermutationCapture? FindPermutationConsumer(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var opening = call.Opening;
+        var startsProduct = false;
+        int? productStart = null;
         for (var index = frames.Count - 1; index > 0; index--)
         {
             var frame = frames[index];
-            if (frame.Start != opening || frame.Union) { return null; }
+            if (frame.Union) { return null; }
             remaining = remaining.TrimStart(" \t\r\n");
             if (remaining.IsEmpty) { return null; }
+            var next = remaining[0];
+            if (frame.Start != opening)
+            {
+                if (productStart is not null || startsProduct || opening <= frame.Start + 1 || tokens[opening - 1].Text != "*")
+                { return null; }
+                var (first, end) = Unwrap((frame.Start, opening - 1));
+                if (end != first + 1) { return null; }
+                productStart = first;
+            }
+            startsProduct |= productStart is null && next == '*';
             if (frame.Function)
             {
                 if (frame.Mapped is not { SharedPermutations: null } parent) { return null; }
                 if (parent.Name == "SUMPRODUCT")
                 {
-                    return remaining[0] == ';' || remaining[0] == ')' && parent.FirstPermutation is not null ? parent : null;
+                    if (startsProduct) { return new(parent, null, call.Opening); }
+                    var earlier = parent.FirstPermutation;
+                    if (productStart is { } product)
+                    {
+                        return next is ';' or ')' && earlier is { } left && left.ProductStart == product
+                            && left.Position == parent.Arguments.Count ? new(parent, left, null) : null;
+                    }
+                    var direct = earlier is { ProductStart: null } ? earlier : null;
+                    return next == ';' || next == ')' && direct is not null ? new(parent, direct, null) : null;
                 }
-                if (!IsPairedStatistic(parent.Name)) { return null; }
+                if (startsProduct || productStart is not null || !IsPairedStatistic(parent.Name)) { return null; }
                 var offset = PairedDataOffset(parent.Name);
-                return (parent.Arguments.Count - offset, remaining[0]) switch
+                return (parent.Arguments.Count - offset, next) switch
                 {
-                    (0, ';') => parent,
-                    (1, ')') when parent.FirstPermutation is not null => parent,
+                    (0, ';') => new(parent, null, null),
+                    (1, ')') when parent.FirstPermutation is { } left => new(parent, left, null),
                     _ => null
                 };
             }
-            // Unwrap an argument enclosed in parentheses without admitting arithmetic.
-            if (remaining[0] != ')') { return null; }
-            remaining = remaining[1..];
+            // For a left factor, the rest of the product is still unread. Its
+            // right factor verifies the complete argument before either is shared.
+            if (!startsProduct)
+            {
+                if (next != ')') { return null; }
+                remaining = remaining[1..];
+            }
             opening = frame.Start - 1;
         }
         return null;
     }
 
-    private (string Left, string Right, string SameShape) BindSharedPermutations(LetScope scope, LivePermutation left, LivePermutation right)
+    private (string Left, string Right, string SameShape) BindSharedPermutations(LetScope scope, LivePermutation left,
+        LivePermutation right, bool keepMissingPositions)
     {
         scope.Append(left.Scope, left.InputBindings);
         scope.Append(right.Scope, right.InputBindings);
@@ -63,6 +91,10 @@ internal sealed partial class OpenFormula
 
         (string Items, string Chosen, string Rows, string Columns) Align(LivePermutation operand)
         {
+            if (keepMissingPositions && operand.First.Extent is { } extent && extent == operand.Second.Extent)
+            {
+                return (operand.Items, operand.Chosen, Dimension(extent.Rows), Dimension(extent.Columns));
+            }
             // Combining the two ISERROR arrays leaves an error only at a missing position.
             // Use the resulting rectangle to broadcast both operands before stacking.
             var present = scope.Bind("present", $"IFERROR(1+ISERROR({operand.Items})+ISERROR({operand.Chosen}),0)");
@@ -77,6 +109,54 @@ internal sealed partial class OpenFormula
             => scope.Bind("stack", $"IF({vertical},_xlfn.VSTACK({first},{second}),_xlfn.HSTACK({first},{second}))");
 
         string Slice(string stem, LivePermutation operand, string value)
-            => scope.Bind(stem, KeepCombinatorialEagerError(operand.First, operand.Second, operand.Items, operand.Chosen, value));
+        {
+            var restored = KeepCombinatorialEagerError(operand.First, operand.Second, operand.Items, operand.Chosen, value);
+            if (keepMissingPositions && !operand.First.IsScalar && !operand.Second.IsScalar)
+            {
+                // Calc can shorten an intermediate array to its overlap. Restore
+                // missing positions inside each product before multiplying them.
+                restored = KeepMissingArrayPositions(scope, operand.Items, operand.Chosen, restored,
+                    operand.First.Extent, operand.Second.Extent);
+            }
+            return scope.Bind(stem, restored);
+        }
     }
+
+    private static string MultiplyPermutations(LetScope scope, LivePermutation first, LivePermutation second, string left, string right)
+    {
+        var a = PermutationExtent(first);
+        var b = PermutationExtent(second);
+        var product = left + "*" + right;
+        if (a is { } x && b is { } y && BroadcastCompatible(x.Rows, y.Rows) && BroadcastCompatible(x.Columns, y.Columns))
+        { return product; }
+
+        // Calc multiplies over the shared positions on unequal non-singleton
+        // axes. Excel pads them with errors, so retain only the shared rectangle.
+        var rows = Overlap("r", "ROWS", a?.Rows, b?.Rows);
+        if (a?.Columns == 1 || b?.Columns == 1 || a?.Columns is { } width && width == b?.Columns)
+        { return $"_xlfn.TAKE({product},{rows})"; }
+        var columns = Overlap("c", "COLUMNS", a?.Columns, b?.Columns);
+        return $"_xlfn.TAKE({product},{rows},{columns})";
+
+        string Overlap(string stem, string axis, int? leftSize, int? rightSize)
+        {
+            if (leftSize is { } l && rightSize is { } r)
+            { return Dimension(BroadcastCompatible(l, r) ? Math.Max(l, r) : Math.Min(l, r)); }
+            var x = BindOperandExtent(scope, stem + "1", axis, left, leftSize);
+            var y = BindOperandExtent(scope, stem + "2", axis, right, rightSize);
+            if (leftSize == 1) { return y; }
+            if (rightSize == 1) { return x; }
+            return BroadcastOverlap(x, y, leftSize, rightSize);
+        }
+
+        static (int Rows, int Columns)? PermutationExtent(LivePermutation permutation)
+        {
+            var firstInputs = permutation.First.IsScalar ? (1, 1) : permutation.First.Extent;
+            var secondInputs = permutation.Second.IsScalar ? (1, 1) : permutation.Second.Extent;
+            return firstInputs is { } n && secondInputs is { } k
+                ? (Math.Max(n.Item1, k.Item1), Math.Max(n.Item2, k.Item2)) : null;
+        }
+    }
+
+    private static string Dimension(int extent) => extent.ToString(CultureInfo.InvariantCulture);
 }

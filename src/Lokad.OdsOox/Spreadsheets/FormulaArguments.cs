@@ -143,7 +143,7 @@ internal sealed partial class OpenFormula
 
     private static void AppendToken(StringBuilder output, Token token)
     {
-        if (token.Text.Length == 0) { throw new InvalidOperationException("A deferred permutation has no paired consumer."); }
+        if (token.Text.Length == 0) { throw new InvalidOperationException("A deferred permutation has no consumer."); }
         if (token.Before) { output.Append('('); }
         output.Append(token.Text);
         if (token.After) { output.Append(')'); }
@@ -223,10 +223,11 @@ internal sealed partial class OpenFormula
         string CompileSharedProducts(PermutationArgument first, PermutationArgument second)
         {
             var scope = new LetScope(PermutationProductBindingPrefix, InLetComposition(), NextPermutationBinding);
-            var (left, right, _) = BindSharedPermutations(scope, first.Value, second.Value);
+            var multiply = first.ProductStart is not null;
+            var (left, right, _) = BindSharedPermutations(scope, first.Value, second.Value, keepMissingPositions: multiply);
             var inputs = new string[call.Arguments.Count];
-            inputs[first.Position] = left;
-            inputs[second.Position] = right;
+            inputs[first.Position] = multiply ? MultiplyPermutations(scope, first.Value, second.Value, left, right) : left;
+            if (!multiply) { inputs[second.Position] = right; }
             for (var index = 0; index < inputs.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
@@ -343,7 +344,9 @@ internal sealed partial class OpenFormula
         var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
         var compact = shared is not null || UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
         var scope = new LetScope(prefix, false, compact ? NextPermutationBinding : null);
-        var (left, right, shape) = shared is { } permutations ? BindSharedPermutations(scope, permutations.Left.Value, permutations.Right.Value) : BindSeparate();
+        var (left, right, shape) = shared is { } permutations
+            ? BindSharedPermutations(scope, permutations.Left.Value, permutations.Right.Value, keepMissingPositions: false)
+            : BindSeparate();
         var pairedSquares = IsPairedSquare(call.Name);
         var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)

@@ -13,11 +13,11 @@ internal sealed partial class OpenFormula
     }
 
     private static (string Left, string Right) BindOperandExtents(LetScope scope, string stem, string dimension, string left, string right)
-    {
-        var first = scope.Bind(stem + "1", $"IFERROR({dimension}({left}),1)");
-        var second = scope.Bind(stem + "2", $"IFERROR({dimension}({right}),1)");
-        return (first, second);
-    }
+        => (BindOperandExtent(scope, stem + "1", dimension, left, null),
+            BindOperandExtent(scope, stem + "2", dimension, right, null));
+
+    private static string BindOperandExtent(LetScope scope, string stem, string dimension, string operand, int? size)
+        => size is { } known ? Dimension(known) : scope.Bind(stem, $"IFERROR({dimension}({operand}),1)");
 
     private static bool BroadcastCompatible(int left, int right) => left == right || left == 1 || right == 1;
 
@@ -30,19 +30,43 @@ internal sealed partial class OpenFormula
         if (StaticOperandExtent(call.Arguments[0]) is { } a && StaticOperandExtent(call.Arguments[1]) is { } b
             && BroadcastCompatible(a.Rows, b.Rows) && BroadcastCompatible(a.Columns, b.Columns)) { return result; }
 
+        return KeepMissingArrayPositions(scope, left, right, result, null, null);
+    }
+
+    private static string KeepMissingArrayPositions(LetScope scope, string left, string right, string result,
+        (int Rows, int Columns)? leftExtent, (int Rows, int Columns)? rightExtent)
+    {
         // Some array functions retain the outer rectangle and supply #VALUE!
         // where a non-singleton operand ends before the other one.
-        var rowsPresent = Present("r", "ROWS");
-        var columnsPresent = Present("c", "COLUMNS");
-        return $"IF(({rowsPresent})*({columnsPresent}),{result},#VALUE!)";
+        var rowsPresent = Present("r", "ROWS", leftExtent?.Rows, rightExtent?.Rows);
+        var columnsPresent = Present("c", "COLUMNS", leftExtent?.Columns, rightExtent?.Columns);
+        var present = rowsPresent is null ? columnsPresent : columnsPresent is null ? rowsPresent : $"({rowsPresent})*({columnsPresent})";
+        return present is null ? result : $"IF({present},{result},#VALUE!)";
 
-        string Present(string stem, string dimension)
+        string? Present(string stem, string dimension, int? a, int? b)
         {
-            var (first, second) = BindOperandExtents(scope, stem, dimension, left, right);
-            var longer = $"MAX({first},{second})";
-            var shorter = BroadcastOverlap(first, second);
-            var size = dimension == "ROWS" ? longer + ",1" : "1," + longer;
-            return $"_xlfn.SEQUENCE({size},1,1)<={shorter}";
+            if (a == 1 || b == 1) { return null; }
+            if (a is { } first && b is { } second)
+            {
+                if (first == second) { return null; }
+                var longer = Dimension(Math.Max(first, second));
+                var shorter = Dimension(Math.Min(first, second));
+                var size = dimension == "ROWS" ? longer : "1," + longer;
+                return $"_xlfn.SEQUENCE({size})<={shorter}";
+            }
+
+            var leftSize = BindOperandExtent(scope, stem + "1", dimension, left, a);
+            var rightSize = BindOperandExtent(scope, stem + "2", dimension, right, b);
+            var maximum = $"MAX({leftSize},{rightSize})";
+            var extent = dimension == "ROWS" ? maximum + ",1" : "1," + maximum;
+            return $"_xlfn.SEQUENCE({extent},1,1)<={BroadcastOverlap(leftSize, rightSize, a, b)}";
         }
     }
+
+    private static string BroadcastOverlap(string left, string right, int? a, int? b)
+        // Extent two survives both singleton broadcasting and overlap with any longer axis.
+        => a == 2 || b == 2 ? "2"
+            : a is not null ? $"IF({right}=1,{left},MIN({left},{right}))"
+            : b is not null ? $"IF({left}=1,{right},MIN({left},{right}))"
+            : BroadcastOverlap(left, right);
 }

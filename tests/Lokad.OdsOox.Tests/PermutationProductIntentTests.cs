@@ -10,6 +10,7 @@ public sealed class PermutationProductIntentTests(PermutationProductFixture fixt
     [InlineData("D6", "_xlpm.u>170", "_xlpm.u>169")]
     [InlineData("E1", "#VALUE!", "0")]
     [InlineData("E6", "VSTACK", "HSTACK")]
+    [InlineData("F3", ",2)))", ",3)))")]
     public Task CheckFactorsLimitAndShape(string cell, string token, string replacement)
         => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, token, replacement, "calculations");
 }
