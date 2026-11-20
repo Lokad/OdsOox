@@ -62,11 +62,20 @@ internal sealed partial class OpenFormula
         var chosen = BindCalcNumberWithBlankCells(scope, "k", rawChosen);
         var first = DescribeCombinatorialOperand(call.Arguments[0], rawItems);
         var second = DescribeCombinatorialOperand(call.Arguments[1], rawChosen);
-        if (!repetition && FindPermutationConsumer(call, remaining) is { } capture)
+        var permutation = new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct);
+        if (!repetition && FindPermutationProduct(call, remaining) is { } product)
+        {
+            var factor = new PermutationFactor(call, permutation);
+            product.Factors.Add(factor);
+            call.ProductFactor = factor;
+            // The first factor retains its ordinary translation. Later factors
+            // are rendered by the reducer after it checks the complete argument.
+            if (product.Factors.Count > 1) { return ""; }
+        }
+        else if (!repetition && FindPermutationConsumer(call, remaining) is { } capture)
         {
             var parent = capture.Consumer;
-            var prepared = new PermutationArgument(parent.Arguments.Count,
-                new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct), capture.ProductStart);
+            var prepared = new PermutationArgument(parent.Arguments.Count, permutation);
             if (capture.Earlier is { } earlier)
             {
                 // The consumer renders both operands in one LET and applies
@@ -77,13 +86,7 @@ internal sealed partial class OpenFormula
             }
             parent.FirstPermutation = prepared;
         }
-        var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
-        var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);
-        var number = repetition ? $"IF({NegativePermutationOperands(items, chosen)},#VALUE!,{PermutationPower(n, k)})"
-            : GuardPermutationDomain(items, chosen, n, k, BindPermutationProduct(scope, n, k, !hasPermutationProduct, compact: false));
-        var numberOrError = KeepCombinatorialCoercionError(items, chosen, number);
-        var result = KeepCombinatorialEagerError(first, second, items, chosen, numberOrError);
-        return Finish(GuardMissingArrayOperands(scope, call, items, chosen, result));
+        return RenderArrayPermutation(call, permutation, repetition);
 
         string BindOperand(string stem, (int Start, int End) argument)
         {
@@ -102,8 +105,27 @@ internal sealed partial class OpenFormula
         }
     }
 
+    private string RenderArrayPermutation(MappedCall call, LivePermutation permutation, bool repetition)
+    {
+        var (scope, _, items, chosen, first, second, shortNames) = permutation;
+        var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
+        var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);
+        var number = repetition ? $"IF({NegativePermutationOperands(items, chosen)},#VALUE!,{PermutationPower(n, k)})"
+            : GuardPermutationDomain(items, chosen, n, k, BindPermutationProduct(scope, n, k, shortNames, compact: false));
+        var numberOrError = KeepCombinatorialCoercionError(items, chosen, number);
+        var result = KeepCombinatorialEagerError(first, second, items, chosen, numberOrError);
+        if (!first.IsScalar && !second.IsScalar
+            && !(first.Extent is { } a && second.Extent is { } b && BroadcastCompatible(a.Rows, b.Rows) && BroadcastCompatible(a.Columns, b.Columns)))
+        {
+            result = KeepMissingArrayPositions(scope, items, chosen, result, null, null);
+        }
+        var expression = scope.Finish(call, result);
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
     private readonly record struct CombinatorialOperand(string Raw, string Reference, (int Rows, int Columns)? Extent,
-        bool IsScalar, bool IsLiteralError)
+        (int Rows, int Columns)? ComputedExtent, string? AreaText, bool IsScalar, bool IsLiteralError)
     {
         public bool IsArea => Extent is not null;
     }
@@ -114,7 +136,10 @@ internal sealed partial class OpenFormula
         // Calc's LET can coerce an INDEX result to a value, so test the call for reference identity.
         var reference = end == start + 1 && tokens[start].Text.StartsWith("INDEX(", StringComparison.Ordinal)
             ? tokens[start].Text : raw;
-        return new(raw, reference, StaticOperandExtent(argument), IsScalarTest(argument), IsLiteralOperandError(argument));
+        var computed = end == start + 1 ? tokens[start].ComputedExtent : null;
+        var extent = StaticOperandExtent(argument);
+        return new(raw, reference, extent, computed, extent is not null ? tokens[start].Text : null,
+            IsScalarTest(argument), IsLiteralOperandError(argument));
     }
 
     private static string NegativePermutationOperands(string items, string chosen) => $"(SIGN({items})<0)+(SIGN({chosen})<0)";

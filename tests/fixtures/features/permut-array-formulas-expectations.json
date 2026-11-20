@@ -35,21 +35,25 @@
         "D5": {"type": "number", "value": "-99"},
         "E5": {"type": "number", "value": "-99"},
         "F5": {"type": "number", "value": "-99"},
+        "G5": {"type": "number", "value": "-99"},
         "A6": {"type": "number", "value": "170"},
         "B6": {"type": "number", "value": "170"},
         "D6": {"type": "number", "value": "-99"},
         "E6": {"type": "number", "value": "-99"},
         "F6": {"type": "number", "value": "-99"},
+        "G6": {"type": "number", "value": "-99"},
         "A7": {"type": "number", "value": "171"},
         "B7": {"type": "number", "value": "171"},
         "D7": {"type": "number", "value": "-99"},
         "E7": {"type": "number", "value": "-99"},
         "F7": {"type": "number", "value": "-99"},
+        "G7": {"type": "number", "value": "-99"},
         "A8": {"type": "string", "value": "TRUE"},
         "B8": {"type": "number", "value": "1"},
         "D8": {"type": "number", "value": "-99"},
         "E8": {"type": "number", "value": "-99"},
         "F8": {"type": "number", "value": "-99"},
+        "G8": {"type": "number", "value": "-99"},
         "A9": {"type": "missing-cache", "value": ""},
         "B9": {"type": "number", "value": "0"},
         "D9": {"type": "number", "value": "-99"},
@@ -110,6 +114,9 @@
           ]},
           {"cell": "E5", "type": "number", "value": "7.307508186654516e47", "ranges": [{"sheet": "DistinctSelections", "bounds": [5, 1, 7, 1]}]},
           {"cell": "F5", "type": "error", "value": "#REF!", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 2, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}]},
+          {"cell": "G5", "type": "number", "value": "801", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}], "probes": [
+            {"type": "number", "value": "51", "changes": [{"sheet": "DistinctSelections", "cell": "B2", "type": "number", "value": "1"}]}
+          ]},
           {"cell": "D6", "type": "number", "value": "7.257415615307998e306", "ranges": [{"sheet": "DistinctSelections", "bounds": [5, 1, 7, 1]}, {"sheet": "DistinctSelections", "bounds": [5, 2, 7, 2]}]},
           {"cell": "E6", "type": "number", "value": "406", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 2, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}], "probes": [
             {"type": "number", "value": "438", "changes": [{"sheet": "DistinctSelections", "cell": "C2", "type": "number", "value": "3"}]},
@@ -121,6 +128,9 @@
             {"type": "number", "value": "1", "changes": [{"sheet": "DistinctSelections", "cell": "C2", "type": "string", "value": "TRUE"}]}
           ]},
           {"cell": "D7", "type": "error", "value": "#NUM!", "ranges": [{"sheet": "DistinctSelections", "bounds": [5, 1, 7, 1]}, {"sheet": "DistinctSelections", "bounds": [5, 2, 7, 2]}]},
+          {"cell": "G6", "type": "number", "value": "164", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}], "probes": [
+            {"type": "number", "value": "605", "changes": [{"sheet": "DistinctSelections", "cell": "C2", "type": "number", "value": "3"}]}
+          ]},
           {"cell": "E7", "type": "number", "value": "2235", "ranges": [{"sheet": "DistinctSelections", "bounds": [2, 1, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}], "probes": [
             {"type": "number", "value": "493", "changes": [{"sheet": "DistinctSelections", "cell": "C2", "type": "number", "value": "1"}]}
           ]},
@@ -128,8 +138,14 @@
             {"type": "number", "value": "712", "changes": [{"sheet": "DistinctSelections", "cell": "C2", "type": "number", "value": "1"}]}
           ]},
           {"cell": "D8", "type": "number", "value": "1", "ranges": [{"sheet": "DistinctSelections", "bounds": [8, 1, 10, 1]}, {"sheet": "DistinctSelections", "bounds": [8, 2, 10, 2]}]},
+          {"cell": "G7", "type": "error", "value": "#N/A", "ranges": [{"sheet": "DistinctSelections", "bounds": [5, 1, 6, 1]}, {"sheet": "DistinctSelections", "bounds": [5, 2, 6, 2]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [8, 1, 9, 1]}, {"sheet": "DistinctSelections", "bounds": [8, 2, 9, 2]}], "probes": [
+            {"type": "error", "value": "#NUM!", "changes": [{"sheet": "DistinctSelections", "cell": "A9", "type": "number", "value": "2"}]}
+          ]},
           {"cell": "E8", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}]},
           {"cell": "F8", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 3, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}]},
+          {"cell": "G8", "type": "number", "value": "70565", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 2, 1]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 2, 2]}, {"sheet": "DistinctSelections", "bounds": [1, 3, 2, 3]}], "probes": [
+            {"type": "number", "value": "36005", "changes": [{"sheet": "DistinctSelections", "cell": "A3", "type": "number", "value": "6.5"}]}
+          ]},
           {"cell": "D9", "type": "error", "value": "#N/A", "ranges": [{"sheet": "DistinctSelections", "bounds": [8, 1, 10, 1]}, {"sheet": "DistinctSelections", "bounds": [8, 2, 10, 2]}]},
           {"cell": "E9", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 3]}]},
           {"cell": "F9", "type": "number", "value": "924", "ranges": [{"sheet": "DistinctSelections", "bounds": [1, 1, 3, 1]}, {"sheet": "DistinctSelections", "bounds": [1, 2, 3, 2]}, {"sheet": "DistinctSelections", "bounds": [2, 1, 2, 3]}, {"sheet": "DistinctSelections", "bounds": [1, 1, 1, 3]}]},

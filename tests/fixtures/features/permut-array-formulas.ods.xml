@@ -48,6 +48,7 @@
         <table:table-cell table:formula="of:=SUMPRODUCT(INDEX(PERMUT([.A5:.A7];[.B5:.B7]);1;1))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(INDEX(PERMUT([.A5:.A7];3);1;1))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(PERMUT([.A1:.A2];[.B1:.B2])*PERMUT([.C1:.C2];#REF!))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(PERMUT([.A1:.A3];[.B1:.B3])*PERMUT([.C1:.C2];[.C1:.C2])*PERMUT([.A1:.A3];[.B1:.B3]))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="170"/>
@@ -56,6 +57,7 @@
         <table:table-cell table:formula="of:=SUMPRODUCT(INDEX(PERMUT([.A5:.A7];[.B5:.B7]);2;1))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMX2PY2(PERMUT([.A1:.A2];[.B1:.B2]);PERMUT([.C1:.C2];[.C1:.C2]))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT([.C1:.C2];PERMUT([.A1:.A2];[.B1:.B2]);PERMUT([.C1:.C2];[.C1:.C2]))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(PERMUT(ABS([.A1:.A3]);[.B1:.B3])*(PERMUT([.A2:.C2];[.A1:.C1])*PERMUT([.C1:.C2];[.C1:.C2])))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="171"/>
@@ -64,6 +66,7 @@
         <table:table-cell table:formula="of:=SUMPRODUCT(INDEX(PERMUT([.A5:.A7];[.B5:.B7]);3;1))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMX2PY2(PERMUT([.A2:.B3];[.C1:.C2]);PERMUT([.A1:.B2];[.B1:.B2]))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(PERMUT([.A2:.B3];[.C1:.C2]);PERMUT([.A1:.B2];[.B1:.B2]);[.A1:.B2])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT((PERMUT([.A5:.A6];[.B5:.B6])*PERMUT([.A2:.A3];[.B1:.B2]))*PERMUT([.A8:.A9];[.B8:.B9]))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="string" office:string-value="TRUE"/>
@@ -72,6 +75,7 @@
         <table:table-cell table:formula="of:=SUMPRODUCT(INDEX(PERMUT([.A8:.A10];[.B8:.B10]);1;1))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMX2PY2(PERMUT([.A1:.A3];[.B1:.B2]);PERMUT([.A1:.A3];[.B1:.B3]))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(PERMUT([.A1:.A3];[.B1:.B2]);[.C1:.C3];PERMUT([.A1:.A3];[.B1:.B3]))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT((PERMUT([.A1:.A2];[.B1:.B2])*PERMUT([.C1:.C2];[.C1:.C2]))*(PERMUT([.A2:.A3];[.B1:.B2])*PERMUT([.A2:.A3];[.C1:.C2])))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell table:formula="of:=NA()"/>

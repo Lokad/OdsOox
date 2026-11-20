@@ -15,6 +15,8 @@ internal sealed partial class OpenFormula
         public LetProgram? GeneratedLet { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
         public List<PermutationArgument>? SharedPermutations { get; set; }
+        public PermutationProduct? PermutationProduct { get; set; }
+        public PermutationFactor? ProductFactor { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -119,6 +121,9 @@ internal sealed partial class OpenFormula
 
     private void ReplaceMapped(MappedCall call, string expression)
     {
+        // These native functions preserve an explicit rectangular array's extent.
+        var extent = (call.Name is "ABS" or "SIGN" or "INT") && call.Arguments.Count == 1 && InArrayCalculation()
+            ? StaticOperandExtent(call.Arguments[0]) : null;
         var opening = call.Opening;
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
@@ -127,8 +132,11 @@ internal sealed partial class OpenFormula
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
             || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MOD" or "POWER" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
-        if (call.GeneratedLet is not null || returnsText)
-        { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText }; }
+        if (call.GeneratedLet is not null || returnsText || call.ProductFactor is not null || extent is not null)
+        {
+            tokens[^1] = tokens[^1] with
+            { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText, ProductFactor = call.ProductFactor, ComputedExtent = extent };
+        }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
@@ -141,11 +149,17 @@ internal sealed partial class OpenFormula
         return output.ToString();
     }
 
-    private static void AppendToken(StringBuilder output, Token token)
+    private void AppendToken(StringBuilder output, Token token)
     {
-        if (token.Text.Length == 0) { throw new InvalidOperationException("A deferred permutation has no consumer."); }
+        var text = token.Text;
+        if (text.Length == 0)
+        {
+            if (token.ProductFactor is not { } factor) { throw new InvalidOperationException("A deferred permutation has no consumer."); }
+            text = factor.Standalone ??= RenderArrayPermutation(factor.Call, factor.Value, repetition: false);
+            if (output.Length + text.Length > MaxFormulaLength) { Limit("A formula exceeds the XLSX 8192-character bound."); }
+        }
         if (token.Before) { output.Append('('); }
-        output.Append(token.Text);
+        output.Append(text);
         if (token.After) { output.Append(')'); }
     }
 
@@ -184,7 +198,9 @@ internal sealed partial class OpenFormula
 
     private string CompileSumProduct(MappedCall call)
     {
-        if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations); }
+        if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations, null); }
+        if (call.PermutationProduct is { } product && IsCompletePermutationProduct(call, product))
+        { return CompileSharedProducts(null, product); }
         var operands = new string[call.Arguments.Count];
         var separateScopes = call.Arguments.Any(HasIndependentScopes);
         var inline = separateScopes || operands.Length > MaxLetBindings;
@@ -220,21 +236,23 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         return expression;
 
-        string CompileSharedProducts(IReadOnlyList<PermutationArgument> permutations)
+        string CompileSharedProducts(IReadOnlyList<PermutationArgument>? direct, PermutationProduct? product)
         {
             var scope = new LetScope(PermutationProductBindingPrefix, InLetComposition(), NextPermutationBinding);
-            var first = permutations[0];
-            var multiply = first.ProductStart is not null;
-            var values = BindSharedPermutations(scope, permutations, keepMissingPositions: multiply);
             var inputs = new string[call.Arguments.Count];
-            if (multiply)
+            if (product is not null)
             {
-                inputs[first.Position] = MultiplyPermutations(scope, first.Value, permutations[1].Value, values[0].Value, values[1].Value);
+                var members = product.Factors.Select(factor => factor.Value).ToArray();
+                var values = BindSharedPermutations(scope, members, keepMissingPositions: true);
+                inputs[product.Position] = values.Length == 2
+                    ? MultiplyPermutations(scope, members[0], members[1], values[0].Value, values[1].Value)
+                    : MultiplyPermutationChain(scope, call.Arguments[product.Position], members, values);
             }
-            else
+            if (direct is not null)
             {
-                for (var index = 0; index < permutations.Count; index++)
-                { inputs[permutations[index].Position] = values[index].Value; }
+                var values = BindSharedPermutations(scope, direct.Select(operand => operand.Value).ToArray(), keepMissingPositions: false);
+                for (var index = 0; index < direct.Count; index++)
+                { inputs[direct[index].Position] = values[index].Value; }
             }
             for (var index = 0; index < inputs.Length; index++)
             {
@@ -378,7 +396,7 @@ internal sealed partial class OpenFormula
 
         (string Left, string Right, string SameShape) BindPair(IReadOnlyList<PermutationArgument> permutations)
         {
-            var pair = BindSharedPermutations(scope, permutations, keepMissingPositions: false);
+            var pair = BindSharedPermutations(scope, permutations.Select(operand => operand.Value).ToArray(), keepMissingPositions: false);
             var a = pair[0];
             var b = pair[1];
             return (a.Value, b.Value, $"AND({a.Rows}={b.Rows},{a.Columns}={b.Columns})");

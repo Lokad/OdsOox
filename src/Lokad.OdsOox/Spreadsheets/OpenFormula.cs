@@ -610,6 +610,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public LetProgram? GeneratedLet { get; init; }
+        public PermutationFactor? ProductFactor { get; init; }
+        public (int Rows, int Columns)? ComputedExtent { get; init; }
         public bool NumericLiteral => TryNumericLiteral(out _);
 
         public bool TryNumericLiteral(out double value)
