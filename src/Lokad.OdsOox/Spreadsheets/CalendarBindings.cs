@@ -114,14 +114,18 @@ internal sealed partial class OpenFormula
     private string? RenderCombinedScope(LetProgram program, int prefixLength, string name)
     {
         if (program.Declarations.Count > MaxLetBindings) { return null; }
+        var formula = RenderProgram(program);
+        if (prefixLength + formula.Length > MaxFormulaLength) { return null; }
+        CheckNesting(formula, name);
+        return formula;
+    }
+
+    private static string RenderProgram(LetProgram program)
+    {
         var expression = new StringBuilder(LetOpen);
         foreach (var declaration in program.Declarations)
         { expression.Append(declaration.Name).Append(',').Append(declaration.Value).Append(','); }
-        expression.Append(program.Result).Append(')');
-        if (prefixLength + expression.Length > MaxFormulaLength) { return null; }
-        var formula = expression.ToString();
-        CheckNesting(formula, name);
-        return formula;
+        return expression.Append(program.Result).Append(')').ToString();
     }
 
     private string CompileComposedIf(MappedCall call)
@@ -277,21 +281,35 @@ internal sealed partial class OpenFormula
         }
 
         public string Finish(MappedCall call, string result)
-            => Finish(call, result, logical: false);
+            => Finish(call, result, logical: false, null);
+
+        public string Finish(MappedCall call, string result, Func<LetProgram, LetProgram> compact)
+            => Finish(call, result, logical: false, compact);
 
         // Calc can display a logical returned by LET as a number. Compare after LET to retain the logical type.
         public string FinishLogical(MappedCall call, string result)
-            => Finish(call, result, logical: true);
+            => Finish(call, result, logical: true, null);
 
-        private string Finish(MappedCall call, string result, bool logical)
+        private string Finish(MappedCall call, string result, bool logical, Func<LetProgram, LetProgram>? compact)
         {
-            var formula = Render(true);
-            return formula.Length + call.PrefixLength <= MaxFormulaLength ? formula : Render(false);
+            var formula = Render(true, out var program);
+            if (Fits(formula)) { return formula; }
+            formula = Render(false, out _);
+            if (Fits(formula) || compact is null || program is null || program.Declarations.Count > MaxLetBindings)
+            { return formula; }
 
-            string Render(bool compose)
+            var reduced = compact(program);
+            var candidate = RenderProgram(reduced);
+            if (!Fits(candidate)) { return formula; }
+            call.GeneratedLet = nested ? reduced : null;
+            return candidate;
+
+            bool Fits(string expression) => expression.Length + call.PrefixLength <= MaxFormulaLength;
+
+            string Render(bool compose, out LetProgram? program)
             {
                 var output = new StringBuilder(LetOpen);
-                List<LetDeclaration>? declarations = nested ? [] : null;
+                List<LetDeclaration>? declarations = nested || compact is not null && compose ? [] : null;
                 var count = bindings.Count;
                 var emitted = 0;
                 var scopes = 1;
@@ -306,7 +324,8 @@ internal sealed partial class OpenFormula
                     }
                     Append(new(binding.Name, value));
                 }
-                call.GeneratedLet = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result);
+                program = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result);
+                call.GeneratedLet = nested ? program : null;
                 var expression = output.Append(result).Append(')', scopes).ToString();
                 return logical ? AsLogical(expression) : expression;
 

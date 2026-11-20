@@ -236,7 +236,7 @@ internal sealed partial class OpenFormula
                 inputs[index] = DirectOperand(argument) ?? Coerce(scope.Bind("operand", TokenText(argument),
                     GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument)));
             }
-            var formula = scope.Finish(call, NativeCall(call.Name, inputs));
+            var formula = scope.Finish(call, NativeCall(call.Name, inputs), CompactPermutationBindings);
             CheckNesting(formula, call.Name);
             arrayFormula = true;
             return formula;
@@ -540,26 +540,28 @@ internal sealed partial class OpenFormula
 
     private void CheckNesting(string expression, string name)
     {
-        List<bool> groups = []; var nested = functions; var quoted = false; var text = false;
-        for (var index = 0; index < expression.Length; index++)
+        List<bool> groups = []; var nested = functions;
+        for (var index = 0; index < expression.Length;)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
             var c = expression[index];
-            if (!quoted && c == '"')
-            { if (text && index + 1 < expression.Length && expression[index + 1] == '"') { index++; } else { text = !text; } }
-            else if (!text && c == '\'')
-            { if (quoted && index + 1 < expression.Length && expression[index + 1] == '\'') { index++; } else { quoted = !quoted; } }
-            else if (!quoted && !text && c == '(')
+            if (c is '"' or '\'')
+            {
+                SkipQuoted(expression, ref index);
+                continue;
+            }
+            if (c == '(')
             {
                 var function = index > 0 && (char.IsAsciiLetterOrDigit(expression[index - 1]) || expression[index - 1] is '_' or '.');
                 groups.Add(function);
                 if (function && ++nested > 64) { Limit("A translated " + name + " formula exceeds the XLSX 64-function nesting bound."); }
             }
-            else if (!quoted && !text && c == ')')
+            else if (c == ')')
             {
                 if (groups.Count == 0) { throw new InvalidOperationException("Unbalanced generated formula expression."); }
                 if (groups[^1]) { nested--; } groups.RemoveAt(groups.Count - 1);
             }
+            index++;
         }
         if (groups.Count != 0) { throw new InvalidOperationException("Unbalanced generated formula expression."); }
     }

@@ -29,6 +29,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int functions;
     private int mappedFunctions;
     private int permutationBindings;
+    private int compactPermutationBindings;
     private bool hasPermutationProduct;
     private bool arrayFormula;
     private bool usesSearch;
@@ -56,6 +57,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         functions = 0;
         mappedFunctions = 0;
         permutationBindings = 0;
+        compactPermutationBindings = 0;
         hasPermutationProduct = false;
         arrayFormula = false;
         usesSearch = false;
@@ -340,7 +342,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             else
             {
                 var start = position;
-                while (position < source.Length && (char.IsLetterOrDigit(source[position]) || source[position] is '_' or '.')) { position++; }
+                while (position < source.Length && IdentifierCharacter(source[position])) { position++; }
                 if (position == start) { return Unsupported("This formula syntax, array or label has no implemented translation."); }
                 if (position - start > 255) { return Unsupported("A formula identifier exceeds the supported XLSX name length."); }
                 identifier = source[start..position];
@@ -540,6 +542,19 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
 
     public static bool IsError(string value) => Errors.Contains(value, StringComparer.Ordinal);
+
+    private static bool IdentifierCharacter(char character) => char.IsLetterOrDigit(character) || character is '_' or '.';
+
+    private static void SkipQuoted(string expression, ref int index)
+    {
+        var quote = expression[index++];
+        while (index < expression.Length)
+        {
+            if (expression[index++] != quote) { continue; }
+            if (index == expression.Length || expression[index] != quote) { return; }
+            index++;
+        }
+    }
 
     private string Quoted(string source, ref int position)
     {

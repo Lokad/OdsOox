@@ -12,15 +12,15 @@ internal sealed partial class OpenFormula
         || IsPermutationProductBinding(declaration);
 
     private static bool IsPermutationProductBinding(LetDeclaration declaration)
-        => declaration.Name.StartsWith(PermutationProductBindingPrefix, StringComparison.Ordinal)
-        || declaration.Name.StartsWith(ExtraPermutationProductBindingPrefix, StringComparison.Ordinal);
+        => IsLongPermutationBinding(declaration.Name) || IsCompactPermutationBinding(declaration.Name);
 
     private static bool HasSeparateArithmeticScopes(string expression)
     {
         if (!expression.Contains(PowerBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(PermutationArrayBindingPrefix, StringComparison.Ordinal)
             && !expression.Contains(PermutationProductBindingPrefix, StringComparison.Ordinal)
-            && !expression.Contains(ExtraPermutationProductBindingPrefix, StringComparison.Ordinal)) { return false; }
+            && !expression.Contains(ExtraPermutationProductBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(CompactPermutationBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
     }
