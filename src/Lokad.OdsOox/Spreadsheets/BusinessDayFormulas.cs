@@ -256,7 +256,7 @@ internal sealed partial class OpenFormula
             {
                 if (array.Length + element.Length + 1 > MaxFormulaLength)
                 { Limit(statistic ? "A constant array exceeds the XLSX formula-length bound." : "A holiday array exceeds the XLSX formula-length bound."); }
-                if (numeric) { array.Append(element); }
+                if (numeric) { AppendArrayNumber(array, element, number); }
                 else if (isTrue || isFalse)
                 {
                     if (statistic) { array.Append(isTrue ? "TRUE" : "FALSE"); }
@@ -306,7 +306,7 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private static bool TryAppendIntlHolidayText(StringBuilder array, ReadOnlySpan<char> element)
+    private bool TryAppendIntlHolidayText(StringBuilder array, ReadOnlySpan<char> element)
     {
         if (element.Length < 2 || element[0] != '"' || element[^1] != '"') { return false; }
         var value = element[1..^1];
@@ -314,7 +314,7 @@ internal sealed partial class OpenFormula
         // the epoch day, so keep that distinction in the transformed array.
         if (value.IsEmpty) { array.Append(element); return true; }
         value = value.Trim(" \t\r\n");
-        if (TryFiniteNumber(value, out _)) { array.Append(value); return true; }
+        if (TryFiniteNumber(value, out var number)) { AppendArrayNumber(array, value, number); return true; }
         if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
         {
             if (!OdsTemporalValues.TryIsoTimestamp(value, out var stamp)) { return false; }
@@ -323,5 +323,11 @@ internal sealed partial class OpenFormula
         var serial = day.DayNumber - new DateOnly(1899, 12, 30).DayNumber;
         array.Append(serial.ToString(CultureInfo.InvariantCulture));
         return true;
+    }
+
+    private void AppendArrayNumber(StringBuilder array, ReadOnlySpan<char> text, double value)
+    {
+        if (Math.Abs(value) > MaxNumberLiteral) { Limit("A constant array number exceeds the XLSX numeric literal bound."); }
+        array.Append(text);
     }
 }

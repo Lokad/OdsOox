@@ -1,0 +1,60 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Magnitude",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "1e308"},
+        "B1": {"type": "number", "value": "0"},
+        "C1": {"type": "number", "value": "1e308"},
+        "A2": {"type": "number", "value": "1.7976931348623157e308"},
+        "B2": {"type": "number", "value": "-1.7976931348623157e308"},
+        "C2": {"type": "number", "value": "1"},
+        "A3": {"type": "blank", "value": ""},
+        "B3": {"type": "number", "value": "9.99999999999999e307"},
+        "C3": {"type": "number", "value": "9.999999999999998e307"},
+        "A4": {"type": "number", "value": "1.0000000000000002e308"},
+        "B4": {"type": "number", "value": "1"},
+        "C4": {"type": "number", "value": "1.0000000000000002e308"},
+        "A5": {"type": "blank", "value": ""},
+        "B5": {"type": "number", "value": "1e306"},
+        "C5": {"type": "number", "value": "8.988465674311579e307"},
+        "A6": {"type": "number", "value": "1"},
+        "B6": {"type": "number", "value": "1e308"},
+        "C6": {"type": "number", "value": "1"}
+      }
+    },
+    "calculations": {
+      "sheet": "Magnitude",
+      "calculations": {
+        "data": [{"sheet": "Magnitude", "bounds": [1, 1, 6, 1]}],
+        "cases": [
+          {"cell": "B1", "type": "number", "value": "1", "ranges": [{"sheet": "Magnitude", "bounds": [1, 1, 1, 1]}], "probes": [
+            {"type": "number", "value": "0", "changes": [{"sheet": "Magnitude", "cell": "A1", "type": "number", "value": "9.999999999999998e307"}]}
+          ]},
+          {"cell": "C1", "type": "number", "value": "1e308", "ranges": [], "probes": []},
+          {"cell": "B2", "type": "number", "value": "-1.7976931348623157e308", "ranges": [], "probes": []},
+          {"cell": "C2", "type": "number", "value": "1", "ranges": [{"sheet": "Magnitude", "bounds": [2, 1, 2, 1]}], "probes": [
+            {"type": "number", "value": "0", "changes": [{"sheet": "Magnitude", "cell": "A2", "type": "number", "value": "1.7976931348623155e308"}]}
+          ]},
+          {"cell": "B3", "type": "number", "value": "9.99999999999999e307", "ranges": [], "probes": []},
+          {"cell": "C3", "type": "number", "value": "9.999999999999998e307", "ranges": [], "probes": []},
+          {"cell": "B4", "type": "number", "value": "1", "ranges": [{"sheet": "Magnitude", "bounds": [4, 1, 4, 1]}], "probes": [
+            {"type": "number", "value": "0", "changes": [{"sheet": "Magnitude", "cell": "A4", "type": "number", "value": "1e308"}]}
+          ]},
+          {"cell": "C4", "type": "number", "value": "1.0000000000000002e308", "ranges": [], "probes": []},
+          {"cell": "B5", "type": "number", "value": "1e306", "ranges": [], "probes": []},
+          {"cell": "C5", "type": "number", "value": "8.988465674311579e307", "ranges": [], "probes": []},
+          {"cell": "B6", "type": "number", "value": "1e308", "ranges": [{"sheet": "Magnitude", "bounds": [6, 1, 6, 1]}], "probes": [
+            {"type": "number", "value": "-1e308", "changes": [{"sheet": "Magnitude", "cell": "A6", "type": "number", "value": "-2"}]},
+            {"type": "number", "value": "1e308", "changes": [{"sheet": "Magnitude", "cell": "A6", "type": "number", "value": "3"}]}
+          ]},
+          {"cell": "C6", "type": "number", "value": "1", "ranges": [{"sheet": "Magnitude", "bounds": [6, 1, 6, 1]}], "probes": [
+            {"type": "number", "value": "-2", "changes": [{"sheet": "Magnitude", "cell": "A6", "type": "number", "value": "-2"}]},
+            {"type": "number", "value": "3", "changes": [{"sheet": "Magnitude", "cell": "A6", "type": "number", "value": "3"}]}
+          ]}
+        ]
+      }
+    }
+  }
+}

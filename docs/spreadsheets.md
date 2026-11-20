@@ -254,6 +254,8 @@ OpenFormula prefixes resolve by namespace URI. Token translation preserves opera
 literal strings/quotes, relative/absolute A1 axes, quoted/cross-sheet/3D references and whole axes.
 Separators, unions and intersections map to XLSX syntax. Repeated records repeat authored formulas;
 they are not copy/fill operations that rewrite addresses. The converter never evaluates a formula.
+Finite scalar constants above Excel's numeric literal bound use exact binary64 arithmetic.
+Entries in constant arrays must fit the native literal bound.
 
 | Group | Names |
 | --- | --- |

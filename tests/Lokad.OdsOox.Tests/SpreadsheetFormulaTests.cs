@@ -193,6 +193,32 @@ public sealed class SpreadsheetFormulaTests
         }
     }
 
+    public static IEnumerable<object[]> LargeFormulaBoundaries() =>
+    [
+        ["of:=MULTINOMIAL({1E308;1})", "numeric literal bound"],
+        ["of:=AVERAGEA({-1E308;1})", "numeric literal bound"],
+        ["of:=COM.MICROSOFT.NETWORKDAYS.INTL(61;62;1;{\"1E308\"})", "numeric literal bound"],
+        ["of:=" + string.Concat(Enumerable.Repeat("ABS(", 64)) + "1E308" + new string(')', 64), "64-function nesting bound"]
+    ];
+
+    [Theory]
+    [MemberData(nameof(LargeFormulaBoundaries))]
+    public async Task LargeFormulaConstantsRespectNativeLimits(string formula, string message)
+    {
+        foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
+        {
+            using var input = Input(Cell(formula, "float", "5"), "");
+            using var output = new MemoryStream();
+            using var budget = new TrackingBudget(16 * 1024 * 1024);
+            var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output,
+                new(policy), budget, new SpreadsheetConversionTests.DiagnosticSink(), CancellationToken.None));
+            Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+            Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+            Assert.Contains(message, error.Diagnostic.Message);
+            Assert.Equal(0, budget.Current);
+        }
+    }
+
     [Theory]
     [InlineData("of:=MYSTERY(1)", "Unsupported formula function: MYSTERY.")]
     [InlineData("of:=IFNA([.A1:.A2];1)", "IFNA arguments require scalar values")]

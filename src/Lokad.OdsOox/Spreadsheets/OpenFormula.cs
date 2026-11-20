@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
 {
     public const string Namespace = "urn:oasis:names:tc:opendocument:xmlns:of:1.2";
     private const int MaxFormulaLength = 8192;
+    private const double MaxNumberLiteral = 9.99999999999999E+307;
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
     private const string Concat = "COM.MICROSOFT.CONCAT";
     private const string Ifs = "COM.MICROSOFT.IFS";
@@ -247,6 +248,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
                 {
                     Limit("A formula constant exceeds finite XLSX numeric precision.");
+                }
+                if (value > MaxNumberLiteral)
+                {
+                    if (functions == 64) { Limit("A translated numeric constant exceeds the XLSX 64-function nesting bound."); }
+                    number = LargeNumberExpression(value);
                 }
                 Add(number[0] == '.' ? "0" + number : number, null, numeric: true); operand = false; continue;
             }
@@ -496,6 +502,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private static bool ValidSheet(string name) => name.Length <= 31 && name.Length != 0 && name[0] != '\'' && name[^1] != '\''
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
     private static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
+
+    private static string LargeNumberExpression(double value)
+    {
+        // Above the XLSX literal bound all finite doubles have exponent 1023.
+        // Build their exact significand from two integers small enough for Excel's literal parser.
+        const ulong leadingBit = 1UL << 52;
+        const ulong radix = 1UL << 26;
+        var significand = (BitConverter.DoubleToUInt64Bits(value) & (leadingBit - 1)) | leadingBit;
+        return FormattableString.Invariant($"(({significand / radix}*{radix}+{significand % radix})*POWER(2,971))");
+    }
     private void FinishArgument(Frame frame)
     {
         if (frame.Mapped is { } call)

@@ -1852,6 +1852,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "formula-number-limits",
+    "family": "ods",
+    "source": "tests/fixtures/features/formula-number-limits.ods.xml",
+    "expectations": "tests/fixtures/features/formula-number-limits-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "multinomial-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/multinomial-formulas.ods.xml",
