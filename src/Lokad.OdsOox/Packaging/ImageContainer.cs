@@ -34,8 +34,18 @@ internal sealed class ImageContainer(string media, ConversionContext context)
 
     public ImageMetrics Finish()
     {
-        if (!ended || width == 0 || height == 0 || !imageData) { Bad(); }
-        return new(width, height, dpiX, dpiY);
+        if (!ended || !imageData) { Bad(); }
+        var dimensions = Dimensions;
+        return new(dimensions.Width, dimensions.Height, dpiX, dpiY);
+    }
+
+    public (uint Width, uint Height) Dimensions
+    {
+        get
+        {
+            if (width == 0 || height == 0) { Bad(); }
+            return (width, height);
+        }
     }
 
     private void Png(ReadOnlySpan<byte> bytes)

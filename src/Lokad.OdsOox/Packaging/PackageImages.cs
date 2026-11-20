@@ -11,7 +11,6 @@ internal sealed record PackageImage(string Source, string Media, string Part, st
 
 internal sealed class PackageImages : IDisposable
 {
-    private const string ThumbnailPart = "docProps/thumbnail.png";
     private readonly OdfPackage package;
     private readonly IMemoryBudget budget;
     private readonly ConversionContext context;
@@ -69,7 +68,7 @@ internal sealed class PackageImages : IDisposable
         var buffer = new byte[65536];
         foreach (var image in images.Values)
         {
-            var part = ReferenceEquals(image, thumbnail) ? ThumbnailPart : directory + "/" + image.Part;
+            var part = ReferenceEquals(image, thumbnail) ? ThumbnailMetafile.Part : directory + "/" + image.Part;
             await WritePartAsync(archive, part, image, buffer).ConfigureAwait(false);
         }
     }
@@ -105,13 +104,24 @@ internal sealed class PackageImages : IDisposable
             return;
         }
         var validator = new ImageContainer(image.Media, context);
-        int count;
-        while ((count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, context.CancellationToken).ConfigureAwait(false)) != 0)
+        var token = context.CancellationToken;
+        var count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, token).ConfigureAwait(false);
+        validator.Append(buffer.AsSpan(0, count));
+        ThumbnailMetafile? preview = null;
+        if (part == ThumbnailMetafile.Part)
         {
+            var (width, height) = validator.Dimensions;
+            preview = ThumbnailMetafile.Create(width, height, package.PartLength(image.Source), context);
+            await destination.WriteAsync(preview.Value.Header, token).ConfigureAwait(false);
+        }
+        while (count != 0)
+        {
+            await destination.WriteAsync(buffer.AsMemory(0, count), token).ConfigureAwait(false);
+            count = await source.ReadAtLeastAsync(buffer, buffer.Length, false, token).ConfigureAwait(false);
             validator.Append(buffer.AsSpan(0, count));
-            await destination.WriteAsync(buffer.AsMemory(0, count), context.CancellationToken).ConfigureAwait(false);
         }
         image.Metrics = validator.Finish();
+        if (preview is { } metafile) { await destination.WriteAsync(metafile.Trailer, token).ConfigureAwait(false); }
     }
 
     public async Task WriteThumbnailRelationshipAsync(XmlWriter writer)
@@ -121,7 +131,7 @@ internal sealed class PackageImages : IDisposable
         await writer.WriteStartElementAsync(null, "Relationship", relationships).ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Id", null, "rIdThumbnail").ConfigureAwait(false);
         await writer.WriteAttributeStringAsync(null, "Type", null, relationships + "/metadata/thumbnail").ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "Target", null, ThumbnailPart).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "Target", null, ThumbnailMetafile.Part).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
@@ -130,8 +140,8 @@ internal sealed class PackageImages : IDisposable
         if (thumbnail is null) { return; }
         const string types = "http://schemas.openxmlformats.org/package/2006/content-types";
         await writer.WriteStartElementAsync(null, "Override", types).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "PartName", null, "/" + ThumbnailPart).ConfigureAwait(false);
-        await writer.WriteAttributeStringAsync(null, "ContentType", null, thumbnail.Media).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "PartName", null, "/" + ThumbnailMetafile.Part).ConfigureAwait(false);
+        await writer.WriteAttributeStringAsync(null, "ContentType", null, ThumbnailMetafile.Media).ConfigureAwait(false);
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 

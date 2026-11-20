@@ -1,5 +1,7 @@
+using System.Buffers.Binary;
 using System.IO.Compression;
 using System.IO.Packaging;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Xml.Linq;
 using DocumentFormat.OpenXml.Packaging;
@@ -94,6 +96,34 @@ public sealed class PackageThumbnailTests
         await ConversionAdmissionAssertions.SweepAsync(source.ToArray(), SpreadsheetConversionTests.Convert, 32 * 1024 * 1024);
     }
 
+    [Fact]
+    public async Task AnUnchangedPngDoesNotQualifyADetachedMetafileImage()
+    {
+        var png = TextDocumentImageTests.Png;
+        using var source = Source(true, false, png, "image/png");
+        var path = Path.Combine(Path.GetTempPath(), Guid.NewGuid().ToString("N") + ".docx");
+        try
+        {
+            await File.WriteAllBytesAsync(path, await TextDocumentConversionTests.ConvertBytes(source));
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var part = Assert.Single(zip.Entries, candidate => candidate.FullName.EndsWith("/thumbnail.emf", StringComparison.Ordinal));
+                var name = part.FullName;
+                byte[] bytes;
+                using (var input = part.Open()) { bytes = ReadAll(input); }
+                var drawing = Assert.Single(PlusRecords(bytes), record => (Word(record.Span) & 0xFFFF) == 0x401A);
+                Assert.True(MemoryMarshal.TryGetArray(drawing, out var recordBytes));
+                bytes[recordBytes.Offset + 2] ^= 1;
+                part.Delete();
+                using var updated = zip.CreateEntry(name).Open();
+                updated.Write(bytes);
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.ThrowsAny<Xunit.Sdk.XunitException>(() => AssertThumbnail(path, System.Convert.ToHexString(SHA256.HashData(png))));
+        }
+        finally { File.Delete(path); }
+    }
+
     internal static void AssertThumbnail(string path, string? sha256)
     {
         using var container = Package.Open(path, FileMode.Open, FileAccess.Read, FileShare.Read);
@@ -102,9 +132,74 @@ public sealed class PackageThumbnailTests
         var parts = package.GetPartsOfType<ThumbnailPart>();
         if (sha256 is null) { Assert.Empty(parts); return; }
         var part = Assert.Single(parts);
-        Assert.Equal("image/png", part.ContentType);
+        Assert.Equal("image/x-emf", part.ContentType);
         using var payload = part.GetStream(FileMode.Open, FileAccess.Read);
-        Assert.Equal(sha256, System.Convert.ToHexString(SHA256.HashData(payload)));
+        var previews = PlusRecords(ReadAll(payload)).ToArray();
+        var bitmap = Assert.Single(previews, record => (Word(record.Span) & 0xFFFF) == 0x4008).Span;
+        var draw = Assert.Single(previews, record => (Word(record.Span) & 0xFFFF) == 0x401A).Span;
+        Assert.Equal(5U, Word(bitmap) >> 24);
+        Assert.Equal(1U, Word(bitmap[16..]));
+        Assert.Equal(1U, Word(bitmap[36..]));
+        Assert.Equal((Word(bitmap) >> 16) & 255, (Word(draw) >> 16) & 255);
+        Assert.Equal(2U, Word(draw[16..]));
+
+        var image = bitmap[40..];
+        Assert.True(image[..8].SequenceEqual(new byte[] { 137, 80, 78, 71, 13, 10, 26, 10 }));
+        var width = BinaryPrimitives.ReadUInt32BigEndian(image[16..]);
+        var height = BinaryPrimitives.ReadUInt32BigEndian(image[20..]);
+        Assert.Equal(width, Word(bitmap[20..]));
+        Assert.Equal(height, Word(bitmap[24..]));
+        Assert.Equal((float)width, BinaryPrimitives.ReadSingleLittleEndian(draw[28..]));
+        Assert.Equal((float)height, BinaryPrimitives.ReadSingleLittleEndian(draw[32..]));
+        Assert.Equal((float)width, BinaryPrimitives.ReadSingleLittleEndian(draw[44..]));
+        Assert.Equal((float)height, BinaryPrimitives.ReadSingleLittleEndian(draw[48..]));
+        var pngEnd = 8;
+        while (true)
+        {
+            var chunk = image[pngEnd..];
+            pngEnd += checked(12 + BinaryPrimitives.ReadInt32BigEndian(chunk));
+            if (chunk[4..8].SequenceEqual("IEND"u8)) { break; }
+        }
+        Assert.InRange(image.Length - pngEnd, 0, 3);
+        Assert.Equal(sha256, System.Convert.ToHexString(SHA256.HashData(image[..pngEnd])));
+    }
+
+    private static IEnumerable<ReadOnlyMemory<byte>> PlusRecords(byte[] source)
+    {
+        Assert.Equal(1U, Word(source));
+        Assert.Equal(0x464D4520U, Word(source.AsSpan(40)));
+        Assert.Equal((uint)source.Length, Word(source.AsSpan(48)));
+        var offset = 0;
+        var last = 0U;
+        while (offset < source.Length)
+        {
+            last = Word(source.AsSpan(offset));
+            var recordLength = checked((int)Word(source.AsSpan(offset + 4)));
+            Assert.InRange(recordLength, 8, source.Length - offset);
+            if (last == 70 && Word(source.AsSpan(offset + 12)) == 0x2B464D45)
+            {
+                var end = offset + 12 + checked((int)Word(source.AsSpan(offset + 8)));
+                Assert.InRange(end, offset + 16, offset + recordLength);
+                for (var start = offset + 16; start < end;)
+                {
+                    var length = checked((int)Word(source.AsSpan(start + 4)));
+                    Assert.InRange(length, 12, end - start);
+                    yield return source.AsMemory(start, length);
+                    start += length;
+                }
+            }
+            offset += recordLength;
+        }
+        Assert.Equal(14U, last);
+    }
+
+    private static uint Word(ReadOnlySpan<byte> bytes) => BinaryPrimitives.ReadUInt32LittleEndian(bytes);
+
+    private static byte[] ReadAll(Stream input)
+    {
+        using var bytes = new MemoryStream();
+        input.CopyTo(bytes);
+        return bytes.ToArray();
     }
 
     private static Task Convert(Stream source, Stream output, bool document, UnsupportedContentHandling handling,

@@ -38,10 +38,10 @@ independently. Existing version archives require diagnosed omission.
 
 ## Package thumbnails
 
-A manifest-declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the
-native package thumbnail part. A drawing that explicitly references the same source image
-also keeps its own image binding. The preview reflects the original save. The editor's
-`SaveThumbnail` policy still requires loss permission.
+A manifest-declared `Thumbnails/thumbnail.png` keeps its original PNG bytes in the EMF+
+bitmap of the native package thumbnail. Word and Excel accept this preview format. A drawing
+that uses the preview as an image keeps its own PNG part and binding. The preview reflects
+the source save. The editor's `SaveThumbnail` policy still requires loss permission.
 
 ## RDF package inventory
 
