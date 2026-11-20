@@ -496,7 +496,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name)
-                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or TextJoin or Concat or Ifs or Switch or XLookup)
+                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or TextJoin or Concat or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }

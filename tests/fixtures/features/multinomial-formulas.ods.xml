@@ -74,6 +74,11 @@
         <table:table-cell office:value-type="float" office:value="2"/>
         <table:table-cell table:formula="of:=MULTINOMIAL([.A13];[.B13])" office:value-type="float" office:value="1"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A14];[.B14];[.A14];[.B14];[.A14];[.B14])" office:value-type="float" office:value="45360"/>
+      </table:table-row>
     </table:table>
   </office:spreadsheet></office:body>
 </office:document-content>
