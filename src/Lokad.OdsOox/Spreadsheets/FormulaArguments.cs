@@ -121,8 +121,9 @@ internal sealed partial class OpenFormula
         for (var index = opening; index < tokens.Count; index++)
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
+        var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
-            || ComposesNativeArguments(call.Name) || call.Name is "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
+            || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || returnsText)
         { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText }; }
@@ -152,27 +153,7 @@ internal sealed partial class OpenFormula
         if (IsPercentRank(call.Name)) { return CompilePercentRank(call); }
         if (call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
         if (IsMean(call.Name)) { return CompileMean(call); }
-        if (call.Name == "SUMPRODUCT")
-        {
-            // ODF arrays count logical values and ignore text, including numeric text.
-            // Bind each argument once; native N can scalarize an entire input array.
-            // Dots prevent collisions with source names and native cell references;
-            // the opening index keeps nested source calls in separate binding namespaces.
-            var prefix = "_xlpm.p" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
-            var scope = new LetScope(prefix, InLetComposition());
-            var operands = new string[call.Arguments.Count];
-            for (var index = 0; index < operands.Length; index++)
-            {
-                var stem = (index + 1).ToString(CultureInfo.InvariantCulture);
-                var argument = call.Arguments[index];
-                scope.Bind(stem, TokenText(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
-                var name = prefix + stem;
-                operands[index] = $"IF(ISTEXT({name}),0,{name}*1)";
-            }
-            var expression = scope.Finish(call, NativeCall("SUMPRODUCT", operands));
-            CheckNesting(expression, call.Name); arrayFormula = true;
-            return expression;
-        }
+        if (call.Name == "SUMPRODUCT") { return CompileSumProduct(call); }
         if (IsOrderStatistic(call.Name))
         {
             if (call.Arguments.Count != 2) { Invalid(); }
@@ -196,6 +177,71 @@ internal sealed partial class OpenFormula
             var (start, end) = Unwrap(argument);
             return end == start + 1 && tokens[start].Text.StartsWith('"') ? "0" : TokenText(argument);
         }
+    }
+
+    private string CompileSumProduct(MappedCall call)
+    {
+        var operands = new string[call.Arguments.Count];
+        var separateScopes = call.Arguments.Any(HasIndependentScopes);
+        var inline = separateScopes || operands.Length > MaxLetBindings;
+        List<int> bound = [];
+        for (var index = 0; index < operands.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if (inline && DirectOperand(call.Arguments[index]) is { } direct) { operands[index] = direct; }
+            else { bound.Add(index); }
+        }
+
+        LetScope? shared = null;
+        if (!separateScopes && bound.Count is > 0 and <= MaxLetBindings)
+        {
+            // The opening index keeps the bindings of composed calls distinct.
+            var prefix = "_xlpm.p" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
+            shared = new LetScope(prefix, InLetComposition());
+        }
+        // Separate scopes retain each operand's shape and avoid nested LETs when
+        // one scope cannot hold all the bindings.
+        foreach (var index in bound)
+        {
+            var scope = shared ?? new LetScope("_xlpm.", false);
+            var stem = shared is null ? "p" : (index + 1).ToString(CultureInfo.InvariantCulture);
+            var argument = call.Arguments[index];
+            scope.Bind(stem, TokenText(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+            var operand = Coerce(scope.Prefix + stem);
+            operands[index] = shared is null ? scope.Finish(call, operand) : operand;
+        }
+        var native = NativeCall(call.Name, operands);
+        var expression = shared?.Finish(call, native) ?? native;
+        CheckNesting(expression, call.Name);
+        arrayFormula = true;
+        return expression;
+
+        string? DirectOperand((int Start, int End) argument)
+        {
+            var (first, last, signed, _) = UnwrapSignedOperand(argument);
+            if (last == first + 2 && tokens[last - 1].Text == ")" && !signed)
+            {
+                return tokens[first].Text switch { "TRUE(" => "1", "FALSE(" => "0", _ => null };
+            }
+            if (last != first + 1) { return null; }
+            var token = tokens[first];
+            if (token.NumericLiteral) { return TokenText(argument); }
+            if (HasIndependentScopes(argument)) { return "(" + TokenText(argument) + ")*1"; }
+            if (signed) { return null; }
+            if (token.Text.StartsWith('"')) { return "0"; }
+            if (IsError(token.Text)) { return token.Text; }
+            return token.Area is null ? null : Coerce(token.Text);
+        }
+
+        bool HasIndependentScopes((int Start, int End) argument)
+        {
+            var (first, last, _, _) = UnwrapSignedOperand(argument);
+            return last == first + 1 && tokens[first] is { Numeric: true, GeneratedLet: null } token
+                && token.Text.Contains(LetOpen, StringComparison.Ordinal);
+        }
+
+        // ODF arrays count logicals and ignore text. Native N can scalarize an array.
+        static string Coerce(string value) => $"IF(ISTEXT({value}),0,{value}*1)";
     }
 
     private string CompileQuantile(MappedCall call, string rank)

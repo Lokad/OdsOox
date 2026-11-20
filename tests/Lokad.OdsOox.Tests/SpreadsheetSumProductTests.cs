@@ -112,16 +112,38 @@ public sealed class SpreadsheetSumProductConversionTests
     }
 
     [Theory]
-    [InlineData(126, 1)]
-    [InlineData(127, 2)]
-    [InlineData(128, 2)]
-    public async Task WideCallsRespectBothNativeArgumentLimits(int count, int scopes)
+    [InlineData(126, "1", "1", 1)]
+    [InlineData(127, "1", "1", 0)]
+    [InlineData(128, "1", "1", 0)]
+    [InlineData(255, "1", "1", 0)]
+    [InlineData(255, "[.B1:.B2]", "IF(ISTEXT(B1:B2),0,B1:B2*1)", 0)]
+    public async Task WideCallsKeepEveryFactor(int count, string operand, string nativeOperand, int scopes)
     {
-        using var input = Source("SUMPRODUCT(" + string.Join(';', Enumerable.Repeat("1", count)) + ")");
+        using var input = Source("SUMPRODUCT(" + string.Join(';', Enumerable.Repeat(operand, count)) + ")");
         using var output = await SpreadsheetFormulaTests.Convert(input); await SpreadsheetFormulaTests.Validate(output);
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true); var s = SpreadsheetPrintTests.S;
         var formula = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "f"));
-        Assert.Equal(scopes, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1); Assert.Equal("array", (string?)formula.Attribute("t"));
+        Assert.Equal(scopes, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1);
+        if (scopes == 0) { Assert.Equal("SUMPRODUCT(" + string.Join(',', Enumerable.Repeat(nativeOperand, count)) + ")", formula.Value); }
+        Assert.Equal("array", (string?)formula.Attribute("t"));
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task WideComputedCallsKeepSiblingScopes(bool nested)
+    {
+        const int count = 128;
+        var expression = "SUMPRODUCT(" + string.Join(';', Enumerable.Repeat("([.B1]+0)", count)) + ")";
+        if (nested) { expression = "SUMPRODUCT(" + expression + ";2)"; }
+        using var input = Source(expression);
+        using var output = await SpreadsheetFormulaTests.Convert(input);
+        await SpreadsheetFormulaTests.Validate(output);
+        using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
+        var formula = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(SpreadsheetPrintTests.S + "f"));
+        Assert.StartsWith("SUMPRODUCT(", formula.Value, StringComparison.Ordinal);
+        Assert.Equal(count, formula.Value.Split("_xlfn.LET(", StringSplitOptions.None).Length - 1);
+        Assert.Equal("array", (string?)formula.Attribute("t"));
     }
 
     [Theory]
@@ -139,11 +161,11 @@ public sealed class SpreadsheetSumProductConversionTests
     }
 
     [Theory]
-    [InlineData(255)]
-    [InlineData(256)]
-    public async Task FormulaLengthAndArgumentBoundsNeverEmitApparentSuccess(int count)
+    [InlineData(255, "IF(TRUE();1;0)")]
+    [InlineData(256, "1")]
+    public async Task FormulaLengthAndArgumentBoundsNeverEmitApparentSuccess(int count, string operand)
     {
-        using var input = Source("SUMPRODUCT(" + string.Join(';', Enumerable.Repeat("1", count)) + ")");
+        using var input = Source("SUMPRODUCT(" + string.Join(';', Enumerable.Repeat(operand, count)) + ")");
         var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetFormulaTests.Convert(input));
         Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure); Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
     }

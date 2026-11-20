@@ -392,11 +392,13 @@ error. It accepts single-cell references, including supported names and referenc
 Explicit multi-cell ranges and reference operators require loss permission. Invalid native
 arguments return false. `ISREF` tests reference identity, including ranges and unions.
 
-`SUMPRODUCT` evaluates each argument once and sums corresponding products. Arguments must have
+`SUMPRODUCT` evaluates each computed argument once and sums corresponding products. Arguments must have
 matching row and column counts; mismatches give `#VALUE!`. Logicals contribute 1/0; blanks and text,
 including numeric text, contribute zero. Errors propagate, including when another factor is zero.
 Arithmetic and comparisons retain array evaluation and scalar broadcasting within each argument.
-It requires a LET-capable consumer; pinned Calc can reject nested native LET bindings.
+Calls support up to 255 arguments within the XLSX formula limits. Wide calls use direct
+literals and references, with separate `LET` scopes if computed operands exceed one scope's
+capacity. Pinned Calc can still reject nested native `LET` scopes in compound formulas.
 
 `SUBTOTAL` accepts literal codes 1–11 and 101–111 with explicit same-sheet references per
 argument. Both groups exclude mapped filter-hidden rows and nested subtotals. Codes 101–111
