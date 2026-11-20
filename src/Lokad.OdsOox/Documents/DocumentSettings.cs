@@ -7,11 +7,12 @@ namespace Lokad.OdsOox;
 internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext context)
 {
     private const string Config = OdfSettings.Config;
-    private bool? browse, readOnly, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
+    private bool? browse, externalLeading, underlineTrailingSpace, manualBreak, tableGridHeight;
     private bool? balanceSpaces, paragraphSpacing, printerMetrics, gutterAtTop;
     private bool? punctuationKerning;
     private bool? showChanges, protectForm;
     private bool? embedFonts, embedSystemFonts;
+    private bool recommendReadOnly;
     private string? characterCompression;
     private uint? revisionRoot, revisionSession;
     private Property seen;
@@ -21,8 +22,8 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
     public bool RequiresLegacyLeading => externalLeading == false;
     public bool KeepsPageStartSpacing { get; private set; }
     public bool ProtectionEnablesTracking { get; private set; }
-    public bool Any => revisionRoot is not null || revisionSession is not null
-        || (seen & ~(Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
+    public bool Any => recommendReadOnly || revisionRoot is not null || revisionSession is not null
+        || (seen & ~(Property.ReadOnly | Property.RelativeTabs | Property.CollapseEmptyCells | Property.WordTrailingBlanks
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
         | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession)) != Property.None;
 
@@ -200,7 +201,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                 switch (property)
                 {
                     case Property.Browse: browse = value; break;
-                    case Property.ReadOnly: readOnly = value; break;
+                    case Property.ReadOnly: recommendReadOnly = value; break;
                     case Property.ProtectForm: protectForm = value; break;
                     case Property.ProtectBookmarks:
                     case Property.ProtectFields:
@@ -300,10 +301,11 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
 
     public async Task WritePropertiesAsync(XmlWriter writer, bool mirrorMargins)
     {
-        if (readOnly is { } recommended)
+        // Word treats the presence of this element with recommended="0" as a password prompt.
+        if (recommendReadOnly)
         {
             await DocxWriter.Start(writer, "writeProtection").ConfigureAwait(false);
-            await DocxWriter.Attribute(writer, "recommended", recommended ? "1" : "0").ConfigureAwait(false);
+            await DocxWriter.Attribute(writer, "recommended", "1").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (browse is { } web) { await DocxWriter.Value(writer, "view", web ? "web" : "print").ConfigureAwait(false); }

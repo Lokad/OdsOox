@@ -147,7 +147,15 @@ public sealed class DocumentSettingsTests
     public async Task EachNativeFlagPreservesItsValueWithoutInventingOtherSourceSettings(string name, bool value)
     {
         using var input = Source(Group(name == "InBrowseMode" ? "view-settings" : "configuration-settings", Item(name, "boolean", value ? "true" : "false")));
-        var bytes = await Convert(input, UnsupportedContentHandling.Strict, new SpreadsheetConversionTests.DiagnosticSink());
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var bytes = await Convert(input, UnsupportedContentHandling.Strict, sink);
+        if (name == "LoadReadonly" && !value)
+        {
+            using var omitted = Source(Group("configuration-settings", ""));
+            Assert.Equal(await Convert(omitted, UnsupportedContentHandling.Strict, sink), bytes);
+            Assert.Empty(sink.Diagnostics);
+            return;
+        }
         await Inspect(bytes, path =>
         {
             using var zip = ZipFile.OpenRead(path);
@@ -155,7 +163,7 @@ public sealed class DocumentSettingsTests
             var (element, attribute, expected) = name switch
             {
                 "InBrowseMode" => ("view", "val", value ? "web" : "print"),
-                "LoadReadonly" => ("writeProtection", "recommended", value ? "1" : "0"),
+                "LoadReadonly" => ("writeProtection", "recommended", "1"),
                 "AddExternalLeading" => ("noLeading", "val", value ? "0" : "1"),
                 "MsWordUlTrailSpace" => ("ulTrailSpace", "val", value ? "1" : "0"),
                 "DoNotJustifyLinesWithManualBreak" => ("doNotExpandShiftReturn", "val", value ? "1" : "0"),

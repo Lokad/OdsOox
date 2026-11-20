@@ -127,6 +127,7 @@ public sealed class DocumentFormProtectionIntentTests(DocumentFormProtectionFixt
     [InlineData("disabled")] [InlineData("enforcement omitted")] [InlineData("readOnly")]
     [InlineData("comments")] [InlineData("trackedChanges")] [InlineData("removed")] [InlineData("live")]
     [InlineData("section locked")] [InlineData("section default")] [InlineData("live section")]
+    [InlineData("disabled advice")]
     public Task SchemaValidPolicyChangesFailIndependentlyOfUnchangedText(string mutation) => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -139,6 +140,7 @@ public sealed class DocumentFormProtectionIntentTests(DocumentFormProtectionFixt
                 if (mutation == "live section") { NativeDocumentMutation.RedirectRelatedPart(zip, "", "word/document.xml", "word/active-document.xml", "officeDocument", main); }
                 else { Write(zip, "word/document.xml", main); }
             }
+            else if (mutation == "disabled advice") { xml.Root?.AddFirst(new XElement(W + "writeProtection", new XAttribute(W + "recommended", "0"))); }
             else if (mutation == "removed") { node.Remove(); }
             else if (mutation is "disabled" or "live") { node.SetAttributeValue(W + "enforcement", "0"); }
             else if (mutation == "enforcement omitted") { node.Attribute(W + "enforcement")?.Remove(); }

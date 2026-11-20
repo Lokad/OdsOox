@@ -72,6 +72,14 @@ public static class DocumentSettingExpectations
                 if (mode != property.Value.GetString()) { errors.Add("The enforced document editing restriction differs."); }
                 continue;
             }
+            if (property.Name == "readOnlyRecommended")
+            {
+                var protection = Single(root, "writeProtection");
+                var expected = property.Value.GetBoolean();
+                if (expected ? !Flag(protection, "recommended", false) : protection is not null)
+                { errors.Add("Document settings behavior differs: " + property.Name); }
+                continue;
+            }
             if (property.Name == "compatibilityMode")
             {
                 var value = (string?)CompatibilitySetting("compatibilityMode")?.Attribute(w + "val") ?? "12";
@@ -124,7 +132,6 @@ public static class DocumentSettingExpectations
             }
             var actual = property.Name switch
             {
-                "readOnlyRecommended" => Flag(Single(root, "writeProtection"), "recommended", false),
                 "externalLeading" => !Flag(Compatibility("noLeading"), "val", false),
                 "underlineTrailingSpace" => Flag(Compatibility("ulTrailSpace"), "val", false),
                 "wrapTrailingSpaces" => Flag(Compatibility("wrapTrailSpaces"), "val", false),
