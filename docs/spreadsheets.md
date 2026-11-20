@@ -262,7 +262,7 @@ Entries in constant arrays must fit the native literal bound.
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
-| Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
+| Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, CEILING, FLOOR, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
@@ -316,6 +316,17 @@ take two scalar operands. Blank cells use zero. Formula-produced empty text and 
 `#VALUE!`. With valid operands, a zero divisor gives `#VALUE!` in `QUOTIENT` and zero in `MROUND`.
 Recalculation requires `LET` and uses the consumer's numeric limits. If both operands fail,
 Calc's XLSX importer can change error precedence when `IF` or `CHOOSE` selects a cell reference.
+Explicit unreduced ranges require loss permission.
+
+`CEILING` and `FLOOR` use the OpenFormula sign constraint. Omitted significance uses a unit
+step. With valid operands, an explicit zero significance returns zero. The optional mode changes the rounding
+direction for negative values. Calc's `COM.MICROSOFT` variants retain their separate rules.
+`CEILING.MATH` and `FLOOR.MATH` ignore the significance sign and allow mode.
+`CEILING.PRECISE`, `FLOOR.PRECISE` and `ISO.CEILING` use absolute significance and
+mathematical direction. The legacy two-argument variants accept positive significance for a
+negative value. Legacy `FLOOR` returns `#VALUE!` for zero significance with a nonzero value.
+All variants use Calc's near-integer approximation and require a `LET`-capable consumer.
+Sign checks use the operand signs even when their product would underflow in Calc.
 Explicit unreduced ranges require loss permission.
 
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.

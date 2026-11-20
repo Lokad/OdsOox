@@ -16,8 +16,8 @@ internal sealed partial class OpenFormula
         var prefix = scope.Prefix;
         var rawValue = BindCalcScalarOperand(scope, "v", call.Arguments[0]);
         var rawDivisor = BindCalcScalarOperand(scope, "m", call.Arguments[1]);
-        var value = BindQuotientOperand(scope, "v", rawValue);
-        var divisor = BindQuotientOperand(scope, "m", rawDivisor);
+        var value = BindCalcNumberWithBlankCells(scope, "v", rawValue);
+        var divisor = BindCalcNumberWithBlankCells(scope, "m", rawDivisor);
         var quotient = prefix + "ratio";
         var magnitude = prefix + "mag";
         var bounded = prefix + "bounded";
@@ -42,19 +42,24 @@ internal sealed partial class OpenFormula
         var zeroDivisor = roundToMultiple ? "0" : "#VALUE!";
         var signed = $"{rounded}*SIGN({quotient})";
         var calculation = roundToMultiple ? $"{signed}*{divisor}" : signed;
-        // Expression errors occur before the add-in reads the arguments in reverse order.
-        // A bare error constant, like a reference to an error, is read during coercion.
         var result = $"IF(ISERROR({divisor}),{divisor},IF(ISERROR({value}),{value},"
             + $"IF({divisor}=0,{zeroDivisor},IFERROR({calculation},#VALUE!))))";
-        var (start, end) = Unwrap(call.Arguments[0]);
-        if (end != start + 1 || !IsError(tokens[start].Text))
-        { result = $"IF(AND(ISERROR({rawValue}),NOT(ISREF({rawValue}))),{rawValue},{result})"; }
+        result = PreserveEagerOperandError(call.Arguments[0], rawValue, result);
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
     }
 
-    private static string BindQuotientOperand(LetScope scope, string stem, string raw)
+    private string PreserveEagerOperandError((int Start, int End) argument, string raw, string result)
+    {
+        // Expression errors occur before the function coerces the operands in reverse order.
+        // A bare error constant, like a reference to an error, is read during coercion.
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && IsError(tokens[start].Text) ? result
+            : $"IF(AND(ISERROR({raw}),NOT(ISREF({raw}))),{raw},{result})";
+    }
+
+    private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw)
     {
         var number = BindCalcScalarCoercion(scope, stem, raw);
         // Calc imports an empty literal cell as blank. Formula-produced empty text gives #VALUE!.

@@ -140,6 +140,7 @@ Names below use the suffix `.ods.xml`.
 | validation-expressions | Composed bounds, scoped/global names, caller axes, repeated bindings, quoted delimiters and duration arithmetic; separate `validation-expressions-expectations.json` |
 | median | Odd/even aggregates, reference/scalar coercion, errors, composition, extreme values, stale caches and independent edits; separate `median-expectations.json` |
 | multiple-rounding-formulas | Live `MROUND` and `QUOTIENT` with signed operands, adjacent binary values, zero divisors, and separate calculation and cache checks |
+| directed-rounding-formulas | Live `CEILING` and `FLOOR` variants, sign and mode edits, near-multiple precision and stale caches |
 | quantiles | Inclusive and exclusive interpolation, fractional quartile selectors, constant arrays, unions and live edits independent of saved caches |
 | ranking | Rank ordering, duplicate and averaged ranks, separate edits to value, data and sort order, and stale caches |
 | percent-ranking | Significant rounding, inclusive and exclusive ties, singleton samples, grouped unions and live precision |

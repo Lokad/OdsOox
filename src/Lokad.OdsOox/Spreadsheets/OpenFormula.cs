@@ -94,6 +94,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
                         _ when IsParityFunction(call.Name) => CompileParity(call),
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
+                        _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
                         "INDEX" => CompileScalarIndex(call),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "SEARCH" => CompileSearch(call),
@@ -589,14 +590,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool InScalarBranchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name is Ifs or Switch);
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
-        || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name) || IsQuotientFunction(name);
+        || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name)
+        || IsQuotientFunction(name) || IsDirectedRounding(name);
     private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
     private string? ScalarFunctionRequirement()
     {
         if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarFunction(call.Name)).Mapped is not { } consumer)
         { return null; }
-        if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name) || IsQuotientFunction(consumer.Name))
+        if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)
+            || IsQuotientFunction(consumer.Name) || IsDirectedRounding(consumer.Name))
         { return consumer.Name + " requires scalar arguments."; }
         return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) || IsMappedTextFunction(consumer.Name) ? consumer.Name + " requires a scalar argument."
             : "These trigonometric functions require scalar arguments.";
