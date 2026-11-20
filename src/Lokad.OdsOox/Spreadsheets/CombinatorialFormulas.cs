@@ -1,15 +1,22 @@
+using System.Globalization;
+using System.Text;
+
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    // A valid selection of k items contains a product at least as large as k!.
+    private const int MaxPermutationProductCount = 170; // 171! exceeds binary64.
+
     private static bool IsCombinatorialFunction(string name) => name is "COMBIN" or "COMBINA" or "PERMUT" or "PERMUTATIONA";
+    private static bool IsArrayCombinatorialFunction(string name) => name is "PERMUT" or "PERMUTATIONA";
 
     private string? CompileCombinatorialFunction(MappedCall call)
     {
         RequireArguments(call, 2);
-        if (call.Name == "PERMUTATIONA" && InArrayCalculation()
+        if (IsArrayCombinatorialFunction(call.Name) && InArrayCalculation()
             && (!IsScalarTest(call.Arguments[0]) || !IsScalarTest(call.Arguments[1])))
-        { return CompilePermutationArray(call); }
+        { return CompileCombinatorialArray(call); }
         if (!ScalarArguments(call)) { return null; }
 
         var nested = InLetComposition();
@@ -30,9 +37,8 @@ internal sealed partial class OpenFormula
         else
         {
             var outside = $"OR({negative},SIGN(STANDARDIZE({k},{n},1))>0)";
-            // At least k! factors are present. The smallest product for k=171 exceeds binary64.
             result = call.Name == "PERMUT"
-                ? $"IF({outside},#VALUE!,IF({k}=0,1,IF({k}>170,#NUM!,PRODUCT(_xlfn.SEQUENCE({k},1,{n},-1)))))"
+                ? $"IF({outside},#VALUE!,IF({k}=0,1,IF({k}>{MaxPermutationProductCount},#NUM!,PRODUCT(_xlfn.SEQUENCE({k},1,{n},-1)))))"
                 : BindCombination(scope, n, k, outside, call.Name == "COMBINA");
         }
         var expression = scope.Finish(call, result);
@@ -40,17 +46,26 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string CompilePermutationArray(MappedCall call)
+    private string CompileCombinatorialArray(MappedCall call)
     {
-        var scope = new LetScope(CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true), nested: true);
+        var repetition = call.Name == "PERMUTATIONA";
+        double? fixedCount = !repetition && TryPowerLiteral(call.Arguments[1], out var literal) && literal == Math.Truncate(literal)
+            ? literal : null;
+        var prefix = repetition ? CalendarPrefix(call, PermutationArrayBindingPrefix, nested: true)
+            : fixedCount is not null ? CalendarPrefix(call, PermutationProductBindingPrefix + "l", nested: true) : PermutationProductPrefix();
+        var scope = new LetScope(prefix, nested: true);
         var rawItems = BindCalcScalarOperand(scope, "n", call.Arguments[0]);
+        if (fixedCount is { } count)
+        { return Finish(BindFixedPermutationProduct(scope, call, BindCalcNumberWithBlankCells(scope, "n", rawItems), count)); }
+
         var rawChosen = BindCalcScalarOperand(scope, "k", call.Arguments[1]);
         var items = BindCalcNumberWithBlankCells(scope, "n", rawItems);
         var chosen = BindCalcNumberWithBlankCells(scope, "k", rawChosen);
         var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
         var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);
         var negative = $"(SIGN({items})<0)+(SIGN({chosen})<0)";
-        var number = $"IF({negative},#VALUE!,{PermutationPower(n, k)})";
+        var number = repetition ? $"IF({negative},#VALUE!,{PermutationPower(n, k)})"
+            : $"IF({negative}+(SIGN(STANDARDIZE({k},{n},1))>0),#VALUE!,{BindPermutationProduct(scope, n, k)})";
         // The count is coerced first. Scalar expression errors occur before matrix coercion.
         var result = $"IF(ISERROR({chosen})+ISERROR({items}),IF(ISERROR({chosen}),{chosen},{items}),{number})";
         if (IsLiteralOperandError(call.Arguments[0]))
@@ -59,10 +74,14 @@ internal sealed partial class OpenFormula
             result = KeepEagerScalarError(call.Arguments[1], rawChosen, items, result);
         }
         else { result = KeepEagerScalarError(call.Arguments[0], rawItems, chosen, result); }
-        result = GuardMissingArrayOperands(scope, call, items, chosen, result);
-        var expression = scope.Finish(call, result);
-        CheckNesting(expression, call.Name);
-        return expression;
+        return Finish(GuardMissingArrayOperands(scope, call, items, chosen, result));
+
+        string Finish(string result)
+        {
+            var expression = scope.Finish(call, result);
+            CheckNesting(expression, call.Name);
+            return expression;
+        }
 
         string KeepEagerScalarError((int Start, int End) argument, string raw, string peer, string fallback)
         {
@@ -79,6 +98,58 @@ internal sealed partial class OpenFormula
             }
             return $"IF({error},{raw},{fallback})";
         }
+    }
+
+    private string PermutationProductPrefix()
+    {
+        // Keep the repeated names short in the first product. Additional calls
+        // need distinct names when an enclosing formula merges the LET bindings.
+        var index = permutationProductScopes++;
+        return index == 0 ? PermutationProductBindingPrefix
+            : PermutationProductBindingPrefix + index.ToString(CultureInfo.InvariantCulture) + ".";
+    }
+
+    private string BindFixedPermutationProduct(LetScope scope, MappedCall call, string items, double count)
+    {
+        if (count < 0) { return $"IF(ISERROR({items}),{items},#VALUE!)"; }
+        if (count == 0) { return $"IF(SIGN({items})<0,#VALUE!,1)"; }
+        var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
+        var k = Argument(call.Arguments[1]);
+        var outside = $"(SIGN({items})<0)+(SIGN(STANDARDIZE({k},{n},1))>0)";
+        if (count > MaxPermutationProductCount) { return $"IF({outside},#VALUE!,#NUM!)"; }
+        // Calc starts at n and then multiplies from the smallest remaining factor.
+        var product = new StringBuilder(n);
+        for (var offset = (int)count - 1; offset > 0; offset--)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            product.Append(CultureInfo.InvariantCulture, $"*({n}-{offset})");
+        }
+        return $"IF({outside},#VALUE!,{product})";
+    }
+
+    private string BindPermutationProduct(LetScope scope, string n, string k)
+    {
+        // Reserve three single-letter names for the first product's repeated operands.
+        var aliases = scope.Prefix == PermutationProductBindingPrefix ? "_xlpm." : scope.Prefix;
+        var basis = aliases + "j";
+        var count = aliases + "u";
+        var start = aliases + "w";
+        var value = scope.Prefix + "product";
+        scope.BindName(basis, n);
+        scope.BindName(count, k);
+        scope.BindName(start, $"{basis}-{count}");
+        var factors = new StringBuilder(basis);
+        for (var offset = 1; offset < MaxPermutationProductCount; offset++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            // Subtract once from the original base if rounding n-k might lose
+            // a bit. A base above 2^53 already overflows at 20 factors.
+            if (offset < 20)
+            { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},{basis}+({offset}-{count}),1)"); }
+            else { factors.Append(CultureInfo.InvariantCulture, $"*IF({count}>{offset},{start}+{offset},1)"); }
+        }
+        scope.Bind("product", factors.ToString());
+        return $"IF({count}=0,1,IF({count}>{MaxPermutationProductCount},#NUM!,{value}))";
     }
 
     // Handle zero selections and zero or unit bases before the consumer applies POWER.

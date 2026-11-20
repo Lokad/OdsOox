@@ -260,7 +260,8 @@ internal sealed partial class OpenFormula
 
         public void Bind(string name, string expression) => Bind(name, expression, null);
         public void Bind(string name, string expression, LetOperand? operand)
-            => bindings.Add(new(name, expression, operand));
+            => bindings.Add(new(Prefix + name, expression, operand));
+        public void BindName(string name, string expression) => bindings.Add(new(name, expression, null));
 
         public string Finish(MappedCall call, string result)
             => Finish(call, result, logical: false);
@@ -290,7 +291,7 @@ internal sealed partial class OpenFormula
                         value = operand.Result;
                         count += operand.Program.Declarations.Count;
                     }
-                    Append(new(Prefix + binding.Name, value));
+                    Append(new(binding.Name, value));
                 }
                 call.GeneratedLet = declarations is null ? null : new(declarations, logical ? AsLogical(result) : result);
                 var expression = output.Append(result).Append(')', scopes).ToString();

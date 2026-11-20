@@ -369,6 +369,10 @@ operands return `#VALUE!`. Recalculation requires `LET`, plus `SEQUENCE` for une
 items than supplied, including for `COMBINA`. `COMBINA(0;0)` returns zero. Recalculation
 requires a consumer with `LET` and `SEQUENCE`.
 
+Matrix `PERMUT` in `SUMPRODUCT` and paired statistics uses the same array shape rules as
+`PERMUTATIONA`. It multiplies the selected factors in Calc order and returns `#NUM!` on
+overflow. The translated formula must fit the XLSX 8,192-character limit.
+
 `MULTINOMIAL` keeps scalar operands, rectangular ranges and constant arrays live. It preserves
 Calc's first-operand signed 32-bit coercion and later-operand rounding. Recalculation requires
 Excel with `LAMBDA`, `REDUCE`, `HSTACK` and `SEQUENCE`. Explicit reference unions and

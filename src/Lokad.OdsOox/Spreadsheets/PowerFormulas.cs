@@ -4,14 +4,17 @@ internal sealed partial class OpenFormula
 {
     private const string PowerBindingPrefix = "_xlpm.pw";
     private const string PermutationArrayBindingPrefix = "_xlpm.pa";
+    private const string PermutationProductBindingPrefix = "_xlpm.v";
 
     private static bool IsArithmeticBinding(LetDeclaration declaration) => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)
-        || declaration.Name.StartsWith(PermutationArrayBindingPrefix, StringComparison.Ordinal);
+        || declaration.Name.StartsWith(PermutationArrayBindingPrefix, StringComparison.Ordinal)
+        || declaration.Name.StartsWith(PermutationProductBindingPrefix, StringComparison.Ordinal);
 
     private static bool HasSeparateArithmeticScopes(string expression)
     {
         if (!expression.Contains(PowerBindingPrefix, StringComparison.Ordinal)
-            && !expression.Contains(PermutationArrayBindingPrefix, StringComparison.Ordinal)) { return false; }
+            && !expression.Contains(PermutationArrayBindingPrefix, StringComparison.Ordinal)
+            && !expression.Contains(PermutationProductBindingPrefix, StringComparison.Ordinal)) { return false; }
         var first = expression.IndexOf(LetOpen, StringComparison.Ordinal);
         return first >= 0 && expression.AsSpan(first + LetOpen.Length).Contains(LetOpen, StringComparison.Ordinal);
     }

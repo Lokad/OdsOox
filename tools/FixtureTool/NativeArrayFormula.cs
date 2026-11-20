@@ -450,6 +450,24 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             return ((int)rows, (int)columns, first, step, null);
         }
 
+        FormulaScalar ApplyBinary(string operation, FormulaScalar left, FormulaScalar right)
+        {
+            if (left.Error is not null) { return left; }
+            if (right.Error is not null) { return right; }
+            if (operation == "&") { return FormulaScalar.String(Text(left) + Text(right)); }
+            if (operation is "+" or "-" or "*" or "/" or "^")
+            {
+                if (!Number(left, out var a) || !Number(right, out var b)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (operation == "/" && b == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+                if (operation == "^") { return PowerValue(a, b); }
+                var result = operation switch { "+" => a + b, "-" => a - b, "*" => a * b, _ => a / b };
+                return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
+            }
+            var comparison = Compare(left, right);
+            return FormulaScalar.Boolean(operation switch
+            { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
+        }
+
         FormulaScalar Evaluate(Node value, int row, int column)
         {
             if (value is Constant constant) { return constant.Value; }
@@ -471,23 +489,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     ? cell(area, y, x) : FormulaScalar.Failure("#N/A");
             }
             if (value is ReferenceUnion) { throw new FormatException("A reference union requires a numeric sequence argument."); }
-            if (value is Binary binary)
+            if (value is Binary { Operator: "*", Left: Binary { Operator: "*" } })
             {
-                var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
-                if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
-                if (binary.Operator == "&") { return FormulaScalar.String(Text(left) + Text(right)); }
-                if (binary.Operator is "+" or "-" or "*" or "/" or "^")
-                {
-                    if (!Number(left, out var a) || !Number(right, out var b)) { return FormulaScalar.Failure("#VALUE!"); }
-                    if (binary.Operator == "/" && b == 0) { return FormulaScalar.Failure("#DIV/0!"); }
-                    if (binary.Operator == "^") { return PowerValue(a, b); }
-                    var result = binary.Operator switch { "+" => a + b, "-" => a - b, "*" => a * b, _ => a / b };
-                    return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
-                }
-                var comparison = Compare(left, right);
-                return FormulaScalar.Boolean(binary.Operator switch
-                { "=" => comparison == 0, "<>" => comparison != 0, ">" => comparison > 0, "<" => comparison < 0, ">=" => comparison >= 0, "<=" => comparison <= 0, _ => throw new FormatException() });
+                // Iterate long products in their original left-associative order.
+                Stack<Node> factors = new();
+                while (value is Binary { Operator: "*" } product)
+                { factors.Push(product.Right); value = product.Left; }
+                var result = Evaluate(value, row, column);
+                while (factors.TryPop(out var factor)) { result = ApplyBinary("*", result, Evaluate(factor, row, column)); }
+                return result;
             }
+            if (value is Binary binary)
+            { return ApplyBinary(binary.Operator, Evaluate(binary.Left, row, column), Evaluate(binary.Right, row, column)); }
             var call = (Call)value;
             if (call.Name == "_XLFN.TEXTJOIN" && call.Arguments.Length is >= 3 and <= 254)
             { return TextJoin(call.Arguments); }

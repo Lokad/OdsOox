@@ -28,6 +28,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int characters;
     private int functions;
     private int mappedFunctions;
+    private int permutationProductScopes;
     private bool arrayFormula;
     private bool usesSearch;
     private bool usesUnicodeCharacter;
@@ -53,6 +54,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         characters = 0;
         functions = 0;
         mappedFunctions = 0;
+        permutationProductScopes = 0;
         arrayFormula = false;
         usesSearch = false;
         usesUnicodeCharacter = false;
@@ -194,7 +196,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InBitwiseArgument() && !ReducesArea())
                 { return Unsupported("Bitwise functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
-                if (c is '~' or ':' or '!' && ScalarFunctionRequirement(allowPermutationArrays: c != '~') is { } scalar && !ReducesArea())
+                if (c is '~' or ':' or '!' && ScalarFunctionRequirement(allowCombinatorialArrays: c != '~') is { } scalar && !ReducesArea())
                 { return Unsupported(scalar + " Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
@@ -348,7 +350,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedIndex = function == "INDEX" && (InScalarIndexContext() || InArrayCalculation()
-                    && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUTATIONA", StringComparison.OrdinalIgnoreCase))));
+                    && (HasPowerSyntax() || (hasPermutationSyntax ??= source.Contains("PERMUT", StringComparison.OrdinalIgnoreCase))));
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
                     || mappedIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
@@ -451,7 +453,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
             if (InBitwiseArgument() && !ReducesArea())
             { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
-            if (ScalarFunctionRequirement(allowPermutationArrays: true) is { } scalar && !ReducesArea())
+            if (ScalarFunctionRequirement(allowCombinatorialArrays: true) is { } scalar && !ReducesArea())
             { return UnsupportedReference(scalar + " Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
@@ -635,12 +637,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         || IsQuotientFunction(name) || IsDirectedRounding(name);
     private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR";
     private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
-    private string? ScalarFunctionRequirement(bool allowPermutationArrays)
+    private string? ScalarFunctionRequirement(bool allowCombinatorialArrays)
     {
         if (mappedFunctions == 0) { return null; }
-        var permitsPermutation = allowPermutationArrays && InArrayCalculation();
+        var permitsArray = allowCombinatorialArrays && InArrayCalculation();
         if (frames.FindLast(frame => frame.Mapped is { } call && IsMappedScalarFunction(call.Name)
-            && (!permitsPermutation || call.Name != "PERMUTATIONA")).Mapped is not { } consumer)
+            && (!permitsArray || !IsArrayCombinatorialFunction(call.Name))).Mapped is not { } consumer)
         { return null; }
         if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)
             || IsQuotientFunction(consumer.Name) || IsDirectedRounding(consumer.Name))
