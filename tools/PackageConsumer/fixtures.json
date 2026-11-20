@@ -1929,6 +1929,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "power-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/power-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/power-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "formula-number-limits",
     "family": "ods",
     "source": "tests/fixtures/features/formula-number-limits.ods.xml",

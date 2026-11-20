@@ -69,6 +69,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         frames.Add(new(-1, 0, 0, false, null));
         var operand = true;
         var callSequence = 0;
+        bool? hasPowerSyntax = null;
         while (position < source.Length)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -79,6 +80,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (frames.Count == 1) { Invalid(); }
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
+                ReducePower(frame, ref callSequence);
                 FinishArgument(frame);
                 if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
@@ -93,6 +95,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsElementaryMath(call.Name) => CompileElementaryMath(call),
                         "MOD" => CompileModulo(call),
+                        "POWER" => CompilePower(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
@@ -131,7 +134,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ => CompileLookup(call)
                     };
                     if (expression is null) { return null; }
-                    ReplaceMapped(call, expression);
+                    ReplaceMapped(call, CombinePowerScopes(expression, call.GeneratedLet, call.PrefixLength, call.Name));
                     position++;
                     operand = false;
                     continue;
@@ -142,10 +145,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 var frame = frames[^1];
                 if (!frame.Function || operand && tokens.Count != frame.Start) { Invalid(); }
+                ReducePower(frame, ref callSequence);
                 FinishArgument(frame);
                 if (frame.Separators >= 254) { Limit("A function exceeds the XLSX 255-argument bound."); }
                 Add(","); position++;
-                frames[^1] = frame with { Start = tokens.Count, Separators = frame.Separators + 1, Union = false };
+                frames[^1] = frame with { Start = tokens.Count, Separators = frame.Separators + 1, Union = false, TermStart = -1, Power = -1 };
                 operand = true; continue;
             }
             if (c == '(')
@@ -161,6 +165,15 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             if (c is '+' or '-' or '*' or '/' or '^' or '&' or '=' or '<' or '>' or ':' or '!' or '~')
             {
                 if (operand && c is not ('+' or '-')) { Invalid(); }
+                if (!operand && c is not (':' or '!' or '~'))
+                {
+                    var frame = frames[^1];
+                    ReducePower(frame, ref callSequence);
+                    // A second caret closes the preceding power. The other binary
+                    // arithmetic, concatenation and comparison operators start a new term.
+                    frames[^1] = c == '^' ? frame with { Power = tokens.Count }
+                        : frame with { TermStart = tokens.Count + 1, Power = -1 };
+                }
                 var op = c.ToString(); position++;
                 if (c is '<' or '>' && position < source.Length && (source[position] == '=' || c == '<' && source[position] == '>'))
                 {
@@ -333,14 +346,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
-                var mappedNative = function is "MOD" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
+                var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
                     || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
-                var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function)) && InLetComposition();
+                var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
+                    && (InLetComposition() || (hasPowerSyntax ??= source.Contains('^')
+                        || source.Contains("POWER", StringComparison.OrdinalIgnoreCase)));
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
@@ -364,11 +379,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             operand = false;
         }
         if (operand || frames.Count != 1) { Invalid(); }
+        ReducePower(frames[0], ref callSequence);
         if (usesUnicodeCharacter) { ComposeCharacterConcatenation(0); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
         var formula = output.ToString();
+        if (HasSeparatePowerScopes(formula) && GeneratedLetArithmetic((0, tokens.Count)) is { } generated)
+        { formula = RenderCombinedScope(generated.Program, 0, "POWER expression") ?? formula; }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         return new(formula, recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
     }
@@ -576,7 +594,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
-    { public bool Function => Opening >= 0; }
+    {
+        public bool Function => Opening >= 0;
+        public int TermStart { get; init; } = -1;
+        public int Power { get; init; } = -1;
+    }
     private static readonly string[] Errors = ["#DIV/0!", "#NAME?", "#N/A", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private static bool IsSequenceAggregate(string name) => name is "MEDIAN" or "STDEV" or "STDEVP" or "VAR" or "VARP"
         or "AVEDEV" or "DEVSQ" or "SKEW" or "SKEWP" or "KURT" || IsMean(name) || IncludesTextAndLogicals(name);

@@ -461,10 +461,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var left = Evaluate(binary.Left, row, column); var right = Evaluate(binary.Right, row, column);
                 if (left.Error is not null) { return left; } if (right.Error is not null) { return right; }
                 if (binary.Operator == "&") { return FormulaScalar.String(Text(left) + Text(right)); }
-                if (binary.Operator is "+" or "-" or "*" or "/")
+                if (binary.Operator is "+" or "-" or "*" or "/" or "^")
                 {
                     if (!Number(left, out var a) || !Number(right, out var b)) { return FormulaScalar.Failure("#VALUE!"); }
                     if (binary.Operator == "/" && b == 0) { return FormulaScalar.Failure("#DIV/0!"); }
+                    if (binary.Operator == "^") { return PowerValue(a, b); }
                     var result = binary.Operator switch { "+" => a + b, "-" => a - b, "*" => a * b, _ => a / b };
                     return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
                 }
@@ -816,12 +817,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);
                 if (a.Error is not null) { return a; } if (b.Error is not null) { return b; }
                 if (!Number(a, out var number) || !Number(b, out var second)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (call.Name == "POWER") { return PowerValue(number, second); }
                 var result = call.Name switch
                 {
                     "LOG" => Math.Log(number, second),
                     "DELTA" => number == second ? 1 : 0,
-                    "GESTEP" => number >= second ? 1 : 0,
-                    _ => Math.Pow(number, second)
+                    _ => number >= second ? 1 : 0
                 };
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
@@ -1351,13 +1352,33 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
     private Node Product()
     {
-        var node = Primary();
+        var node = Power();
         while (true)
         {
-            if (Take("*")) { node = new Binary("*", node, Primary()); }
-            else if (Take("/")) { node = new Binary("/", node, Primary()); }
+            if (Take("*")) { node = new Binary("*", node, Power()); }
+            else if (Take("/")) { node = new Binary("/", node, Power()); }
             else { return node; }
         }
+    }
+
+    private static FormulaScalar PowerValue(double basis, double exponent)
+    {
+        var result = basis == 0 && exponent == 0 ? double.NaN : Math.Pow(basis, exponent);
+        return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
+    }
+
+    private Node Power()
+    {
+        var node = Percentage();
+        while (Take("^")) { node = new Binary("^", node, Percentage()); }
+        return node;
+    }
+
+    private Node Percentage()
+    {
+        var node = Primary();
+        while (Take("%")) { node = new Binary("/", node, new Constant(FormulaScalar.Numeric(100))); }
+        return node;
     }
 
     private Node Primary()

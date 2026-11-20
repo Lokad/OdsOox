@@ -344,6 +344,14 @@ invalid logarithm bases produce `#VALUE!`. A one-argument `LOG` uses base ten.
 In a two-argument `LOG`, an empty argument supplies zero. These mappings require
 `LET` and retain worksheet intersection and element-wise `SUMPRODUCT` calculations.
 
+Scalar `POWER` and `^` use Calc-style coercion. A zero base with a zero exponent
+returns one. A negative base accepts integer exponents and approximate reciprocals
+of odd integers. The mapping preserves operator grouping. It uses `LET` when
+recalculation needs the scalar rules. Very small results follow Calc's ungrouped
+evaluation, which can return `#NUM!` where Calc groups adjacent formulas and
+produces a number. Matrix operands still use the spreadsheet application's native
+power calculation. Precision and subnormal inputs depend on the application.
+
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and
 300, respectively, return `#VALUE!`. `FACT` also returns this error for negative inputs.

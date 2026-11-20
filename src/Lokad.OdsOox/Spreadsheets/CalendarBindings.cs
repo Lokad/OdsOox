@@ -23,10 +23,11 @@ internal sealed partial class OpenFormula
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
-            || IsDirectedRounding(call.Name) || IsElementaryMath(call.Name) || call.Name is "MOD" or "UNICODE" or "SUMPRODUCT"));
+            || IsDirectedRounding(call.Name) || IsElementaryMath(call.Name) || ComposesNativeArguments(call.Name)
+            || call.Name is "IF" or "IFERROR" or "MOD" or "POWER" or "UNICODE" or "SUMPRODUCT"));
 
     private static bool ComposesNativeArguments(string name)
-        => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "POWER"
+        => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN"
             or "SIN" or "COS" or "TAN" or "ATAN" or "ATAN2" or "ISERROR" or "ISERR" or "ISNA"
             or "ISNUMBER" or "ISTEXT" or "ISLOGICAL" or "ISBLANK" or "ISNONTEXT"
             or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
@@ -123,6 +124,11 @@ internal sealed partial class OpenFormula
         var predicate = GeneratedLetOperand(call.Arguments[0]) ?? GeneratedLetArithmetic(call.Arguments[0]);
         var whenTrue = GeneratedLetOperand(call.Arguments[1]);
         var whenFalse = GeneratedLetOperand(call.Arguments[2]);
+        if (HasSeparatePowerScopes(original))
+        {
+            whenTrue ??= GeneratedLetArithmetic(call.Arguments[1]);
+            whenFalse ??= GeneratedLetArithmetic(call.Arguments[2]);
+        }
         if (predicate is null && (whenTrue is null && whenFalse is null || !IsScalarTest(call.Arguments[0]))) { return original; }
         if (1 + (predicate?.Program.Declarations.Count ?? 0) + BranchBindings(whenTrue) + BranchBindings(whenFalse) > MaxLetBindings)
         { return original; }

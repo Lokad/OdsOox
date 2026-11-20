@@ -1,0 +1,69 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Power">
+      <table:table-column table:number-columns-repeated="5"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=POWER([.A1];[.B1])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=[.A1]^[.B1]" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=POWER(;0)" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-8"/>
+        <table:table-cell table:formula="of:=1/3" office:value-type="float" office:value="0.3333333333333333"/>
+        <table:table-cell table:formula="of:=POWER([.A2];[.B2])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=[.A2]^[.B2]" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-1"/>
+        <table:table-cell office:value-type="float" office:value="9007199254740991"/>
+        <table:table-cell table:formula="of:=POWER([.A3];[.B3])" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=1/0"/>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=POWER([.A4];[.B4])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=(1/0)^[.B4]" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=(#DIV/0!)^NA()" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value=""/>
+        <table:table-cell office:value-type="string" office:string-value="FALSE"/>
+        <table:table-cell table:formula="of:=POWER([.A5];[.B5])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula='of:=POWER(""&amp;[.A5];[.B5])' office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=1+[.A6]^[.B6]^2*4" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=[.A6]^([.B6]^2)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=-[.A6]^100%" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=IF([.B6]&gt;0;[.A6]^[.B6];0^0)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=POWER([.A6];[.B6])+[.A6]^[.B6]" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT([.A6:.B6]^2)" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=2^-1022" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=2^-1023" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=POWER(2;1024)" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=[.A6]^ABS(SQRT(4))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=(-[.A6]+[.B6])^2" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=POWER(-[.A6]+[.B6];2)" office:value-type="float" office:value="-99"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>
