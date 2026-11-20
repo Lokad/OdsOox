@@ -92,30 +92,21 @@ internal sealed partial class OpenFormula
         {
             // Extent expressions force array evaluation. Retain implicit intersection
             // at scalar worksheet entry points.
-            if (!arrayFormula && !frames.Exists(frame => frame.Mapped is { } parent
-                && (parent.Name == "SUMPRODUCT" || IsPairedStatistic(parent.Name)))) { return false; }
+            if (!InArrayCalculation()) { return false; }
             if (IsScalarTest(call.Arguments[0]) || IsScalarTest(call.Arguments[1])) { return false; }
-            var numerator = Extent(call.Arguments[0]);
-            var denominator = Extent(call.Arguments[1]);
+            var numerator = StaticOperandExtent(call.Arguments[0]);
+            var denominator = StaticOperandExtent(call.Arguments[1]);
             return numerator is not { } a || denominator is not { } b
-                || !Conforms(a.Rows, b.Rows) || !Conforms(a.Columns, b.Columns);
+                || !BroadcastCompatible(a.Rows, b.Rows) || !BroadcastCompatible(a.Columns, b.Columns);
         }
 
         string Present(string stem, string dimension)
         {
-            var left = Bind(stem + "1", $"IFERROR({dimension}({number}),1)");
-            var right = Bind(stem + "2", $"IFERROR({dimension}({divisor}),1)");
+            var (left, right) = BindOperandExtents(scope, stem, dimension, number, divisor);
             var longer = $"MAX({left},{right})";
-            var shorter = $"IF({left}=1,{right},IF({right}=1,{left},MIN({left},{right})))";
+            var shorter = BroadcastOverlap(left, right);
             var size = stem == "r" ? longer + ",1" : "1," + longer;
             return $"_xlfn.SEQUENCE({size},1,1)<={shorter}";
-        }
-
-        (int Rows, int Columns)? Extent((int Start, int End) argument)
-        {
-            var (start, end) = Unwrap(argument);
-            if (end != start + 1 || tokens[start].Area is not { First.Shape: 0, Last.Shape: 0 } area) { return null; }
-            return (Math.Abs(area.Last.Row - area.First.Row) + 1, Math.Abs(area.Last.Column - area.First.Column) + 1);
         }
 
         string Bind(string name, string value)
@@ -125,6 +116,5 @@ internal sealed partial class OpenFormula
         }
 
         static string Compare(string left, string right) => $"SIGN(STANDARDIZE({left},{right},1))";
-        static bool Conforms(int left, int right) => left == right || left == 1 || right == 1;
     }
 }

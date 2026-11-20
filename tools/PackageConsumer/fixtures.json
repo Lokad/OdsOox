@@ -1936,6 +1936,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "power-matrix-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/power-matrix-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/power-matrix-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "formula-number-limits",
     "family": "ods",
     "source": "tests/fixtures/features/formula-number-limits.ods.xml",

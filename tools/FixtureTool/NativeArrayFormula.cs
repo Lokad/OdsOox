@@ -253,6 +253,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 return Shape(call.Arguments[0]) is { } size ? (checked(size.Rows * size.Columns), 1) : null;
             }
+            if (call.Name == "_XLFN.TAKE") { return TakeExtent(call); }
             if (call.Name == "_XLFN.VSTACK")
             {
                 var rows = 0;
@@ -276,6 +277,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 return (rows, columns);
             }
+        }
+
+        (int Rows, int Columns)? TakeExtent(Call call)
+        {
+            if (call.Arguments is not [var source, var rows, var columns] || Shape(source) is not { } size
+                || !Number(Evaluate(rows, 0, 0), out var height) || !Number(Evaluate(columns, 0, 0), out var width)
+                || height < 1 || width < 1)
+            { return null; }
+            return ((int)Math.Min(height, size.Rows), (int)Math.Min(width, size.Columns));
         }
 
         Binding Resolve(string name)
@@ -586,6 +596,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)
             { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
+            if (call.Name == "_XLFN.TAKE")
+            {
+                if (TakeExtent(call) is not { } size) { return FormulaScalar.Failure("#VALUE!"); }
+                var y = size.Rows == 1 ? 0 : row;
+                var x = size.Columns == 1 ? 0 : column;
+                return y < size.Rows && x < size.Columns
+                    ? Evaluate(call.Arguments[0], y, x) : FormulaScalar.Failure("#N/A");
+            }
             if (call.Name == "_XLFN.VSTACK")
             {
                 foreach (var item in call.Arguments)

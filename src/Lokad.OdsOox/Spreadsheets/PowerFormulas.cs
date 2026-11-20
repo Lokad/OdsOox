@@ -28,14 +28,18 @@ internal sealed partial class OpenFormula
         var call = new MappedCall("POWER", start, callSequence++, prefixLength);
         call.Arguments.Add((start, frame.Power));
         call.Arguments.Add((frame.Power + 1, tokens.Count));
-        if (IsMatrixPower(call)) { return; }
+        if (IsMatrixPower(call))
+        {
+            if (CompileCroppedPower(call) is { } cropped) { ReplaceMapped(call, cropped); }
+            return;
+        }
         if (TryNativePower(call, out var result))
         {
             ReplaceMapped(call, TokenText((start, tokens.Count)));
             tokens[^1] = tokens[^1] with { AuthoredNumber = result };
             return;
         }
-        ReplaceMapped(call, CompilePower(call));
+        ReplaceMapped(call, CompileScalarPower(call));
     }
 
     private string CompilePower(MappedCall call)
@@ -43,10 +47,16 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != 2) { Invalid(); }
         if (IsMatrixPower(call))
         {
+            if (CompileCroppedPower(call) is { } cropped) { return cropped; }
             var native = NativeCall(call.Name, call.Arguments.Select(TokenText));
             return InLetComposition() ? CompileComposedNative(call, call.Name, native) : native;
         }
         if (TryNativePower(call, out _)) { return NativeCall(call.Name, call.Arguments.Select(TokenText)); }
+        return CompileScalarPower(call);
+    }
+
+    private string CompileScalarPower(MappedCall call)
+    {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
         var (rawBase, basis) = Operand(0, "b");
@@ -110,7 +120,7 @@ internal sealed partial class OpenFormula
         {
             var argument = call.Arguments[index];
             if (argument.Start == argument.End) { return (null, "0"); }
-            if (IncludesUnion(argument)) { return (null, "#VALUE!"); }
+            if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
             if (TryPowerLiteral(argument, out _)) { return (null, Bind(stem + "val", TokenText(argument))); }
             var (first, last, signed, negative) = UnwrapSignedOperand(argument);
             if (signed && last == first + 1)
@@ -125,20 +135,6 @@ internal sealed partial class OpenFormula
             return (raw, BindCalcNumberWithBlankCells(scope, stem, raw));
         }
 
-        bool IncludesUnion((int Start, int End) argument)
-        {
-            var (start, end, _, _) = UnwrapSignedOperand(argument);
-            var nesting = 0;
-            for (var index = start; index < end; index++)
-            {
-                var token = tokens[index];
-                if (token.UnionOperator && nesting == 0) { return true; }
-                if (token.Text.EndsWith('(')) { nesting++; }
-                if (token.Text == ")") { nesting--; }
-            }
-            return false;
-        }
-
         string Bind(string name, string value)
         {
             scope.Bind(name, value);
@@ -151,9 +147,51 @@ internal sealed partial class OpenFormula
 
     private bool IsMatrixPower(MappedCall call)
         // Calc's scalar and matrix paths apply different domains and error rules.
-        => (arrayFormula || frames.Exists(frame => frame.Mapped is { } parent
-                && (parent.Name == "SUMPRODUCT" || IsPairedStatistic(parent.Name))))
-            && (!IsScalarTest(call.Arguments[0]) || !IsScalarTest(call.Arguments[1]));
+        => InArrayCalculation() && (!IsScalarTest(call.Arguments[0]) || !IsScalarTest(call.Arguments[1]));
+
+    private string? CompileCroppedPower(MappedCall call)
+    {
+        var (left, right) = (call.Arguments[0], call.Arguments[1]);
+        if (IsScalarTest(left) || IsScalarTest(right) || PowerOperandIncludesUnion(left) || PowerOperandIncludesUnion(right)) { return null; }
+        string expression;
+        if (StaticOperandExtent(left) is { } a && StaticOperandExtent(right) is { } b)
+        {
+            if (BroadcastCompatible(a.Rows, b.Rows) && BroadcastCompatible(a.Columns, b.Columns)) { return null; }
+            expression = FormattableString.Invariant($"_xlfn.TAKE(POWER({Argument(left)},{Argument(right)}),{Extent(a.Rows, b.Rows)},{Extent(a.Columns, b.Columns)})");
+        }
+        else
+        {
+            // Unknown extents stay live. Bind each operand once even when both axes need it.
+            var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
+            var basis = BindCalcScalarOperand(scope, "b", left);
+            var exponent = BindCalcScalarOperand(scope, "e", right);
+            expression = scope.Finish(call, $"_xlfn.TAKE(POWER({basis},{exponent}),{Overlap("r", "ROWS")},{Overlap("c", "COLUMNS")})");
+
+            string Overlap(string stem, string dimension)
+            {
+                var (first, second) = BindOperandExtents(scope, stem, dimension, basis, exponent);
+                return BroadcastOverlap(first, second);
+            }
+        }
+        CheckNesting(expression, call.Name);
+        return expression;
+
+        static int Extent(int first, int second) => first == 1 || second == 1 ? Math.Max(first, second) : Math.Min(first, second);
+    }
+
+    private bool PowerOperandIncludesUnion((int Start, int End) argument)
+    {
+        var (start, end, _, _) = UnwrapSignedOperand(argument);
+        var nesting = 0;
+        for (var index = start; index < end; index++)
+        {
+            var token = tokens[index];
+            if (token.UnionOperator && nesting == 0) { return true; }
+            if (token.Text.EndsWith('(')) { nesting++; }
+            if (token.Text == ")") { nesting--; }
+        }
+        return false;
+    }
 
     private bool TryPowerLiteral((int Start, int End) argument, out double value)
     {

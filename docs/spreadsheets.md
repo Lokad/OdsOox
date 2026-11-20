@@ -349,8 +349,9 @@ returns one. A negative base accepts integer exponents and approximate reciproca
 of odd integers. The mapping preserves operator grouping. It uses `LET` when
 recalculation needs the scalar rules. Very small results follow Calc's ungrouped
 evaluation, which can return `#NUM!` where Calc groups adjacent formulas and
-produces a number. Matrix operands still use the spreadsheet application's native
-power calculation. Precision and subnormal inputs depend on the application.
+produces a number. In matrix calculations, singleton axes broadcast and other
+axes use the shorter extent. Cropping requires `TAKE`. Matrix arithmetic and
+numeric limits still depend on the spreadsheet application.
 
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and
