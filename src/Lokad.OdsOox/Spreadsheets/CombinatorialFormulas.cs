@@ -2,7 +2,9 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompilePermutationWithRepetitions(MappedCall call)
+    private static bool IsCombinatorialFunction(string name) => name is "COMBIN" or "COMBINA" or "PERMUT" or "PERMUTATIONA";
+
+    private string? CompileCombinatorialFunction(MappedCall call)
     {
         RequireArguments(call, 2);
         if (!ScalarArguments(call)) { return null; }
@@ -16,10 +18,41 @@ internal sealed partial class OpenFormula
         var boundary = scope.Prefix + "boundary";
         var n = BindApproximateNonnegativeFloor(scope, "n", items, boundary);
         var k = BindApproximateNonnegativeFloor(scope, "k", chosen, boundary);
-        // Handle 0^0 and zero or unit bases before POWER applies native domain checks.
-        var expression = scope.Finish(call, $"IF(OR(SIGN({items})<0,SIGN({chosen})<0),#VALUE!,IF({k}=0,1,IF({n}<=1,{n},POWER({n},{k}))))");
+        var negative = $"SIGN({items})<0,SIGN({chosen})<0";
+        string result;
+        if (call.Name == "PERMUTATIONA")
+        {
+            // Handle 0^0 and zero or unit bases before POWER applies native domain checks.
+            result = $"IF(OR({negative}),#VALUE!,IF({k}=0,1,IF({n}<=1,{n},POWER({n},{k}))))";
+        }
+        else
+        {
+            var outside = $"OR({negative},SIGN(STANDARDIZE({k},{n},1))>0)";
+            // At least k! factors are present. The smallest product for k=171 exceeds binary64.
+            result = call.Name == "PERMUT"
+                ? $"IF({outside},#VALUE!,IF({k}=0,1,IF({k}>170,#NUM!,PRODUCT(_xlfn.SEQUENCE({k},1,{n},-1)))))"
+                : BindCombination(scope, n, k, outside, call.Name == "COMBINA");
+        }
+        var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
+    }
+
+    private static string BindCombination(LetScope scope, string n, string k, string outside, bool withRepetitions)
+    {
+        var invalid = scope.Prefix + "invalid";
+        var total = scope.Prefix + "total";
+        var count = scope.Prefix + "count";
+        var index = scope.Prefix + "index";
+        scope.Bind("invalid", outside);
+        // COMBINA(n,k) counts selections from n+k-1. Guard the addition for an invalid k.
+        scope.Bind("total", withRepetitions ? $"IF({invalid},0,{n}+({k}-1))" : n);
+        scope.Bind("count", $"MIN({k},STANDARDIZE({total},{k},1))");
+        // Symmetry makes the smallest product for count=515 equal to C(1030,515), which overflows.
+        scope.Bind("index", $"_xlfn.SEQUENCE(MAX(1,MIN({count},514)))");
+        var atZero = withRepetitions ? $"IF({n}=0,0,1)" : "1";
+        // SUMPRODUCT supplies array evaluation for the ratios in a scalar worksheet formula.
+        return $"IF({invalid},#VALUE!,IF({k}=0,{atZero},IF({count}=0,1,IF({count}>=515,#NUM!,SUMPRODUCT(PRODUCT(({total}-{count}+{index})/{index}))))))";
     }
 
     private static string BindApproximateNonnegativeFloor(LetScope scope, string stem, string value, string boundary)

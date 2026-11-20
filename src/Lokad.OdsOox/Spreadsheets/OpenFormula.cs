@@ -81,7 +81,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
-                        "PERMUTATIONA" => CompilePermutationWithRepetitions(call),
+                        _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
@@ -541,17 +541,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         => IsRank(call.Name) ? call.Arguments.Count == 1 : (IsOrderStatistic(call.Name) || IsPercentRank(call.Name)) && call.Arguments.Count == 0;
     private bool InScalarBranchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name is Ifs or Switch);
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
-    private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name) || name == "PERMUTATIONA";
+    private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name) || IsCombinatorialFunction(name);
     private string? ScalarMathRequirement()
     {
         if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarMath(call.Name)).Mapped is not { } consumer)
         { return null; }
-        return consumer.Name switch
-        {
-            "PERMUTATIONA" => "PERMUTATIONA requires scalar arguments.",
-            _ when IsFactorial(consumer.Name) => consumer.Name + " requires a scalar argument.",
-            _ => "These trigonometric functions require scalar arguments."
-        };
+        if (IsCombinatorialFunction(consumer.Name)) { return consumer.Name + " requires scalar arguments."; }
+        return IsFactorial(consumer.Name) ? consumer.Name + " requires a scalar argument."
+            : "These trigonometric functions require scalar arguments.";
     }
 
     private bool InScalarStatisticArgument() => frames.Any(static frame => frame.Mapped is { } call

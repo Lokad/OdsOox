@@ -202,10 +202,15 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (expression is Binary binary) { return Merge([Shape(binary.Left), Shape(binary.Right)]); }
             var call = (Call)expression;
             if (IsSequenceStatistic(call.Name) || IsPairedStatistic(call.Name) || IsQuantile(call.Name) || IsRank(call.Name)
-                || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "MIN" or "MAX"
+                || call.Name is "SUMPRODUCT" or "AVERAGE" or "SUM" or "SUMSQ" or "PRODUCT" or "MIN" or "MAX"
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
                 or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
+            if (call.Name == "_XLFN.SEQUENCE")
+            {
+                var sequence = ReadSequence(call);
+                return sequence.Failure is null ? (sequence.Rows, 1) : (1, 1);
+            }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
                 return Shape(call.Arguments[0]) is { } size ? (checked(size.Rows * size.Columns), 1) : null;
@@ -346,6 +351,24 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
             }
             return null;
+        }
+
+        (int Rows, double First, double Step, FormulaScalar? Failure) ReadSequence(Call call)
+        {
+            if (call.Arguments.Length is not (1 or 4))
+            { throw new FormatException("The native calculation oracle expects a one-column sequence."); }
+            var arguments = call.Arguments.Select(argument => Evaluate(argument, 0, 0)).ToArray();
+            foreach (var argument in arguments)
+            {
+                if (argument.Error is not null) { return (0, 0, 0, argument); }
+            }
+            if (!Number(arguments[0], out var rows) || rows < 1 || rows > 1_048_576)
+            { return (0, 0, 0, FormulaScalar.Failure("#NUM!")); }
+            if (arguments.Length == 1) { return ((int)rows, 1, 1, null); }
+            if (!Number(arguments[1], out var columns) || columns != 1
+                || !Number(arguments[2], out var first) || !Number(arguments[3], out var step))
+            { throw new FormatException("The native sequence has unsupported columns, start or step."); }
+            return ((int)rows, first, step, null);
         }
 
         FormulaScalar Evaluate(Node value, int row, int column)
@@ -499,11 +522,21 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "SUMPRODUCT" || call.Name == "AVERAGE" && call.Arguments.Length == 1)
             { return AggregateArray(call.Arguments, call.Name == "AVERAGE"); }
-            if (call.Name is "SUM" or "SUMSQ")
+            if (call.Name == "_XLFN.SEQUENCE")
+            {
+                var sequence = ReadSequence(call);
+                return sequence.Failure ?? FormulaScalar.Numeric(sequence.First + row * sequence.Step);
+            }
+            if (call.Name is "SUM" or "SUMSQ" or "PRODUCT")
             {
                 List<double> numbers = [];
                 if (CollectNumbers(call.Arguments, row, column, numbers, includeTextAndLogicals: false) is { } error) { return error; }
-                var total = call.Name == "SUMSQ" ? numbers.Sum(number => number * number) : numbers.Sum();
+                var total = call.Name switch
+                {
+                    "SUMSQ" => numbers.Sum(number => number * number),
+                    "PRODUCT" => numbers.Count == 0 ? 0 : numbers.Aggregate(1.0, (product, factor) => product * factor),
+                    _ => numbers.Sum()
+                };
                 return double.IsFinite(total) ? FormulaScalar.Numeric(total) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Name is "TRUE" or "FALSE" && call.Arguments.Length == 0)
