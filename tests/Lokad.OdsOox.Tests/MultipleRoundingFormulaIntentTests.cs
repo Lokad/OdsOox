@@ -12,4 +12,10 @@ public sealed class MultipleRoundingFormulaIntentTests(MultipleRoundingFormulaFi
     [InlineData("C1", "99", "6.1", "content")]
     public Task SavedValuesAndRecalculationHaveIndependentChecks(string cell, string token, string replacement, string changed)
         => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, token, replacement, changed);
+
+    [Theory]
+    [InlineData("D2", "=0,#VALUE!", "=0,#DIV/0!")]
+    [InlineData("D14", "MIN(_xlpm.qt.aapx,", "MIN(_xlpm.qt.mag,")]
+    public Task QuotientPreservesZeroDivisorsAndNearIntegerApproximation(string cell, string token, string replacement)
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, token, replacement, "calculations");
 }

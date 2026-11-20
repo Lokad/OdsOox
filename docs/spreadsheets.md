@@ -262,7 +262,7 @@ Entries in constant arrays must fit the native literal bound.
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
-| Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
+| Arithmetic | ABS, SQRT, POWER, MOD, QUOTIENT, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, MROUND, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
@@ -310,12 +310,13 @@ and logicals and return an error for text or a blank reference. All four take on
 propagate operand errors and require `LET`. A direct `INDEX` operand can select a cell with positive
 literal row and column indexes.
 
-`MROUND` uses Calc's scalar rounding to a multiple, including opposite signs and decimal
-midpoints. Both operands are required. Blank cells use zero. Empty text from a formula returns
-`#VALUE!`. A zero multiple returns zero after checking both operands for errors. Quotient and
-product overflow return `#VALUE!`. Recalculation requires `LET` and uses the consumer's numeric
-limits. If both operands fail, Calc's XLSX importer can change error precedence when `IF` or
-`CHOOSE` selects a cell reference. Explicit unreduced ranges require loss permission.
+`QUOTIENT` uses Calc's near-integer approximation before truncating toward zero. `MROUND` uses
+Calc's rounding to a multiple, including opposite signs and decimal midpoints. Both functions
+take two scalar operands. Blank cells use zero. Formula-produced empty text and overflow return
+`#VALUE!`. With valid operands, a zero divisor gives `#VALUE!` in `QUOTIENT` and zero in `MROUND`.
+Recalculation requires `LET` and uses the consumer's numeric limits. If both operands fail,
+Calc's XLSX importer can change error precedence when `IF` or `CHOOSE` selects a cell reference.
+Explicit unreduced ranges require loss permission.
 
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and

@@ -2,39 +2,50 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private string? CompileMultipleRounding(MappedCall call)
+    private static bool IsQuotientFunction(string name) => name is "MROUND" or "QUOTIENT";
+
+    private string? CompileQuotientFunction(MappedCall call)
     {
         RequireArguments(call, 2);
         if (!ScalarArguments(call)) { return null; }
 
+        var roundToMultiple = call.Name == "MROUND";
         var nested = InLetComposition();
-        var scope = new LetScope(CalendarPrefix(call, "_xlpm.mr.", nested), nested);
+        var namePrefix = roundToMultiple ? "_xlpm.mr." : "_xlpm.qt.";
+        var scope = new LetScope(CalendarPrefix(call, namePrefix, nested), nested);
         var prefix = scope.Prefix;
         var rawValue = BindCalcScalarOperand(scope, "v", call.Arguments[0]);
-        var rawMultiple = BindCalcScalarOperand(scope, "m", call.Arguments[1]);
-        var value = BindMultipleRoundingNumber(scope, "v", rawValue);
-        var multiple = BindMultipleRoundingNumber(scope, "m", rawMultiple);
+        var rawDivisor = BindCalcScalarOperand(scope, "m", call.Arguments[1]);
+        var value = BindQuotientOperand(scope, "v", rawValue);
+        var divisor = BindQuotientOperand(scope, "m", rawDivisor);
         var quotient = prefix + "ratio";
         var magnitude = prefix + "mag";
-        var shifted = prefix + "shifted";
         var bounded = prefix + "bounded";
         var rounded = prefix + "rounded";
         const string integralLimit = "4503599627370496"; // 2^52
-        scope.Bind("ratio", $"IF({multiple}=0,0,{value}/{multiple})");
+        scope.Bind("ratio", $"IF({divisor}=0,0,{value}/{divisor})");
         scope.Bind("mag", $"ABS({quotient})");
         var approximated = BindRoundingApproximation(scope, "a", magnitude);
 
-        // Calc approximates the quotient, then adds one half and approximates again before flooring.
-        scope.Bind("shifted", $"{approximated}+0.5");
-        var floorInput = BindRoundingApproximation(scope, "b", shifted);
+        var floorInput = approximated;
+        if (roundToMultiple)
+        {
+            // MROUND adds one half and approximates again before flooring.
+            var shifted = prefix + "shifted";
+            scope.Bind("shifted", $"{approximated}+0.5");
+            floorInput = BindRoundingApproximation(scope, "b", shifted);
+        }
         scope.Bind("bounded", $"MIN({floorInput},{integralLimit})");
         var floor = BindNonnegativeFloor(scope, "final", bounded);
         scope.Bind("rounded", $"IF(SIGN(STANDARDIZE({approximated},{integralLimit},1))>=0,{approximated},{floor})");
 
+        var zeroDivisor = roundToMultiple ? "0" : "#VALUE!";
+        var signed = $"{rounded}*SIGN({quotient})";
+        var calculation = roundToMultiple ? $"{signed}*{divisor}" : signed;
         // Expression errors occur before the add-in reads the arguments in reverse order.
         // A bare error constant, like a reference to an error, is read during coercion.
-        var result = $"IF(ISERROR({multiple}),{multiple},IF(ISERROR({value}),{value},"
-            + $"IF({multiple}=0,0,IFERROR({rounded}*SIGN({quotient})*{multiple},#VALUE!))))";
+        var result = $"IF(ISERROR({divisor}),{divisor},IF(ISERROR({value}),{value},"
+            + $"IF({divisor}=0,{zeroDivisor},IFERROR({calculation},#VALUE!))))";
         var (start, end) = Unwrap(call.Arguments[0]);
         if (end != start + 1 || !IsError(tokens[start].Text))
         { result = $"IF(AND(ISERROR({rawValue}),NOT(ISREF({rawValue}))),{rawValue},{result})"; }
@@ -43,7 +54,7 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private static string BindMultipleRoundingNumber(LetScope scope, string stem, string raw)
+    private static string BindQuotientOperand(LetScope scope, string stem, string raw)
     {
         var number = BindCalcScalarCoercion(scope, stem, raw);
         // Calc imports an empty literal cell as blank. Formula-produced empty text gives #VALUE!.
