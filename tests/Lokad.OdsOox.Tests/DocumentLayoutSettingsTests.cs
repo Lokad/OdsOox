@@ -98,6 +98,8 @@ public sealed class DocumentLayoutSettingsTests
     [Theory]
     [InlineData("UseFormerLineSpacing", "true", "PropLineSpacingShrinksFirstLine", "true")]
     [InlineData("PropLineSpacingShrinksFirstLine", "false", "UseFormerLineSpacing", "false")]
+    [InlineData("AddParaSpacingToTableCells", "false", "AddParaLineSpacingToTableCells", "true")]
+    [InlineData("AddParaLineSpacingToTableCells", "false", "AddParaSpacingToTableCells", "true")]
     public async Task EachWriterSpecificLineSpacingModeRequiresLossPermission(string name, string value, string other, string compatible)
     {
         using var baseline = Source(other, "boolean", compatible);
@@ -114,6 +116,32 @@ public sealed class DocumentLayoutSettingsTests
         var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, warnings);
         Assert.Contains(name + "=" + value, Assert.Single(warnings.Diagnostics).Message);
         Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+    }
+
+    [Fact]
+    public async Task EnabledCellBottomSpacingUsesNativeParagraphSpacing()
+    {
+        const string body = """
+            <table:table table:name="Cell spacing"><table:table-column/>
+              <table:table-row><table:table-cell><text:p text:style-name="Gap">first</text:p></table:table-cell></table:table-row>
+              <table:table-row><table:table-cell><text:p>next row</text:p></table:table-cell></table:table-row>
+            </table:table>
+            """;
+        const string styles = """
+            <style:style style:name="Gap" style:family="paragraph">
+              <style:paragraph-properties fo:margin-bottom="24pt" fo:line-height="200%"/>
+            </style:style>
+            """;
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("AddParaSpacingToTableCells", "boolean", "true")
+            + Item("AddParaLineSpacingToTableCells", "boolean", " &#x9;1 ")));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+        using var zip = new ZipArchive(new MemoryStream(result), ZipArchiveMode.Read);
+        Assert.Null(zip.GetEntry("word/settings.xml"));
     }
 
     [Theory]
@@ -205,6 +233,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaTableSpacingAtStart", "boolean", "on")]
     [InlineData("UseFormerLineSpacing", "string", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "on")]
+    [InlineData("AddParaSpacingToTableCells", "short", "1")]
+    [InlineData("AddParaLineSpacingToTableCells", "boolean", "on")]
     [InlineData("SmallCapsPercentage66", "string", "false")]
     [InlineData("GutterAtTop", "string", "false")]
     [InlineData("PrinterIndependentLayout", "boolean", "true")]
@@ -218,6 +248,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("UseFormerLineSpacing", "boolean", "false")]
     [InlineData("SmallCapsPercentage66", "boolean", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]
+    [InlineData("AddParaSpacingToTableCells", "boolean", "true")]
+    [InlineData("AddParaLineSpacingToTableCells", "boolean", "true")]
     [InlineData("GutterAtTop", "boolean", "false")]
     [InlineData("PrinterIndependentLayout", "string", "disabled")]
     public async Task DuplicateKnownPropertiesCannotOverrideEarlierValues(string name, string type, string value)

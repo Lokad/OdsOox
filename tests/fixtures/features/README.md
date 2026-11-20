@@ -182,6 +182,7 @@ Names below use the suffix `.odt.xml`.
 | automatic-text-color | Automatic selectors, separately inherited RGB values, nested resets and dark paragraph/cell backgrounds; separate `automatic-text-color-expectations.json` |
 | tables | Grids, merges/coverage, repeats, rich content, adjacent/nested tables and lists |
 | table-cascade | Per-property cell/row/column/default lookup, empty declarations and explicit resets |
+| table-row-heights | Inherited fixed, minimum and automatic row heights, repeated rows and explicit native cell-bottom spacing policies |
 | document-links | Exact clickable extents, resolved destinations, bookmark ranges/remapping and repeated identities |
 | hyphenation | Independent document/paragraph masks, inherited enabling/resets and a uniform consecutive-line limit; separate policy, limit and stored-text intents |
 | capital-hyphenation | All-capital, lowercase and mixed-case words; independent stored text, paragraph masks, capital-word permission, consecutive-line limits and zero-zone intent |

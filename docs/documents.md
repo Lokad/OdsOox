@@ -29,6 +29,7 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `BalanceSpacesAndIdeographicSpaces` | Balance half/full-width spaces |
 | `AddParaTableSpacing` | Word adds adjoining paragraph margins with `true` and takes the larger margin with `false` or when omitted. |
 | `AddParaTableSpacingAtStart` | `true` uses Word’s default before-spacing behavior at supported page, column, and story starts. `false` requires loss permission. |
+| `AddParaSpacingToTableCells`, `AddParaLineSpacingToTableCells` | `true` uses native paragraph and line spacing at the bottom of table cells. `false` requires loss permission. |
 | `UseFormerLineSpacing` | `false` uses native proportional spacing between paragraphs. `true` requires loss permission. |
 | `PropLineSpacingShrinksFirstLine` | `true` lets reduced proportional spacing shrink the first line. `false` requires loss permission. |
 | `GutterAtTop` | Place declared page gutters at the top; omitted widths stay zero |
