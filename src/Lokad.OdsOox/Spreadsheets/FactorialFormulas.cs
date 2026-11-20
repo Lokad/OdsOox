@@ -12,7 +12,7 @@ internal sealed partial class OpenFormula
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.fact.", nested), nested);
         var prefix = scope.Prefix;
-        var value = BindCalcScalarNumber(scope, "", call.Arguments[0]);
+        var value = BindCalcScalarNumber(scope, "", call.Arguments[0], emptyTextIsZero: false);
         var magnitude = prefix + "arg";
         var scale = prefix + "scale";
         var whole = prefix + "whole";
@@ -32,13 +32,14 @@ internal sealed partial class OpenFormula
         return expression;
     }
 
-    private string BindCalcScalarNumber(LetScope scope, string stem, (int Start, int End) argument)
+    private string BindCalcScalarNumber(LetScope scope, string stem, (int Start, int End) argument, bool emptyTextIsZero)
     {
         var raw = scope.Prefix + stem + "raw";
         var text = scope.Prefix + stem + "txt";
         scope.Bind(stem + "raw", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
         scope.Bind(stem + "txt", $"IF(ISTEXT({raw}),TRIM({raw}),{raw})");
-        scope.Bind(stem + "val", CoerceCalcScalarText(text));
+        var number = CoerceCalcScalarText(text);
+        scope.Bind(stem + "val", emptyTextIsZero ? $"IF({raw}=\"\",0,{number})" : number);
         return scope.Prefix + stem + "val";
     }
 

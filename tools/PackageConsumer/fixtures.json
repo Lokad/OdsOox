@@ -1831,6 +1831,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "step-comparison-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/step-comparison-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/step-comparison-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "multinomial-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/multinomial-formulas.ods.xml",

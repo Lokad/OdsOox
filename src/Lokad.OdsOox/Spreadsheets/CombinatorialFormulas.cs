@@ -11,8 +11,8 @@ internal sealed partial class OpenFormula
 
         var nested = InLetComposition();
         var scope = new LetScope(CalendarPrefix(call, "_xlpm.pr.", nested), nested);
-        var items = BindCalcScalarNumber(scope, "n", call.Arguments[0]);
-        var chosen = BindCalcScalarNumber(scope, "k", call.Arguments[1]);
+        var items = BindCalcScalarNumber(scope, "n", call.Arguments[0], emptyTextIsZero: false);
+        var chosen = BindCalcScalarNumber(scope, "k", call.Arguments[1], emptyTextIsZero: false);
         // Excel can shorten a decimal constant to 15 digits when reading the formula.
         scope.Bind("boundary", "POWER(2,52)");
         var boundary = scope.Prefix + "boundary";

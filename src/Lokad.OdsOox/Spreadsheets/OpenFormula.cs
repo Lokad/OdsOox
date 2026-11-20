@@ -82,6 +82,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
+                        _ when IsStepComparison(call.Name) => CompileStepComparison(call),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
@@ -551,12 +552,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         => IsRank(call.Name) ? call.Arguments.Count == 1 : (IsOrderStatistic(call.Name) || IsPercentRank(call.Name)) && call.Arguments.Count == 0;
     private bool InScalarBranchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name is Ifs or Switch);
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
-    private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name) || IsCombinatorialFunction(name);
+    private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
+        || IsCombinatorialFunction(name) || IsStepComparison(name);
     private string? ScalarMathRequirement()
     {
         if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarMath(call.Name)).Mapped is not { } consumer)
         { return null; }
-        if (IsCombinatorialFunction(consumer.Name)) { return consumer.Name + " requires scalar arguments."; }
+        if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)) { return consumer.Name + " requires scalar arguments."; }
         return IsFactorial(consumer.Name) ? consumer.Name + " requires a scalar argument."
             : "These trigonometric functions require scalar arguments.";
     }

@@ -720,12 +720,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { return FormulaScalar.Failure("#VALUE!"); }
                 return scale > 0 ? FormulaScalar.Numeric((number - center) / scale) : FormulaScalar.Failure("#NUM!");
             }
-            if (call.Name is "LOG" or "POWER" && call.Arguments.Length == 2)
+            if (call.Name is "LOG" or "POWER" or "DELTA" or "GESTEP" && call.Arguments.Length == 2)
             {
                 var a = Evaluate(call.Arguments[0], row, column); var b = Evaluate(call.Arguments[1], row, column);
                 if (a.Error is not null) { return a; } if (b.Error is not null) { return b; }
                 if (!Number(a, out var number) || !Number(b, out var second)) { return FormulaScalar.Failure("#VALUE!"); }
-                var result = call.Name == "LOG" ? Math.Log(number, second) : Math.Pow(number, second);
+                var result = call.Name switch
+                {
+                    "LOG" => Math.Log(number, second),
+                    "DELTA" => number == second ? 1 : 0,
+                    "GESTEP" => number >= second ? 1 : 0,
+                    _ => Math.Pow(number, second)
+                };
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
             if (call.Name == "NA" && call.Arguments.Length == 0) { return FormulaScalar.Failure("#N/A"); }
