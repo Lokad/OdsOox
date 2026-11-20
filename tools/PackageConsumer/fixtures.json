@@ -1922,6 +1922,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "modulo-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/modulo-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/modulo-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "formula-number-limits",
     "family": "ods",
     "source": "tests/fixtures/features/formula-number-limits.ods.xml",

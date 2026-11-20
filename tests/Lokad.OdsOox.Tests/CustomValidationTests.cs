@@ -133,17 +133,19 @@ public sealed class CustomValidationIntentTests(CustomValidationFixture fixture)
     [InlineData("missing-sheet")]
     [InlineData("native-blank")]
     [InlineData("blank-guard")]
-    [InlineData("nonblank-guard")]
+    [InlineData("nonblank-guard")] [InlineData("modulo")]
     public Task SchemaValidPolicyAndDependencyChangesFailWithoutReadingCellCaches(string mutation) => fixture.WithCopyAsync((path, expected) =>
     {
         using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
         {
             var s = SpreadsheetPrintTests.S; var book = SpreadsheetConversionTests.ReadXml(zip, "xl/workbook.xml");
             var sheet = SpreadsheetConversionTests.ReadXml(zip, "xl/worksheets/sheet1.xml");
-            var rule = sheet.Descendants(s + "dataValidation").Single(n => (string?)n.Attribute("sqref") == (mutation == "blank-guard" ? "A1" : mutation == "nonblank-guard" ? "A8" : "A2"));
+            var address = mutation switch { "blank-guard" => "A1", "nonblank-guard" => "A8", "modulo" => "A3", _ => "A2" };
+            var rule = sheet.Descendants(s + "dataValidation").Single(n => (string?)n.Attribute("sqref") == address);
             var helper = book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == rule.Element(s + "formula1")?.Value);
             switch (mutation)
             {
+                case "modulo": helper.Value = helper.Value.Replace("_xlpm.m.draw,2,", "_xlpm.m.draw,3,", StringComparison.Ordinal); break;
                 case "comparison": helper.Value = helper.Value.Replace(">0", "<0", StringComparison.Ordinal); break;
                 case "truth": helper.Value = helper.Value.Replace(",TRUE(),FALSE())", ",FALSE(),TRUE())", StringComparison.Ordinal); break;
                 case "error": helper.Value = WithCast(helper.Value, Cast(helper.Value)[..^8] + "TRUE())"); break;

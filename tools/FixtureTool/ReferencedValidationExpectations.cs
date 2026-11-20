@@ -272,6 +272,7 @@ public static class ReferencedValidationExpectations
 
     private static bool PredicateMatches(NameValue value, JsonElement expected, bool allowEmpty, NameArea self)
     {
+        var original = value;
         NameArea area; NameValue guarded;
         if (value.Computation is { Operator: "IF", Arguments: [{ Computation: { Operator: "ISBLANK", Arguments: [{ Area: { } blankArea }] } }, var blank, var body] } && blank.Boolean == allowEmpty)
         { area = blankArea; guarded = body; }
@@ -282,6 +283,7 @@ public static class ReferencedValidationExpectations
             || area.Top != self.Top || area.Bottom != self.Bottom || area.Left != self.Left || area.Right != self.Right) { return false; }
         value = guarded;
         if (Predicate(value) is not { } scalar) { return false; }
+        if (expected.TryGetProperty("samples", out var samples)) { return PredicateSamplesMatch(original, samples, self); }
         // The reference reader folds IF over integral constants. Compare their
         // truth value rather than requiring a particular constant representation.
         if (scalar.Boolean is { } logical && expected.TryGetProperty("number", out var number))
@@ -291,6 +293,29 @@ public static class ReferencedValidationExpectations
                 && double.IsFinite(numeric) && logical == (numeric != 0);
         }
         return ExpressionMatches(scalar, expected);
+    }
+
+    private static bool PredicateSamplesMatch(NameValue predicate, JsonElement samples, NameArea self)
+    {
+        if (samples.GetArrayLength() == 0) { return false; }
+        try
+        {
+            var reader = new NativeArrayFormula("", self.Sheet, false, false);
+            var original = reader.FromResolvedExpression(predicate);
+            if (reader.References.Count == 0 || reader.References.Any(reference => !MatchesSelf(reference))) { return false; }
+            foreach (var sample in samples.EnumerateArray())
+            {
+                var input = ArrayCalculationExpectations.Scalar(sample);
+                var actual = reader.Calculate(original, (_, _, _) => input, _ => false);
+                var accepted = actual.Logical ?? (actual.Number is 0 or 1 ? actual.Number == 1 : (bool?)null);
+                if (accepted != sample.GetProperty("accept").GetBoolean()) { return false; }
+            }
+            return true;
+        }
+        catch (Exception error) when (error is FormatException or OverflowException) { return false; }
+
+        bool MatchesSelf(NativeArrayFormula.Area reference) => reference.Sheet.Equals(self.Sheet, StringComparison.OrdinalIgnoreCase)
+            && reference.Top == self.Top && reference.Bottom == self.Bottom && reference.Left == self.Left && reference.Right == self.Right;
     }
 
     internal static bool ExpressionMatches(NameValue value, JsonElement expected)

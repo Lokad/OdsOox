@@ -123,7 +123,7 @@ internal sealed partial class OpenFormula
         tokens.RemoveRange(opening, tokens.Count - opening);
         var unboundSumProduct = call.Name == "SUMPRODUCT" && expression.StartsWith("SUMPRODUCT(", StringComparison.Ordinal);
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || IsElementaryMath(call.Name)
-            || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
+            || ComposesNativeArguments(call.Name) || unboundSumProduct || call.Name is "MOD" or "MULTINOMIAL" or "UNICODE" or "N" or "ERROR.TYPE");
         var returnsText = call.Name is "UNICHAR" or Concatenate;
         if (call.GeneratedLet is not null || returnsText)
         { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText }; }

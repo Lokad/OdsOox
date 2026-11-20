@@ -143,6 +143,7 @@ Names below use the suffix `.ods.xml`.
 | directed-rounding-formulas | Live `CEILING` and `FLOOR` variants, sign and mode edits, near-multiple precision and stale caches |
 | precise-formula-literals | Exact scalar and rectangular-array numbers, typed criteria and lookup keys, live edits and separate saved caches |
 | elementary-math-formulas | Live roots, logarithms, inverse angles and exponentials with domain errors, typed operands and range reduction |
+| modulo-formulas | Live remainders with signed divisors, rounding boundaries, operand errors and range reduction |
 | quantiles | Inclusive and exclusive interpolation, fractional quartile selectors, constant arrays, unions and live edits independent of saved caches |
 | ranking | Rank ordering, duplicate and averaged ranks, separate edits to value, data and sort order, and stale caches |
 | percent-ranking | Significant rounding, inclusive and exclusive ties, singleton samples, grouped unions and live precision |

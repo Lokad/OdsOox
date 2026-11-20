@@ -29,7 +29,7 @@ internal sealed partial class OpenFormula
         var approximated = prefix + "apx";
         var bounded = prefix + "bound";
         scope.Bind("ratio", $"IF({significance}=0,0,ABS({number}/{significance}))");
-        var decimalRatio = BindRoundingApproximation(scope, "a", ratio);
+        var decimalRatio = BindRoundingApproximation(scope, "a", ratio, pointwise: false);
         // Preserve positive ratios close to zero. The approximation's scale is bounded at 0.1.
         scope.Bind("apx", $"IF({ratio}<0.1,{ratio},{decimalRatio})");
         scope.Bind("bound", $"MIN({approximated},{Binary64IntegralLimit})");

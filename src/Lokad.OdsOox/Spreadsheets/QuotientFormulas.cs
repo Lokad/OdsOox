@@ -24,7 +24,7 @@ internal sealed partial class OpenFormula
         var rounded = prefix + "rounded";
         scope.Bind("ratio", $"IF({divisor}=0,0,{value}/{divisor})");
         scope.Bind("mag", $"ABS({quotient})");
-        var approximated = BindRoundingApproximation(scope, "a", magnitude);
+        var approximated = BindRoundingApproximation(scope, "a", magnitude, pointwise: false);
 
         var floorInput = approximated;
         if (roundToMultiple)
@@ -32,7 +32,7 @@ internal sealed partial class OpenFormula
             // MROUND adds one half and approximates again before flooring.
             var shifted = prefix + "shifted";
             scope.Bind("shifted", $"{approximated}+0.5");
-            floorInput = BindRoundingApproximation(scope, "b", shifted);
+            floorInput = BindRoundingApproximation(scope, "b", shifted, pointwise: false);
         }
         scope.Bind("bounded", $"MIN({floorInput},{Binary64IntegralLimit})");
         var floor = BindNonnegativeFloor(scope, "final", bounded);
@@ -73,28 +73,30 @@ internal sealed partial class OpenFormula
         return scope.Prefix + stem + "val";
     }
 
-    private static string BindRoundingApproximation(LetScope scope, string stem, string magnitude)
+    private static string BindRoundingApproximation(LetScope scope, string stem, string magnitude, bool pointwise)
     {
-        var prefix = scope.Prefix + stem;
-        var bounded = prefix + "bounded";
-        var positive = prefix + "pos";
-        var exponent = prefix + "exp";
-        var scale = prefix + "scale";
-        var scaled = prefix + "scaled";
-        scope.Bind(stem + "bounded", $"MIN({magnitude},{DecimalApproximationLimit})");
-        var floor = BindNonnegativeFloor(scope, stem, bounded);
-        var skip = BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor);
+        var bounded = Bind("bounded", "b", pointwise
+            ? $"IF(SIGN(STANDARDIZE({magnitude},{DecimalApproximationLimit},1))<0,{magnitude},{DecimalApproximationLimit})"
+            : $"MIN({magnitude},{DecimalApproximationLimit})");
+        var floor = BindNonnegativeFloor(scope, stem, bounded, pointwise);
+        var skip = BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise);
 
         // Quotients below 0.1 round to zero. Keeping the scale bounded also avoids LOG10(0).
-        scope.Bind(stem + "pos", $"MAX(0.1,{bounded})");
-        scope.Bind(stem + "exp", $"INT(LOG10({positive}))");
+        var positive = Bind("pos", "p", pointwise ? $"IF({bounded}<0.1,0.1,{bounded})" : $"MAX(0.1,{bounded})");
+        var exponent = Bind("exp", "e", $"INT(LOG10({positive}))");
         // LOG10 may give an exact integer just below a power of ten in Excel.
         var correction = $"IF(SIGN(STANDARDIZE({positive},POWER(10,{exponent}),1))<0,1,0)";
-        scope.Bind(stem + "scale", $"POWER(10,14-{exponent}+{correction})");
-        scope.Bind(stem + "scaled", $"{bounded}*{scale}");
-        var scaledFloor = BindNonnegativeFloor(scope, stem + "s", scaled);
+        var scale = Bind("scale", "s", $"POWER(10,14-{exponent}+{correction})");
+        var scaled = Bind("scaled", "t", $"{bounded}*{scale}");
+        var scaledFloor = BindNonnegativeFloor(scope, stem + "s", scaled, pointwise);
         var roundUp = $"IF(SIGN(STANDARDIZE({scaled},{scaledFloor}+0.5,1))>=0,1,0)";
-        scope.Bind(stem + "apx", $"IF({skip},{magnitude},({scaledFloor}+{roundUp})/{scale})");
-        return prefix + "apx";
+        return Bind("apx", "a", $"IF({skip},{magnitude},({scaledFloor}+{roundUp})/{scale})");
+
+        string Bind(string scalarName, string shortName, string value)
+        {
+            var name = stem + (pointwise ? shortName : scalarName);
+            scope.Bind(name, value);
+            return scope.Prefix + name;
+        }
     }
 }

@@ -596,30 +596,17 @@
           "error": null,
           "first": {
             "predicate": {
-              "operator": "=",
-              "arguments": [
-                {
-                  "operator": "MOD",
-                  "arguments": [
-                    {
-                      "area": {
-                        "sheet": "Entry",
-                        "bounds": [
-                          3,
-                          1,
-                          3,
-                          1
-                        ]
-                      }
-                    },
-                    {
-                      "number": 2
-                    }
-                  ]
-                },
-                {
-                  "number": 0
-                }
+              "samples": [
+                {"type": "blank", "accept": false},
+                {"type": "number", "value": "-4", "accept": true},
+                {"type": "number", "value": "-3", "accept": false},
+                {"type": "number", "value": "2", "accept": true},
+                {"type": "number", "value": "3.5", "accept": false},
+                {"type": "number", "value": "1.9999999999999998", "accept": true},
+                {"type": "number", "value": "9007199254740992", "accept": true},
+                {"type": "string", "value": "4", "accept": true},
+                {"type": "string", "value": "words", "accept": false},
+                {"type": "error", "value": "#N/A", "accept": false}
               ]
             }
           }

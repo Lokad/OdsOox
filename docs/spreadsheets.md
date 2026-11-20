@@ -320,6 +320,12 @@ Recalculation requires `LET` and uses the consumer's numeric limits. If both ope
 Calc's XLSX importer can change error precedence when `IF` or `CHOOSE` selects a cell reference.
 Explicit unreduced ranges require loss permission.
 
+`MOD` uses Calc's approximate floor and subtraction. The remainder follows the
+divisor's sign, a zero divisor gives `#DIV/0!`, and a non-finite or out-of-range
+result gives `#VALUE!`. Blank cells and explicitly empty arguments supply zero.
+The live mapping requires `LET` and retains worksheet intersection and element-wise
+`SUMPRODUCT` calculations. Recalculation uses the consumer's numeric limits.
+
 `CEILING` and `FLOOR` use the OpenFormula sign constraint. Omitted significance uses a unit
 step. With valid operands, an explicit zero significance returns zero. The optional mode changes the rounding
 direction for negative values. Calc's `COM.MICROSOFT` variants retain their separate rules.

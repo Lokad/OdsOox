@@ -7,12 +7,17 @@ internal sealed partial class OpenFormula
     private const string Binary64IntegralLimit = "POWER(2,52)";
 
     private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
+        => BindNonnegativeFloor(scope, stem, magnitude, pointwise: false);
+
+    private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude, bool pointwise)
     {
         var quotient = scope.Prefix + stem + "q";
         scope.Bind(stem + "q", $"QUOTIENT({magnitude},1)");
         // Use STANDARDIZE to recover a small signed difference when the consumer rounds a quotient upward.
-        scope.Bind(stem + "floor", $"{quotient}+MIN(0,SIGN(STANDARDIZE({magnitude},{quotient},1)))");
-        return scope.Prefix + stem + "floor";
+        var difference = $"SIGN(STANDARDIZE({magnitude},{quotient},1))";
+        var floor = stem + (pointwise ? "f" : "floor");
+        scope.Bind(floor, pointwise ? $"{quotient}-({difference}<0)" : $"{quotient}+MIN(0,{difference})");
+        return scope.Prefix + floor;
     }
 
     private static string RoundAcrossInteger(string magnitude, string floor, string scale)
@@ -39,17 +44,19 @@ internal sealed partial class OpenFormula
         scope.Bind(stem + "b", $"MIN({magnitude},{boundary})");
         var floor = BindNonnegativeFloor(scope, stem, bounded);
         scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10(MAX(0.1,{floor}))))");
-        return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor));
+        return (bounded, floor, scale, BindSkipDecimalApproximation(scope, stem, magnitude, bounded, floor, pointwise: false));
     }
 
-    private static string BindSkipDecimalApproximation(LetScope scope, string stem, string magnitude, string bounded, string floor)
+    private static string BindSkipDecimalApproximation(LetScope scope, string stem, string magnitude, string bounded, string floor,
+        bool pointwise)
     {
         // Calc skips decimal approximation above 2^41 and for fractions with at most eleven binary places.
-        var fraction = scope.Prefix + stem + "frac";
+        var fractionName = stem + (pointwise ? "c" : "frac");
+        var fraction = scope.Prefix + fractionName;
         var dyadic = scope.Prefix + stem + "d";
-        scope.Bind(stem + "frac", $"STANDARDIZE({bounded},{floor},1)*2048");
+        scope.Bind(fractionName, $"STANDARDIZE({bounded},{floor},1)*2048");
         scope.Bind(stem + "d", $"SIGN(STANDARDIZE({fraction},QUOTIENT({fraction},1),1))=0");
         var aboveApproximation = $"SIGN(STANDARDIZE({magnitude},{DecimalApproximationLimit},1))>0";
-        return $"OR({aboveApproximation},{dyadic})";
+        return pointwise ? $"({aboveApproximation})+{dyadic}" : $"OR({aboveApproximation},{dyadic})";
     }
 }

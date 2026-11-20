@@ -197,6 +197,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=FACTDOUBLE(1;2)")]
     [InlineData("of:=SQRT()")]
     [InlineData("of:=LOG(1;2;3)")]
+    [InlineData("of:=MOD(1)")]
+    [InlineData("of:=MOD(1;2;3)")]
     public async Task MalformedExpressionsFailInBothPolicies(string formula)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })

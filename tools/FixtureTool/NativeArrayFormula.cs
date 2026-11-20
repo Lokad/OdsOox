@@ -55,6 +55,37 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
         return node;
     }
 
+    internal Node FromResolvedExpression(NameValue value)
+    {
+        if (value.Area is { } address)
+        {
+            var area = new Area(address.Sheet, address.Top, address.Left, address.Bottom, address.Right);
+            References.Add(area);
+            return new Reference(area);
+        }
+        if (value.Number is { } number) { return new Constant(FormulaScalar.Numeric(number)); }
+        if (value.Boolean is { } logical) { return new Constant(FormulaScalar.Boolean(logical)); }
+        if (value.Error is { } error) { return new Constant(FormulaScalar.Failure(error)); }
+        if (value.Computation is not { } computation) { throw new FormatException("Missing resolved expression."); }
+        if (computation.Literal is { } literal)
+        {
+            return computation.Operator switch
+            {
+                "parameter" => new Variable(literal),
+                "text" => new Constant(FormulaScalar.String(literal)),
+                "number" => new Constant(FormulaScalar.Numeric(double.Parse(literal, CultureInfo.InvariantCulture))),
+                _ => throw new FormatException("Unexpected resolved literal.")
+            };
+        }
+        var arguments = computation.Arguments.Select(FromResolvedExpression).ToArray();
+        if (computation.Operator is "+" or "-" or "*" or "/" or "^" or "=" or "<>" or "<" or "<=" or ">" or ">=")
+        {
+            if (arguments is not [var left, var right]) { throw new FormatException("Invalid resolved binary expression."); }
+            return new Binary(computation.Operator, left, right);
+        }
+        return new Call(computation.Operator, arguments);
+    }
+
     public Area ParseArea() => Parse() is Reference reference ? reference.Bounds
         : throw new FormatException("A bound lookup name must refer to one worksheet area.");
 
@@ -216,7 +247,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name == "_XLFN.SEQUENCE")
             {
                 var sequence = ReadSequence(call);
-                return sequence.Failure is null ? (sequence.Rows, 1) : (1, 1);
+                return sequence.Failure is null ? (sequence.Rows, sequence.Columns) : (1, 1);
             }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1)
             {
@@ -240,8 +271,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var rows = 1; var columns = 1;
                 foreach (var value in values)
                 {
-                    if (value is not { } size || rows != 1 && size.Rows != 1 && rows != size.Rows
-                        || columns != 1 && size.Columns != 1 && columns != size.Columns) { return null; }
+                    if (value is not { } size) { return null; }
                     rows = Math.Max(rows, size.Rows); columns = Math.Max(columns, size.Columns);
                 }
                 return (rows, columns);
@@ -387,33 +417,44 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             return null;
         }
 
-        (int Rows, double First, double Step, FormulaScalar? Failure) ReadSequence(Call call)
+        (int Rows, int Columns, double First, double Step, FormulaScalar? Failure) ReadSequence(Call call)
         {
             if (call.Arguments.Length is not (1 or 4))
-            { throw new FormatException("The native calculation oracle expects a one-column sequence."); }
+            { throw new FormatException("The native calculation oracle expects one or four sequence arguments."); }
             var arguments = call.Arguments.Select(argument => Evaluate(argument, 0, 0)).ToArray();
             foreach (var argument in arguments)
             {
-                if (argument.Error is not null) { return (0, 0, 0, argument); }
+                if (argument.Error is not null) { return (0, 0, 0, 0, argument); }
             }
             if (!Number(arguments[0], out var rows) || rows < 1 || rows > 1_048_576)
-            { return (0, 0, 0, FormulaScalar.Failure("#NUM!")); }
-            if (arguments.Length == 1) { return ((int)rows, 1, 1, null); }
-            if (!Number(arguments[1], out var columns) || columns != 1
+            { return (0, 0, 0, 0, FormulaScalar.Failure("#NUM!")); }
+            if (arguments.Length == 1) { return ((int)rows, 1, 1, 1, null); }
+            if (!Number(arguments[1], out var columns) || columns < 1 || columns > 16_384 || rows != 1 && columns != 1
                 || !Number(arguments[2], out var first) || !Number(arguments[3], out var step))
-            { throw new FormatException("The native sequence has unsupported columns, start or step."); }
-            return ((int)rows, first, step, null);
+            { throw new FormatException("The native sequence needs a bounded vector, start and step."); }
+            return ((int)rows, (int)columns, first, step, null);
         }
 
         FormulaScalar Evaluate(Node value, int row, int column)
         {
             if (value is Constant constant) { return constant.Value; }
             if (value is Matrix matrix)
-            { return Evaluate(matrix.Rows[matrix.Rows.Length == 1 ? 0 : row][matrix.Rows[0].Length == 1 ? 0 : column], 0, 0); }
+            {
+                var y = matrix.Rows.Length == 1 ? 0 : row;
+                var x = matrix.Rows[0].Length == 1 ? 0 : column;
+                return y < matrix.Rows.Length && x < matrix.Rows[0].Length
+                    ? Evaluate(matrix.Rows[y][x], 0, 0) : FormulaScalar.Failure("#N/A");
+            }
             if (value is Variable variable)
             { return Resolve(variable.Name).Evaluate(row, column); }
             if (value is Reference reference)
-            { return cell(reference.Bounds, reference.Bounds.Top == reference.Bounds.Bottom ? 0 : row, reference.Bounds.Left == reference.Bounds.Right ? 0 : column); }
+            {
+                var area = reference.Bounds;
+                var y = area.Top == area.Bottom ? 0 : row;
+                var x = area.Left == area.Right ? 0 : column;
+                return y <= area.Bottom - area.Top && x <= area.Right - area.Left
+                    ? cell(area, y, x) : FormulaScalar.Failure("#N/A");
+            }
             if (value is ReferenceUnion) { throw new FormatException("A reference union requires a numeric sequence argument."); }
             if (value is Binary binary)
             {
@@ -559,7 +600,8 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             if (call.Name == "_XLFN.SEQUENCE")
             {
                 var sequence = ReadSequence(call);
-                return sequence.Failure ?? FormulaScalar.Numeric(sequence.First + row * sequence.Step);
+                var index = (sequence.Rows == 1 ? 0L : row) * sequence.Columns + (sequence.Columns == 1 ? 0 : column);
+                return sequence.Failure ?? FormulaScalar.Numeric(sequence.First + index * sequence.Step);
             }
             if (call.Name is "SUM" or "SUMSQ" or "PRODUCT")
             {

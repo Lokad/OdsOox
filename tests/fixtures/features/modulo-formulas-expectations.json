@@ -1,0 +1,106 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Modulo",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number","value": "5"},
+        "B1": {"type": "number","value": "3"},
+        "C1": {"type": "number","value": "-99"},
+        "D1": {"type": "number","value": "-99"},
+        "A2": {"type": "number","value": "-5"},
+        "B2": {"type": "number","value": "3"},
+        "C2": {"type": "number","value": "-99"},
+        "D2": {"type": "number","value": "-99"},
+        "A3": {"type": "number","value": "9007199254740992"},
+        "B3": {"type": "number","value": "3"},
+        "C3": {"type": "number","value": "-99"},
+        "A4": {"type": "number","value": "1.0000000000000002"},
+        "B4": {"type": "number","value": "1"},
+        "C4": {"type": "number","value": "-99"},
+        "A5": {"type": "string","value": "TRUE"},
+        "B5": {"type": "number","value": "3"},
+        "C5": {"type": "number","value": "-99"},
+        "D5": {"type": "number","value": "-99"},
+        "A6": {"type": "string","value": ""},
+        "B6": {"type": "number","value": "3"},
+        "C6": {"type": "number","value": "-99"},
+        "D6": {"type": "number","value": "-99"},
+        "A7": {"type": "missing-cache","value": ""},
+        "B7": {"type": "number","value": "0"},
+        "C7": {"type": "number","value": "-99"},
+        "D7": {"type": "number","value": "-99"},
+        "E7": {"type": "number","value": "-99"},
+        "F7": {"type": "number","value": "-99"},
+        "A8": {"type": "number","value": "1e+200"},
+        "B8": {"type": "number","value": "1e-200"},
+        "C8": {"type": "number","value": "-99"},
+        "A9": {"type": "blank","value": ""},
+        "B9": {"type": "blank","value": ""},
+        "C9": {"type": "number","value": "-99"},
+        "D9": {"type": "number","value": "-99"},
+        "E9": {"type": "number","value": "-99"},
+        "F9": {"type": "number","value": "-99"},
+        "A10": {"type": "blank","value": ""},
+        "B10": {"type": "blank","value": ""},
+        "C10": {"type": "number","value": "-99"},
+        "D10": {"type": "number","value": "-99"},
+        "E10": {"type": "number","value": "-99"},
+        "A11": {"type": "blank","value": ""},
+        "B11": {"type": "blank","value": ""},
+        "C11": {"type": "number","value": "-99"}
+      }
+    },
+    "calculations": {
+      "sheet": "Modulo",
+      "calculations": {
+        "data": [{"sheet": "Modulo","bounds": [1,1,8,2]}],
+        "cases": [
+          {"cell": "C1","type": "number","value": "2","ranges": [{"sheet": "Modulo","bounds": [1,1,1,1]},{"sheet": "Modulo","bounds": [1,2,1,2]}], "probes": [
+            {"type": "number","value": "1","changes": [{"sheet": "Modulo","cell": "B1","type": "number","value": "4"}]}
+          ]},
+          {"cell": "D1","type": "number","value": "-1","ranges": [{"sheet": "Modulo","bounds": [1,1,1,1]},{"sheet": "Modulo","bounds": [1,2,1,2]}], "probes": [
+            {"type": "number","value": "-3","changes": [{"sheet": "Modulo","cell": "B1","type": "number","value": "4"}]}
+          ]},
+          {"cell": "C2","type": "number","value": "1","ranges": [{"sheet": "Modulo","bounds": [2,1,2,1]},{"sheet": "Modulo","bounds": [2,2,2,2]}], "probes": [
+            {"type": "number","value": "2","changes": [{"sheet": "Modulo","cell": "A2","type": "number","value": "-7"}]}
+          ]},
+          {"cell": "D2","type": "number","value": "-2","ranges": [{"sheet": "Modulo","bounds": [2,1,2,1]},{"sheet": "Modulo","bounds": [2,2,2,2]}]},
+          {"cell": "C3","type": "number","value": "0","ranges": [{"sheet": "Modulo","bounds": [3,1,3,1]},{"sheet": "Modulo","bounds": [3,2,3,2]}], "probes": [
+            {"type": "number","value": "1","changes": [{"sheet": "Modulo","cell": "A3","type": "number","value": "4503599627370496"}]}
+          ]},
+          {"cell": "C4","type": "number","value": "0","ranges": [{"sheet": "Modulo","bounds": [4,1,4,1]},{"sheet": "Modulo","bounds": [4,2,4,2]}], "probes": [
+            {"type": "number","value": "0.25","changes": [{"sheet": "Modulo","cell": "A4","type": "number","value": "1.25"}]}
+          ]},
+          {"cell": "C5","type": "number","value": "1","ranges": [{"sheet": "Modulo","bounds": [5,1,5,1]},{"sheet": "Modulo","bounds": [5,2,5,2]}], "probes": [
+            {"type": "number","value": "0","changes": [{"sheet": "Modulo","cell": "A5","type": "string","value": "FALSE"}]}
+          ]},
+          {"cell": "D5","type": "number","value": "0","ranges": [{"sheet": "Modulo","bounds": [5,1,5,1]},{"sheet": "Modulo","bounds": [5,2,5,2]}], "probes": [
+            {"type": "error","value": "#DIV/0!","changes": [{"sheet": "Modulo","cell": "A5","type": "string","value": "FALSE"}]}
+          ]},
+          {"cell": "C6","type": "number","value": "0","ranges": [{"sheet": "Modulo","bounds": [6,1,6,1]},{"sheet": "Modulo","bounds": [6,2,6,2]}]},
+          {"cell": "D6","type": "error","value": "#VALUE!","ranges": [{"sheet": "Modulo","bounds": [6,1,6,1]},{"sheet": "Modulo","bounds": [6,2,6,2]}]},
+          {"cell": "C7","type": "error","value": "#DIV/0!","ranges": [{"sheet": "Modulo","bounds": [7,1,7,1]},{"sheet": "Modulo","bounds": [7,2,7,2]}], "probes": [
+            {"type": "error","value": "#N/A","changes": [{"sheet": "Modulo","cell": "B7","type": "number","value": "2"}]}
+          ]},
+          {"cell": "D7","type": "error","value": "#N/A","ranges": [{"sheet": "Modulo","bounds": [7,2,7,2]}]},
+          {"cell": "E7","type": "error","value": "#DIV/0!","ranges": [{"sheet": "Modulo","bounds": [7,2,7,2]}]},
+          {"cell": "F7","type": "error","value": "#DIV/0!","ranges": [{"sheet": "Modulo","bounds": [7,1,7,1]}]},
+          {"cell": "C8","type": "error","value": "#VALUE!","ranges": [{"sheet": "Modulo","bounds": [8,1,8,1]},{"sheet": "Modulo","bounds": [8,2,8,2]}], "probes": [
+            {"type": "number","value": "0","changes": [{"sheet": "Modulo","cell": "B8","type": "number","value": "1e+200"}]}
+          ]},
+          {"cell": "C9","type": "number","value": "3","ranges": [{"sheet": "Modulo","bounds": [1,1,4,1]},{"sheet": "Modulo","bounds": [1,2,4,2]}], "probes": [
+            {"type": "number","value": "4","changes": [{"sheet": "Modulo","cell": "A2","type": "number","value": "-7"}]}
+          ]},
+          {"cell": "D9","type": "number","value": "4","ranges": [{"sheet": "Modulo","bounds": [1,1,4,1]}]},
+          {"cell": "E9","type": "number","value": "4","ranges": [{"sheet": "Modulo","bounds": [1,2,4,2]}]},
+          {"cell": "F9","type": "number","value": "8","ranges": [{"sheet": "Modulo","bounds": [1,1,4,1]}]},
+          {"cell": "C10","type": "number","value": "0","ranges": []},
+          {"cell": "D10","type": "error","value": "#DIV/0!","ranges": []},
+          {"cell": "E10","type": "number","value": "1","ranges": [{"sheet": "Modulo","bounds": [2,1,2,1]},{"sheet": "Modulo","bounds": [2,2,2,2]}]},
+          {"cell": "C11","type": "number","value": "23","ranges": [{"sheet": "Modulo","bounds": [1,1,4,1]},{"sheet": "Modulo","bounds": [1,2,2,2]}]}
+        ]
+      }
+    }
+  }
+}

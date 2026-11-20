@@ -145,7 +145,7 @@ public static class ArrayCalculationExpectations
         => ranges.EnumerateArray().Select(Area).Select(Normalize).ToHashSet()
             .SetEquals(reader.References.Select(Normalize));
 
-    private static FormulaScalar Scalar(JsonElement value)
+    internal static FormulaScalar Scalar(JsonElement value)
     {
         var text = value.TryGetProperty("value", out var item) ? item.GetString() ?? "" : "";
         return value.GetProperty("type").GetString() switch

@@ -21,8 +21,10 @@ internal readonly record struct NameValue(long? Number, bool? Boolean, NameArea?
 internal sealed class NamedReferenceFormula(string text, string sheet, int row, int column, bool inDefinition, NameCell origin,
     Func<string, string?, NameValue> name, List<string> errors)
 {
+    private static readonly string[] FormulaErrors = ["#DIV/0!", "#N/A", "#NAME?", "#NULL!", "#NUM!", "#REF!", "#VALUE!"];
     private int position;
     private int depth;
+    private readonly List<string> parameters = [];
 
     public NameValue Read()
     {
@@ -128,8 +130,10 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                 if (!closed) { throw new FormatException(); }
                 return NameValue.Literal("text", value.ToString());
             }
-            if (Take("#REF!")) { return NameValue.Failure("#REF!"); }
-            if (Take("#NAME?")) { return NameValue.Failure("#NAME?"); }
+            foreach (var code in FormulaErrors)
+            {
+                if (Take(code)) { return NameValue.Failure(code); }
+            }
             if (TryReference(out var reference)) { return reference; }
             var start = position;
             while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
@@ -143,7 +147,12 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
                 return NameValue.Literal("number", NumericLiterals.Canonical(value, true) ?? throw new FormatException());
             }
             var identifier = Word(); if (identifier.Length == 0) { throw new FormatException(); }
-            if (!Take("(")) { return name(identifier, null); }
+            if (!Take("("))
+            {
+                return parameters.Contains(identifier, StringComparer.OrdinalIgnoreCase)
+                    ? NameValue.Literal("parameter", identifier) : name(identifier, null);
+            }
+            if (identifier.Equals("_xlfn.LET", StringComparison.OrdinalIgnoreCase)) { return Let(); }
             // The generated caller references are relative to a name's native A1
             // anchor. Read only their unambiguous zero-offset axis here; arbitrary
             // relative A1 references remain outside this independent grammar.
@@ -181,6 +190,34 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         finally { depth--; }
     }
 
+    private NameValue Let()
+    {
+        var first = parameters.Count;
+        List<NameValue> arguments = [];
+        try
+        {
+            while (true)
+            {
+                var start = position;
+                var parameter = Word();
+                if (parameter.Length == 0 || !Take(","))
+                {
+                    if (arguments.Count == 0) { throw new FormatException(); }
+                    position = start;
+                    arguments.Add(Expression());
+                    Need(")");
+                    return NameValue.Expression("_XLFN.LET", arguments);
+                }
+                if (parameters.Count - first >= 126) { throw new FormatException(); }
+                arguments.Add(NameValue.Literal("parameter", parameter));
+                arguments.Add(Expression());
+                parameters.Add(parameter);
+                Need(",");
+            }
+        }
+        finally { parameters.RemoveRange(first, parameters.Count - first); }
+    }
+
     private bool TryReference(out NameValue value)
     {
         var saved = position; var targetSheet = sheet; var qualified = false; value = default;
@@ -209,6 +246,8 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
             position = start;
         }
         if (!Coordinate(out var first)) { position = saved; return false; }
+        // A function such as LOG10 also has the spelling of an A1 address.
+        if (!qualified && Take("(")) { position = saved; return false; }
         var colon = position;
         if (Take(":"))
         {
@@ -257,7 +296,9 @@ internal sealed class NamedReferenceFormula(string text, string sheet, int row, 
         while (position < text.Length && char.IsAsciiDigit(text[position])) { position++; }
         var hasRow = position != start;
         if (count == 0 && !hasRow) { position = saved; return false; }
-        var r = hasRow ? int.Parse(text.AsSpan(start, position - start), CultureInfo.InvariantCulture) : 0;
+        var r = 0;
+        if (hasRow && !int.TryParse(text.AsSpan(start, position - start), NumberStyles.None, CultureInfo.InvariantCulture, out r))
+        { r = 1048577; }
         if (hasRow && r == 0 && fixedRow) { throw new FormatException(); }
         coordinate = (r, c, hasRow ? count > 0 ? 0 : 2 : 1, !hasRow || fixedRow, count == 0 || fixedColumn); return true;
     }

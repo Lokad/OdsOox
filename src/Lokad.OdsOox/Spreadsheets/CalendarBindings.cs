@@ -23,10 +23,10 @@ internal sealed partial class OpenFormula
             || IsCircularReciprocal(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || IsQuotientFunction(call.Name)
-            || IsDirectedRounding(call.Name) || IsElementaryMath(call.Name) || call.Name is "UNICODE" or "SUMPRODUCT"));
+            || IsDirectedRounding(call.Name) || IsElementaryMath(call.Name) || call.Name is "MOD" or "UNICODE" or "SUMPRODUCT"));
 
     private static bool ComposesNativeArguments(string name)
-        => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "POWER" or "MOD"
+        => name is "ABS" or "SIGN" or "INT" or "TRUNC" or "ROUND" or "ROUNDUP" or "ROUNDDOWN" or "POWER"
             or "SIN" or "COS" or "TAN" or "ATAN" or "ATAN2" or "ISERROR" or "ISERR" or "ISNA"
             or "ISNUMBER" or "ISTEXT" or "ISLOGICAL" or "ISBLANK" or "ISNONTEXT"
             or "SUM" or "AVERAGE" or "MIN" or "MAX" or "COUNT" or "COUNTA" or "COUNTBLANK" or "PRODUCT" or "SUMSQ";
@@ -128,30 +128,34 @@ internal sealed partial class OpenFormula
         { return original; }
 
         var compact = CompactCalendarBindings(call);
-        var prefix = CalendarPrefix(call, compact ? CompactCalendarBindingPrefix : CalendarBindingPrefix, true);
-        var selection = prefix + (compact ? "s" : "selected");
-        List<LetDeclaration> declarations = [];
-        if (predicate is { } condition) { declarations.AddRange(condition.Program.Declarations); }
-        declarations.Add(new(selection, "IF(" + (predicate?.Result ?? Argument(call.Arguments[0])) + ",1,0)"));
-        var chosen = Branch(whenTrue, call.Arguments[1], "1");
-        var alternate = Branch(whenFalse, call.Arguments[2], "0");
-        // The original IF remains available if the surrounding scope cannot join it.
-        var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
-        if (LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength)
-        { call.GeneratedLet = new(declarations, result); }
+        call.GeneratedLet = Compose(compact) ?? (compact ? null : Compose(true));
         return original;
 
         static int BranchBindings(LetOperand? branch) => branch is { } value ? value.Program.Declarations.Count + 1 : 0;
 
-        string Branch(LetOperand? operand, (int Start, int End) argument, string selected)
+        LetProgram? Compose(bool shortNames)
         {
-            if (operand is not { } branch) { return Argument(argument); }
-            var guard = prefix + (compact ? "b" : "branch") + selected;
-            // An invalid predicate selects neither branch and still reaches the
-            // final IF as its original error.
-            declarations.Add(new(guard, "IFERROR(" + selection + "=" + selected + ",FALSE())"));
-            AppendGuardedBindings(declarations, branch.Program, guard);
-            return branch.Result;
+            var prefix = CalendarPrefix(call, shortNames ? CompactCalendarBindingPrefix : CalendarBindingPrefix, true);
+            var selection = prefix + (shortNames ? "s" : "selected");
+            List<LetDeclaration> declarations = [];
+            if (predicate is { } condition) { declarations.AddRange(condition.Program.Declarations); }
+            declarations.Add(new(selection, "IF(" + (predicate?.Result ?? Argument(call.Arguments[0])) + ",1,0)"));
+            var chosen = Branch(whenTrue, call.Arguments[1], "1");
+            var alternate = Branch(whenFalse, call.Arguments[2], "0");
+            var result = "IF(" + selection + "," + chosen + "," + alternate + ")";
+            return LetOpen.Length + declarations.Sum(d => d.Name.Length + d.Value.Length + 2) + result.Length + 1 <= MaxFormulaLength
+                ? new(declarations, result) : null;
+
+            string Branch(LetOperand? operand, (int Start, int End) argument, string selected)
+            {
+                if (operand is not { } branch) { return Argument(argument); }
+                var guard = prefix + (shortNames ? "b" : "branch") + selected;
+                // An invalid predicate selects neither branch and still reaches the
+                // final IF as its original error.
+                declarations.Add(new(guard, "IFERROR(" + selection + "=" + selected + ",FALSE())"));
+                AppendGuardedBindings(declarations, branch.Program, guard);
+                return branch.Result;
+            }
         }
     }
 
