@@ -21,7 +21,7 @@ internal sealed partial class OpenFormula
         && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
             || call.Name == "MULTINOMIAL" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
-            || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name)));
+            || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || call.Name == "UNICODE"));
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));

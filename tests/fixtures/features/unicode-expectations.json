@@ -21,13 +21,23 @@
         "A8": { "type": "blank", "value": "" },
         "B8": { "type": "boolean", "value": "0" },
         "A9": { "type": "missing-cache", "value": "" },
-        "B9": { "type": "number", "value": "909" }
+        "B9": { "type": "number", "value": "909" },
+        "A10": { "type": "number", "value": "55296" },
+        "B10": { "type": "number", "value": "910" },
+        "A11": { "type": "number", "value": "55298" },
+        "B11": { "type": "number", "value": "911" },
+        "A12": { "type": "boolean", "value": "1" },
+        "B12": { "type": "number", "value": "912" },
+        "A13": { "type": "number", "value": "3" },
+        "B13": { "type": "number", "value": "913" },
+        "A14": { "type": "boolean", "value": "1" },
+        "B14": { "type": "number", "value": "914" }
       }
     },
     "calculations": {
       "sheet": "Code points",
       "calculations": {
-        "data": [{ "sheet": "Code points", "bounds": [1, 1, 9, 1] }],
+        "data": [{ "sheet": "Code points", "bounds": [1, 1, 14, 1] }],
         "cases": [
           { "cell": "B1", "type": "number", "value": "129518", "ranges": [{ "sheet": "Code points", "bounds": [1, 1, 1, 1] }],
             "probes": [{ "type": "number", "value": "937", "changes": [{ "sheet": "Code points", "cell": "A1", "type": "string", "value": "Ωtail" }] }] },
@@ -44,7 +54,28 @@
           { "cell": "B8", "type": "boolean", "value": "true", "ranges": [{ "sheet": "Code points", "bounds": [8, 1, 8, 1] }],
             "probes": [{ "type": "boolean", "value": "false", "changes": [{ "sheet": "Code points", "cell": "A8", "type": "string", "value": " " }] }] },
           { "cell": "B9", "type": "error", "value": "#N/A", "ranges": [{ "sheet": "Code points", "bounds": [9, 1, 9, 1] }],
-            "probes": [{ "type": "number", "value": "223", "changes": [{ "sheet": "Code points", "cell": "A9", "type": "string", "value": "ß" }] }] }
+            "probes": [{ "type": "number", "value": "223", "changes": [{ "sheet": "Code points", "cell": "A9", "type": "string", "value": "ß" }] }] },
+          { "cell": "B10", "type": "number", "value": "55296", "ranges": [{ "sheet": "Code points", "bounds": [10, 1, 10, 1] }],
+            "probes": [
+              { "type": "number", "value": "56319", "changes": [{ "sheet": "Code points", "cell": "A10", "type": "number", "value": "56319" }] },
+              { "type": "number", "value": "56320", "changes": [{ "sheet": "Code points", "cell": "A10", "type": "number", "value": "56320" }] },
+              { "type": "number", "value": "0", "changes": [{ "sheet": "Code points", "cell": "A10", "type": "number", "value": "0" }] },
+              { "type": "error", "value": "#VALUE!", "changes": [{ "sheet": "Code points", "cell": "A10", "type": "number", "value": "-1" }] }
+            ] },
+          { "cell": "B11", "type": "number", "value": "55298", "ranges": [{ "sheet": "Code points", "bounds": [11, 1, 11, 1] }],
+            "probes": [
+              { "type": "number", "value": "55297", "changes": [{ "sheet": "Code points", "cell": "A11", "type": "number", "value": "55297" }] },
+              { "type": "number", "value": "128512", "changes": [{ "sheet": "Code points", "cell": "A11", "type": "number", "value": "128512" }] }
+            ] },
+          { "cell": "B12", "type": "number", "value": "49", "ranges": [{ "sheet": "Code points", "bounds": [12, 1, 12, 1] }],
+            "probes": [
+              { "type": "number", "value": "48", "changes": [{ "sheet": "Code points", "cell": "A12", "type": "boolean", "value": "false" }] },
+              { "type": "number", "value": "84", "changes": [{ "sheet": "Code points", "cell": "A12", "type": "string", "value": "TRUE" }] }
+            ] },
+          { "cell": "B13", "type": "number", "value": "83", "ranges": [{ "sheet": "Code points", "bounds": [13, 1, 13, 1] }, { "sheet": "Code points", "bounds": [4, 1, 4, 1] }],
+            "probes": [{ "type": "number", "value": "98", "changes": [{ "sheet": "Code points", "cell": "A13", "type": "string", "value": "B" }] }] },
+          { "cell": "B14", "type": "number", "value": "56319", "ranges": [{ "sheet": "Code points", "bounds": [14, 1, 14, 1] }],
+            "probes": [{ "type": "error", "value": "#N/A", "changes": [{ "sheet": "Code points", "cell": "A14", "type": "boolean", "value": "false" }] }] }
         ]
       }
     }

@@ -32,7 +32,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=ISFORMULA(TargetCell)", "IFERROR(_xlfn.ISFORMULA(TargetCell),FALSE())")]
     [InlineData("of:=ISREF([.A1:.C3]![.B1:.B4])", "ISREF(A1:C3 B1:B4)")]
     [InlineData("of:=ISREF([.A1]~[.B1:.B2])", "ISREF((A1,B1:B2))")]
-    [InlineData("""of:=uNiCoDe(("🧮tail"))+UNICODE([.B2])""", """_xlfn.UNICODE("🧮tail")+_xlfn.UNICODE(B2)""")]
+    [InlineData("""of:=uNiCoDe(("🧮tail"))+UNICODE("é")""", """_xlfn.UNICODE("🧮tail")+_xlfn.UNICODE("é")""")]
     [InlineData("""of:=com.microsoft.ifs(SUM([.A2:.A5])>1;"first";TRUE();"otherwise")""", """_xlfn.IFS(SUM(A2:A5)>1,"first",TRUE(),"otherwise")""")]
     [InlineData("""of:=COM.MICROSOFT.SWITCH(COM.MICROSOFT.TEXTJOIN("";TRUE();[.A2:.A5]);"yes";1;0)""", """_xlfn.SWITCH(_xlfn.TEXTJOIN("",TRUE(),A2:A5),"yes",1,0)""")]
     [InlineData("of:=COM.MICROSOFT.IFS(;1;TRUE();2)", "_xlfn.IFS(0=1,1,TRUE(),2)")]

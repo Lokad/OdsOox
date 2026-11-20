@@ -966,6 +966,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 if (argument.Error is not null) { return argument; }
                 var text = Text(argument);
+                if (text.Length > 0 && char.IsLowSurrogate(text[0])) { return FormulaScalar.Numeric(text[0]); }
                 return text.Length > 0 && Rune.TryGetRuneAt(text, 0, out var first)
                     ? FormulaScalar.Numeric(first.Value) : FormulaScalar.Failure("#VALUE!");
             }

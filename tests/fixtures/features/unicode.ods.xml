@@ -40,6 +40,26 @@
           <table:table-cell table:formula="of:=NA()"/>
           <table:table-cell table:formula="of:=UNICODE([.A9])" office:value-type="float" office:value="909"/>
         </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="55296"/>
+          <table:table-cell table:formula="of:=UNICODE(UNICHAR([.A10]))" office:value-type="float" office:value="910"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="55298"/>
+          <table:table-cell table:formula="of:=UNICODE(UNICHAR([.A11])&amp;&quot;a&quot;)" office:value-type="float" office:value="911"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell table:formula="of:=UNICODE([.A12])" office:value-type="float" office:value="912"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="float" office:value="3"/>
+          <table:table-cell table:formula="of:=UNICODE([.A13])+UNICODE([.A4])" office:value-type="float" office:value="913"/>
+        </table:table-row>
+        <table:table-row>
+          <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+          <table:table-cell table:formula="of:=UNICODE(IF([.A14];UNICHAR(56319);NA()))" office:value-type="float" office:value="914"/>
+        </table:table-row>
       </table:table>
     </office:spreadsheet>
   </office:body>

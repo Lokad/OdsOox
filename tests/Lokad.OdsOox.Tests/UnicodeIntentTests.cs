@@ -13,4 +13,8 @@ public sealed class UnicodeIntentTests(UnicodeFixture fixture) : IClassFixture<U
     public Task SchemaValidEditsDistinguishLiveCodePointBehaviorFromSavedValues(string address, string field, string replacement, string affectedIntent) =>
         fixture.WithCopyAsync((path, expectations) =>
             SpreadsheetFormulaTests.AssertMutationFailsOnlyIntent(path, expectations, address, field, replacement, affectedIntent));
+
+    [Fact]
+    public Task IsolatedHighSurrogatesUseTheirOwnCodePoint()
+        => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, "B10", ",55296+QUOTIENT(", ",55297+QUOTIENT(", "calculations");
 }

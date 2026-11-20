@@ -101,7 +101,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "EDATE" or "EOMONTH" => CompileMonthOffset(call),
                         "IF" => CompileComposedIf(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
-                        "UNICODE" => CompileNativeScalar(call, 1, "_xlfn.UNICODE"),
+                        "UNICODE" => CompileUnicodeCodePoint(call),
                         "UNICHAR" => CompileUnicodeCharacter(call),
                         "CLEAN" => CompileClean(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),

@@ -4,6 +4,35 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
+    private string? CompileUnicodeCodePoint(MappedCall call)
+    {
+        RequireArguments(call, 1);
+        var argument = call.Arguments[0];
+        if (!ScalarArgument(call, argument)) { return null; }
+
+        var (start, end) = Unwrap(argument);
+        var operand = TokenText((start, end));
+        // XML literals cannot contain an isolated UTF-16 code unit.
+        if (end == start + 1 && tokens[start].Text.StartsWith('"')) { return $"_xlfn.UNICODE({operand})"; }
+
+        var nested = InLetComposition();
+        var scope = new LetScope(CalendarPrefix(call, "_xlpm.up.", nested), nested);
+        var raw = scope.Prefix + "raw";
+        var native = scope.Prefix + "result";
+        var pair = scope.Prefix + "pair";
+        scope.Bind("raw", operand, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
+        // Calc coerces logical operands to the digits 1 and 0.
+        scope.Bind("result", $"IF(ISLOGICAL({raw}),IF({raw},49,48),_xlfn.UNICODE({raw}))");
+
+        // Excel can decode the high surrogate after completing it with U+DC00.
+        // An empty operand or an unrelated error cannot produce a supplementary pair.
+        var complete = $"_xlfn.UNICODE(MIDB({raw},1,1)&MIDB(_xlfn.UNICHAR(65536),2,1))";
+        scope.Bind("pair", $"IF(ISERROR({native}),IFERROR({complete},0),0)");
+        var expression = scope.Finish(call, $"IF({pair}>=65536,55296+QUOTIENT({pair}-65536,1024),{native})");
+        CheckNesting(expression, call.Name);
+        return expression;
+    }
+
     private string? CompileUnicodeCharacter(MappedCall call)
     {
         RequireArguments(call, 1);
@@ -35,6 +64,7 @@ internal sealed partial class OpenFormula
         List<LetDeclaration> declarations = [];
         var text = new StringBuilder();
         var calls = 0;
+        var concatenates = false;
         var charactersToReplace = 0;
         for (var index = start; index < tokens.Count; index++)
         {
@@ -49,14 +79,17 @@ internal sealed partial class OpenFormula
             }
             else if (token.Text is "&" or "(" or ")" || token.Text.StartsWith('"')
                 || token.Area is { } area && IsSingleCell(area))
-            { text.Append(token.Text); }
+            {
+                concatenates |= token.Text == "&";
+                text.Append(token.Text);
+            }
             else { return; }
             charactersToReplace += token.Text.Length;
         }
-        if (calls < 2 || declarations.Count > MaxLetBindings) { return; }
+        if (!concatenates || calls == 0 || calls == 1 && !InLetComposition() || declarations.Count > MaxLetBindings) { return; }
 
-        // Calc's XLSX importer can misinterpret adjacent LET calls. The
-        // concatenation consumes all operands, so the bindings can share one scope.
+        // Calc's XLSX importer can misinterpret adjacent or nested LET calls. A
+        // concatenation consumes all operands, so its bindings can share a scope.
         var programResult = text.ToString();
         var expression = new StringBuilder(LetOpen);
         foreach (var declaration in declarations)
