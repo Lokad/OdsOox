@@ -62,17 +62,18 @@ internal sealed partial class OpenFormula
         var chosen = BindCalcNumberWithBlankCells(scope, "k", rawChosen);
         var first = DescribeCombinatorialOperand(call.Arguments[0], rawItems);
         var second = DescribeCombinatorialOperand(call.Arguments[1], rawChosen);
-        if (!repetition && DirectPairedConsumer(call, remaining) is { } parent)
+        if (!repetition && DirectPermutationConsumer(call, remaining) is { } parent)
         {
-            var prepared = new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct);
+            var prepared = new PermutationArgument(parent.Arguments.Count,
+                new LivePermutation(scope, scope.Count, items, chosen, first, second, !hasPermutationProduct));
             if (parent.FirstPermutation is { } earlier)
             {
-                // The parser is at the end of the second paired operand. Its consumer
-                // renders both products in one LET before applying the formula limit.
+                // The consumer renders these direct operands in one LET and applies
+                // the formula limit to that expression.
                 parent.SharedPermutations = (earlier, prepared);
                 return "";
             }
-            if (parent.Arguments.Count == PairedDataOffset(parent.Name)) { parent.FirstPermutation = prepared; }
+            parent.FirstPermutation = prepared;
         }
         var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
         var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);

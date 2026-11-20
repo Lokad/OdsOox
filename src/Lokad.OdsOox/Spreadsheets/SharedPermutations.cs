@@ -4,10 +4,11 @@ internal sealed partial class OpenFormula
 {
     private sealed record LivePermutation(LetScope Scope, int InputBindings, string Items, string Chosen,
         CombinatorialOperand First, CombinatorialOperand Second, bool ShortNames);
+    private readonly record struct PermutationArgument(int Position, LivePermutation Value);
 
     private static int PairedDataOffset(string name) => name == "FORECAST" ? 1 : 0;
 
-    private MappedCall? DirectPairedConsumer(MappedCall call, ReadOnlySpan<char> remaining)
+    private MappedCall? DirectPermutationConsumer(MappedCall call, ReadOnlySpan<char> remaining)
     {
         var opening = call.Opening;
         for (var index = frames.Count - 1; index > 0; index--)
@@ -18,9 +19,19 @@ internal sealed partial class OpenFormula
             if (remaining.IsEmpty) { return null; }
             if (frame.Function)
             {
-                if (frame.Mapped is not { } parent || !IsPairedStatistic(parent.Name)) { return null; }
+                if (frame.Mapped is not { SharedPermutations: null } parent) { return null; }
+                if (parent.Name == "SUMPRODUCT")
+                {
+                    return remaining[0] == ';' || remaining[0] == ')' && parent.FirstPermutation is not null ? parent : null;
+                }
+                if (!IsPairedStatistic(parent.Name)) { return null; }
                 var offset = PairedDataOffset(parent.Name);
-                return (parent.Arguments.Count - offset, remaining[0]) is (0, ';') or (1, ')') ? parent : null;
+                return (parent.Arguments.Count - offset, remaining[0]) switch
+                {
+                    (0, ';') => parent,
+                    (1, ')') when parent.FirstPermutation is not null => parent,
+                    _ => null
+                };
             }
             // Unwrap an argument enclosed in parentheses without admitting arithmetic.
             if (remaining[0] != ')') { return null; }

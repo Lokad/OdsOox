@@ -13,8 +13,8 @@ internal sealed partial class OpenFormula
         public int Sequence { get; } = sequence;
         public int PrefixLength { get; } = prefixLength;
         public LetProgram? GeneratedLet { get; set; }
-        public LivePermutation? FirstPermutation { get; set; }
-        public (LivePermutation Left, LivePermutation Right)? SharedPermutations { get; set; }
+        public PermutationArgument? FirstPermutation { get; set; }
+        public (PermutationArgument Left, PermutationArgument Right)? SharedPermutations { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -184,6 +184,7 @@ internal sealed partial class OpenFormula
 
     private string CompileSumProduct(MappedCall call)
     {
+        if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations.Left, permutations.Right); }
         var operands = new string[call.Arguments.Count];
         var separateScopes = call.Arguments.Any(HasIndependentScopes);
         var inline = separateScopes || operands.Length > MaxLetBindings;
@@ -218,6 +219,27 @@ internal sealed partial class OpenFormula
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
+
+        string CompileSharedProducts(PermutationArgument first, PermutationArgument second)
+        {
+            var scope = new LetScope(PermutationProductBindingPrefix, InLetComposition(), NextPermutationBinding);
+            var (left, right, _) = BindSharedPermutations(scope, first.Value, second.Value);
+            var inputs = new string[call.Arguments.Count];
+            inputs[first.Position] = left;
+            inputs[second.Position] = right;
+            for (var index = 0; index < inputs.Length; index++)
+            {
+                context.CancellationToken.ThrowIfCancellationRequested();
+                if (index == first.Position || index == second.Position) { continue; }
+                var argument = call.Arguments[index];
+                inputs[index] = DirectOperand(argument) ?? Coerce(scope.Bind("operand", TokenText(argument),
+                    GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument)));
+            }
+            var formula = scope.Finish(call, NativeCall(call.Name, inputs));
+            CheckNesting(formula, call.Name);
+            arrayFormula = true;
+            return formula;
+        }
 
         string? DirectOperand((int Start, int End) argument)
         {
@@ -321,7 +343,7 @@ internal sealed partial class OpenFormula
         var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
         var compact = shared is not null || UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
         var scope = new LetScope(prefix, false, compact ? NextPermutationBinding : null);
-        var (left, right, shape) = shared is { } permutations ? BindSharedPermutations(scope, permutations.Left, permutations.Right) : BindSeparate();
+        var (left, right, shape) = shared is { } permutations ? BindSharedPermutations(scope, permutations.Left.Value, permutations.Right.Value) : BindSeparate();
         var pairedSquares = IsPairedSquare(call.Name);
         var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)
