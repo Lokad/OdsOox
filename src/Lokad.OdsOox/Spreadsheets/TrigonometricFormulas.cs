@@ -4,7 +4,7 @@ internal sealed partial class OpenFormula
 {
     private static bool IsMappedTrigonometricFunction(string name)
         => name is "ACOT" or "DEGREES" or "RADIANS" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH" or "ACOTH"
-            || UsesHyperbolicBindings(name);
+            || UsesHyperbolicBindings(name) || IsCircularReciprocal(name);
 
     private static bool UsesHyperbolicBindings(string name) => name is "COTH" or "SECH" or "CSCH";
 
@@ -12,6 +12,7 @@ internal sealed partial class OpenFormula
     {
         RequireArguments(call, 1);
         if (!ScalarArguments(call)) { return null; }
+        if (IsCircularReciprocal(call.Name)) { return CompileCircularReciprocal(call); }
         var argument = call.Arguments[0];
         var text = Argument(argument);
         var reciprocal = UsesHyperbolicBindings(call.Name);

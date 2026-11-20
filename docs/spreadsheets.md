@@ -263,7 +263,7 @@ Entries in constant arrays must fit the native literal bound.
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
-| Angles | SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
+| Angles | SIN, COS, TAN, COT, CSC, SEC, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
@@ -295,6 +295,11 @@ a `LET`-capable consumer. Explicit unreduced ranges require loss permission.
 
 `ACOT`, `DEGREES` and `RADIANS` each take one scalar argument. `ACOT` returns the principal
 angle in radians. Explicit unreduced ranges require loss permission.
+
+`COT`, `CSC` and `SEC` take one scalar argument in radians and require `LET`. They reduce the
+angle before recalculation to retain precision near poles. Magnitudes above 2⁶⁴ return
+`#VALUE!`. `COT` and `CSC` return `#NUM!` at zero. Excel flushes subnormal inputs to zero.
+Expanded expressions are subject to the formula length limit.
 
 `DELTA` tests numeric equality and `GESTEP` tests whether a value meets a numeric threshold.
 An omitted or empty-text second operand uses zero. Recalculation requires `LET`.

@@ -1,0 +1,43 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Reciprocals",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "0.5"},
+        "B1": {"type": "number", "value": "10"},
+        "A2": {"type": "number", "value": "1.5707963267948966"},
+        "B2": {"type": "number", "value": "16331239353195370"},
+        "A3": {"type": "number", "value": "3.141592653589793"},
+        "B3": {"type": "missing-cache", "value": ""},
+        "A4": {"type": "number", "value": "18446744073709551616"},
+        "B4": {"type": "missing-cache", "value": ""},
+        "A5": {"type": "string", "value": "  -1.75  "},
+        "B5": {"type": "missing-cache", "value": ""},
+        "A6": {"type": "missing-cache", "value": ""},
+        "B6": {"type": "missing-cache", "value": ""},
+        "A7": {"type": "number", "value": "0.75"},
+        "B7": {"type": "missing-cache", "value": ""},
+        "A8": {"type": "number", "value": "2"},
+        "B8": {"type": "missing-cache", "value": ""}
+      }
+    },
+    "calculations": {
+      "sheet": "Reciprocals",
+      "calculations": {
+        "data": [{ "sheet": "Reciprocals", "bounds": [1, 1, 8, 1] }],
+        "maxUlps": 4,
+        "cases": [
+          {"cell": "B1", "type": "number", "value": "1.830487721712452", "ranges": [{"sheet": "Reciprocals", "bounds": [1, 1, 1, 1]}], "probes": [{"type": "number", "value": "-0.8461088354187338", "changes": [{"sheet": "Reciprocals", "cell": "A1", "type": "number", "value": "134217728"}]}, {"type": "number", "value": "0.6420926159343306", "changes": [{"sheet": "Reciprocals", "cell": "A1", "type": "boolean", "value": "true"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Reciprocals", "cell": "A1", "type": "blank", "value": ""}]}]},
+          {"cell": "B2", "type": "number", "value": "1.633123935319537e+16", "ranges": [{"sheet": "Reciprocals", "bounds": [2, 1, 2, 1]}], "probes": [{"type": "number", "value": "-6218431163823738.0", "changes": [{"sheet": "Reciprocals", "cell": "A2", "type": "number", "value": "1.5707963267948968"}]}, {"type": "number", "value": "1.633123935319537e+16", "changes": [{"sheet": "Reciprocals", "cell": "A2", "type": "number", "value": "-1.5707963267948966"}]}]},
+          {"cell": "B3", "type": "number", "value": "8165619676597685.0", "ranges": [{"sheet": "Reciprocals", "bounds": [3, 1, 3, 1]}], "probes": [{"type": "number", "value": "-3109215581911869.0", "changes": [{"sheet": "Reciprocals", "cell": "A3", "type": "number", "value": "3.1415926535897936"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Reciprocals", "cell": "A3", "type": "number", "value": "0"}]}]},
+          {"cell": "B4", "type": "number", "value": "-42.36375603531254", "ranges": [{"sheet": "Reciprocals", "bounds": [4, 1, 4, 1]}], "probes": [{"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Reciprocals", "cell": "A4", "type": "number", "value": "1.8446744073709556e+19"}]}, {"type": "number", "value": "42.36375603531254", "changes": [{"sheet": "Reciprocals", "cell": "A4", "type": "number", "value": "-18446744073709551616"}]}]},
+          {"cell": "B5", "type": "number", "value": "-1.01627467666275", "ranges": [{"sheet": "Reciprocals", "bounds": [5, 1, 5, 1]}], "probes": [{"type": "number", "value": "1.1883951057781212", "changes": [{"sheet": "Reciprocals", "cell": "A5", "type": "string", "value": "TRUE"}]}, {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Reciprocals", "cell": "A5", "type": "string", "value": ""}]}, {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Reciprocals", "cell": "A5", "type": "string", "value": " "}]}]},
+          {"cell": "B6", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Reciprocals", "bounds": [6, 1, 6, 1]}], "probes": [{"type": "number", "value": "1.0", "changes": [{"sheet": "Reciprocals", "cell": "A6", "type": "number", "value": "0"}]}, {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Reciprocals", "cell": "A6", "type": "string", "value": "word"}]}]},
+          {"cell": "B7", "type": "number", "value": "-2.402997961722381", "ranges": [{"sheet": "Reciprocals", "bounds": [7, 1, 7, 1]}], "probes": [{"type": "number", "value": "-2.402997961722381", "changes": [{"sheet": "Reciprocals", "cell": "A7", "type": "number", "value": "0.125"}]}, {"type": "number", "value": "-1.5298856564663974", "changes": [{"sheet": "Reciprocals", "cell": "A7", "type": "number", "value": "2.5"}]}]},
+          {"cell": "B8", "type": "number", "value": "-1.3032477914277645", "ranges": [{"sheet": "Reciprocals", "bounds": [8, 1, 8, 1]}], "probes": [{"type": "number", "value": "5.074057525205457", "changes": [{"sheet": "Reciprocals", "cell": "A8", "type": "number", "value": "0.25"}]}]}
+        ]
+      }
+    }
+  }
+}

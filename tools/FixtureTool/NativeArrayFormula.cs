@@ -261,19 +261,26 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
 
         Area? IndexedCell(Call call, Reference table, out FormulaScalar failure)
         {
+            var area = table.Bounds;
+            var size = (area.Bottom - area.Top + 1, area.Right - area.Left + 1);
+            if (IndexPosition(call, size, out failure) is not { } position) { return null; }
+            var top = area.Top + position.Row;
+            var left = area.Left + position.Column;
+            return new(area.Sheet, top, left, top, left);
+        }
+
+        (int Row, int Column)? IndexPosition(Call call, (int Rows, int Columns) size, out FormulaScalar failure)
+        {
             var row = Evaluate(call.Arguments[1], 0, 0);
             var column = Evaluate(call.Arguments[2], 0, 0);
             if (row.Error is not null) { failure = row; return null; }
             if (column.Error is not null) { failure = column; return null; }
             if (row.Number is not { } y || column.Number is not { } x || y < 1 || x < 1)
             { failure = FormulaScalar.Failure("#VALUE!"); return null; }
-            var area = table.Bounds;
-            if (y > area.Bottom - area.Top + 1 || x > area.Right - area.Left + 1)
+            if (y > size.Rows || x > size.Columns)
             { failure = FormulaScalar.Failure("#REF!"); return null; }
-            var top = area.Top + (int)y - 1;
-            var left = area.Left + (int)x - 1;
             failure = default;
-            return new(area.Sheet, top, left, top, left);
+            return ((int)y - 1, (int)x - 1);
         }
 
         FormulaScalar EvaluateIndex(Call call, Reference table, bool preserveBlank)
@@ -823,8 +830,14 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return FormulaScalar.Failure("#N/A");
             }
             if (IsExtendedLookup(call.Name)) { return ExtendedLookup(call, row, column); }
-            if (call.Name == "INDEX" && call.Arguments.Length == 3 && call.Arguments[0] is Reference table)
-            { return EvaluateIndex(call, table, preserveBlank: false); }
+            if (call.Name == "INDEX" && call.Arguments.Length == 3)
+            {
+                var array = call.Arguments[0];
+                if (array is Reference table) { return EvaluateIndex(call, table, preserveBlank: false); }
+                if (Shape(array) is not { } extent) { return FormulaScalar.Failure("#VALUE!"); }
+                if (IndexPosition(call, extent, out var failure) is not { } position) { return failure; }
+                return Evaluate(array, position.Row, position.Column);
+            }
             if (call.Name == "IF" && call.Arguments.Length == 3)
             {
                 var condition = Evaluate(call.Arguments[0], row, column);
@@ -951,6 +964,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var result = (call.Name == "ROUNDDOWN" ? Math.Truncate(scaled) : Math.Round(scaled, MidpointRounding.AwayFromZero)) / scale;
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
             }
+            if (call.Name == "PI" && call.Arguments.Length == 0) { return FormulaScalar.Numeric(Math.PI); }
             if (call.Arguments.Length != 1) { throw new FormatException("Unexpected native function arity."); }
             if (call.Name is "N" or "T")
             {
@@ -998,7 +1012,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return text.Length > 0 && Rune.TryGetRuneAt(text, 0, out var first)
                     ? FormulaScalar.Numeric(first.Value) : FormulaScalar.Failure("#VALUE!");
             }
-            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH"
+            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP" or "SIN" or "COS" or "TAN" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH"
                 or "_XLFN.ACOT" or "_XLFN.ACOTH" or "DEGREES" or "RADIANS")
             {
                 if (argument.Error is not null) { return argument; }
@@ -1008,6 +1022,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     "SQRT" => Math.Sqrt(number),
                     "LOG10" => Math.Log10(number),
                     "LN" => Math.Log(number),
+                    "SIN" => Math.Sin(number),
+                    "COS" => Math.Cos(number),
+                    "TAN" => Math.Tan(number),
                     "SINH" => Math.Sinh(number),
                     "COSH" => Math.Cosh(number),
                     "TANH" => Math.Tanh(number),

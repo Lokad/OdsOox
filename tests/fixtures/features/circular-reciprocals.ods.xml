@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Reciprocals">
+      <table:table-column table:number-columns-repeated="2"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+        <table:table-cell table:formula="of:=COT([.A1])" office:value-type="float" office:value="10"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1.5707963267948966"/>
+        <table:table-cell table:formula="of:=SEC([.A2])" office:value-type="float" office:value="16331239353195370"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3.141592653589793"/>
+        <table:table-cell table:formula="of:=CSC([.A3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="18446744073709551616"/>
+        <table:table-cell table:formula="of:=COT([.A4])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="  -1.75  "/>
+        <table:table-cell table:formula="of:=CSC([.A5])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=SEC([.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.75"/>
+        <table:table-cell table:formula="of:=SEC(EVEN([.A7]))"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=SEC([.A8])+CSC([.A8])"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

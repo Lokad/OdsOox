@@ -1824,6 +1824,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "circular-reciprocals",
+    "family": "ods",
+    "source": "tests/fixtures/features/circular-reciprocals.ods.xml",
+    "expectations": "tests/fixtures/features/circular-reciprocals-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "factorial-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/factorial-formulas.ods.xml",
