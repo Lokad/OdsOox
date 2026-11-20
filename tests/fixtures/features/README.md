@@ -146,6 +146,7 @@ Names below use the suffix `.ods.xml`.
 | modulo-formulas | Live remainders with signed divisors, rounding boundaries, operand errors and range reduction |
 | power-formulas | Live exponentiation with zero and negative bases, error precedence, operator grouping and operand edits |
 | power-matrix-formulas | Matrix overlap, singleton broadcasting, computed operands and implicit worksheet intersection |
+| power-matrix-domains | Matrix exponentiation identities, odd roots, parity, coercion and error handling |
 | quantiles | Inclusive and exclusive interpolation, fractional quartile selectors, constant arrays, unions and live edits independent of saved caches |
 | ranking | Rank ordering, duplicate and averaged ranks, separate edits to value, data and sort order, and stale caches |
 | percent-ranking | Significant rounding, inclusive and exclusive ties, singleton samples, grouped unions and live precision |

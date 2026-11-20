@@ -77,6 +77,7 @@ internal sealed partial class OpenFormula
         if (last - first < 2) { return null; }
         List<LetDeclaration> declarations = [];
         var expression = new StringBuilder();
+        var hasRange = false;
         for (var index = first; index < last; index++)
         {
             context.CancellationToken.ThrowIfCancellationRequested();
@@ -88,10 +89,16 @@ internal sealed partial class OpenFormula
                 expression.Append('(').Append(operand.Result).Append(')');
             }
             else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
-                || IsError(token.Text) || token.Area is { } area && IsSingleCell(area))
+                || IsError(token.Text))
             { expression.Append(token.Text); }
+            else if (token.Area is { } area)
+            {
+                hasRange |= !IsSingleCell(area);
+                expression.Append(token.Text);
+            }
             else { return null; }
         }
+        if (hasRange && !declarations.Exists(static declaration => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal))) { return null; }
         return declarations.Count == 0 ? null : new(new(declarations, expression.ToString()), false);
     }
 

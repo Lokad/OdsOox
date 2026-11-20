@@ -30,7 +30,7 @@ internal sealed partial class OpenFormula
         call.Arguments.Add((frame.Power + 1, tokens.Count));
         if (IsMatrixPower(call))
         {
-            if (CompileCroppedPower(call) is { } cropped) { ReplaceMapped(call, cropped); }
+            if (CompileMatrixPower(call) is { } matrix) { ReplaceMapped(call, matrix); }
             return;
         }
         if (TryNativePower(call, out var result))
@@ -47,7 +47,7 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != 2) { Invalid(); }
         if (IsMatrixPower(call))
         {
-            if (CompileCroppedPower(call) is { } cropped) { return cropped; }
+            if (CompileMatrixPower(call) is { } matrix) { return matrix; }
             var native = NativeCall(call.Name, call.Arguments.Select(TokenText));
             return InLetComposition() ? CompileComposedNative(call, call.Name, native) : native;
         }
@@ -59,125 +59,98 @@ internal sealed partial class OpenFormula
     {
         // Number the bindings even at the root, where another caret can consume this term.
         var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
-        var (rawBase, basis) = Operand(0, "b");
-        var (rawExponent, exponent) = Operand(1, "e");
-        var absoluteBase = Bind("a", $"ABS({basis})");
-        var absoluteExponent = Bind("x", $"ABS({exponent})");
-        var sign = PowerSign();
-        var magnitude = Bind("m", $"POWER({absoluteBase},{exponent})");
+        var basis = BindPowerOperand(scope, "b", call.Arguments[0]);
+        var exponent = BindPowerOperand(scope, "e", call.Arguments[1]);
+        var absoluteBase = BindPowerValue(scope, "a", $"ABS({basis.Number})");
+        var absoluteExponent = BindPowerValue(scope, "x", $"ABS({exponent.Number})");
+        var sign = BindPowerSign(call, scope, basis.Number, absoluteExponent, "1");
+        var magnitude = BindPowerValue(scope, "m", $"POWER({absoluteBase},{exponent.Number})");
         // The ungrouped Calc evaluator treats power range failures as #NUM!.
-        var arithmetic = $"IFERROR(IF({Compare(magnitude, "POWER(2,-1022)")}<0,#NUM!,{sign}*{magnitude}),#NUM!)";
-        var result = $"IF({absoluteExponent}=0,1,IF({absoluteBase}=0,IF({exponent}<0,#NUM!,0),{arithmetic}))";
-        result = $"IF(ISERROR({basis})+ISERROR({exponent}),IF(ISERROR({exponent}),{exponent},{basis}),{result})";
-        if (rawBase is not null)
-        {
-            if (IsLiteralOperandError(call.Arguments[0]))
-            {
-                if (rawExponent is null) { result = rawBase; }
-                else
-                {
-                    var computedExponent = IsLiteralOperandError(call.Arguments[1]) ? "FALSE()" : $"NOT(ISREF({rawExponent}))";
-                    result = $"IF(ISERROR({rawExponent})*{computedExponent},{rawExponent},{rawBase})";
-                }
-            }
-            else { result = PreserveEagerOperandError(call.Arguments[0], rawBase, result, exponent); }
-        }
+        var arithmetic = $"IFERROR(IF({ComparePowerNumbers(magnitude, "POWER(2,-1022)")}<0,#NUM!,{sign}*{magnitude}),#NUM!)";
+        var result = $"IF({absoluteExponent}=0,1,IF({absoluteBase}=0,IF({exponent.Number}<0,#NUM!,0),{arithmetic}))";
+        result = SelectScalarPowerErrors(call, basis, exponent, result);
         var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
+    }
 
-        string PowerSign()
+    private string SelectScalarPowerErrors(MappedCall call, (string? Raw, string Number) basis,
+        (string? Raw, string Number) exponent, string result)
+    {
+        var (rawBase, number) = basis;
+        var (rawExponent, power) = exponent;
+        result = $"IF(ISERROR({number})+ISERROR({power}),IF(ISERROR({power}),{power},{number}),{result})";
+        if (rawBase is null) { return result; }
+        if (!IsLiteralOperandError(call.Arguments[0])) { return PreserveEagerOperandError(call.Arguments[0], rawBase, result, power); }
+        if (rawExponent is null) { return rawBase; }
+        var computedExponent = IsLiteralOperandError(call.Arguments[1]) ? "FALSE()" : $"NOT(ISREF({rawExponent}))";
+        return $"IF(ISERROR({rawExponent})*{computedExponent},{rawExponent},{rawBase})";
+    }
+
+    private string BindPowerSign(MappedCall call, LetScope scope, string basis, string absoluteExponent, string? allowOddRoots)
+    {
+        if (TryPowerLiteral(call.Arguments[0], out var literalBase) && literalBase >= 0) { return "1"; }
+        if (TryPowerLiteral(call.Arguments[1], out var literalExponent) && Math.Truncate(literalExponent) == literalExponent)
+        { return Math.Abs(literalExponent % 2) == 1 ? $"IF({basis}<0,-1,1)" : "1"; }
+
+        var parityOperand = Bind("p", $"IF({ComparePowerNumbers(absoluteExponent, "POWER(2,53)")}<0,{absoluteExponent},0)");
+        // The residual detects exact integers and parity even if the quotient rounds up.
+        var residual = Bind("i", ParityResidual(parityOperand));
+        var negativeResult = $"({ComparePowerNumbers($"ABS({residual})", "1")}=0)";
+        if (allowOddRoots is not null) { negativeResult += "+" + OddRoot(); }
+        return Bind("g", $"IF({basis}<0,IF(SIGN({residual})=0,1,IF({negativeResult},-1,#NUM!)),1)");
+
+        string OddRoot()
         {
-            if (TryPowerLiteral(call.Arguments[0], out var literalBase) && literalBase >= 0) { return "1"; }
-            if (TryPowerLiteral(call.Arguments[1], out var literalExponent) && Math.Truncate(literalExponent) == literalExponent)
-            { return Math.Abs(literalExponent % 2) == 1 ? $"IF({basis}<0,-1,1)" : "1"; }
-
-            var parityOperand = Bind("p", $"IF({Compare(absoluteExponent, "POWER(2,53)")}<0,{absoluteExponent},0)");
-            // The residual detects exact integers and parity even if the quotient rounds up.
-            var residual = Bind("i", ParityResidual(parityOperand));
-
             // The reciprocal of an odd integer is also valid within Calc's comparison tolerance.
             // Larger positive denominators are always even in binary64.
-            var invertible = $"({Compare(absoluteExponent, "POWER(2,-53)")}>=0)*({absoluteExponent}<2)";
+            var invertible = $"({ComparePowerNumbers(absoluteExponent, "POWER(2,-53)")}>=0)*({absoluteExponent}<2)";
             var inverse = Bind("v", $"IF({invertible},1/{absoluteExponent},0)");
             var nearest = Bind("n", $"{inverse}+0.5");
-            var bounded = Bind("b", $"IF({Compare(nearest, Binary64IntegralLimit)}<0,{nearest},{Binary64IntegralLimit})");
+            var bounded = Bind("b", $"IF({ComparePowerNumbers(nearest, Binary64IntegralLimit)}<0,{nearest},{Binary64IntegralLimit})");
             var floor = BindNonnegativeFloor(scope, "r", bounded, pointwise: true);
-            var root = Bind("r", $"IF({Compare(nearest, Binary64IntegralLimit)}>=0,{nearest},{floor})");
+            var root = Bind("r", $"IF({ComparePowerNumbers(nearest, Binary64IntegralLimit)}>=0,{nearest},{floor})");
             var reciprocal = Bind("t", $"IF({root}=0,1,1/{root})");
             var smaller = Bind("s", $"IF({invertible},IF({absoluteExponent}<{reciprocal},{absoluteExponent},{reciprocal}),1)");
             var decade = Bind("d", $"INT(LOG10({smaller}))");
-            var scale = Bind("k", $"POWER(10,{decade}-({Compare(smaller, $"POWER(10,{decade})")}<0))");
+            var scale = Bind("k", $"POWER(10,{decade}-({ComparePowerNumbers(smaller, $"POWER(10,{decade})")}<0))");
             var binaryTolerance = Bind("u", $"{smaller}*POWER(2,-48)");
             var decimalTolerance = Bind("w", $"{scale}*5E-15");
             var tolerance = Bind("l", $"IF({binaryTolerance}>{decimalTolerance},{binaryTolerance},{decimalTolerance})");
-            var oddRoot = $"({Compare($"ABS({ParityResidual(root)})", "1")}=0)*(ABS(STANDARDIZE({absoluteExponent},{reciprocal},1))<{tolerance})";
-            var oddInteger = $"({Compare($"ABS({residual})", "1")}=0)";
-            return Bind("g", $"IF({basis}<0,IF(SIGN({residual})=0,1,IF({oddInteger}+{oddRoot},-1,#NUM!)),1)");
+            var odd = $"({ComparePowerNumbers($"ABS({ParityResidual(root)})", "1")}=0)*(ABS(STANDARDIZE({absoluteExponent},{reciprocal},1))<{tolerance})";
+            return allowOddRoots == "1" ? odd : $"({allowOddRoots})*{odd}";
         }
 
-        (string? Raw, string Number) Operand(int index, string stem)
-        {
-            var argument = call.Arguments[index];
-            if (argument.Start == argument.End) { return (null, "0"); }
-            if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
-            if (TryPowerLiteral(argument, out _)) { return (null, Bind(stem + "val", TokenText(argument))); }
-            var (first, last, signed, negative) = UnwrapSignedOperand(argument);
-            if (signed && last == first + 1)
-            {
-                var input = BindCalcScalarOperand(scope, stem, (first, last));
-                var number = BindCalcNumberWithBlankCells(scope, stem, input);
-                if (!negative) { return (input, number); }
-                var negated = Bind(stem + "neg", "-" + number);
-                return (negated, negated);
-            }
-            var raw = BindCalcScalarOperand(scope, stem, argument);
-            return (raw, BindCalcNumberWithBlankCells(scope, stem, raw));
-        }
-
-        string Bind(string name, string value)
-        {
-            scope.Bind(name, value);
-            return scope.Prefix + name;
-        }
+        string Bind(string name, string value) => BindPowerValue(scope, name, value);
 
         static string ParityResidual(string value) => $"STANDARDIZE({value},2*QUOTIENT({value}/2,1),1)";
-        static string Compare(string left, string right) => $"SIGN(STANDARDIZE({left},{right},1))";
     }
 
-    private bool IsMatrixPower(MappedCall call)
-        // Calc's scalar and matrix paths apply different domains and error rules.
-        => InArrayCalculation() && (!IsScalarTest(call.Arguments[0]) || !IsScalarTest(call.Arguments[1]));
-
-    private string? CompileCroppedPower(MappedCall call)
+    private (string? Raw, string Number) BindPowerOperand(LetScope scope, string stem, (int Start, int End) argument)
     {
-        var (left, right) = (call.Arguments[0], call.Arguments[1]);
-        if (IsScalarTest(left) || IsScalarTest(right) || PowerOperandIncludesUnion(left) || PowerOperandIncludesUnion(right)) { return null; }
-        string expression;
-        if (StaticOperandExtent(left) is { } a && StaticOperandExtent(right) is { } b)
+        if (argument.Start == argument.End) { return (null, "0"); }
+        if (PowerOperandIncludesUnion(argument)) { return (null, "#VALUE!"); }
+        if (TryPowerLiteral(argument, out _)) { return (null, BindPowerValue(scope, stem + "val", TokenText(argument))); }
+        var (first, last, signed, negative) = UnwrapSignedOperand(argument);
+        if (signed && last == first + 1)
         {
-            if (BroadcastCompatible(a.Rows, b.Rows) && BroadcastCompatible(a.Columns, b.Columns)) { return null; }
-            expression = FormattableString.Invariant($"_xlfn.TAKE(POWER({Argument(left)},{Argument(right)}),{Extent(a.Rows, b.Rows)},{Extent(a.Columns, b.Columns)})");
+            var input = BindCalcScalarOperand(scope, stem, (first, last));
+            var number = BindCalcNumberWithBlankCells(scope, stem, input);
+            if (!negative) { return (input, number); }
+            var negated = BindPowerValue(scope, stem + "neg", "-" + number);
+            return (negated, negated);
         }
-        else
-        {
-            // Unknown extents stay live. Bind each operand once even when both axes need it.
-            var scope = new LetScope(CalendarPrefix(call, PowerBindingPrefix, nested: true), nested: true);
-            var basis = BindCalcScalarOperand(scope, "b", left);
-            var exponent = BindCalcScalarOperand(scope, "e", right);
-            expression = scope.Finish(call, $"_xlfn.TAKE(POWER({basis},{exponent}),{Overlap("r", "ROWS")},{Overlap("c", "COLUMNS")})");
-
-            string Overlap(string stem, string dimension)
-            {
-                var (first, second) = BindOperandExtents(scope, stem, dimension, basis, exponent);
-                return BroadcastOverlap(first, second);
-            }
-        }
-        CheckNesting(expression, call.Name);
-        return expression;
-
-        static int Extent(int first, int second) => first == 1 || second == 1 ? Math.Max(first, second) : Math.Min(first, second);
+        var raw = BindCalcScalarOperand(scope, stem, argument);
+        return (raw, BindCalcNumberWithBlankCells(scope, stem, raw));
     }
+
+    private static string BindPowerValue(LetScope scope, string name, string value)
+    {
+        scope.Bind(name, value);
+        return scope.Prefix + name;
+    }
+
+    private static string ComparePowerNumbers(string left, string right) => $"SIGN(STANDARDIZE({left},{right},1))";
 
     private bool PowerOperandIncludesUnion((int Start, int End) argument)
     {

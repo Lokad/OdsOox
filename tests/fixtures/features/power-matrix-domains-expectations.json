@@ -1,0 +1,95 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "PowerDomains",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "0"},
+        "B1": {"type": "number", "value": "0"},
+        "C1": {"type": "number", "value": "-99"},
+        "D1": {"type": "number", "value": "-99"},
+        "A2": {"type": "number", "value": "-8"},
+        "B2": {"type": "number", "value": "0.3333333333333333"},
+        "C2": {"type": "number", "value": "-99"},
+        "D2": {"type": "number", "value": "-99"},
+        "A3": {"type": "number", "value": "1"},
+        "B3": {"type": "missing-cache", "value": ""},
+        "C3": {"type": "number", "value": "-99"},
+        "D3": {"type": "number", "value": "-99"},
+        "E3": {"type": "number", "value": "-99"},
+        "A4": {"type": "missing-cache", "value": ""},
+        "B4": {"type": "string", "value": "FALSE"},
+        "C4": {"type": "number", "value": "-99"},
+        "D4": {"type": "number", "value": "-99"},
+        "A5": {"type": "number", "value": "-1"},
+        "B5": {"type": "number", "value": "9007199254740991"},
+        "C5": {"type": "number", "value": "-99"},
+        "D5": {"type": "number", "value": "-99"},
+        "A6": {"type": "string", "value": "word"},
+        "B6": {"type": "number", "value": "0"},
+        "C6": {"type": "number", "value": "-99"},
+        "D6": {"type": "number", "value": "-99"},
+        "E6": {"type": "number", "value": "-99"},
+        "A7": {"type": "number", "value": "2"},
+        "B7": {"type": "missing-cache", "value": ""},
+        "C7": {"type": "number", "value": "-99"},
+        "D7": {"type": "number", "value": "-99"},
+        "E7": {"type": "number", "value": "-99"},
+        "A8": {"type": "number", "value": "3"},
+        "C8": {"type": "number", "value": "-99"},
+        "D8": {"type": "number", "value": "-99"},
+        "A9": {"type": "string", "value": ""},
+        "B9": {"type": "number", "value": "2"},
+        "C9": {"type": "number", "value": "-99"},
+        "D9": {"type": "number", "value": "-99"},
+        "A10": {"type": "string", "value": ""},
+        "B10": {"type": "number", "value": "2"}
+      }
+    },
+    "calculations": {
+      "sheet": "PowerDomains",
+      "calculations": {
+        "data": [{"sheet": "PowerDomains", "bounds": [1, 1, 10, 2]}],
+        "cases": [
+          {"cell": "C1", "type": "number", "value": "1", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [1, 2, 5, 2]}], "probes": [
+            {"type": "error", "value": "#NUM!", "changes": [{"sheet": "PowerDomains", "cell": "B1", "type": "number", "value": "-1"}]}
+          ]},
+          {"cell": "D1", "type": "number", "value": "5", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}]},
+          {"cell": "C2", "type": "error", "value": "#NUM!", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [1, 2, 5, 2]}], "probes": [
+            {"type": "number", "value": "-512", "changes": [{"sheet": "PowerDomains", "cell": "B2", "type": "number", "value": "3"}]}
+          ]},
+          {"cell": "D2", "type": "number", "value": "-2", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [2, 2, 2, 2]}], "probes": [
+            {"type": "error", "value": "#NUM!", "changes": [{"sheet": "PowerDomains", "cell": "B2", "type": "number", "value": "0.5"}]}
+          ]},
+          {"cell": "C3", "type": "number", "value": "1", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [1, 2, 5, 2]}]},
+          {"cell": "D3", "type": "error", "value": "#N/A", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}]},
+          {"cell": "E3", "type": "number", "value": "1", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}]},
+          {"cell": "C4", "type": "error", "value": "#N/A", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [1, 2, 5, 2]}], "probes": [
+            {"type": "number", "value": "1", "changes": [{"sheet": "PowerDomains", "cell": "B4", "type": "number", "value": "0"}]}
+          ]},
+          {"cell": "D4", "type": "number", "value": "1", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [4, 2, 4, 2]}], "probes": [
+            {"type": "error", "value": "#NUM!", "changes": [{"sheet": "PowerDomains", "cell": "B4", "type": "string", "value": "2"}]}
+          ]},
+          {"cell": "C5", "type": "number", "value": "-1", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [1, 2, 5, 2]}]},
+          {"cell": "D5", "type": "number", "value": "-1", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}, {"sheet": "PowerDomains", "bounds": [5, 2, 5, 2]}], "probes": [
+            {"type": "number", "value": "1", "changes": [{"sheet": "PowerDomains", "cell": "B5", "type": "number", "value": "9007199254740992"}]}
+          ]},
+          {"cell": "C6", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "PowerDomains", "bounds": [6, 1, 7, 1]}, {"sheet": "PowerDomains", "bounds": [6, 2, 7, 2]}], "probes": [
+            {"type": "number", "value": "1", "changes": [{"sheet": "PowerDomains", "cell": "A6", "type": "string", "value": "4"}]}
+          ]},
+          {"cell": "D6", "type": "number", "value": "1", "ranges": [{"sheet": "PowerDomains", "bounds": [6, 1, 7, 1]}, {"sheet": "PowerDomains", "bounds": [6, 2, 6, 2]}]},
+          {"cell": "E6", "type": "number", "value": "4", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 5, 1]}]},
+          {"cell": "C7", "type": "number", "value": "14", "ranges": [{"sheet": "PowerDomains", "bounds": [6, 1, 7, 1]}]},
+          {"cell": "D7", "type": "number", "value": "2", "ranges": [{"sheet": "PowerDomains", "bounds": [6, 2, 7, 2]}]},
+          {"cell": "E7", "type": "number", "value": "1", "ranges": [{"sheet": "PowerDomains", "bounds": [2, 1, 2, 1]}, {"sheet": "PowerDomains", "bounds": [1, 2, 1, 2]}]},
+          {"cell": "C8", "type": "number", "value": "-11", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 2, 1]}, {"sheet": "PowerDomains", "bounds": [7, 1, 8, 1]}], "probes": [
+            {"type": "number", "value": "-18", "changes": [{"sheet": "PowerDomains", "cell": "A8", "type": "number", "value": "4"}]}
+          ]},
+          {"cell": "D8", "type": "number", "value": "15", "ranges": [{"sheet": "PowerDomains", "bounds": [1, 1, 2, 1]}, {"sheet": "PowerDomains", "bounds": [7, 1, 8, 1]}]},
+          {"cell": "C9", "type": "number", "value": "0", "ranges": [{"sheet": "PowerDomains", "bounds": [9, 1, 10, 1]}, {"sheet": "PowerDomains", "bounds": [9, 2, 10, 2]}]},
+          {"cell": "D9", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "PowerDomains", "bounds": [9, 1, 10, 1]}, {"sheet": "PowerDomains", "bounds": [9, 2, 10, 2]}]}
+        ]
+      }
+    }
+  }
+}

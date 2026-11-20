@@ -310,29 +310,37 @@ internal sealed partial class OpenFormula
         // OpenFormula pairs positions in equally shaped arrays. Equal element counts
         // alone do not establish that correspondence. Keep both operands live.
         var prefix = "_xlpm.pair" + call.Opening.ToString(CultureInfo.InvariantCulture) + ".";
+        var scope = new LetScope(prefix, nested: false);
         var left = prefix + "left";
         var right = prefix + "right";
-        var first = TokenText(call.Arguments[pair]);
-        var second = TokenText(call.Arguments[pair + 1]);
+        BindOperand("left", call.Arguments[pair]);
+        BindOperand("right", call.Arguments[pair + 1]);
         // Some consumers reject scalar values in ROWS/COLUMNS. A scalar has
         // one row and column; its original value still goes to the statistic.
         var rows = SameDimension("ROWS");
         var columns = SameDimension("COLUMNS");
-        var bindings = $"{left},{first},{right},{second}";
         var pairedSquares = IsPairedSquare(call.Name);
         var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)
         {
             var point = prefix + "point";
-            bindings += $",{point},{TokenText(call.Arguments[0])}";
+            BindOperand("point", call.Arguments[0]);
             statistic = $"IF(AND(IFERROR(ROWS({point}),1)=1,IFERROR(COLUMNS({point}),1)=1),FORECAST({point},{left},{right}),CHOOSE(0,0))";
         }
         // A failed literal search gives the #VALUE! that Calc returns for mismatched squares.
         var mismatch = pairedSquares ? "FIND(\"x\",\"\")" : "NA()";
-        var expression = $"_xlfn.LET({bindings},IF(AND({rows},{columns}),{statistic},{mismatch}))";
+        var expression = scope.Finish(call, $"IF(AND({rows},{columns}),{statistic},{mismatch})");
         CheckNesting(expression, call.Name);
         arrayFormula = true;
         return expression;
+
+        void BindOperand(string name, (int Start, int End) argument)
+        {
+            var generated = GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument);
+            if (generated is { } value && !value.Program.Declarations.Any(static declaration => declaration.Name.StartsWith(PowerBindingPrefix, StringComparison.Ordinal)))
+            { generated = null; }
+            scope.Bind(name, TokenText(argument), generated);
+        }
 
         string SameDimension(string dimension)
             => $"IFERROR({dimension}({left}),1)=IFERROR({dimension}({right}),1)";

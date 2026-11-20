@@ -350,8 +350,10 @@ of odd integers. The mapping preserves operator grouping. It uses `LET` when
 recalculation needs the scalar rules. Very small results follow Calc's ungrouped
 evaluation, which can return `#NUM!` where Calc groups adjacent formulas and
 produces a number. In matrix calculations, singleton axes broadcast and other
-axes use the shorter extent. Cropping requires `TAKE`. Matrix arithmetic and
-numeric limits still depend on the spreadsheet application.
+axes use the shorter extent. Cropping requires `TAKE`. With a negative base,
+two matrix operands require an integer exponent. A single matrix can also
+take odd roots. Calc's matrix coercion and error rules apply. Precision near
+numeric limits and results below the normal range depend on the consumer.
 
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and

@@ -102,7 +102,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsParityFunction(call.Name) => CompileParity(call),
                         _ when IsQuotientFunction(call.Name) => CompileQuotientFunction(call),
                         _ when IsDirectedRounding(call.Name) => CompileDirectedRounding(call),
-                        "INDEX" => CompileScalarIndex(call),
+                        "INDEX" when InScalarIndexContext() => CompileScalarIndex(call),
+                        "INDEX" => CompileComposedNative(call, call.Name, TokenText((call.Opening, tokens.Count)) + ")"),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
@@ -345,17 +346,16 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
+                var mappedIndex = function == "INDEX" && (InScalarIndexContext() || InArrayCalculation() && HasPowerSyntax());
                 var mappedNative = function is "MOD" or "POWER" or "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
-                    || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
+                    || mappedIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function) || IsElementaryMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
                 if (++functions > 64) { Limit("A formula exceeds the XLSX 64-function nesting bound."); }
                 var composedBranch = (function is "IF" or "IFERROR" || ComposesNativeArguments(function))
-                    && (InLetComposition() || (hasPowerSyntax ??= source.Contains('^')
-                        || source.Contains("POWER", StringComparison.OrdinalIgnoreCase)));
+                    && (InLetComposition() || HasPowerSyntax());
                 var call = matching || aggregate || dateTime || composedBranch || subtotal || mappedNative ? new MappedCall(function, tokens.Count, callSequence++, characters) : null;
                 if (matching && !MatchingEnabled) { return Unsupported("Matching formulas require supported calculation settings; the formula is omitted."); }
                 if (call is not null) { mappedFunctions++; }
@@ -389,6 +389,11 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         { formula = RenderCombinedScope(generated.Program, 0, "POWER expression") ?? formula; }
         if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
         return new(formula, recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
+
+        bool HasPowerSyntax() => hasPowerSyntax ??= source.Contains('^') || source.Contains("POWER", StringComparison.OrdinalIgnoreCase);
+
+        bool InScalarIndexContext() => InnermostMappedCall() is { } parent
+            && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
     }
 
     private string? Reference(string source, out FormulaArea? area, out bool explicitRange)

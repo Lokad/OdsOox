@@ -244,6 +244,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 or "SMALL" or "LARGE" or "TRIMMEAN" or "MATCH" or "INDEX" or "ROWS" or "COLUMNS" or "ISREF" or "N"
                 or "T" or "ERROR.TYPE" or "NETWORKDAYS.INTL" or "WORKDAY.INTL" or "_XLFN.TEXTJOIN" or "_XLFN.CONCAT" || IsExtendedLookup(call.Name)) { return (1, 1); }
             if (call.Name == "_XLFN.LET") { return InBindings(call, Shape); }
+            if (call.Name == "IF" && call.Arguments is [var test, var whenTrue, var whenFalse] && Shape(test) == (1, 1))
+            {
+                // A scalar condition selects a branch with its original dimensions.
+                return Number(Evaluate(test, 0, 0), out var flag) ? Shape(flag == 0 ? whenFalse : whenTrue) : (1, 1);
+            }
             if (call.Name == "_XLFN.SEQUENCE")
             {
                 var sequence = ReadSequence(call);
@@ -591,8 +596,11 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             }
             if (call.Name == "_XLFN.ISFORMULA" && call.Arguments.Length == 1)
             {
-                return ReferenceAddress(call.Arguments[0]) is { } area && area.Top == area.Bottom && area.Left == area.Right
-                    ? FormulaScalar.Boolean(containsFormula(area)) : FormulaScalar.Failure("#VALUE!");
+                if (ReferenceAddress(call.Arguments[0]) is not { } area) { return FormulaScalar.Failure("#VALUE!"); }
+                var y = area.Top == area.Bottom ? area.Top : area.Top + row;
+                var x = area.Left == area.Right ? area.Left : area.Left + column;
+                return y <= area.Bottom && x <= area.Right ? FormulaScalar.Boolean(containsFormula(new Area(area.Sheet, y, x, y, x)))
+                    : FormulaScalar.Failure("#N/A");
             }
             if (call.Name == "_XLFN.TOCOL" && call.Arguments.Length == 1 && Shape(call.Arguments[0]) is { } matrixSize)
             { return Evaluate(call.Arguments[0], row / matrixSize.Columns, row % matrixSize.Columns); }
@@ -1126,6 +1134,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 "ISLOGICAL" => argument.Logical is not null,
                 "ISTEXT" => argument.Text is not null,
                 "ISERROR" => argument.Error is not null,
+                "ISERR" => argument.Error is not null and not "#N/A",
                 "ISNA" => argument.Error == "#N/A",
                 "ISBLANK" => argument.Blank,
                 _ => throw new FormatException("Unexpected native calculation function.")

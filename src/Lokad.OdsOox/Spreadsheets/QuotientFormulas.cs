@@ -54,9 +54,12 @@ internal sealed partial class OpenFormula
         // Expression errors occur before the function coerces the operands in reverse order.
         if (IsLiteralOperandError(argument)) { return result; }
         var eagerError = pairedOperand is null ? $"AND(ISERROR({raw}),NOT(ISREF({raw})))"
-            : $"IF(ISREF({raw}),0,ISERROR({raw}))*(1+ISERROR({pairedOperand}))";
+            : PairedEagerOperandError(raw, pairedOperand);
         return $"IF({eagerError},{raw},{result})";
     }
+
+    private static string PairedEagerOperandError(string raw, string peer)
+        => $"IF(ISREF({raw}),0,ISERROR({raw}))*(1+ISERROR({peer}))";
 
     private bool IsLiteralOperandError((int Start, int End) argument)
     {
