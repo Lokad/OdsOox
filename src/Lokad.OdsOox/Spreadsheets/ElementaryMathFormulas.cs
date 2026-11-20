@@ -25,7 +25,15 @@ internal sealed partial class OpenFormula
         string Logarithm()
         {
             if (!hasBase) { return $"IF({value}<=0,#VALUE!,LN({value})/LN(10))"; }
-            var (_, basis) = BindOperand(1, "b");
+            var (rawBase, basis) = BindOperand(1, "b");
+            if (raw is not null && IsLiteralOperandError(call.Arguments[0]))
+            {
+                if (rawBase is null) { return raw; }
+                // A computed error takes precedence over a literal. References and other
+                // literals still supply the shape of the result.
+                var computedBase = IsLiteralOperandError(call.Arguments[1]) ? "FALSE()" : $"NOT(ISREF({rawBase}))";
+                return $"IF(ISERROR({rawBase})*{computedBase},{rawBase},{raw})";
+            }
             // A present empty argument is zero. Calc treats a base exactly equal to one
             // as invalid. STANDARDIZE keeps an adjacent representable base distinct.
             var invalid = $"({value}<=0)+({basis}<=0)+(SIGN(STANDARDIZE({basis},1,1))=0)";

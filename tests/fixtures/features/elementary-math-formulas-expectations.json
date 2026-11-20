@@ -30,14 +30,17 @@
         "C5": {"type": "number", "value": "-99"},
         "D5": {"type": "number", "value": "-99"},
         "E5": {"type": "number", "value": "-99"},
+        "F5": {"type": "number", "value": "-99"},
         "A6": {"type": "number", "value": "9"},
         "B6": {"type": "number", "value": "3"},
         "C6": {"type": "number", "value": "-99"},
         "D6": {"type": "number", "value": "-99"},
         "E6": {"type": "number", "value": "-99"},
+        "F6": {"type": "number", "value": "-99"},
         "A7": {"type": "number", "value": "-4"},
         "B7": {"type": "number", "value": "2"},
         "C7": {"type": "number", "value": "-99"},
+        "D7": {"type": "number", "value": "-99"},
         "A8": {"type": "string", "value": "TRUE"},
         "B8": {"type": "number", "value": "2"},
         "A9": {"type": "blank", "value": ""},
@@ -81,7 +84,10 @@
           ]},
           {"cell": "C5", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "Math", "bounds": [5, 1, 5, 1]}]},
           {"cell": "D5", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "Math", "bounds": [5, 1, 5, 1]}]},
-          {"cell": "E5", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Math", "bounds": [5, 1, 5, 1]}]},
+          {"cell": "E5", "type": "error", "value": "#DIV/0!", "ranges": [{"sheet": "Math", "bounds": [5, 1, 5, 1]}]},
+          {"cell": "F5", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Math", "bounds": [4, 1, 4, 1]}], "probes": [
+            {"type": "error", "value": "#DIV/0!", "changes": [{"sheet": "Math", "cell": "A4", "type": "number", "value": "2"}]}
+          ]},
           {"cell": "C6", "type": "number", "value": "4", "ranges": [{"sheet": "Math", "bounds": [6, 1, 9, 1]}], "probes": [
             {"type": "number", "value": "8", "changes": [{"sheet": "Math", "cell": "A7", "type": "number", "value": "16"}]}
           ]},
@@ -89,7 +95,9 @@
             {"type": "number", "value": "4", "changes": [{"sheet": "Math", "cell": "A6", "type": "number", "value": "81"}]}
           ]},
           {"cell": "E6", "type": "number", "value": "4", "ranges": [{"sheet": "Math", "bounds": [6, 1, 9, 1]}]},
+          {"cell": "F6", "type": "number", "value": "4", "ranges": [{"sheet": "Math", "bounds": [6, 2, 9, 2]}]},
           {"cell": "C7", "type": "number", "value": "4", "ranges": [{"sheet": "Math", "bounds": [6, 1, 9, 1]}]},
+          {"cell": "D7", "type": "error", "value": "#DIV/0!", "ranges": []},
           {"cell": "C10", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Math", "bounds": [10, 1, 10, 1]}]},
           {"cell": "C11", "type": "number", "value": "9", "ranges": [{"sheet": "Math", "bounds": [11, 1, 11, 1]}], "probes": [
             {"type": "number", "value": "0", "changes": [{"sheet": "Math", "cell": "A11", "type": "number", "value": "1"}]}

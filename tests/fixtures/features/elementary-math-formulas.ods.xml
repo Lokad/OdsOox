@@ -40,6 +40,7 @@
         <table:table-cell table:formula="of:=LOG([.A5];1/0)" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=LOG(1/0;[.A5])" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=LOG(#DIV/0!;[.A5])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG((#DIV/0!);IF([.A4]=8;NA();2))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="9"/>
@@ -47,11 +48,13 @@
         <table:table-cell table:formula="of:=SUMPRODUCT(ABS(IFERROR(SQRT([.A6:.A9]);0)))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(IFERROR(LOG([.A6:.A9];[.B6:.B9]);0))" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(ISNA(LOG([.A6:.A9];NA())))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=SUMPRODUCT(IFERROR(LOG(#DIV/0!;[.B6:.B9]);1))" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="-4"/>
         <table:table-cell office:value-type="float" office:value="2"/>
         <table:table-cell table:formula="of:=SUMPRODUCT(IF(ISERROR(SQRT([.A6:.A9]));0;ABS(SQRT([.A6:.A9]))))" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=LOG(#DIV/0!;#N/A)" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="string" office:string-value="TRUE"/>

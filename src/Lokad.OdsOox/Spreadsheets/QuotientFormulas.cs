@@ -52,12 +52,16 @@ internal sealed partial class OpenFormula
     private string PreserveEagerOperandError((int Start, int End) argument, string raw, string result, string? pairedOperand)
     {
         // Expression errors occur before the function coerces the operands in reverse order.
-        // A bare error constant, like a reference to an error, is read during coercion.
-        var (start, end) = Unwrap(argument);
-        if (end == start + 1 && IsError(tokens[start].Text)) { return result; }
+        if (IsLiteralOperandError(argument)) { return result; }
         var eagerError = pairedOperand is null ? $"AND(ISERROR({raw}),NOT(ISREF({raw})))"
             : $"IF(ISREF({raw}),0,ISERROR({raw}))*(1+ISERROR({pairedOperand}))";
         return $"IF({eagerError},{raw},{result})";
+    }
+
+    private bool IsLiteralOperandError((int Start, int End) argument)
+    {
+        var (start, end) = Unwrap(argument);
+        return end == start + 1 && IsError(tokens[start].Text);
     }
 
     private static string BindCalcNumberWithBlankCells(LetScope scope, string stem, string raw)
