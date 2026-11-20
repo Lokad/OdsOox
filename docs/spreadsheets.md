@@ -657,7 +657,8 @@ for filled radar. Category and value directions are independent. Empty cells use
 or span policy. Stacked radar and radar axis titles require loss permission.
 Bubble charts keep equally sized worksheet ranges for X, Y and bubble area. Later series can reuse the
 first domains. Blank coordinates and nonpositive or blank sizes produce no bubble. Solid series fill and
-outline are preserved. Data labels, point paint and alternate empty-cell policies require loss permission.
+outline are preserved. Separate category labels, data labels, point paint and alternate empty-cell
+policies require loss permission.
 Clustered or stacked columns followed by ordinary lines can share one category and value axis
 pair. The combination preserves worksheet ranges, paint and line markers. An explicit series
 attachment can name the primary value axis. Line series after the primary series can name a

@@ -107,6 +107,29 @@ public sealed class SpreadsheetBubbleChartTests(SpreadsheetBubbleChartFixture fi
         Assert.Equal(fixture.CopyOutput(), output.ToArray());
     }
 
+    [Theory]
+    [InlineData("$Scores.$A$2:$A$5", false)]
+    [InlineData("Scores.F2:F5", true)]
+    public async Task CategoriesNeverReplaceNumericBubbleDomains(string categories, bool distinct)
+    {
+        using var source = await AlterChartAsync(chart => chart.Descendants(Chart + "axis").First()
+            .Add(new XElement(Chart + "categories", new XAttribute(Table + "cell-range-address", categories))));
+        if (distinct)
+        {
+            await SpreadsheetPrintTests.Reject(source, ConversionFailure.UnsupportedContent);
+            source.Position = 0;
+        }
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(32 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        await SpreadsheetConverter.ConvertAsync(source, output,
+            new(distinct ? UnsupportedContentHandling.AllowLossy : UnsupportedContentHandling.Strict), budget, sink, CancellationToken.None);
+        if (distinct) { Assert.Contains("separate category labels are omitted", Assert.Single(sink.Diagnostics).Message, StringComparison.Ordinal); }
+        else { Assert.Empty(sink.Diagnostics); }
+        Assert.Equal(0, budget.Current);
+        Assert.Equal(fixture.CopyOutput(), output.ToArray());
+    }
+
     private static Task<MemoryStream> AlterChartAsync(Action<XDocument> edit)
         => SpreadsheetChartTests.AlterAsync(zip =>
         {

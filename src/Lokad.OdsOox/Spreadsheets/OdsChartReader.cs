@@ -7,6 +7,11 @@ namespace Lokad.OdsOox;
 internal readonly record struct ChartRange(string Sheet, OdfCellReference First, OdfCellReference Last)
 {
     public int Count => Math.Max(Last.Row - First.Row, Last.Column - First.Column) + 1;
+
+    public bool RefersToSameCells(ChartRange other)
+        => string.Equals(Sheet, other.Sheet, StringComparison.OrdinalIgnoreCase)
+            && First.Row == other.First.Row && First.Column == other.First.Column
+            && Last.Row == other.Last.Row && Last.Column == other.Last.Column;
 }
 
 internal sealed record ChartSeries(ChartRange Values, ChartRange? Label, ChartRange? XCoordinates)
@@ -850,11 +855,18 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
             context.Unsupported("The chart's local data table has no worksheet binding. The chart is omitted.");
             return null;
         }
-        if (!plot || series.Count == 0 || !valid || xAxis?.CategoriesSeen == true && categories is null)
+        if (!plot || series.Count == 0 || !valid || !bubble && xAxis?.CategoriesSeen == true && categories is null)
         {
             context.Unsupported(bubble ? "A bubble chart requires a plot and equally sized worksheet ranges for X, Y and size. The chart is omitted."
                 : "A chart requires a plot and valid worksheet bindings. The chart is omitted.");
             return null;
+        }
+        if (bubble && xAxis?.CategoriesSeen == true)
+        {
+            // Calc can repeat the first numeric domain as the category range of a bubble chart.
+            if (categories is not { } categoryRange || series[0].XCoordinates is not { } firstX || !categoryRange.RefersToSameCells(firstX))
+            { context.Unsupported("A bubble chart's separate category labels are omitted. The chart uses its numeric X ranges."); }
+            categories = null;
         }
         if ((bars || radar) && (categories is not { } data || series.Any(value => value.Values.Count != data.Count)))
         {
@@ -1380,11 +1392,10 @@ internal sealed partial class OdsChartReader(OdfPackage package, IMemoryBudget b
                     {
                         if (axis.CategoriesSeen) { context.Invalid("A chart element occurs more than once in its parent."); }
                         axis.CategoriesSeen = true;
-                        if (numericX)
+                        if (scatter)
                         {
                             valid = false;
-                            await OmitAsync(xml, bubble ? "A bubble chart requires numeric X coordinates instead of categories."
-                                : "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
+                            await OmitAsync(xml, "A scatter chart requires numeric X coordinates instead of categories.").ConfigureAwait(false);
                             return;
                         }
                         axis.Categories = Range(reader.GetAttribute("cell-range-address", Table), sheet);
