@@ -2,15 +2,16 @@ namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
 {
-    private static bool IsHyperbolicFunction(string name)
-        => name is "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH" or "ACOTH" || UsesHyperbolicBindings(name);
+    private static bool IsMappedTrigonometricFunction(string name)
+        => name is "ACOT" or "DEGREES" or "RADIANS" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH" or "ACOTH"
+            || UsesHyperbolicBindings(name);
 
     private static bool UsesHyperbolicBindings(string name) => name is "COTH" or "SECH" or "CSCH";
 
-    private bool InHyperbolicArgument()
-        => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped is { } call && IsHyperbolicFunction(call.Name));
+    private bool InMappedTrigonometricArgument()
+        => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped is { } call && IsMappedTrigonometricFunction(call.Name));
 
-    private string? CompileHyperbolic(MappedCall call)
+    private string? CompileTrigonometric(MappedCall call)
     {
         RequireArguments(call, 1);
         if (!ScalarArguments(call)) { return null; }
@@ -21,7 +22,7 @@ internal sealed partial class OpenFormula
         var operand = reciprocal || nested ? GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument) : null;
         if (!reciprocal)
         {
-            var name = call.Name == "ACOTH" ? "_xlfn.ACOTH" : call.Name;
+            var name = call.Name is "ACOT" or "ACOTH" ? "_xlfn." + call.Name : call.Name;
             if (operand is { } value)
             {
                 // Carry the generated bindings through a scalar native function.

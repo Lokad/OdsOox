@@ -1789,6 +1789,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "angle-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/angle-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/angle-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "value-projection",
     "family": "ods",
     "source": "tests/fixtures/features/value-projection.ods.xml",

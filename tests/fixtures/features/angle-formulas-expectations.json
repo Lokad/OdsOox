@@ -1,0 +1,52 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Angles",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "1"},
+        "B1": {"type": "number", "value": "10"},
+        "A2": {"type": "blank", "value": ""},
+        "B2": {"type": "number", "value": "1.5707963267948966"},
+        "A3": {"type": "missing-cache", "value": ""},
+        "B3": {"type": "missing-cache", "value": ""},
+        "A4": {"type": "number", "value": "2.75"},
+        "B4": {"type": "number", "value": "157.56339366097637"},
+        "A5": {"type": "string", "value": "word"},
+        "B5": {"type": "missing-cache", "value": ""},
+        "A6": {"type": "number", "value": "-2"},
+        "B6": {"type": "number", "value": "153.434948822922"},
+        "A7": {"type": "number", "value": "3e306"},
+        "B7": {"type": "number", "value": "1.7188733853924698e+308"},
+        "A8": {"type": "number", "value": "-180"},
+        "B8": {"type": "number", "value": "-3.141592653589793"},
+        "A9": {"type": "number", "value": "0.5"},
+        "B9": {"type": "number", "value": "0.008726646259971648"},
+        "A10": {"type": "number", "value": "-1"},
+        "B10": {"type": "number", "value": "2.356194490192345"},
+        "A11": {"type": "number", "value": "1e308"},
+        "B11": {"type": "number", "value": "1.7453292519943295e+306"}
+      }
+    },
+    "calculations": {
+      "sheet": "Angles",
+      "calculations": {
+        "data": [{"sheet": "Angles", "bounds": [1, 1, 11, 1]}],
+        "maxUlps": 4,
+        "cases": [
+          {"cell": "B1", "type": "number", "value": "0.7853981633974483", "ranges": [{"sheet": "Angles", "bounds": [1, 1, 1, 1]}], "probes": [{"type": "number", "value": "2.356194490192345", "changes": [{"sheet": "Angles", "cell": "A1", "type": "number", "value": "-1"}]}, {"type": "number", "value": "1.5707963267948966", "changes": [{"sheet": "Angles", "cell": "A1", "type": "number", "value": "0"}]}]},
+          {"cell": "B2", "type": "number", "value": "1.5707963267948966", "ranges": [{"sheet": "Angles", "bounds": [2, 1, 2, 1]}], "probes": [{"type": "number", "value": "0.7853981633974483", "changes": [{"sheet": "Angles", "cell": "A2", "type": "boolean", "value": "true"}]}, {"type": "number", "value": "0.2782996590051112", "changes": [{"sheet": "Angles", "cell": "A2", "type": "string", "value": "3.5"}]}]},
+          {"cell": "B3", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Angles", "bounds": [3, 1, 3, 1]}], "probes": [{"type": "number", "value": "0.46364760900080615", "changes": [{"sheet": "Angles", "cell": "A3", "type": "number", "value": "2"}]}]},
+          {"cell": "B4", "type": "number", "value": "157.56339366097637", "ranges": [{"sheet": "Angles", "bounds": [4, 1, 4, 1]}], "probes": [{"type": "number", "value": "-42.97183463481174", "changes": [{"sheet": "Angles", "cell": "A4", "type": "number", "value": "-0.75"}]}, {"type": "number", "value": "0.0", "changes": [{"sheet": "Angles", "cell": "A4", "type": "blank", "value": ""}]}]},
+          {"cell": "B5", "type": "error", "value": "#VALUE!", "ranges": [{"sheet": "Angles", "bounds": [5, 1, 5, 1]}], "probes": [{"type": "number", "value": "200.53522829578813", "changes": [{"sheet": "Angles", "cell": "A5", "type": "string", "value": "3.5"}]}, {"type": "number", "value": "57.29577951308232", "changes": [{"sheet": "Angles", "cell": "A5", "type": "boolean", "value": "true"}]}]},
+          {"cell": "B6", "type": "number", "value": "153.434948822922", "ranges": [{"sheet": "Angles", "bounds": [6, 1, 6, 1]}], "probes": [{"type": "number", "value": "26.565051177077994", "changes": [{"sheet": "Angles", "cell": "A6", "type": "number", "value": "2"}]}, {"type": "number", "value": "90.0", "changes": [{"sheet": "Angles", "cell": "A6", "type": "number", "value": "0"}]}]},
+          {"cell": "B7", "type": "number", "value": "1.7188733853924698e+308", "ranges": [{"sheet": "Angles", "bounds": [7, 1, 7, 1]}], "probes": [{"type": "error", "value": "#NUM!", "changes": [{"sheet": "Angles", "cell": "A7", "type": "number", "value": "4e306"}]}]},
+          {"cell": "B8", "type": "number", "value": "-3.141592653589793", "ranges": [{"sheet": "Angles", "bounds": [8, 1, 8, 1]}], "probes": [{"type": "number", "value": "0.7853981633974483", "changes": [{"sheet": "Angles", "cell": "A8", "type": "number", "value": "45"}]}, {"type": "number", "value": "12.566370614359172", "changes": [{"sheet": "Angles", "cell": "A8", "type": "number", "value": "720"}]}]},
+          {"cell": "B9", "type": "number", "value": "0.008726646259971648", "ranges": [{"sheet": "Angles", "bounds": [9, 1, 9, 1]}], "probes": [{"type": "number", "value": "-0.5323254218582705", "changes": [{"sheet": "Angles", "cell": "A9", "type": "string", "value": "-30.5"}]}, {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Angles", "cell": "A9", "type": "string", "value": "word"}]}]},
+          {"cell": "B10", "type": "number", "value": "2.356194490192345", "ranges": [{"sheet": "Angles", "bounds": [10, 1, 10, 1]}], "probes": [{"type": "number", "value": "1.5707963267948966", "changes": [{"sheet": "Angles", "cell": "A10", "type": "number", "value": "0"}]}, {"type": "number", "value": "0.7853981633974483", "changes": [{"sheet": "Angles", "cell": "A10", "type": "number", "value": "1"}]}]},
+          {"cell": "B11", "type": "number", "value": "1.7453292519943295e+306", "ranges": [{"sheet": "Angles", "bounds": [11, 1, 11, 1]}], "probes": [{"type": "number", "value": "-1.7453292519943295e+306", "changes": [{"sheet": "Angles", "cell": "A11", "type": "number", "value": "-1e308"}]}]}
+        ]
+      }
+    }
+  }
+}

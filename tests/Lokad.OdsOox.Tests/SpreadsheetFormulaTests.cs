@@ -39,6 +39,7 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=com.microsoft.textjoin([.A5:.B5];[.D1];[.A1:.B3];\" tail\")", "_xlfn.TEXTJOIN(A5:B5,D1,A1:B3,\" tail\")")]
     [InlineData("of:=com.microsoft.concat([.$A:.$C];[.$2:.$3];NamedText)", "_xlfn.CONCAT($A:$C,$2:$3,NamedText)")]
     [InlineData("of:=coth([.A1]+2)", "_xlfn.LET(_xlpm.coth.x,(A1+2)*1,IF(_xlpm.coth.x=0,#NUM!,1/TANH(_xlpm.coth.x)))")]
+    [InlineData("of:=degrees(ACOT(SUM([.A1:.B2])))", "DEGREES(_xlfn.ACOT(SUM(A1:B2)))")]
     [InlineData("of:=IFERROR([#REF!];#N/A)", "IFERROR(#REF!,#N/A)")]
     [InlineData("of:=SUM([.$A:.$C])", "SUM($A:$C)")]
     [InlineData("of:=SUM([.$1:.$3])", "SUM($1:$3)")]
@@ -162,6 +163,8 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=BITRSHIFT(7;)")]
     [InlineData("of:=COTH()")]
     [InlineData("of:=ASINH(1;2)")]
+    [InlineData("of:=ACOT()")]
+    [InlineData("of:=RADIANS(1;2)")]
     public async Task MalformedExpressionsFailInBothPolicies(string formula)
     {
         foreach (var policy in new[] { UnsupportedContentHandling.Strict, UnsupportedContentHandling.AllowLossy })
@@ -182,8 +185,10 @@ public sealed class SpreadsheetFormulaTests
     [InlineData("of:=N([.A1:.A2]+1)", "N arguments require scalar values")]
     [InlineData("of:=SUMPRODUCT(BITAND([.A2:.A3]+1;3))", "Explicit areas")]
     [InlineData("of:=BITRSHIFT([.A1]~[.B1];2)", "Explicit reference operators")]
-    [InlineData("of:=SUMPRODUCT(COSH([.A2:.A3]+1))", "Hyperbolic functions require scalar arguments. Explicit areas")]
-    [InlineData("of:=COTH([.A1]~[.B1])", "Hyperbolic functions require scalar arguments. Explicit reference operators")]
+    [InlineData("of:=SUMPRODUCT(COSH([.A2:.A3]+1))", "trigonometric functions require scalar arguments. Explicit areas")]
+    [InlineData("of:=COTH([.A1]~[.B1])", "trigonometric functions require scalar arguments. Explicit reference operators")]
+    [InlineData("of:=SUMPRODUCT(ACOT([.A2:.A3]+1))", "trigonometric functions require scalar arguments. Explicit areas")]
+    [InlineData("of:=DEGREES([.A1]~[.B1])", "trigonometric functions require scalar arguments. Explicit reference operators")]
     [InlineData("of:=T([.A1]~[.B1])", "Explicit reference operators")]
     [InlineData("of:=ORG.OPENOFFICE.ERRORTYPE([.A1])", "Unsupported formula function: ORG.OPENOFFICE.ERRORTYPE.")]
     [InlineData("of:=UNICODE([.A1:.A2])", "UNICODE arguments require scalar values")]

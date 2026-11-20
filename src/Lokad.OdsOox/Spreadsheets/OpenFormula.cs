@@ -79,7 +79,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     {
                         _ when IsCriteriaFunction(call.Name) => CompileCriteria(call),
                         _ when IsBitwiseOperation(call.Name) => CompileBitwiseOperation(call),
-                        _ when IsHyperbolicFunction(call.Name) => CompileHyperbolic(call),
+                        _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
@@ -153,8 +153,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InBitwiseArgument() && !ReducesArea())
                 { return Unsupported("Bitwise functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
-                if (c is '~' or ':' or '!' && InHyperbolicArgument() && !ReducesArea())
-                { return Unsupported("Hyperbolic functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
+                if (c is '~' or ':' or '!' && InMappedTrigonometricArgument() && !ReducesArea())
+                { return Unsupported("These trigonometric functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
@@ -293,7 +293,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup || IsBitwiseOperation(function) || IsHyperbolicFunction(function);
+                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup || IsBitwiseOperation(function) || IsMappedTrigonometricFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -379,8 +379,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
             if (InBitwiseArgument() && !ReducesArea())
             { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
-            if (InHyperbolicArgument() && !ReducesArea())
-            { return UnsupportedReference("Hyperbolic functions require scalar arguments. Explicit areas have no qualified mapping."); }
+            if (InMappedTrigonometricArgument() && !ReducesArea())
+            { return UnsupportedReference("These trigonometric functions require scalar arguments. Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
