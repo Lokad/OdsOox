@@ -55,6 +55,21 @@
         <table:table-cell office:value-type="float" office:value="2"/>
         <table:table-cell table:formula="of:=PERMUTATIONA(SUM([.A1:.A2]);[.B10])" office:value-type="float" office:value="25"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=POWER(2;52)-0.5" office:value-type="float" office:value="4503599627370495.5"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A11];[.B11])" office:value-type="float" office:value="4503599627370495"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=POWER(2;52)+1" office:value-type="float" office:value="4503599627370497"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=PERMUTATIONA([.A12];[.B12])" office:value-type="float" office:value="4503599627370497"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=POWER(2;41)-POWER(2;-12)" office:value-type="float" office:value="2199023255551.9998"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=MOD(PERMUTATIONA([.A13];[.B13]);2)" office:value-type="float" office:value="0"/>
+      </table:table-row>
     </table:table>
   </office:spreadsheet></office:body>
 </office:document-content>
