@@ -16,7 +16,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
 
     public Task ReadAsync(XmlPart xml, SheetDrawings pictures, string sheet, int column, int row, int columns, int rows)
     {
-        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add);
+        return xml.Is(Draw, "g") ? ReadGroupAsync(xml, sheet, column, row, Add) : ReadObjectAsync(xml, sheet, column, row, Add, false);
 
         void Add(SpreadsheetDrawing drawing) => pictures.Add(drawing, columns, rows);
     }
@@ -72,7 +72,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                             var bytes = checked(1024 + member.RetainedMemory());
                             AddMemory(bytes);
                             group.Add(member, bytes);
-                        }).ConfigureAwait(false);
+                        }, true).ConfigureAwait(false);
                         group.MissingMember |= before == group.Members.Count;
                     }
                 }
@@ -176,7 +176,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
     }
 
-    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add)
+    private async Task ReadObjectAsync(XmlPart xml, string sheet, int column, int row, Action<SpreadsheetDrawing> add, bool grouped)
     {
         using var memory = context.Reserve(budget, 65536);
         var r = xml.Reader;
@@ -198,7 +198,8 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var style = styles.Layout(StyleFamily.Graphic, graphicStyle);
         var paragraphStyle = r.GetAttribute("text-style-name", Draw);
         var endText = r.GetAttribute("end-cell-address", OdfPackage.Table);
-        long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L);
+        var transformText = r.GetAttribute("transform", Draw);
+        long owned = checked(name.Length * 8L + (endText?.Length ?? 0) * 16L + (transformText?.Length ?? 0) * 8L);
         context.Grow(memory, checked(65536 + owned));
         var x = Length("x", true) ?? 0; var y = Length("y", true) ?? 0;
         decimal? derivedWidth = null, derivedHeight = null;
@@ -256,7 +257,6 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
             await xml.SkipElementAsync().ConfigureAwait(false); return;
         }
         var order = ReadOrder(r);
-        if (r.GetAttribute("transform", Draw) is not null) { context.Unsupported("Image matrix transforms have no qualified mapping and are omitted."); }
         if (r.GetAttribute("anchor-type", OdfPackage.Text) is { } anchor && anchor != (start is null ? "page" : "paragraph"))
         { context.Unsupported("This spreadsheet image anchor policy has no qualified mapping; its physical worksheet anchor is retained."); }
         if (r.GetAttribute("anchor-page-number", OdfPackage.Text) is not null)
@@ -280,6 +280,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         string? title = null, description = null;
         if (shape)
         {
+            RejectTransform();
             using var scratch = new RowBuffer(budget, context);
             if (await ReadShapeAsync(scratch, false).ConfigureAwait(false) is { } content) { AddShape(content); }
             return;
@@ -354,6 +355,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
                 }
                 else if (xml.Is(Draw, "text-box"))
                 {
+                    RejectTransform();
                     if (imagePayload || objectSeen) { context.Invalid("A drawing frame cannot combine a text box with images or objects."); }
                     xml.CheckAttributes();
                     using var scratch = new RowBuffer(budget, context);
@@ -385,6 +387,7 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
         if (chart is not null)
         {
+            RejectTransform();
             if (end is null && (width is not > 0 || height is not > 0))
             { context.Unsupported("A chart frame needs positive extents or cell endpoints and is omitted."); return; }
             if (paragraphStyle is not null || flipHorizontal || flipVertical || style.PictureOpacity is not (null or 100000) || style.ImageCrop is { IsEmpty: false }
@@ -416,8 +419,23 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         }
         if (representations.Selected is not { } image)
         {
+            RejectTransform();
             if (!objectSeen || imagePayload) { context.Unsupported("The frame contains no supported image payload and is omitted."); }
             return;
+        }
+        var rotation = 0;
+        if (transformText is not null)
+        {
+            if (grouped || start is not null || endText is not null || width is not > 0 || height is not > 0
+                || anchorDirection != OdfWritingMode.LeftToRight)
+            { RejectTransform(); }
+            else if (OdfPictureTransform.Read(transformText, context) is { } transform)
+            {
+                var placement = transform.Place(x, y, width.Value, height.Value);
+                x = Coordinate(placement.X, true);
+                y = Coordinate(placement.Y, true);
+                rotation = placement.Rotation;
+            }
         }
         if (end is null && (width is null || height is null) && image.Raster is null)
         { context.Unsupported("An SVG frame without a raster alternative requires explicit dimensions or cell endpoints; this frame is omitted."); return; }
@@ -428,12 +446,17 @@ internal sealed class OdsDrawingReader(OdfPackage package, SheetNames sheets, Pa
         var crop = style.ImageCrop?.Resolve(image, ref intrinsicX, ref intrinsicY, context);
         var resolvedWidth = end is not null ? 0 : width ?? Coordinate(height is { } h ? h * intrinsicX / intrinsicY : intrinsicX, false);
         var resolvedHeight = end is not null ? 0 : height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY, false);
-        add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000, crop) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
+        add(new(new SpreadsheetImageContent(image, style.PictureOpacity ?? 100000, crop, rotation) { Shadow = style.Shape.Shadow.Resolve(context) }, name, title, description, start, end, x, y, resolvedWidth, resolvedHeight, order,
             style.PictureFlipHorizontal == true, style.PictureFlipVertical == true));
 
         long? Length(string attribute, bool negative) => r.GetAttribute(attribute, Svg) is { } value ? Measure(value, negative) : null;
         long? Measure(string value, bool negative) => OdfDrawingLength.Read(value, negative, context);
         long Coordinate(decimal value, bool negative) => OdfDrawingLength.Round(value, negative, context);
+        void RejectTransform()
+        {
+            if (transformText is not null)
+            { context.Unsupported("Drawing transforms require an ungrouped fixed-size picture with an absolute anchor on a left-to-right worksheet. The transform is omitted."); }
+        }
         long Endpoint(string attribute)
         {
             var raw = r.GetAttribute(attribute, Svg);

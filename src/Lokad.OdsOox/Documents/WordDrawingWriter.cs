@@ -117,6 +117,7 @@ internal static class WordDrawingWriter
         await End().ConfigureAwait(false);
         await Start("pic", "spPr", Pic).ConfigureAwait(false);
         await Start("a", "xfrm", A).ConfigureAwait(false);
+        if (frame.Rotation != 0) { await Attr("rot", frame.Rotation).ConfigureAwait(false); }
         if (format.FlipHorizontal is { } horizontal) { await TextAttr("flipH", horizontal ? "1" : "0").ConfigureAwait(false); }
         if (format.FlipVertical is { } vertical) { await TextAttr("flipV", vertical ? "1" : "0").ConfigureAwait(false); }
         await Start("a", "off", A).ConfigureAwait(false); await Attr("x", x).ConfigureAwait(false); await Attr("y", y).ConfigureAwait(false); await End().ConfigureAwait(false);

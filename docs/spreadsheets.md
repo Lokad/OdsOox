@@ -604,7 +604,10 @@ Inherited raster crop rectangles and `fo:clip="auto"` resets stay editable. For 
 explicit physical density and no EXIF metadata, signed insets round to 0.001% of the original
 image independently of frame size. The encoded image survives. Crops with no visible original
 area fail. SVG, missing physical density and EXIF metadata require loss permission to omit the crop.
-External images, other embedded objects, transforms, other effects and picture
+Fixed-size pictures with absolute anchors on left-to-right sheets retain ordered translations and
+editable rotations. Cell-anchored and grouped pictures, scaling and shear require loss permission
+to omit the transform.
+External images, other embedded objects, other effects and picture
 hyperlinks are unsupported. Missing members or malformed image containers fail.
 
 Drawing groups with positive extents stay editable, including nested groups of supported shapes,

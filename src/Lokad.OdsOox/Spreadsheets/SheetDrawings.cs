@@ -9,7 +9,7 @@ internal abstract record SpreadsheetDrawingContent
 {
     public DrawingShadow? Shadow { get; init; }
 }
-internal sealed record SpreadsheetImageContent(ImageContent Image, int Opacity, ImageCrop? Crop) : SpreadsheetDrawingContent;
+internal sealed record SpreadsheetImageContent(ImageContent Image, int Opacity, ImageCrop? Crop, int Rotation) : SpreadsheetDrawingContent;
 internal sealed record SpreadsheetGroupContent(IReadOnlyList<SpreadsheetDrawing> Members, uint Count, long MemberMemory) : SpreadsheetDrawingContent;
 internal sealed record SpreadsheetDrawing(SpreadsheetDrawingContent Content, string Name, string? Title, string? Description,
     DrawingMarker? Start, DrawingMarker? End, long X, long Y, long Width, long Height, uint ZOrder, bool FlipHorizontal, bool FlipVertical)

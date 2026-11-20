@@ -420,6 +420,9 @@ Inherited raster crop rectangles and `fo:clip="auto"` resets stay editable. For 
 explicit physical density and no EXIF metadata, signed insets round to 0.001% of the original
 image independently of frame size. The encoded image survives. Crops with no visible original
 area fail. SVG, missing physical density and EXIF metadata require loss permission to omit the crop.
+Fixed-size pictures with physical page offsets and run-through wrapping retain ordered translations
+and editable rotations. Other picture anchors, group members, scaling and shear require loss
+permission to omit the transform.
 Picture `draw:shadow` styles preserve inherited visibility, RGB, opacity and signed page offsets,
 independently of image opacity and mirrors, in body text, repeated cells and supported stories.
 Visible shadows need a resolved color and both offsets; hidden shadows retain no inactive effect.
@@ -427,7 +430,7 @@ Native offsets round to EMUs and 1/60000 degree and remain physical after resizi
 reserves geometric shadow extents; transparent-pixel and antialiasing bounds can differ by editor.
 Zero image/shadow opacity adds no shadow extent. Blur and `style:shadow` remain unmapped.
 
-Other media/base64/external sources, image text, frame objects, rotation/other effects, conditional
+Other media/base64/external sources, image text, frame objects, other effects, conditional
 mirrors and dynamic wrap are unsupported. Missing dimensions need diagnosed intrinsic-size/aspect
 fallback using PNG/JFIF density or 96 dpi; SVG-only frames require explicit dimensions or are
 diagnosed and omitted. EXIF orientation/color management and layout equivalence

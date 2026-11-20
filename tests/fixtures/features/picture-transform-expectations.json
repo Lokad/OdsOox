@@ -1,0 +1,60 @@
+{
+  "spreadsheets": {
+    "picture-transform": {
+      "sheet": "Pictures",
+      "cells": {
+        "A1": {
+          "type": "string",
+          "value": "KEEP"
+        }
+      },
+      "pictures": {
+        "media": [
+          {
+            "type": "image/png",
+            "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E"
+          }
+        ],
+        "sheets": [
+          {
+            "sheet": "Pictures",
+            "placements": [
+              {"name": "Plain", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [1080000, 360000], "extent": [1440000, 864000]},
+              {"name": "Translate", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [1080000, 1800000], "extent": [1440000, 864000]},
+              {"name": "TranslateWithPos", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [3960000, 720000], "extent": [1440000, 864000]},
+              {"name": "Rotate", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [3359538, 1382123], "extent": [1440000, 864000], "rotation": 19800000},
+              {"name": "Reverse", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [767538, 3902123], "extent": [1440000, 864000], "rotation": 1800000},
+              {"name": "TranslateFirst", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [3706615, 2915122], "extent": [1440000, 864000], "rotation": 19800000},
+              {"name": "Quarter", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [4392000, 2808000], "extent": [1440000, 864000], "rotation": 16200000},
+              {"name": "RotateWithPos", "title": null, "description": null, "anchor": "absolute", "imageSha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "flipHorizontal": false, "flipVertical": false, "position": [3700246, 1684246], "extent": [1440000, 864000], "rotation": 19800000}
+            ]
+          }
+        ]
+      }
+    }
+  },
+  "documents": {
+    "picture-transform": {
+      "paragraphs": [
+        "Image positions",
+        ""
+      ],
+      "images": [
+        {"paragraph": 1, "name": "Plain", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "1080000", "verticalReference": "page", "verticalPosition": "360000", "wrap": "wrapNone", "layoutInCell": true},
+        {"paragraph": 1, "name": "Translate", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "1080000", "verticalReference": "page", "verticalPosition": "1800000", "wrap": "wrapNone", "layoutInCell": true},
+        {"paragraph": 1, "name": "TranslateWithPos", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "3960000", "verticalReference": "page", "verticalPosition": "720000", "wrap": "wrapNone", "layoutInCell": true},
+        {"paragraph": 1, "name": "Rotate", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "3359538", "verticalReference": "page", "verticalPosition": "1382123", "wrap": "wrapNone", "layoutInCell": true, "rotation": 19800000},
+        {"paragraph": 1, "name": "Reverse", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "767538", "verticalReference": "page", "verticalPosition": "3902123", "wrap": "wrapNone", "layoutInCell": true, "rotation": 1800000},
+        {"paragraph": 1, "name": "TranslateFirst", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "3706615", "verticalReference": "page", "verticalPosition": "2915122", "wrap": "wrapNone", "layoutInCell": true, "rotation": 19800000},
+        {"paragraph": 1, "name": "Quarter", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "4392000", "verticalReference": "page", "verticalPosition": "2808000", "wrap": "wrapNone", "layoutInCell": true, "rotation": 16200000},
+        {"paragraph": 1, "name": "RotateWithPos", "width": 1440000, "height": 864000, "media": "image/png", "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E", "horizontalReference": "page", "horizontalPosition": "3700246", "verticalReference": "page", "verticalPosition": "1684246", "wrap": "wrapNone", "layoutInCell": true, "rotation": 19800000}
+      ],
+      "imageParts": [
+        {
+          "media": "image/png",
+          "sha256": "7C6EA430F2DFD2D21A7CBFAC10000E047151A219A64B15EFE7F9858073F9D31E"
+        }
+      ]
+    }
+  }
+}

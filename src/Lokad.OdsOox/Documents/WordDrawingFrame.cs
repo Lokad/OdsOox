@@ -26,6 +26,7 @@ internal sealed class ImageFrame(IMemoryReservation memory) : WordDrawingFrame(m
 {
     public required ImageContent Image { get; init; }
     public ImageCrop? Crop { get; init; }
+    public int Rotation { get; init; }
 }
 
 internal readonly record struct WordDrawingBox(int X, int Y, int Width, int Height);

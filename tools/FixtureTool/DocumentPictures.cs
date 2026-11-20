@@ -19,6 +19,7 @@ public sealed record ImagePlacement
     public long Height { get; init; }
     public decimal Opacity { get; init; } = 100000;
     public PictureCrop? Crop { get; init; }
+    public int Rotation { get; init; }
     public string Media { get; init; } = "";
     public string Sha256 { get; init; } = "";
     public PicturePart? Fallback { get; init; }
@@ -69,7 +70,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
         var errors = pictures.Errors.ToList();
         var options = new JsonSerializerOptions { PropertyNameCaseInsensitive = true };
         var images = intent.GetProperty("images").EnumerateArray().Select(item => JsonSerializer.Deserialize<ImagePlacement>(item.GetRawText(), options));
-        if (!pictures.Placements.SequenceEqual(images)) { errors.Add("Image payload, crop, opacity, position, geometry, metadata or click target differs."); }
+        if (!pictures.Placements.SequenceEqual(images)) { errors.Add("Image payload, effects, position, geometry, metadata or click target differs."); }
         var parts = intent.GetProperty("imageParts").EnumerateArray().Select(item => JsonSerializer.Deserialize<PicturePart>(item.GetRawText(), options));
         if (!pictures.Parts.OrderBy(p => p.Sha256, StringComparer.Ordinal).ThenBy(p => p.Media, StringComparer.Ordinal)
             .SequenceEqual(parts.OrderBy(p => p?.Sha256, StringComparer.Ordinal).ThenBy(p => p?.Media, StringComparer.Ordinal)))
@@ -156,6 +157,7 @@ public sealed record DocumentPictures(IReadOnlyList<ImagePlacement> Placements, 
                     Width = (long?)extent?.Attribute("cx") ?? 0, Height = (long?)extent?.Attribute("cy") ?? 0, Media = image.Media, Sha256 = image.Sha256,
                     Fallback = binding.Fallback,
                     Opacity = NativeImageOpacity.Read(blip, errors), Crop = NativeImageCrop.Read(blip?.Parent, errors),
+                    Rotation = (int?)transform?.Attribute("rot") ?? 0,
                     HorizontalReference = (string?)frame.Element(wp + "positionH")?.Attribute("relativeFrom") ?? "",
                     HorizontalPosition = frame.Element(wp + "positionH")?.Elements().FirstOrDefault()?.Value ?? "",
                     VerticalReference = (string?)frame.Element(wp + "positionV")?.Attribute("relativeFrom") ?? "",

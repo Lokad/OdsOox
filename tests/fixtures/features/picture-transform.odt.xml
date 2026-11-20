@@ -1,0 +1,45 @@
+<office:document-content
+    xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0"
+    xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    xmlns:xlink="http://www.w3.org/1999/xlink"
+    office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="Fixed" style:family="graphic">
+      <style:graphic-properties style:horizontal-pos="from-left" style:horizontal-rel="page" style:vertical-pos="from-top" style:vertical-rel="page" style:wrap="run-through"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body>
+    <office:text>
+      <text:p>Image positions</text:p>
+      <text:p>
+        <draw:frame draw:name="Plain" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" svg:x="3cm" svg:y="1cm">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="Translate" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" svg:y="5cm" draw:transform="translate (3cm)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="TranslateWithPos" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" svg:x="1cm" svg:y="1cm" draw:transform="translate (10cm 1cm)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="Rotate" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" draw:transform="rotate (0.5235987755982988) translate (9cm 5cm)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="Reverse" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" draw:transform="rotate (-0.5235987755982988) translate (3cm 10cm)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="TranslateFirst" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" draw:transform="translate (4cm 13cm) rotate (0.5235987755982988)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="Quarter" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" draw:transform="rotate (1.5707963267948966) translate (13cm 11cm)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+        <draw:frame draw:name="RotateWithPos" draw:style-name="Fixed" text:anchor-type="paragraph" svg:width="4cm" svg:height="2.4cm" svg:x="0.4cm" svg:y="1.2cm" draw:transform="rotate (0.5235987755982988) translate (9cm 5cm)">
+          <draw:image xlink:href="Pictures/quadrants.png" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>
+        </draw:frame>
+      </text:p>
+    </office:text>
+  </office:body>
+</office:document-content>

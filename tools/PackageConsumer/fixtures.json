@@ -675,6 +675,20 @@
     "intents": ["image-crop"]
   },
   {
+    "name": "document-picture-transform",
+    "family": "odt",
+    "source": "tests/fixtures/features/picture-transform.odt.xml",
+    "expectations": "tests/fixtures/features/picture-transform-expectations.json",
+    "intents": ["picture-transform"]
+  },
+  {
+    "name": "spreadsheet-picture-transform",
+    "family": "ods",
+    "source": "tests/fixtures/features/picture-transform.ods.xml",
+    "expectations": "tests/fixtures/features/picture-transform-expectations.json",
+    "intents": ["picture-transform"]
+  },
+  {
     "name": "headings",
     "family": "odt",
     "source": "tests/fixtures/features/headings.odt.xml",

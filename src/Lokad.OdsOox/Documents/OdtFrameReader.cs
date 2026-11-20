@@ -32,7 +32,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             var zOrder = 0U;
             if (z is not null && !uint.TryParse(z.Trim(), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out zOrder))
             { context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The drawing order exceeds the native unsigned integer range."); }
-            if (reader.GetAttribute("transform", Draw) is not null) { context.Unsupported("Drawing transforms have no qualified image mapping and are omitted."); }
+            var transformText = reader.GetAttribute("transform", Draw);
             xml.CheckAttributes((Draw, "name"), (Draw, "style-name"), (Draw, "z-index"), (Draw, "transform"),
                 (OdfPackage.Text, "anchor-type"), (OdfPackage.Text, "anchor-page-number"), (Svg, "width"), (Svg, "height"), (Svg, "x"), (Svg, "y"));
             var supported = true;
@@ -48,7 +48,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             if (pageLimit is null && page is not null)
             { context.Unsupported("An explicit physical page number inside a paragraph has no mapping; the frame is omitted."); supported = false; }
             if (pageLimit is not null) { format = format with { FlowWithText = false }; }
-            long owned = (name?.Length ?? 0) * 8L;
+            long owned = (name?.Length ?? 0) * 8L + (transformText?.Length ?? 0) * 8L;
             Admit(0);
             var representations = new ImageRepresentations();
             TextBoxContent? textBox = null;
@@ -104,6 +104,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
                         }
                         else
                         {
+                            RejectTransform();
                             var binding = grouped ? null : bindings?.Find(name);
                             var repeated = binding is not null && suppressIdentities;
                             if (repeated)
@@ -143,6 +144,7 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             }
             if (!supported || representations.Selected is not { } image)
             {
+                if (!sawTextBox) { RejectTransform(); }
                 if (supported && !sawTextBox) { context.Unsupported("The frame has no supported image payload and is omitted."); }
                 memory.Dispose(); return null;
             }
@@ -165,9 +167,25 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
             var resolvedHeight = height ?? Coordinate(width is { } w ? w * intrinsicY / intrinsicX : intrinsicY);
             var layout = grouped ? new OdtDrawingLayout(format, "margin", "paragraph", 0)
                 : OdtDrawingLayout.Resolve(anchor, format, paragraph, resolvedHeight, y, "image", context);
+            var rotation = 0;
+            if (transformText is not null)
+            {
+                if (grouped || anchor == "as-char" || width is not > 0 || height is not > 0
+                    || layout.Horizontal != "page" || layout.Vertical != "page"
+                    || format.Horizontal is not (null or "from-left") || format.Vertical is not (null or "from-top")
+                    || format.Wrap != "run-through")
+                { RejectTransform(); }
+                else if (OdfPictureTransform.Read(transformText, context) is { } transform)
+                {
+                    var placement = transform.Place(x, y, resolvedWidth, resolvedHeight);
+                    x = Position(placement.X);
+                    y = Position(placement.Y);
+                    rotation = placement.Rotation;
+                }
+            }
             return new ImageFrame(memory)
             {
-                Image = image, Crop = crop, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
+                Image = image, Crop = crop, Rotation = rotation, Id = images.NextDrawingId(), Name = name ?? "Picture", Title = title, Description = description,
                 Format = layout.Format, Anchor = anchor, PhysicalPage = physicalPage, Width = resolvedWidth, Height = resolvedHeight, X = x, Y = y,
                 Shadow = format.Shadow.Resolve(context),
                 HorizontalRelative = layout.Horizontal, VerticalRelative = layout.Vertical, Baseline = layout.Baseline, ZOrder = zOrder
@@ -175,6 +193,16 @@ internal sealed class OdtFrameReader(PackageImages images, DocumentGraphicStyles
 
             int? Length(string attribute, bool negative) => reader.GetAttribute(attribute, Svg) is { } value ? properties.Length(value, 12700, negative) : null;
             int Coordinate(decimal value) { if (value < 0 || value > int.MaxValue) { Limit(); } return (int)decimal.Round(value, 0, MidpointRounding.AwayFromZero); }
+            int Position(decimal value)
+            {
+                if (value is < int.MinValue or > int.MaxValue) { Limit(); }
+                return (int)decimal.Round(value, 0, MidpointRounding.AwayFromZero);
+            }
+            void RejectTransform()
+            {
+                if (transformText is not null)
+                { context.Unsupported("Drawing transforms require an ungrouped fixed-size picture with physical page offsets and run-through wrapping. The transform is omitted."); }
+            }
             void Limit() => context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit, "The image geometry exceeds the implemented native coordinate range.");
             void Admit(long characters) => context.Grow(memory, checked(65536 + owned + characters));
             async Task<string> MetadataAsync()
