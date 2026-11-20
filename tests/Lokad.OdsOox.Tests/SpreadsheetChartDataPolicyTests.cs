@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -17,20 +16,9 @@ public sealed class SpreadsheetChartDataPolicyTests(SpreadsheetLineChartFixture 
     [InlineData("dispBlanksAs", "span", "blank-cell policy")]
     [InlineData("srgbClr", "FF0000", "series paint")]
     public Task DataPoliciesAndStrokeFailLayoutIndependentlyOfCellsAndRanges(string element, string value, string difference)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            const string part = "xl/charts/chart2.xml";
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                chart.Descendants().First(node => node.Name.LocalName == element).SetAttributeValue("val", value);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/changed.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Contains(difference, Assert.Single(ContentExpectations.Check(path, expected, "layout")), StringComparison.Ordinal);
-            Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-        });
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart2.xml",
+            chart => chart.Descendants().First(node => node.Name.LocalName == element).SetAttributeValue("val", value),
+            "layout", $"The chart {difference} differs.");
 
     [Theory]
     [InlineData(false, null, null, "0", "gap")]

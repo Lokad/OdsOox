@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -27,25 +26,14 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
     [InlineData("gapWidth", "val", "100")]
     [InlineData("tickLblPos", "val", "nextTo")]
     public Task ChangedBarPresentationFailsOnlyChartLayout(string element, string attribute, string value)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                const string part = "xl/charts/chart3.xml";
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                chart.Descendants().First(node => node.Name.LocalName == element).SetAttributeValue(attribute, value);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/changed.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal(element switch
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart3.xml",
+            chart => chart.Descendants().First(node => node.Name.LocalName == element).SetAttributeValue(attribute, value),
+            "layout", element switch
             {
                 "numFmt" => "The chart axis number format differs.",
                 "srgbClr" or "alpha" => "The chart series paint differs.",
                 _ => "The chart plot layout differs."
-            }, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
-        });
+            });
 
     [Theory]
     [InlineData("data-label-number", "value-and-percentage", "percentages")]
@@ -147,21 +135,12 @@ public sealed class SpreadsheetBarPlotTests(SpreadsheetBarPlotFixture fixture) :
         => ChangeLiveAxisLayoutAsync(part, axis, "tickLblPos", replacement, "The chart axis label position differs.");
 
     private Task ChangeLiveAxisLayoutAsync(string part, string axis, string property, string? replacement, string expectedMessage)
-        => fixture.WithCopyAsync((path, expected) =>
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, part, chart =>
         {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                var value = chart.Descendants(C + axis).Single().Descendants(C + property).Single();
-                if (replacement is null) { value.Remove(); }
-                else { value.SetAttributeValue("val", replacement); }
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/scaled.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal(expectedMessage, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
-        });
+            var value = chart.Descendants(C + axis).Single().Descendants(C + property).Single();
+            if (replacement is null) { value.Remove(); }
+            else { value.SetAttributeValue("val", replacement); }
+        }, "layout", expectedMessage);
 
     [Theory]
     [InlineData("NaN", "30.25", null, 30.25, "minimum")]

@@ -7,6 +7,23 @@ namespace Lokad.OdsOox.Tests;
 
 internal static class NativeDocumentMutation
 {
+    public static Task CheckSpreadsheetChartMutation(SemanticFeatureFixture fixture, string chartPart, Action<XDocument> change,
+        string damagedIntent, string message)
+        => fixture.WithCopyAsync((path, expected) =>
+        {
+            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
+            {
+                var chart = Read(zip, chartPart);
+                change(chart);
+                RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", chartPart, "xl/charts/changed.xml", "chart", chart);
+                Assert.NotNull(zip.GetEntry(chartPart));
+            }
+            Assert.Empty(TargetValidation.Validate(path));
+            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
+            Assert.Empty(ContentExpectations.Check(path, expected, damagedIntent == "layout" ? "bindings" : "layout"));
+            Assert.Equal(message, Assert.Single(ContentExpectations.Check(path, expected, damagedIntent)));
+        });
+
     public static Task CheckSpreadsheetFormulaMutation(SemanticFeatureFixture fixture, string address, string token, string replacement, string changed)
         => fixture.WithCopyAsync((path, expected) =>
         {

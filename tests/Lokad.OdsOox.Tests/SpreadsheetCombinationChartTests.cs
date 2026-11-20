@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -21,24 +20,28 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
 
     [Fact]
     public Task AlteredLineGroupingFailsOnlyLayout()
-        => ChangeLiveChart(chart => chart.Descendants(C + "lineChart").Single().Element(C + "grouping")!.SetAttributeValue("val", "stacked"),
-            "layout", "bindings", "The chart plot layout differs.");
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml",
+            chart => chart.Descendants(C + "lineChart").Single().Element(C + "grouping")!.SetAttributeValue("val", "stacked"),
+            "layout", "The chart plot layout differs.");
 
     [Fact]
     public Task ReboundLineSeriesFailsOnlyBindings()
-        => ChangeLiveChart(chart => chart.Descendants(C + "lineChart").Single().Descendants(C + "val").Last()
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml",
+            chart => chart.Descendants(C + "lineChart").Single().Descendants(C + "val").Last()
                 .Descendants(C + "f").Single().Value = "'Chart data'!$B$2:$B$4",
-            "bindings", "layout", "The live chart values reference differs.");
+            "bindings", "The live chart values reference differs.");
 
     [Fact]
     public Task UnstackingTheColumnsFailsOnlyLayout()
-        => ChangeLiveChart(stacked, chart => chart.Descendants(C + "barChart").Single().Element(C + "grouping")!.SetAttributeValue("val", "clustered"),
-            "layout", "bindings", "The chart plot layout differs.");
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(stacked, "xl/charts/chart1.xml",
+            chart => chart.Descendants(C + "barChart").Single().Element(C + "grouping")!.SetAttributeValue("val", "clustered"),
+            "layout", "The chart plot layout differs.");
 
     [Fact]
     public Task InvertingNegativeColumnPaintFailsOnlyLayout()
-        => ChangeLiveChart(chart => chart.Descendants(C + "invertIfNegative").Single().SetAttributeValue("val", "1"),
-            "layout", "bindings", "The chart plot layout differs.");
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml",
+            chart => chart.Descendants(C + "invertIfNegative").Single().SetAttributeValue("val", "1"),
+            "layout", "The chart plot layout differs.");
 
     [Theory]
     [InlineData("vertical")]
@@ -82,23 +85,4 @@ public sealed class SpreadsheetCombinationChartTests(SpreadsheetCombinationChart
         using var target = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.DoesNotContain(target.Entries, entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal));
     }
-
-    private Task ChangeLiveChart(Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
-        => ChangeLiveChart(fixture, change, damagedIntent, survivingIntent, message);
-
-    internal static Task ChangeLiveChart(SemanticFeatureFixture fixture, Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                const string part = "xl/charts/chart1.xml";
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                change(chart);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/changed.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, survivingIntent));
-            Assert.Equal(message, Assert.Single(ContentExpectations.Check(path, expected, damagedIntent)));
-        });
 }

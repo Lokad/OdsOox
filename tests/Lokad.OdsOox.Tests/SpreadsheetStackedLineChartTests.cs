@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -18,20 +17,8 @@ public sealed class SpreadsheetStackedLineChartTests(SpreadsheetStackedLineChart
     [InlineData("grouping", "standard", "The chart plot layout differs.")]
     [InlineData("dispBlanksAs", "gap", "The chart blank-cell policy differs.")]
     public Task ChangingTheNativeLineStackFailsOnlyLayout(string field, string value, string message)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                const string part = "xl/charts/chart2.xml";
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                chart.Descendants(C + field).Single().SetAttributeValue("val", value);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/changed.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal(message, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
-        });
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart2.xml",
+            chart => chart.Descendants(C + field).Single().SetAttributeValue("val", value), "layout", message);
 
     [Theory]
     [InlineData("treat-empty-cells", null, "A stacked line chart uses zero for empty cells in XLSX.")]

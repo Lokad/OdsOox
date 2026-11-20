@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -20,13 +19,15 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
     [InlineData("dispBlanksAs", "gap", "The chart blank-cell policy differs.")]
     [InlineData("alpha", "30000", "The chart series paint differs.")]
     public Task AreaPresentationMutationsFailOnlyLayout(string localName, string value, string message)
-        => ChangeLiveChart(chart => chart.Descendants().First(e => e.Name.LocalName == localName).SetAttributeValue("val", value),
-            "layout", "bindings", message);
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml",
+            chart => chart.Descendants().First(e => e.Name.LocalName == localName).SetAttributeValue("val", value),
+            "layout", message);
 
     [Fact]
     public Task AReboundAreaSeriesFailsOnlyBindings()
-        => ChangeLiveChart(chart => chart.Descendants(C + "val").First().Descendants(C + "f").Single().Value = "'Chart data'!$C$2:$C$4",
-            "bindings", "layout", "The live chart values reference differs.");
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml",
+            chart => chart.Descendants(C + "val").First().Descendants(C + "f").Single().Value = "'Chart data'!$C$2:$C$4",
+            "bindings", "The live chart values reference differs.");
 
     [Fact]
     public async Task OverlappingAreaGapsAndExplicitDefaultOrientationRemainLive()
@@ -57,22 +58,6 @@ public sealed class SpreadsheetAreaChartTests(SpreadsheetAreaChartFixture fixtur
         Assert.Equal(0, budget.Current);
         Assert.Equal(fixture.CopyOutput(), output.ToArray());
     }
-
-    private Task ChangeLiveChart(Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                const string part = "xl/charts/chart1.xml";
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                change(chart);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/changed.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, survivingIntent));
-            Assert.Equal(message, Assert.Single(ContentExpectations.Check(path, expected, damagedIntent)));
-        });
 
     private static Task<MemoryStream> ChangePlotStyleAsync(string name, string value, bool unstacked)
         => SpreadsheetChartTests.AlterAsync(zip =>

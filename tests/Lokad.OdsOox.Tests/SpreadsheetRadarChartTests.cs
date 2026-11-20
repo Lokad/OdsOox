@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -19,17 +18,18 @@ public sealed class SpreadsheetRadarChartTests(SpreadsheetRadarChartFixture fixt
     [InlineData(3, "catAx", "minMax", "The chart axis direction differs.")]
     [InlineData(3, "valAx", "minMax", "The chart axis direction differs.")]
     public Task RadarPresentationMutationsFailOnlyLayout(int chart, string element, string value, string message)
-        => ChangeLiveChart(chart, document =>
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, $"xl/charts/chart{chart}.xml", document =>
         {
             var field = document.Descendants(C + element).First();
             if (element is "catAx" or "valAx") { field = field.Descendants(C + "orientation").Single(); }
             field.SetAttributeValue("val", value);
-        }, "layout", "bindings", message);
+        }, "layout", message);
 
     [Fact]
     public Task AReboundRadarSeriesFailsOnlyBindings()
-        => ChangeLiveChart(2, chart => chart.Descendants(C + "val").First().Descendants(C + "f").Single().Value = "'Scores'!$C$2:$C$5",
-            "bindings", "layout", "The live chart values reference differs.");
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart2.xml",
+            chart => chart.Descendants(C + "val").First().Descendants(C + "f").Single().Value = "'Scores'!$C$2:$C$5",
+            "bindings", "The live chart values reference differs.");
 
     [Theory]
     [InlineData(2, "use-zero", "zero")]
@@ -82,20 +82,4 @@ public sealed class SpreadsheetRadarChartTests(SpreadsheetRadarChartFixture fixt
         using var zip = new ZipArchive(output, ZipArchiveMode.Read, true);
         Assert.Equal(3, zip.Entries.Count(entry => entry.FullName.StartsWith("xl/charts/", StringComparison.Ordinal)));
     }
-
-    private Task ChangeLiveChart(int index, Action<XDocument> change, string damagedIntent, string survivingIntent, string message)
-        => fixture.WithCopyAsync((path, expected) =>
-        {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                var part = $"xl/charts/chart{index}.xml";
-                var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-                change(chart);
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/changed.xml", "chart", chart);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, survivingIntent));
-            Assert.Equal(message, Assert.Single(ContentExpectations.Check(path, expected, damagedIntent)));
-        });
 }

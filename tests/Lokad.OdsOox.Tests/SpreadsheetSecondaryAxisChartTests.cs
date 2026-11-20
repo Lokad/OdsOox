@@ -16,19 +16,19 @@ public sealed class SpreadsheetSecondaryAxisChartTests(SpreadsheetSecondaryAxisC
 
     [Fact]
     public Task SecondaryLineOnThePrimaryScaleFailsOnlyLayout()
-        => SpreadsheetCombinationChartTests.ChangeLiveChart(fixture, chart =>
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml", chart =>
         {
             var groups = chart.Descendants(NativeChart + "lineChart").ToArray();
             groups[1].Elements(NativeChart + "axId").Remove();
             groups[1].Add(groups[0].Elements(NativeChart + "axId").Select(axis => new XElement(axis)));
-        }, "layout", "bindings", "The chart plot layout differs.");
+        }, "layout", "The chart plot layout differs.");
 
     [Fact]
     public Task AlteringTheSecondaryScaleFailsOnlyLayout()
-        => SpreadsheetCombinationChartTests.ChangeLiveChart(fixture, chart =>
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml", chart =>
         {
             chart.Descendants(NativeChart + "valAx").Last().Descendants(NativeChart + "max").Single().SetAttributeValue("val", 1600);
-        }, "layout", "bindings", "The chart plot layout differs.");
+        }, "layout", "The chart plot layout differs.");
 
     [Fact]
     public async Task ExplicitHiddenCategoryMirrorProducesTheSameLiveChart()

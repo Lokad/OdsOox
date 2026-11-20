@@ -1,6 +1,5 @@
 using System.IO.Compression;
 using System.Xml.Linq;
-using Lokad.OdsOox.FixtureTool;
 
 namespace Lokad.OdsOox.Tests;
 
@@ -21,23 +20,13 @@ public sealed class SpreadsheetTrendlineTests(SpreadsheetScatterChartFixture fix
     [InlineData(1, "order", "3")]
     [InlineData(2, "period", "3")]
     public Task TrendlineChangesAffectOnlyTheLiveChartLayout(int index, string child, string? value)
-        => fixture.WithCopyAsync((path, expected) =>
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, Native, document =>
         {
-            using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-            {
-                var document = SpreadsheetConversionTests.ReadXml(zip, Native);
-                var curve = document.Descendants(C + "trendline").ElementAt(index);
-                var property = Assert.IsType<XElement>(curve.Element(C + child));
-                if (value is null) { property.Remove(); }
-                else { property.SetAttributeValue("val", value); }
-                NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", Native,
-                    "xl/charts/selected.xml", "chart", document);
-            }
-            Assert.Empty(TargetValidation.Validate(path));
-            Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-            Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-            Assert.Equal("The chart trendlines differ.", Assert.Single(ContentExpectations.Check(path, expected, "layout")));
-        });
+            var curve = document.Descendants(C + "trendline").ElementAt(index);
+            var property = Assert.IsType<XElement>(curve.Element(C + child));
+            if (value is null) { property.Remove(); }
+            else { property.SetAttributeValue("val", value); }
+        }, "layout", "The chart trendlines differ.");
 
     [Theory]
     [InlineData("QuadraticFit", "regression-max-degree", "7", "degrees two through six", 5)]

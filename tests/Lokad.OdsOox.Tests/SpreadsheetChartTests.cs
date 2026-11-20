@@ -391,20 +391,8 @@ public sealed class SpreadsheetLineChartTests(SpreadsheetLineChartFixture fixtur
         Assert.Equal("0", (string?)series.Element(C + "smooth")?.Attribute("val"));
     }
 
-    private Task Chart1MutationFailsOnlyLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
-    {
-        const string part = "xl/charts/chart1.xml";
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-        {
-            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-            change(chart);
-            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/selected.xml", "chart", chart);
-        }
-        Assert.Empty(TargetValidation.Validate(path));
-        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-        Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-        Assert.Equal(difference, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
-    });
+    private Task Chart1MutationFailsOnlyLayout(Action<XDocument> change, string difference)
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml", change, "layout", difference);
 
     [Theory]
     [InlineData("dash", ConversionFailure.UnsupportedContent, "Dashed chart strokes")]
@@ -730,20 +718,8 @@ public sealed class SpreadsheetScatterChartTests(SpreadsheetScatterChartFixture 
         }
     }
 
-    private Task AxisStyleMutationFailsOnlyChartLayout(Action<XDocument> change, string difference) => fixture.WithCopyAsync((path, expected) =>
-    {
-        const string part = "xl/charts/chart1.xml";
-        using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
-        {
-            var chart = SpreadsheetConversionTests.ReadXml(zip, part);
-            change(chart);
-            NativeDocumentMutation.RedirectRelatedPart(zip, "xl/drawings/drawing1.xml", part, "xl/charts/formatted.xml", "chart", chart);
-        }
-        Assert.Empty(TargetValidation.Validate(path));
-        Assert.Empty(ContentExpectations.Check(path, expected, "content"));
-        Assert.Empty(ContentExpectations.Check(path, expected, "bindings"));
-        Assert.Equal(difference, Assert.Single(ContentExpectations.Check(path, expected, "layout")));
-    });
+    private Task AxisStyleMutationFailsOnlyChartLayout(Action<XDocument> change, string difference)
+        => NativeDocumentMutation.CheckSpreadsheetChartMutation(fixture, "xl/charts/chart1.xml", change, "layout", difference);
 
     [Theory]
     [InlineData("-50grad", "ltr", false, 2700000, "horz")]
