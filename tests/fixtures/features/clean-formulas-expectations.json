@@ -1,0 +1,88 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Cleaning",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "string", "value": "A\t B\u0085C\u0378\ud83e\uddee e\u0301\u200d"},
+        "B1": {"type": "string", "value": "cached"},
+        "C1": {"type": "string", "value": "A BC\ud83e\uddee e\u0301\u200d"},
+        "A2": {"type": "blank", "value": ""},
+        "B2": {"type": "string", "value": ""},
+        "C2": {"type": "string", "value": ""},
+        "A3": {"type": "boolean", "value": "1"},
+        "B3": {"type": "string", "value": "1"},
+        "C3": {"type": "string", "value": "2"},
+        "A4": {"type": "number", "value": "1234567890123456"},
+        "B4": {"type": "string", "value": "1234567890123456"},
+        "C4": {"type": "string", "value": "9.00719925474099E+015"},
+        "A5": {"type": "number", "value": "1e-16"},
+        "B5": {"type": "string", "value": "1E-016"},
+        "C5": {"type": "string", "value": "1E-014"},
+        "A6": {"type": "number", "value": "1.7976931348623157e308"},
+        "B6": {"type": "string", "value": "1.7976931348623157E+308"},
+        "C6": {"type": "string", "value": "1.7976931348623157E+308"},
+        "A7": {"type": "missing-cache", "value": ""},
+        "B7": {"type": "missing-cache", "value": ""},
+        "C7": {"type": "missing-cache", "value": ""},
+        "A8": {"type": "string", "value": "\u00a0\ud83e\uddd1\u200d\ud83e\udd1d\ufe0f\ue000"},
+        "B8": {"type": "string", "value": " \u00a0\ud83e\uddd1\u200d\ud83e\udd1d\ufe0f\ue000"},
+        "C8": {"type": "string", "value": "leftright"}
+      }
+    },
+    "calculations": {
+      "sheet": "Cleaning",
+      "calculations": {
+        "data": [{"sheet": "Cleaning", "bounds": [1, 1, 8, 1]}],
+        "cases": [
+          {"cell": "B1", "type": "string", "value": "A BC\ud83e\uddee e\u0301\u200d", "ranges": [{"sheet": "Cleaning", "bounds": [1, 1, 1, 1]}], "probes": [
+            {"type": "string", "value": " xyz ", "changes": [{"sheet": "Cleaning", "cell": "A1", "type": "string", "value": " x\t\u0378y\u0085z "}]},
+            {"type": "string", "value": "1", "changes": [{"sheet": "Cleaning", "cell": "A1", "type": "boolean", "value": "true"}]}
+          ]},
+          {"cell": "C1", "type": "string", "value": "A BC\ud83e\uddee e\u0301\u200d", "ranges": [{"sheet": "Cleaning", "bounds": [1, 1, 1, 1]}], "probes": [
+            {"type": "string", "value": " xyz ", "changes": [{"sheet": "Cleaning", "cell": "A1", "type": "string", "value": " x\t\u0378y\u0085z "}]},
+            {"type": "string", "value": "1", "changes": [{"sheet": "Cleaning", "cell": "A1", "type": "boolean", "value": "true"}]}
+          ]},
+          {"cell": "B2", "type": "string", "value": "", "ranges": [{"sheet": "Cleaning", "bounds": [2, 1, 2, 1]}], "probes": [
+            {"type": "string", "value": "0", "changes": [{"sheet": "Cleaning", "cell": "A2", "type": "number", "value": "0"}]},
+            {"type": "string", "value": "ab", "changes": [{"sheet": "Cleaning", "cell": "A2", "type": "string", "value": "a\t\u0378b"}]}
+          ]},
+          {"cell": "C2", "type": "string", "value": "", "ranges": [{"sheet": "Cleaning", "bounds": [2, 1, 3, 1]}], "probes": [
+            {"type": "string", "value": "0", "changes": [{"sheet": "Cleaning", "cell": "A2", "type": "number", "value": "0"}]},
+            {"type": "string", "value": "ab", "changes": [{"sheet": "Cleaning", "cell": "A2", "type": "string", "value": "a\t\u0378b"}]}
+          ]},
+          {"cell": "B3", "type": "string", "value": "1", "ranges": [{"sheet": "Cleaning", "bounds": [3, 1, 3, 1]}], "probes": [
+            {"type": "string", "value": "0", "changes": [{"sheet": "Cleaning", "cell": "A3", "type": "boolean", "value": "false"}]}
+          ]},
+          {"cell": "C3", "type": "string", "value": "2", "ranges": [{"sheet": "Cleaning", "bounds": [3, 1, 3, 1]}], "probes": [
+            {"type": "string", "value": "3", "changes": [{"sheet": "Cleaning", "cell": "A3", "type": "boolean", "value": "false"}]}
+          ]},
+          {"cell": "B4", "type": "string", "value": "1234567890123456", "ranges": [{"sheet": "Cleaning", "bounds": [4, 1, 4, 1]}], "probes": [
+            {"type": "string", "value": "9007199254740991", "changes": [{"sheet": "Cleaning", "cell": "A4", "type": "number", "value": "9007199254740991"}]},
+            {"type": "string", "value": "-1000000000000001", "changes": [{"sheet": "Cleaning", "cell": "A4", "type": "number", "value": "-1000000000000001"}]}
+          ]},
+          {"cell": "C4", "type": "string", "value": "9.00719925474099E+015", "ranges": [], "probes": []},
+          {"cell": "B5", "type": "string", "value": "1E-016", "ranges": [{"sheet": "Cleaning", "bounds": [5, 1, 5, 1]}], "probes": [
+            {"type": "string", "value": "0.00000000000001", "changes": [{"sheet": "Cleaning", "cell": "A5", "type": "number", "value": "1e-14"}]},
+            {"type": "string", "value": "-1E-016", "changes": [{"sheet": "Cleaning", "cell": "A5", "type": "number", "value": "-1e-16"}]}
+          ]},
+          {"cell": "C5", "type": "string", "value": "1E-014", "ranges": [], "probes": []},
+          {"cell": "B6", "type": "string", "value": "1.7976931348623157E+308", "ranges": [{"sheet": "Cleaning", "bounds": [6, 1, 6, 1]}], "probes": [
+            {"type": "string", "value": "1.7976931348623155E+308", "changes": [{"sheet": "Cleaning", "cell": "A6", "type": "number", "value": "1.7976931348623155e308"}]},
+            {"type": "string", "value": "-1.7976931348623153E+308", "changes": [{"sheet": "Cleaning", "cell": "A6", "type": "number", "value": "-1.7976931348623153e308"}]}
+          ]},
+          {"cell": "C6", "type": "string", "value": "1.7976931348623157E+308", "ranges": [], "probes": []},
+          {"cell": "B7", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Cleaning", "bounds": [7, 1, 7, 1]}], "probes": [
+            {"type": "string", "value": "recovered", "changes": [{"sheet": "Cleaning", "cell": "A7", "type": "string", "value": "re\tcovered"}]},
+            {"type": "string", "value": "8", "changes": [{"sheet": "Cleaning", "cell": "A7", "type": "number", "value": "8"}]}
+          ]},
+          {"cell": "C7", "type": "error", "value": "#DIV/0!", "ranges": [], "probes": []},
+          {"cell": "B8", "type": "string", "value": " \u00a0\ud83e\uddd1\u200d\ud83e\udd1d\ufe0f\ue000", "ranges": [{"sheet": "Cleaning", "bounds": [8, 1, 8, 1]}], "probes": [
+            {"type": "string", "value": " 1E+020", "changes": [{"sheet": "Cleaning", "cell": "A8", "type": "string", "value": "1E+020\t"}]}
+          ]},
+          {"cell": "C8", "type": "string", "value": "leftright", "ranges": [], "probes": []}
+        ]
+      }
+    }
+  }
+}

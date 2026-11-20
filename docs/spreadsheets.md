@@ -267,7 +267,7 @@ Entries in constant arrays must fit the native literal bound.
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, ISEVEN, ISODD, N, T, NA |
-| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
+| Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CLEAN, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
 | Criteria/lookups | COUNTIF, SUMIF, AVERAGEIF, COUNTIFS, SUMIFS, AVERAGEIFS, MINIFS, MAXIFS, MATCH, VLOOKUP, HLOOKUP, XMATCH, XLOOKUP. See the restricted modes below. |
 | Dates/durations | DATE, TODAY, NOW, DAYS, DAYS360, EDATE, EOMONTH, YEAR, MONTH, DAY, WEEKDAY, WEEKNUM, ISOWEEKNUM, NETWORKDAYS, WORKDAY, TIME, HOUR, MINUTE, SECOND |
 
@@ -338,6 +338,11 @@ consumer's text coercion and result-length limits.
 Calc's `COM.MICROSOFT.CONCAT` keeps scalar inputs and rectangular ranges live. Range order is
 row by row. Omitted operands contribute empty text. Calls above Excel's 253-argument limit use a
 nested prefix. Recalculation uses the consumer's text coercion and result-length limits.
+
+`CLEAN` removes Unicode control and unassigned characters from one scalar operand. Blank
+references become empty text, logicals become `1` or `0`, and errors propagate. Recalculation
+requires `LET` and a consumer with Unicode regex replacement, such as Microsoft 365 Excel
+or Calc. Unicode assignments and decimal separators follow the recalculating consumer.
 
 `UNICODE` reads the first code point of scalar text without normalizing it. Explicit area
 operands require loss permission.

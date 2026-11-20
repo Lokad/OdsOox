@@ -49,12 +49,15 @@ internal sealed partial class OpenFormula
         return scope.Finish(call, $"{call.Name}({adjusted})");
     }
 
-    private string? CompileParityIndex(MappedCall call)
+    private string? CompileScalarIndex(MappedCall call)
     {
         // Zero and omitted indexes can return whole rows or columns.
         if (call.Arguments.Count != 3 || call.Arguments[0].Start == call.Arguments[0].End
             || !PositiveIntegerLiteral(call.Arguments[1]) || !PositiveIntegerLiteral(call.Arguments[2]))
-        { return UnsupportedReference("INDEX in a parity operand requires positive literal row and column indexes."); }
+        {
+            var owner = InnermostMappedCall()?.Name == "CLEAN" ? "a CLEAN" : "a parity";
+            return UnsupportedReference("INDEX in " + owner + " operand requires positive literal row and column indexes.");
+        }
         return NativeCall(call.Name, call.Arguments.Select(Argument));
 
         bool PositiveIntegerLiteral((int Start, int End) argument)

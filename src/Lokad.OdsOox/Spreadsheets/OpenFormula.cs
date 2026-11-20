@@ -85,7 +85,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
                         _ when IsStepComparison(call.Name) => CompileStepComparison(call),
                         _ when IsParityFunction(call.Name) => CompileParity(call),
-                        "INDEX" => CompileParityIndex(call),
+                        "INDEX" => CompileScalarIndex(call),
                         "MULTINOMIAL" => CompileMultinomial(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
@@ -100,6 +100,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" => CompileComposedIf(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "UNICODE" => CompileNativeScalar(call, 1, "_xlfn.UNICODE"),
+                        "CLEAN" => CompileClean(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
                         Ifs or Switch => CompileBranches(call),
@@ -160,8 +161,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 { return Unsupported("SEARCH requires scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InBitwiseArgument() && !ReducesArea())
                 { return Unsupported("Bitwise functions require scalar arguments. Explicit reference operators have no qualified mapping."); }
-                if (c is '~' or ':' or '!' && ScalarMathRequirement() is { } scalarMath && !ReducesArea())
-                { return Unsupported(scalarMath + " Explicit reference operators have no qualified mapping."); }
+                if (c is '~' or ':' or '!' && ScalarFunctionRequirement() is { } scalar && !ReducesArea())
+                { return Unsupported(scalar + " Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InScalarBranchArgument() && !ReducesArea())
                 { return Unsupported("IFS and SWITCH require scalar arguments. Explicit reference operators have no qualified mapping."); }
                 if (c is '~' or ':' or '!' && InExtendedLookupScalarArgument() && !ReducesArea())
@@ -310,10 +311,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var parityIndex = function == "INDEX" && InnermostMappedCall() is { } parent && IsParityFunction(parent.Name);
-                var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
+                var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || parent.Name == "CLEAN");
+                var mappedNative = function is "IFNA" or "UNICODE" or "CLEAN" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
-                    || parityIndex || IsBitwiseOperation(function) || IsMappedScalarMath(function);
+                    || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -401,8 +402,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             { return UnsupportedReference("SEARCH requires scalar arguments. Explicit areas have no qualified mapping."); }
             if (InBitwiseArgument() && !ReducesArea())
             { return UnsupportedReference("Bitwise functions require scalar arguments. Explicit areas have no qualified mapping."); }
-            if (ScalarMathRequirement() is { } scalarMath && !ReducesArea())
-            { return UnsupportedReference(scalarMath + " Explicit areas have no qualified mapping."); }
+            if (ScalarFunctionRequirement() is { } scalar && !ReducesArea())
+            { return UnsupportedReference(scalar + " Explicit areas have no qualified mapping."); }
         }
         if (IsLookupIndex(consumer) && (first.Value.Shape != 0 || first.Value.Column != inheritedEnd.Column || first.Value.Row != inheritedEnd.Row
             || !string.Equals(first.Value.Sheet, inheritedEnd.Sheet, StringComparison.OrdinalIgnoreCase)))
@@ -574,12 +575,13 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
         || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name);
-    private string? ScalarMathRequirement()
+    private static bool IsMappedScalarFunction(string name) => name == "CLEAN" || IsMappedScalarMath(name);
+    private string? ScalarFunctionRequirement()
     {
-        if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarMath(call.Name)).Mapped is not { } consumer)
+        if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarFunction(call.Name)).Mapped is not { } consumer)
         { return null; }
         if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)) { return consumer.Name + " requires scalar arguments."; }
-        return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) ? consumer.Name + " requires a scalar argument."
+        return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) || consumer.Name == "CLEAN" ? consumer.Name + " requires a scalar argument."
             : "These trigonometric functions require scalar arguments.";
     }
 

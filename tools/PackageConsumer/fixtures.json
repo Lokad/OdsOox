@@ -1859,6 +1859,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "clean-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/clean-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/clean-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "multinomial-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/multinomial-formulas.ods.xml",

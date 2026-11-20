@@ -845,6 +845,30 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 var options = RegexOptions.CultureInvariant | RegexOptions.NonBacktracking | (mode.Number == 1 ? RegexOptions.IgnoreCase : RegexOptions.None);
                 return FormulaScalar.Boolean(Regex.IsMatch(Text(text), expression, options, TimeSpan.FromSeconds(1)));
             }
+            if (call.Name is "_XLFN.REGEXREPLACE" or "_XLFN.ORG.LIBREOFFICE.REGEX")
+            {
+                var args = call.Arguments.Select(argument => Evaluate(argument, row, column)).ToArray();
+                foreach (var item in args) { if (item.Error is not null) { return item; } }
+                if (args.Length != (call.Name == "_XLFN.REGEXREPLACE" ? 3 : 4)
+                    || args[1].Text != @"[\p{Cc}\p{Cn}]" || args[2].Text != "" || args.Length == 4 && args[3].Text != "g")
+                { throw new FormatException("The fixture reader qualifies only the Unicode cleaning replacement."); }
+                var output = new StringBuilder();
+                foreach (var rune in Text(args[0]).EnumerateRunes())
+                {
+                    if (Rune.GetUnicodeCategory(rune) is not (UnicodeCategory.Control or UnicodeCategory.OtherNotAssigned))
+                    { output.Append(rune.ToString()); }
+                }
+                return FormulaScalar.String(output.ToString());
+            }
+            if (call.Name == "TEXT" && call.Arguments.Length == 2)
+            {
+                var operand = Evaluate(call.Arguments[0], row, column); var format = Evaluate(call.Arguments[1], row, column);
+                if (operand.Error is not null) { return operand; } if (format.Error is not null) { return format; }
+                if (!Number(operand, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                if (format.Text is not ("0" or "0.0" or "00000000" or "0.##############E+000"))
+                { throw new FormatException("Unsupported numeric text format in the fixture reader."); }
+                return FormulaScalar.String(number.ToString(format.Text, CultureInfo.InvariantCulture));
+            }
             if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "FIND" or "SEARCH" or "SUBSTITUTE")
             {
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
@@ -974,7 +998,16 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             });
         }
         static string Text(FormulaScalar value) => value.Text ?? (value.Logical is { } logical ? logical ? "TRUE" : "FALSE"
-            : value.Number?.ToString("G15", CultureInfo.InvariantCulture) ?? "");
+            : value.Number is { } number ? NumberText(number) : "");
+
+        static string NumberText(double number)
+        {
+            var text = number.ToString("G15", CultureInfo.InvariantCulture);
+            // Native concatenation can keep small ordinary decimals in fixed notation.
+            return Math.Abs(number) is >= 1E-14 and < 1 && text.Contains('E')
+                ? decimal.Parse(text, NumberStyles.Float, CultureInfo.InvariantCulture).ToString(CultureInfo.InvariantCulture)
+                : text;
+        }
     }
 
     private FormulaScalar SearchText(string pattern, string text, double start)

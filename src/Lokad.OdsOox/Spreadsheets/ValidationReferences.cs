@@ -207,7 +207,7 @@ internal sealed partial class OpenFormula
             var function = frames[index].Mapped?.Name;
             if (function is "SUMPRODUCT" or "MULTINOMIAL") { return true; }
             if (function is Ifs or Switch or XLookup or XMatch || function is not null &&
-                (IsBitwiseOperation(function) || IsMappedScalarMath(function))) { break; }
+                (IsBitwiseOperation(function) || IsMappedScalarFunction(function))) { break; }
         }
         var consumer = frames.FindLastIndex(static frame => frame.Function);
         return consumer >= 0 && (frames[consumer].Mapped is { } aggregate
