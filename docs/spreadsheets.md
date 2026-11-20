@@ -371,7 +371,7 @@ requires a consumer with `LET` and `SEQUENCE`.
 
 Matrix `PERMUT` in `SUMPRODUCT` and paired statistics uses the same array shape rules as
 `PERMUTATIONA`. It multiplies the selected factors in Calc order and returns `#NUM!` on
-overflow. Two direct `PERMUT` operands in `SUMPRODUCT` or a paired statistic share the
+overflow. Direct `PERMUT` operands in `SUMPRODUCT` or a paired statistic share the
 factor calculation. The same mapping supports one `SUMPRODUCT` argument that multiplies
 two `PERMUT` calls. It preserves errors inside each call and multiplies over the overlap
 of unequal non-singleton axes. Recalculation requires `VSTACK`, `HSTACK` and `TAKE`.

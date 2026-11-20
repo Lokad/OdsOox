@@ -14,7 +14,7 @@ internal sealed partial class OpenFormula
         public int PrefixLength { get; } = prefixLength;
         public LetProgram? GeneratedLet { get; set; }
         public PermutationArgument? FirstPermutation { get; set; }
-        public (PermutationArgument Left, PermutationArgument Right)? SharedPermutations { get; set; }
+        public List<PermutationArgument>? SharedPermutations { get; set; }
         public List<(int Start, int End)> Arguments { get; } = [];
     }
 
@@ -184,7 +184,7 @@ internal sealed partial class OpenFormula
 
     private string CompileSumProduct(MappedCall call)
     {
-        if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations.Left, permutations.Right); }
+        if (call.SharedPermutations is { } permutations) { return CompileSharedProducts(permutations); }
         var operands = new string[call.Arguments.Count];
         var separateScopes = call.Arguments.Any(HasIndependentScopes);
         var inline = separateScopes || operands.Length > MaxLetBindings;
@@ -220,18 +220,26 @@ internal sealed partial class OpenFormula
         arrayFormula = true;
         return expression;
 
-        string CompileSharedProducts(PermutationArgument first, PermutationArgument second)
+        string CompileSharedProducts(IReadOnlyList<PermutationArgument> permutations)
         {
             var scope = new LetScope(PermutationProductBindingPrefix, InLetComposition(), NextPermutationBinding);
+            var first = permutations[0];
             var multiply = first.ProductStart is not null;
-            var (left, right, _) = BindSharedPermutations(scope, first.Value, second.Value, keepMissingPositions: multiply);
+            var values = BindSharedPermutations(scope, permutations, keepMissingPositions: multiply);
             var inputs = new string[call.Arguments.Count];
-            inputs[first.Position] = multiply ? MultiplyPermutations(scope, first.Value, second.Value, left, right) : left;
-            if (!multiply) { inputs[second.Position] = right; }
+            if (multiply)
+            {
+                inputs[first.Position] = MultiplyPermutations(scope, first.Value, permutations[1].Value, values[0].Value, values[1].Value);
+            }
+            else
+            {
+                for (var index = 0; index < permutations.Count; index++)
+                { inputs[permutations[index].Position] = values[index].Value; }
+            }
             for (var index = 0; index < inputs.Length; index++)
             {
                 context.CancellationToken.ThrowIfCancellationRequested();
-                if (index == first.Position || index == second.Position) { continue; }
+                if (inputs[index] is not null) { continue; }
                 var argument = call.Arguments[index];
                 inputs[index] = DirectOperand(argument) ?? Coerce(scope.Bind("operand", TokenText(argument),
                     GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument)));
@@ -344,9 +352,7 @@ internal sealed partial class OpenFormula
         var pointOperand = forecast ? ArithmeticOperand(call.Arguments[0]) : null;
         var compact = shared is not null || UsesPermutationBindings(leftOperand) || UsesPermutationBindings(rightOperand) || UsesPermutationBindings(pointOperand);
         var scope = new LetScope(prefix, false, compact ? NextPermutationBinding : null);
-        var (left, right, shape) = shared is { } permutations
-            ? BindSharedPermutations(scope, permutations.Left.Value, permutations.Right.Value, keepMissingPositions: false)
-            : BindSeparate();
+        var (left, right, shape) = shared is { } permutations ? BindPair(permutations) : BindSeparate();
         var pairedSquares = IsPairedSquare(call.Name);
         var statistic = pairedSquares ? SumSquares() : $"{call.Name}({left},{right})";
         if (forecast)
@@ -369,6 +375,14 @@ internal sealed partial class OpenFormula
 
         static bool UsesPermutationBindings(LetOperand? operand)
             => operand is { } value && value.Program.Declarations.Any(IsPermutationProductBinding);
+
+        (string Left, string Right, string SameShape) BindPair(IReadOnlyList<PermutationArgument> permutations)
+        {
+            var pair = BindSharedPermutations(scope, permutations, keepMissingPositions: false);
+            var a = pair[0];
+            var b = pair[1];
+            return (a.Value, b.Value, $"AND({a.Rows}={b.Rows},{a.Columns}={b.Columns})");
+        }
 
         (string Left, string Right, string SameShape) BindSeparate()
         {

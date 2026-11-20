@@ -8,6 +8,8 @@ internal sealed partial class OpenFormula
         CombinatorialOperand First, CombinatorialOperand Second, bool ShortNames);
     private readonly record struct PermutationArgument(int Position, LivePermutation Value, int? ProductStart);
     private readonly record struct PermutationCapture(MappedCall Consumer, PermutationArgument? Earlier, int? ProductStart);
+    private readonly record struct AlignedPermutation(string Items, string Chosen, string Rows, string Columns, int? KnownRows);
+    private readonly record struct BoundPermutation(string Value, string Rows, string Columns);
 
     private static int PairedDataOffset(string name) => name == "FORECAST" ? 1 : 0;
 
@@ -34,7 +36,13 @@ internal sealed partial class OpenFormula
             startsProduct |= productStart is null && next == '*';
             if (frame.Function)
             {
-                if (frame.Mapped is not { SharedPermutations: null } parent) { return null; }
+                if (frame.Mapped is not { } parent) { return null; }
+                if (parent.SharedPermutations is { } shared)
+                {
+                    return parent.Name == "SUMPRODUCT" && shared[0].ProductStart is null
+                        && !startsProduct && productStart is null && next is ';' or ')'
+                        ? new(parent, shared[0], null) : null;
+                }
                 if (parent.Name == "SUMPRODUCT")
                 {
                     if (startsProduct) { return new(parent, null, call.Opening); }
@@ -68,32 +76,53 @@ internal sealed partial class OpenFormula
         return null;
     }
 
-    private (string Left, string Right, string SameShape) BindSharedPermutations(LetScope scope, LivePermutation left,
-        LivePermutation right, bool keepMissingPositions)
+    private BoundPermutation[] BindSharedPermutations(LetScope scope, IReadOnlyList<PermutationArgument> permutations,
+        bool keepMissingPositions)
     {
-        scope.Append(left.Scope, left.InputBindings);
-        scope.Append(right.Scope, right.InputBindings);
-        var a = Align(left);
-        var b = Align(right);
+        foreach (var argument in permutations) { scope.Append(argument.Value.Scope, argument.Value.InputBindings); }
+        var aligned = permutations.Select(argument => Align(argument.Value)).ToArray();
         // Stack on the other axis when the joined height would exceed the worksheet row bound.
-        var vertical = scope.Bind("vertical", $"{a.Rows}+{b.Rows}<=1048576");
-        var items = Stack(a.Items, b.Items);
-        var chosen = Stack(a.Chosen, b.Chosen);
+        bool? vertical = aligned.Length > 2 && aligned.All(operand => operand.KnownRows.HasValue)
+            ? aligned.Sum(operand => operand.KnownRows.GetValueOrDefault()) <= 1048576
+            : null;
+        var orientation = vertical is null
+            ? scope.Bind("vertical", $"{string.Join('+', aligned.Select(operand => operand.Rows))}<=1048576")
+            : "";
+        var items = Stack(aligned.Select(operand => operand.Items));
+        var chosen = Stack(aligned.Select(operand => operand.Chosen));
         var n = BindApproximateNonnegativeFloor(scope, "n", items, Binary64IntegralLimit, pointwise: true);
         var k = BindApproximateNonnegativeFloor(scope, "k", chosen, Binary64IntegralLimit, pointwise: true);
-        var product = BindPermutationProduct(scope, n, k, left.ShortNames, compact: true);
+        var product = BindPermutationProduct(scope, n, k, permutations[0].Value.ShortNames, compact: true);
         var domain = GuardPermutationDomain(items, chosen, n, k, product);
         var result = scope.Bind("result", KeepCombinatorialCoercionError(items, chosen, domain));
 
-        var head = $"_xlfn.TAKE({result},{a.Rows},{a.Columns})";
-        var tail = $"_xlfn.TAKE({result},IF({vertical},-{b.Rows},{b.Rows}),IF({vertical},{b.Columns},-{b.Columns}))";
-        return (Slice("left", left, head), Slice("right", right, tail), $"AND({a.Rows}={b.Rows},{a.Columns}={b.Columns})");
-
-        (string Items, string Chosen, string Rows, string Columns) Align(LivePermutation operand)
+        var restored = new BoundPermutation[aligned.Length];
+        var first = aligned[0];
+        restored[0] = Slice(0, $"_xlfn.TAKE({result},{first.Rows},{first.Columns})");
+        var previousRows = first.Rows;
+        var previousColumns = first.Columns;
+        for (var index = 1; index < aligned.Length; index++)
         {
-            if (keepMissingPositions && operand.First.Extent is { } extent && extent == operand.Second.Extent)
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var operand = aligned[index];
+            var packed = result;
+            if (index < aligned.Length - 1)
             {
-                return (operand.Items, operand.Chosen, Dimension(extent.Rows), Dimension(extent.Columns));
+                // Take the prefix ending at this factor, then slice its trailing rows or columns.
+                previousRows = End("rows", previousRows, operand.Rows);
+                previousColumns = End("columns", previousColumns, operand.Columns);
+                packed = $"_xlfn.TAKE({result},{OnAxis(previousRows, operand.Rows)},{OnAxis(operand.Columns, previousColumns)})";
+            }
+            restored[index] = Slice(index, $"_xlfn.TAKE({packed},{OnAxis("-" + operand.Rows, operand.Rows)},{OnAxis(operand.Columns, "-" + operand.Columns)})");
+        }
+        return restored;
+
+        AlignedPermutation Align(LivePermutation operand)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            if ((keepMissingPositions || permutations.Count > 2) && operand.First.Extent is { } extent && extent == operand.Second.Extent)
+            {
+                return new(operand.Items, operand.Chosen, Dimension(extent.Rows), Dimension(extent.Columns), extent.Rows);
             }
             // Combining the two ISERROR arrays leaves an error only at a missing position.
             // Use the resulting rectangle to broadcast both operands before stacking.
@@ -102,23 +131,40 @@ internal sealed partial class OpenFormula
             var columns = scope.Bind("columns", $"IFERROR(COLUMNS({present}),1)");
             var items = scope.Bind("items", $"IF({present},{operand.Items},#VALUE!)");
             var chosen = scope.Bind("chosen", $"IF({present},{operand.Chosen},#VALUE!)");
-            return (items, chosen, rows, columns);
+            return new(items, chosen, rows, columns, null);
         }
 
-        string Stack(string first, string second)
-            => scope.Bind("stack", $"IF({vertical},_xlfn.VSTACK({first},{second}),_xlfn.HSTACK({first},{second}))");
-
-        string Slice(string stem, LivePermutation operand, string value)
+        string Stack(IEnumerable<string> operands)
         {
-            var restored = KeepCombinatorialEagerError(operand.First, operand.Second, operand.Items, operand.Chosen, value);
+            var arguments = string.Join(',', operands);
+            return scope.Bind("stack", OnAxis($"_xlfn.VSTACK({arguments})", $"_xlfn.HSTACK({arguments})"));
+        }
+
+        string OnAxis(string rows, string columns)
+            => vertical switch { true => rows, false => columns, null => $"IF({orientation},{rows},{columns})" };
+
+        string End(string stem, string prefixLength, string extent)
+        {
+            if (int.TryParse(prefixLength, NumberStyles.None, CultureInfo.InvariantCulture, out var firstLength)
+                && int.TryParse(extent, NumberStyles.None, CultureInfo.InvariantCulture, out var length))
+            { return Dimension(firstLength + length); }
+            return scope.Bind(stem, $"{prefixLength}+{extent}");
+        }
+
+        BoundPermutation Slice(int index, string value)
+        {
+            var operand = permutations[index].Value;
+            var resultWithErrors = KeepCombinatorialEagerError(operand.First, operand.Second, operand.Items, operand.Chosen, value);
             if (keepMissingPositions && !operand.First.IsScalar && !operand.Second.IsScalar)
             {
                 // Calc can shorten an intermediate array to its overlap. Restore
                 // missing positions inside each product before multiplying them.
-                restored = KeepMissingArrayPositions(scope, operand.Items, operand.Chosen, restored,
+                resultWithErrors = KeepMissingArrayPositions(scope, operand.Items, operand.Chosen, resultWithErrors,
                     operand.First.Extent, operand.Second.Extent);
             }
-            return scope.Bind(stem, restored);
+            // Direct SUMPRODUCT arguments consume each slice once.
+            var expression = permutations.Count > 2 ? resultWithErrors : scope.Bind("slice", resultWithErrors);
+            return new(expression, aligned[index].Rows, aligned[index].Columns);
         }
     }
 

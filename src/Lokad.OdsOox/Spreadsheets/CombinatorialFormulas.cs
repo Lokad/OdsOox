@@ -71,7 +71,8 @@ internal sealed partial class OpenFormula
             {
                 // The consumer renders both operands in one LET and applies
                 // the formula limit to that expression.
-                parent.SharedPermutations = (earlier, prepared);
+                var shared = parent.SharedPermutations ??= [earlier];
+                shared.Add(prepared);
                 return "";
             }
             parent.FirstPermutation = prepared;
