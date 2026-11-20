@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-styles xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" office:version="1.3">
+  <office:styles>
+    <style:style style:name="Fixed" style:family="table-row">
+      <style:table-row-properties style:row-height="24pt"/>
+    </style:style>
+    <style:style style:name="Optimal" style:family="table-row" style:parent-style-name="Fixed">
+      <style:table-row-properties style:use-optimal-row-height="true"/>
+    </style:style>
+    <style:style style:name="WithFloor" style:family="table-row">
+      <style:table-row-properties style:row-height="42pt" style:min-row-height="30pt" style:use-optimal-row-height="true"/>
+    </style:style>
+  </office:styles>
+</office:document-styles>

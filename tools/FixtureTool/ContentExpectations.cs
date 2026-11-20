@@ -434,7 +434,8 @@ public static class ContentExpectations
                     : document.Descendants(w + "p").Select(ParagraphText).ToArray();
                 Require(paragraphs.SequenceEqual(wantedParagraphs.EnumerateArray().Select(p => p.GetString())), "Paragraph text/order/whitespace differs.");
             }
-            else if (!hasFeature && !intent.TryGetProperty("storedParagraphs", out _) && !intent.TryGetProperty("sections", out _))
+            else if (!hasFeature && !intent.TryGetProperty("storedParagraphs", out _) && !intent.TryGetProperty("sections", out _)
+                && !intent.TryGetProperty("tableRowHeights", out _))
             { throw new InvalidDataException("A document intent requires paragraph content or a recognized feature."); }
             if (intent.TryGetProperty("sections", out var sectionIntent))
             {
@@ -490,6 +491,22 @@ public static class ContentExpectations
                 var properties = new NativeParagraphProperties(ReadXml(stylePart));
                 Require(document.Descendants(w + "p").Count(p => (string?)properties.Find(p, "numPr", "numId")?.Attribute(w + "val") is { } id && id != "0") == numbered.GetInt32(), "Numbered item count differs.");
                 _ = DocumentPackage.RelatedPart(zip, main, "numbering", errors, true);
+            }
+            if (intent.TryGetProperty("tableRowHeights", out var expectedHeights))
+            {
+                var actualRows = document.Descendants(w + "tr").ToArray();
+                Require(actualRows.Length == expectedHeights.GetArrayLength(), "Table row height count differs.");
+                foreach (var (row, expectedHeight, index) in actualRows.Zip(expectedHeights.EnumerateArray())
+                    .Select((pair, i) => (pair.First, pair.Second, i)))
+                {
+                    var height = row.Element(w + "trPr")?.Element(w + "trHeight");
+                    var rule = (string?)height?.Attribute(w + "hRule");
+                    var matches = expectedHeight.ValueKind == JsonValueKind.Null
+                        ? height is null || rule == "auto"
+                        : height is not null && (rule ?? "atLeast") == expectedHeight.GetProperty("rule").GetString()
+                            && (int?)height.Attribute(w + "val") == expectedHeight.GetProperty("twips").GetInt32();
+                    Require(matches, $"Table row {index}: height or resize mode differs.");
+                }
             }
             if (intent.TryGetProperty("tableRows", out var rows))
             {

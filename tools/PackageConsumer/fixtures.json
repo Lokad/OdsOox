@@ -604,6 +604,13 @@
     ]
   },
   {
+    "name": "table-row-heights",
+    "family": "odt",
+    "source": "tests/fixtures/features/table-row-heights.odt.xml",
+    "expectations": "tests/fixtures/features/table-row-heights-expectations.json",
+    "intents": ["content", "row-heights"]
+  },
+  {
     "name": "table-cascade",
     "family": "odt",
     "source": "tests/fixtures/features/table-cascade.odt.xml",

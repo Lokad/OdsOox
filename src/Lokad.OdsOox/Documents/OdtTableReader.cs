@@ -101,7 +101,10 @@ internal sealed class OdtTableReader(DocumentTableStyles styles, bool stylesDocu
             var rowCellStyle = styles.Explicit(DocumentTableFamily.Cell, source.Reader.GetAttribute("default-cell-style-name", Table), stylesDocument);
             source.CheckAttributes((Table, "style-name"), (Table, "default-cell-style-name"), (Table, "number-rows-repeated"));
             if (repeated && merges.Any(m => m is not null && m.EndRow >= rowNumber)) { context.Invalid("A row containing vertical merge continuations cannot be repeated."); }
-            await WordTableWriter.RowAsync(target, rowFormat, header).ConfigureAwait(false);
+            var rowHeight = rowFormat.RowHeight.Effective;
+            if (rowHeight is { Twips: > 31680 } or { Twips: 0, Exact: true })
+            { Limit("The table row height is outside the native Word range of 0 to 31680 twips, with a positive minimum for exact heights."); }
+            await WordTableWriter.RowAsync(target, rowFormat.CannotSplit, rowHeight, header).ConfigureAwait(false);
             var column = 0;
             var rowDepth = source.Reader.Depth;
             if (!source.Reader.IsEmptyElement)

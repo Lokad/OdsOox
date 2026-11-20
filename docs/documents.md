@@ -381,8 +381,11 @@ formatting. Supported properties include physical widths, weighted columns again
 table width, alignment/indent, row height/minimum/splitting, initial repeating headers, fills,
 padding, basic borders and vertical alignment. Table names become captions; distinct native table
 styles identify adjacent tables. Row/column/cell style identities and parent editing graphs
-are flattened. Explicit collapsing borders choose the wider shared edge, independently of native
-border-style weights. Each active table retains at most two converted rows to resolve adjacent edges;
+are flattened. Row sizing inherits independently of splitting and other row properties. The
+nearest fixed or minimum declaration selects the height. Optimal sizing grows with content and
+retains any inherited minimum. Word's stored height limit is 31,680 twips, and fixed heights must
+round to at least one twip. Explicit collapsing borders choose the wider shared edge independently
+of native border-style weights. Each active table retains at most two converted rows to resolve adjacent edges;
 native cell border ownership can differ from the source declarations. Merged boundaries without
 a qualified uniform native assignment, and separating borders, require loss permission.
 Priority comparisons use exact decimal lengths before native rounding; excessive source precision

@@ -8,6 +8,23 @@ internal sealed record WordTableBorder(string Style, int Size, string? Color)
 {
     public OdtBorderWidth? SourceWidth { get; init; }
 }
+
+internal readonly record struct WordRowHeight(int? DeclaredSize, bool DeclaredExact, int? MinimumSize, bool? UseOptimalSize)
+{
+    public WordRowHeight Overlay(WordRowHeight child) => new(
+        child.DeclaredSize ?? DeclaredSize, child.DeclaredSize is null ? DeclaredExact : child.DeclaredExact,
+        child.MinimumSize ?? MinimumSize, child.UseOptimalSize ?? UseOptimalSize);
+
+    public (int Twips, bool Exact)? Effective
+    {
+        get
+        {
+            var size = UseOptimalSize == true ? MinimumSize : DeclaredSize;
+            return size is { } twips ? (twips, UseOptimalSize != true && DeclaredExact) : null;
+        }
+    }
+}
+
 internal sealed record WordTablePatch
 {
     public WordStyleFormat Text { get; init; } = WordStyleFormat.Empty;
@@ -17,8 +34,7 @@ internal sealed record WordTablePatch
     public string? Alignment { get; init; }
     public bool? CollapsingBorders { get; init; }
     public int? LeftMargin { get; init; }
-    public int? RowHeight { get; init; }
-    public bool? ExactHeight { get; init; }
+    public WordRowHeight RowHeight { get; init; }
     public bool? CannotSplit { get; init; }
     public string? Fill { get; init; }
     public WordTableBorder? Left { get; init; }
@@ -35,7 +51,7 @@ internal sealed record WordTablePatch
         Text = Text.Overlay(child.Text), Width = child.Width ?? Width, PercentWidth = child.PercentWidth ?? PercentWidth,
         RelativeColumn = child.RelativeColumn ?? RelativeColumn, Alignment = child.Alignment ?? Alignment,
         CollapsingBorders = child.CollapsingBorders ?? CollapsingBorders,
-        LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = child.RowHeight ?? RowHeight, ExactHeight = child.ExactHeight ?? ExactHeight,
+        LeftMargin = child.LeftMargin ?? LeftMargin, RowHeight = RowHeight.Overlay(child.RowHeight),
         CannotSplit = child.CannotSplit ?? CannotSplit, Fill = child.Fill ?? Fill, Vertical = child.Vertical ?? Vertical,
         Left = child.Left ?? Left, Right = child.Right ?? Right, Top = child.Top ?? Top, Bottom = child.Bottom ?? Bottom,
         PaddingLeft = child.PaddingLeft ?? PaddingLeft, PaddingRight = child.PaddingRight ?? PaddingRight,

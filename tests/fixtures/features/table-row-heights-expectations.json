@@ -1,0 +1,26 @@
+{
+  "documents": {
+    "content": {
+      "paragraphs": [
+        "Repeat a fixed row",
+        "Repeat a fixed row",
+        "Grow with content",
+        "Restore the inherited height",
+        "Replace a fixed height with a minimum",
+        "Grow above the inherited minimum",
+        "Select the inherited fixed height"
+      ]
+    },
+    "row-heights": {
+      "tableRowHeights": [
+        {"twips": 480, "rule": "exact"},
+        {"twips": 480, "rule": "exact"},
+        null,
+        {"twips": 480, "rule": "exact"},
+        {"twips": 720, "rule": "atLeast"},
+        {"twips": 600, "rule": "atLeast"},
+        {"twips": 840, "rule": "exact"}
+      ]
+    }
+  }
+}

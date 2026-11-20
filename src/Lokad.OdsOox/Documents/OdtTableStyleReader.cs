@@ -133,8 +133,14 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             }
             else if (ns == Style && family == DocumentTableFamily.Row && name is "row-height" or "min-row-height")
             {
-                if (name == "row-height") { exactHeight = properties.Length(value, 20, false); }
-                else { minimumHeight = properties.Length(value, 20, false); }
+                var length = properties.Length(value, 20, false);
+                if (name == "row-height")
+                {
+                    if (length == 0 && value.AsSpan(..^2).IndexOfAnyInRange('1', '9') < 0)
+                    { context.Invalid("A fixed table row height must be positive."); }
+                    exactHeight = length;
+                }
+                else { minimumHeight = length; }
             }
             else if (ns == Fo && name == "keep-together" && family == DocumentTableFamily.Row)
             {
@@ -143,9 +149,9 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
             }
             else if (ns == Style && name == "use-optimal-row-height" && family == DocumentTableFamily.Row)
             {
-                if (value.Trim() is "true" or "1") { optimal = true; }
-                else if (value.Trim() is "false" or "0") { optimal = false; }
-                else { context.Invalid("The optimal row height flag is invalid."); }
+                if (!OdfLexical.TryBoolean(value.AsSpan().Trim(" \t\r\n"), out var automatic))
+                { context.Invalid("The optimal row height flag is invalid."); }
+                optimal = automatic;
             }
             else if (ns == Fo && name == "background-color" && family is DocumentTableFamily.Table or DocumentTableFamily.Cell or DocumentTableFamily.Row)
             { patch = patch with { Fill = value == "transparent" ? "auto" : Color(value) }; }
@@ -187,7 +193,9 @@ internal sealed class OdtTableStyleReader(DocumentTableStyles styles, OdtStyleRe
         if (alignMargins && patch.PercentWidth is null) { patch = patch with { PercentWidth = 5000 }; }
         if (family == DocumentTableFamily.Row)
         {
-            patch = patch with { RowHeight = optimal == true ? minimumHeight : exactHeight ?? minimumHeight, ExactHeight = optimal != true && exactHeight is not null };
+            // Keep the declared fixed/minimum choice until style inheritance and the
+            // independently inherited optimal flag have both been resolved.
+            patch = patch with { RowHeight = new(exactHeight ?? minimumHeight, exactHeight is not null, minimumHeight, optimal) };
         }
         return patch with
         {

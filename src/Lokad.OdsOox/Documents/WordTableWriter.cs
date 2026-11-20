@@ -37,16 +37,16 @@ internal static class WordTableWriter
         await writer.WriteEndElementAsync().ConfigureAwait(false);
     }
 
-    public static async Task RowAsync(XmlWriter writer, WordTablePatch format, bool header)
+    public static async Task RowAsync(XmlWriter writer, bool? cannotSplit, (int Twips, bool Exact)? height, bool header)
     {
         await Start(writer, "tr").ConfigureAwait(false);
         await Start(writer, "trPr").ConfigureAwait(false);
-        if (format.CannotSplit is { } split) { await Value(writer, "cantSplit", split ? "on" : "off").ConfigureAwait(false); }
-        if (format.RowHeight is { } height)
+        if (cannotSplit is { } split) { await Value(writer, "cantSplit", split ? "on" : "off").ConfigureAwait(false); }
+        if (height is { } size)
         {
             await Start(writer, "trHeight").ConfigureAwait(false);
-            await Attribute(writer, "val", Invariant(height)).ConfigureAwait(false);
-            await Attribute(writer, "hRule", format.ExactHeight == true ? "exact" : "atLeast").ConfigureAwait(false);
+            await Attribute(writer, "val", Invariant(size.Twips)).ConfigureAwait(false);
+            await Attribute(writer, "hRule", size.Exact ? "exact" : "atLeast").ConfigureAwait(false);
             await writer.WriteEndElementAsync().ConfigureAwait(false);
         }
         if (header) { await Value(writer, "tblHeader", "on").ConfigureAwait(false); }

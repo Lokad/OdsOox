@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0"
+    xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" office:version="1.3">
+  <office:automatic-styles>
+    <style:style style:name="KeepFixed" style:family="table-row" style:parent-style-name="Fixed">
+      <style:table-row-properties fo:keep-together="always"/>
+    </style:style>
+    <style:style style:name="RestoreFixed" style:family="table-row" style:parent-style-name="Optimal">
+      <style:table-row-properties style:use-optimal-row-height="false"/>
+    </style:style>
+    <style:style style:name="Minimum" style:family="table-row" style:parent-style-name="Fixed">
+      <style:table-row-properties style:min-row-height="36pt"/>
+    </style:style>
+    <style:style style:name="RaiseCachedHeight" style:family="table-row" style:parent-style-name="WithFloor">
+      <style:table-row-properties style:row-height="54pt"/>
+    </style:style>
+    <style:style style:name="SelectFixedAboveFloor" style:family="table-row" style:parent-style-name="WithFloor">
+      <style:table-row-properties style:use-optimal-row-height="false"/>
+    </style:style>
+  </office:automatic-styles>
+  <office:body><office:text>
+    <table:table table:name="Row sizes">
+      <table:table-column/>
+      <table:table-row table:style-name="KeepFixed" table:number-rows-repeated="2">
+        <table:table-cell><text:p>Repeat a fixed row</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row table:style-name="Optimal">
+        <table:table-cell><text:p>Grow with content</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row table:style-name="RestoreFixed">
+        <table:table-cell><text:p>Restore the inherited height</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row table:style-name="Minimum">
+        <table:table-cell><text:p>Replace a fixed height with a minimum</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row table:style-name="RaiseCachedHeight">
+        <table:table-cell><text:p>Grow above the inherited minimum</text:p></table:table-cell>
+      </table:table-row>
+      <table:table-row table:style-name="SelectFixedAboveFloor">
+        <table:table-cell><text:p>Select the inherited fixed height</text:p></table:table-cell>
+      </table:table-row>
+    </table:table>
+  </office:text></office:body>
+</office:document-content>
