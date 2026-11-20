@@ -339,6 +339,9 @@ Calc's `COM.MICROSOFT.CONCAT` keeps scalar inputs and rectangular ranges live. R
 row by row. Omitted operands contribute empty text. Calls above Excel's 253-argument limit use a
 nested prefix. Recalculation uses the consumer's text coercion and result-length limits.
 
+`CONCATENATE` retains native argument ordering and shares one `LET` scope for generated
+scalar operands such as `UNICHAR`.
+
 `CLEAN` removes Unicode control and unassigned characters from one scalar operand. Blank
 references become empty text, logicals become `1` or `0`, and errors propagate. Recalculation
 requires `LET` and a consumer with Unicode regex replacement, such as Microsoft 365 Excel

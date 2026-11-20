@@ -422,6 +422,12 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             { return TextJoin(call.Arguments); }
             if (call.Name == "_XLFN.CONCAT" && call.Arguments.Length is >= 1 and <= 253)
             { return JoinText(call.Arguments, [""], false); }
+            if (call.Name == "CONCATENATE" && call.Arguments.Length is >= 1 and <= 255)
+            {
+                if (call.Arguments.Any(argument => Shape(argument) is not (1, 1)))
+                { throw new FormatException("The CONCATENATE fixture requires scalar arguments."); }
+                return JoinText(call.Arguments, [""], false);
+            }
             if (call.Name is "NETWORKDAYS.INTL" or "WORKDAY.INTL")
             {
                 if (call.Arguments.Length is < 3 or > 4) { throw new FormatException("Unexpected workday count arity."); }

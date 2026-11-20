@@ -22,7 +22,7 @@ internal sealed partial class OpenFormula
         var pair = scope.Prefix + "pair";
         scope.Bind("raw", operand, GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
         var codePoint = $"_xlfn.UNICODE({raw})";
-        if (end != start + 1 || !tokens[start].GeneratedCharacter)
+        if (end != start + 1 || !tokens[start].ReturnsText)
         {
             var numeric = BindNumberCodePoint(scope, raw);
             codePoint = $"IF(ISNUMBER({raw}),{numeric},{codePoint})";
@@ -78,7 +78,7 @@ internal sealed partial class OpenFormula
             context.CancellationToken.ThrowIfCancellationRequested();
             var token = tokens[index];
             if (token.Before || token.After) { return; }
-            if (token.GeneratedCharacter && token.GeneratedLet is { } program)
+            if (token.ReturnsText && token.GeneratedLet is { } program)
             {
                 declarations.AddRange(program.Declarations);
                 text.Append('(').Append(program.Result).Append(')');
@@ -93,21 +93,15 @@ internal sealed partial class OpenFormula
             else { return; }
             charactersToReplace += token.Text.Length;
         }
-        if (!concatenates || calls == 0 || calls == 1 && !InLetComposition() || declarations.Count > MaxLetBindings) { return; }
+        if (!concatenates || calls == 0 || calls == 1 && !InLetComposition()) { return; }
 
         // Calc's XLSX importer can misinterpret adjacent or nested LET calls. A
         // concatenation consumes all operands, so its bindings can share a scope.
-        var programResult = text.ToString();
-        var expression = new StringBuilder(LetOpen);
-        foreach (var declaration in declarations)
-        { expression.Append(declaration.Name).Append(',').Append(declaration.Value).Append(','); }
-        expression.Append(programResult).Append(')');
-        if (characters - charactersToReplace + expression.Length > MaxFormulaLength) { return; }
-        var combined = expression.ToString();
-        CheckNesting(combined, "UNICHAR concatenation");
+        var composition = new LetProgram(declarations, text.ToString());
+        if (RenderCombinedScope(composition, characters - charactersToReplace, "UNICHAR concatenation") is not { } combined) { return; }
         characters -= charactersToReplace;
         tokens.RemoveRange(start, tokens.Count - start);
         Add(combined);
-        tokens[^1] = tokens[^1] with { GeneratedCharacter = true, GeneratedLet = new(declarations, programResult) };
+        tokens[^1] = tokens[^1] with { ReturnsText = true, GeneratedLet = composition };
     }
 }

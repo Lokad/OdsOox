@@ -18,7 +18,7 @@ internal sealed partial class OpenFormula
     }
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
-        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
+        && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" or Concatenate || IsBusinessDayFunction(call.Name)
             || call.Name == "MULTINOMIAL" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
             || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name) || IsStepComparison(call.Name)
             || IsParityFunction(call.Name) || IsMappedTextFunction(call.Name) || call.Name == "UNICODE"));
@@ -93,6 +93,19 @@ internal sealed partial class OpenFormula
         if (last == first + 1 && tokens[first] is { GeneratedLet: { } program } token && (!signed || token.Numeric))
         { return new(program, negative); }
         return null;
+    }
+
+    private string? RenderCombinedScope(LetProgram program, int prefixLength, string name)
+    {
+        if (program.Declarations.Count > MaxLetBindings) { return null; }
+        var expression = new StringBuilder(LetOpen);
+        foreach (var declaration in program.Declarations)
+        { expression.Append(declaration.Name).Append(',').Append(declaration.Value).Append(','); }
+        expression.Append(program.Result).Append(')');
+        if (prefixLength + expression.Length > MaxFormulaLength) { return null; }
+        var formula = expression.ToString();
+        CheckNesting(formula, name);
+        return formula;
     }
 
     private string CompileComposedIf(MappedCall call)

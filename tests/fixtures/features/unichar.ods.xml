@@ -41,6 +41,25 @@
         <table:table-cell office:value-type="float" office:value="55296"/>
         <table:table-cell table:formula="of:=UNICHAR([.A9])&amp;(UNICHAR(56320))" office:value-type="string" office:string-value="𐀀"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="55296"/>
+        <table:table-cell table:formula="of:=UNICODE(CONCATENATE(UNICHAR([.A10]);UNICHAR([.A11])))" office:value-type="float" office:value="65536"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="56320"/>
+        <table:table-cell table:formula='of:=CONCATENATE(UNICHAR([.A10]);UNICHAR([.A11]);[.A12];" tail")' office:value-type="string" office:string-value="𐀀left tail"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="left"/>
+        <table:table-cell table:formula='of:=UNICODE(CONCATENATE(CONCATENATE(UNICHAR([.A10]);"");UNICHAR([.A11]);"Z"))' office:value-type="float" office:value="65536"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="a&#9;b"/>
+        <table:table-cell table:formula='of:=CONCATENATE(CLEAN([.A13]);UNICHAR([.A14]);"!")' office:value-type="string" office:string-value="abC!"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="67"/>
+      </table:table-row>
     </table:table>
   </office:spreadsheet></office:body>
 </office:document-content>

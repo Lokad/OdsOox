@@ -18,6 +18,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private const double MaxNumberLiteral = 9.99999999999999E+307;
     private const string TextJoin = "COM.MICROSOFT.TEXTJOIN";
     private const string Concat = "COM.MICROSOFT.CONCAT";
+    private const string Concatenate = "CONCATENATE";
     private const string Ifs = "COM.MICROSOFT.IFS";
     private const string Switch = "COM.MICROSOFT.SWITCH";
     private const string XMatch = "COM.MICROSOFT.XMATCH";
@@ -115,6 +116,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         XMatch or XLookup => CompileExtendedLookup(call),
                         TextJoin => CompileTextJoin(call),
                         Concat => CompileConcat(call),
+                        Concatenate => CompileConcatenate(call),
                         "TODAY" or "NOW" => CompileCurrentDateTime(call),
                         "HOUR" or "MINUTE" or "SECOND" => CompileClock(call),
                         "YEAR" or "MONTH" or "DAY" or "WEEKDAY" or "WEEKNUM" or "ISOWEEKNUM" => CompileCalendarPart(call),
@@ -321,7 +323,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var subtotal = function == "SUBTOTAL";
                 var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
                     || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
@@ -528,7 +530,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name)
-                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL" or TextJoin or Concat or Ifs or Switch or XLookup)
+                && call.Name is not ("IF" or "SUMPRODUCT" or "SUBTOTAL" or "MULTINOMIAL"
+                    or TextJoin or Concat or Concatenate or Ifs or Switch or XLookup)
                 && call.Arguments.Count == 4) { Invalid(); }
             call.Arguments.Add((frame.Start, tokens.Count));
         }
@@ -555,7 +558,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool WeekendMask { get; init; }
         public bool ExplicitRange { get; init; }
         public bool UnionOperator { get; init; }
-        public bool GeneratedCharacter { get; init; }
+        public bool ReturnsText { get; init; }
         public LetProgram? GeneratedLet { get; init; }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
@@ -615,7 +618,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         "EXP", "LN", "LOG", "LOG10", "SIN", "COS", "TAN", "ASIN", "ACOS", "ATAN", "ATAN2", "PI",
         "AND", "OR", "NOT", "TRUE", "FALSE", "IF", "IFERROR", "ISERROR", "ISERR", "ISNA", "ISNUMBER",
         "ISTEXT", "ISLOGICAL", "ISBLANK", "ISNONTEXT", "NA", "LEN", "LEFT", "RIGHT", "MID", "LOWER",
-        "UPPER", "TRIM", "CONCATENATE", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
+        "UPPER", "TRIM", "EXACT", "REPLACE", "REPT", "SUBSTITUTE", "FIND", "ROW", "COLUMN",
         "ROWS", "COLUMNS", "INDEX", "CHOOSE"
     };
 }

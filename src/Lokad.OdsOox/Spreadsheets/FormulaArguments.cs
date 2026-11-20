@@ -123,8 +123,9 @@ internal sealed partial class OpenFormula
         tokens.RemoveRange(opening, tokens.Count - opening);
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name)
             || call.Name is "MULTINOMIAL" or "UNICODE");
-        if (call.GeneratedLet is not null)
-        { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, GeneratedCharacter = call.Name == "UNICHAR" }; }
+        var returnsText = call.Name is "UNICHAR" or Concatenate;
+        if (call.GeneratedLet is not null || returnsText)
+        { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, ReturnsText = returnsText }; }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
@@ -378,6 +379,35 @@ internal sealed partial class OpenFormula
         var expression = FutureCall("CONCAT", arguments.Skip(prefix).Prepend(FutureCall("CONCAT", arguments.Take(prefix))));
         CheckNesting(expression, "CONCAT");
         return expression;
+    }
+
+    private string CompileConcatenate(MappedCall call)
+    {
+        List<LetDeclaration> declarations = [];
+        var arguments = new string[call.Arguments.Count];
+        for (var index = 0; index < arguments.Length; index++)
+        {
+            context.CancellationToken.ThrowIfCancellationRequested();
+            var argument = call.Arguments[index];
+            if (GeneratedLetOperand(argument) is { } operand)
+            {
+                declarations.AddRange(operand.Program.Declarations);
+                arguments[index] = operand.Result;
+            }
+            else { arguments[index] = TokenText(argument); }
+        }
+
+        var result = NativeCall(Concatenate, arguments);
+        if (declarations.Count == 0) { return result; }
+        // A single scope lets Calc import multiple generated arguments. Keep
+        // native CONCATENATE for the ordering and coercion of the operands.
+        var program = new LetProgram(declarations, result);
+        if (RenderCombinedScope(program, call.PrefixLength, call.Name) is { } combined)
+        {
+            call.GeneratedLet = program;
+            return combined;
+        }
+        return TokenText((call.Opening, tokens.Count)) + ")";
     }
 
     private bool CheckTextAreas(MappedCall call, string name)

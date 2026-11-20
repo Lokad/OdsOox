@@ -21,13 +21,22 @@
         "A8": {"type": "missing-cache", "value": ""},
         "B8": {"type": "missing-cache", "value": ""},
         "A9": {"type": "number", "value": "55296"},
-        "B9": {"type": "string", "value": "\ud800\udc00"}
+        "B9": {"type": "string", "value": "\ud800\udc00"},
+        "A10": {"type": "number", "value": "55296"},
+        "B10": {"type": "number", "value": "65536"},
+        "A11": {"type": "number", "value": "56320"},
+        "B11": {"type": "string", "value": "\ud800\udc00left tail"},
+        "A12": {"type": "string", "value": "left"},
+        "B12": {"type": "number", "value": "65536"},
+        "A13": {"type": "string", "value": "a\tb"},
+        "B13": {"type": "string", "value": "abC!"},
+        "A14": {"type": "number", "value": "67"}
       }
     },
     "calculations": {
       "sheet": "Characters",
       "calculations": {
-        "data": [{"sheet": "Characters", "bounds": [1, 1, 9, 1]}],
+        "data": [{"sheet": "Characters", "bounds": [1, 1, 14, 1]}],
         "cases": [
           {"cell": "B1", "type": "string", "value": "A", "ranges": [{"sheet": "Characters", "bounds": [1, 1, 1, 1]}], "probes": [
             {"type": "string", "value": "Z", "changes": [{"sheet": "Characters", "cell": "A1", "type": "number", "value": "90.25"}]},
@@ -72,6 +81,23 @@
           {"cell": "B9", "type": "string", "value": "\ud800\udc00", "ranges": [{"sheet": "Characters", "bounds": [9, 1, 9, 1]}], "probes": [
             {"type": "string", "value": "\ud801\udc00", "changes": [{"sheet": "Characters", "cell": "A9", "type": "number", "value": "55297"}]},
             {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A9", "type": "number", "value": "-1"}]}
+          ]},
+          {"cell": "B10", "type": "number", "value": "65536", "ranges": [{"sheet": "Characters", "bounds": [10, 1, 10, 1]}, {"sheet": "Characters", "bounds": [11, 1, 11, 1]}], "probes": [
+            {"type": "number", "value": "66560", "changes": [{"sheet": "Characters", "cell": "A10", "type": "number", "value": "55297"}]},
+            {"type": "number", "value": "65537", "changes": [{"sheet": "Characters", "cell": "A11", "type": "number", "value": "56321"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A10", "type": "number", "value": "-1"}]}
+          ]},
+          {"cell": "B11", "type": "string", "value": "\ud800\udc00left tail", "ranges": [{"sheet": "Characters", "bounds": [10, 1, 10, 1]}, {"sheet": "Characters", "bounds": [11, 1, 11, 1]}, {"sheet": "Characters", "bounds": [12, 1, 12, 1]}], "probes": [
+            {"type": "string", "value": "\ud800\udc00 tail", "changes": [{"sheet": "Characters", "cell": "A12", "type": "blank", "value": ""}]},
+            {"type": "string", "value": "\ud800\udc00other tail", "changes": [{"sheet": "Characters", "cell": "A12", "type": "string", "value": "other"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A11", "type": "number", "value": "1114112"}]}
+          ]},
+          {"cell": "B12", "type": "number", "value": "65536", "ranges": [{"sheet": "Characters", "bounds": [10, 1, 10, 1]}, {"sheet": "Characters", "bounds": [11, 1, 11, 1]}], "probes": [
+            {"type": "number", "value": "66559", "changes": [{"sheet": "Characters", "cell": "A11", "type": "number", "value": "57343"}]}
+          ]},
+          {"cell": "B13", "type": "string", "value": "abC!", "ranges": [{"sheet": "Characters", "bounds": [13, 1, 13, 1]}, {"sheet": "Characters", "bounds": [14, 1, 14, 1]}], "probes": [
+            {"type": "string", "value": "xyC!", "changes": [{"sheet": "Characters", "cell": "A13", "type": "string", "value": "x\ty"}]},
+            {"type": "string", "value": "abD!", "changes": [{"sheet": "Characters", "cell": "A14", "type": "number", "value": "68"}]}
           ]}
         ]
       }
