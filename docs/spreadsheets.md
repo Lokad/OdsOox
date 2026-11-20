@@ -260,7 +260,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Aggregation | SUM, AVERAGE, AVERAGEA, MIN, MINA, MAX, MAXA, COUNT, COUNTA, COUNTBLANK, PRODUCT, SUMSQ, SUMPRODUCT, SUBTOTAL |
 | Sample statistics | GEOMEAN, HARMEAN, TRIMMEAN, MEDIAN, SMALL, LARGE, PERCENTILE, QUARTILE, RANK, PERCENTRANK, STDEV, STDEVP, STDEVA, STDEVPA, VAR, VARP, VARA, VARPA, AVEDEV, DEVSQ, SKEW, SKEWP, KURT |
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
-| Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
+| Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, EVEN, ODD, SIGN, EXP, LN, LOG, LOG10, DELTA, GESTEP |
 | Angles | SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
 | Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
@@ -297,9 +297,11 @@ angle in radians. Explicit unreduced ranges require loss permission.
 `DELTA` tests numeric equality and `GESTEP` tests whether a value meets a numeric threshold.
 An omitted or empty-text second operand uses zero. Recalculation requires `LET`.
 
-`ISEVEN` and `ISODD` use Calc's rounding near integers, accept numbers and logicals,
-and return an error for text or a blank reference. They take one scalar argument and require `LET`.
-A direct `INDEX` operand can select a cell with positive literal row and column indexes.
+`EVEN` and `ODD` round away from zero with Calc's near-integer approximation. They accept
+numeric and logical text and use zero for blank references. `ISEVEN` and `ISODD` accept numbers
+and logicals and return an error for text or a blank reference. All four take one scalar argument,
+propagate operand errors and require `LET`. A direct `INDEX` operand can select a cell with positive
+literal row and column indexes.
 
 `FACT` and `FACTDOUBLE` take one scalar argument and use a `LET`-capable consumer.
 They preserve Calc's rounding near integers. Rounded arguments above 170 and

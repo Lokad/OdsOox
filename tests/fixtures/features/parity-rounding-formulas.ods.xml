@@ -1,0 +1,55 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Parity">
+      <table:table-column table:number-columns-repeated="3"/>
+      <table:table-row>
+        <table:table-cell table:formula="of:=2+POWER(2;-51)" office:value-type="float" office:value="2.0000000000000004"/>
+        <table:table-cell table:formula="of:=EVEN([.A1])" office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=ODD([.A1])" office:value-type="float" office:value="3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=-(3+POWER(2;-51))" office:value-type="float" office:value="-3.0000000000000004"/>
+        <table:table-cell table:formula="of:=EVEN([.A2])" office:value-type="float" office:value="-4"/>
+        <table:table-cell table:formula="of:=ODD([.A2])" office:value-type="float" office:value="-3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=POWER(2;41)+POWER(2;-11)" office:value-type="float" office:value="2199023255552.0005"/>
+        <table:table-cell table:formula="of:=EVEN([.A3])" office:value-type="float" office:value="2199023255552"/>
+        <table:table-cell table:formula="of:=ODD([.A3])" office:value-type="float" office:value="2199023255553"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=EVEN([.A4])" office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=ODD([.A4])" office:value-type="float" office:value="1"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value=" +3 "/>
+        <table:table-cell table:formula="of:=EVEN(INDEX([.A4:.A5];2;1))" office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=ODD([.A5])" office:value-type="float" office:value="3"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=EVEN([.A6])"/>
+        <table:table-cell table:formula="of:=ODD([.A6])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=POWER(2;53)-1" office:value-type="float" office:value="9007199254740991"/>
+        <table:table-cell table:formula="of:=EVEN([.A7])" office:value-type="float" office:value="9007199254740992"/>
+        <table:table-cell table:formula="of:=ODD([.A7])" office:value-type="float" office:value="9007199254740991"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell table:formula="of:=eVen(IF([.A8]&gt;2;GESTEP([.A8];5);1/0))" office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=GESTEP(ODD([.A8]);5)" office:value-type="float" office:value="1"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-1e-300"/>
+        <table:table-cell table:formula="of:=EVEN([.A9])" office:value-type="float" office:value="-2"/>
+        <table:table-cell table:formula="of:=ODD([.A9])" office:value-type="float" office:value="-1"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

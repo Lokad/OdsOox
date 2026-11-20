@@ -1845,6 +1845,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "parity-rounding-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/parity-rounding-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/parity-rounding-formulas-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "multinomial-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/multinomial-formulas.ods.xml",

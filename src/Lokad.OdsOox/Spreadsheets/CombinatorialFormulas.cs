@@ -60,28 +60,4 @@ internal sealed partial class OpenFormula
         // SUMPRODUCT supplies array evaluation for the ratios in a scalar worksheet formula.
         return $"IF({count}=0,1,IF({count}>=515,#NUM!,SUMPRODUCT(PRODUCT(({total}-{count}+{index})/{index}))))";
     }
-
-    private static string BindApproximateNonnegativeFloor(LetScope scope, string stem, string value, string boundary)
-    {
-        const string ApproximationLimit = "2199023255552"; // 2^41
-        var prefix = scope.Prefix + stem;
-        var magnitude = prefix + "arg";
-        var bounded = prefix + "b";
-        var scale = prefix + "s";
-        var fraction = prefix + "frac";
-        var dyadic = prefix + "d";
-
-        scope.Bind(stem + "arg", $"ABS({value})");
-        scope.Bind(stem + "b", $"MIN({magnitude},{boundary})");
-        var floor = BindNonnegativeFloor(scope, stem, bounded);
-        scope.Bind(stem + "s", $"POWER(10,14-INT(LOG10(MAX(0.1,{floor}))))");
-        // Calc skips decimal approximation above 2^41 and for fractions with at most eleven binary places.
-        scope.Bind(stem + "frac", $"STANDARDIZE({bounded},{floor},1)*2048");
-        scope.Bind(stem + "d", $"SIGN(STANDARDIZE({fraction},QUOTIENT({fraction},1),1))=0");
-        var crossed = RoundAcrossInteger(bounded, floor, scale);
-        var integral = $"SIGN(STANDARDIZE({magnitude},{boundary},1))>=0";
-        var aboveApproximation = $"SIGN(STANDARDIZE({magnitude},{ApproximationLimit},1))>0";
-        scope.Bind(stem + "whole", $"IF({integral},{magnitude},{floor}+IF(OR({aboveApproximation},{dyadic}),0,{crossed}))");
-        return prefix + "whole";
-    }
 }

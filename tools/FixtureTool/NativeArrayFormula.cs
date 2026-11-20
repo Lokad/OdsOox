@@ -707,11 +707,18 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 }
                 return FormulaScalar.Boolean(result);
             }
-            if (call.Name is "ISEVEN" or "ISODD" && call.Arguments.Length == 1)
+            if (call.Name is "ISEVEN" or "ISODD" or "EVEN" or "ODD" && call.Arguments.Length == 1)
             {
                 var input = Evaluate(call.Arguments[0], row, column);
                 if (input.Error is not null) { return input; }
                 if (input.Number is not { } number) { return FormulaScalar.Failure("#VALUE!"); }
+                if (call.Name == "EVEN") { return FormulaScalar.Numeric(Math.CopySign(2 * Math.Ceiling(Math.Abs(number) / 2), number)); }
+                if (call.Name == "ODD")
+                {
+                    var rounded = Math.Ceiling(Math.Abs(number));
+                    if (rounded % 2 == 0) { rounded++; }
+                    return FormulaScalar.Numeric(number < 0 ? -rounded : rounded);
+                }
                 var even = Math.Truncate(number) % 2 == 0;
                 return FormulaScalar.Boolean(even == (call.Name == "ISEVEN"));
             }

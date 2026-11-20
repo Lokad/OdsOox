@@ -44,16 +44,4 @@ internal sealed partial class OpenFormula
     }
 
     private static string CoerceCalcScalarText(string text) => $"IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{text}*1))";
-
-    private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
-    {
-        var quotient = scope.Prefix + stem + "q";
-        scope.Bind(stem + "q", $"QUOTIENT({magnitude},1)");
-        // Use STANDARDIZE to recover a small signed difference when the consumer rounds a quotient upward.
-        scope.Bind(stem + "floor", $"{quotient}+MIN(0,SIGN(STANDARDIZE({magnitude},{quotient},1)))");
-        return scope.Prefix + stem + "floor";
-    }
-
-    private static string RoundAcrossInteger(string magnitude, string floor, string scale)
-        => $"IF(SIGN(STANDARDIZE({magnitude}*{scale},({floor}+1)*{scale}-0.5,1))>=0,1,0)";
 }
