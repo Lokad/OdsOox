@@ -140,12 +140,13 @@ internal sealed partial class OpenFormula
         {
             var argument = call.Arguments[holidayIndex];
             var (first, last) = Unwrap(argument);
-            if (IsNumericOperand(argument))
+            if (IsNumericOperand(argument)
+                || last == first + 1 && tokens[first].ConstantArray && !tokens[first].Text.StartsWith('{'))
             {
                 BindCalendarOperand(scope, "holiday", argument);
                 holidays = scope.Prefix + "holiday";
             }
-            else if (last == first + 1 && (tokens[first].Text.StartsWith('{')
+            else if (last == first + 1 && (tokens[first].ConstantArray
                 || tokens[first].Area is { } range && SameWorksheet(range)))
             { holidays = tokens[first].Text; }
             else
@@ -223,6 +224,7 @@ internal sealed partial class OpenFormula
     {
         const string whitespace = " \t\r\n";
         var array = new StringBuilder("{");
+        List<PreciseArrayEntry>? precise = null;
         Span<char> flags = stackalloc char[7];
         var count = 0;
         var columns = 0;
@@ -256,7 +258,7 @@ internal sealed partial class OpenFormula
             {
                 if (array.Length + element.Length + 1 > MaxFormulaLength)
                 { Limit(statistic ? "A constant array exceeds the XLSX formula-length bound." : "A holiday array exceeds the XLSX formula-length bound."); }
-                if (numeric) { AppendArrayNumber(array, element, number); }
+                if (numeric) { AppendArrayNumber(array, element, number, count, ref precise); }
                 else if (isTrue || isFalse)
                 {
                     if (statistic) { array.Append(isTrue ? "TRUE" : "FALSE"); }
@@ -269,7 +271,7 @@ internal sealed partial class OpenFormula
                     { return UnsupportedReference(function + " requires constant entries in its data array; this formula is omitted."); }
                     array.Append(element);
                 }
-                else if (!intl || !TryAppendIntlHolidayText(array, element))
+                else if (!intl || !TryAppendIntlHolidayText(array, element, count, ref precise))
                 {
                     var extra = intl ? ", empty or locale-independent date and numeric text" : "";
                     return UnsupportedReference(function + " holiday arrays require constant numeric, logical or error entries" + extra + "; this formula is omitted.");
@@ -288,7 +290,8 @@ internal sealed partial class OpenFormula
             {
                 if (weekend && count != flags.Length)
                 { return UnsupportedReference(function + " workday arrays require seven flags; this formula is omitted."); }
-                return weekend ? "\"" + flags.ToString() + "\"" : array.ToString();
+                if (weekend) { return "\"" + flags.ToString() + "\""; }
+                return precise is null ? array.ToString() : ExpandArrayNumbers(array, count, width, precise);
             }
             first = position;
         }
@@ -306,7 +309,7 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private bool TryAppendIntlHolidayText(StringBuilder array, ReadOnlySpan<char> element)
+    private bool TryAppendIntlHolidayText(StringBuilder array, ReadOnlySpan<char> element, int index, ref List<PreciseArrayEntry>? precise)
     {
         if (element.Length < 2 || element[0] != '"' || element[^1] != '"') { return false; }
         var value = element[1..^1];
@@ -314,7 +317,7 @@ internal sealed partial class OpenFormula
         // the epoch day, so keep that distinction in the transformed array.
         if (value.IsEmpty) { array.Append(element); return true; }
         value = value.Trim(" \t\r\n");
-        if (TryFiniteNumber(value, out var number)) { AppendArrayNumber(array, value, number); return true; }
+        if (TryFiniteNumber(value, out var number)) { AppendArrayNumber(array, value, number, index, ref precise); return true; }
         if (!DateOnly.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out var day))
         {
             if (!OdsTemporalValues.TryIsoTimestamp(value, out var stamp)) { return false; }
@@ -325,9 +328,12 @@ internal sealed partial class OpenFormula
         return true;
     }
 
-    private void AppendArrayNumber(StringBuilder array, ReadOnlySpan<char> text, double value)
+    private void AppendArrayNumber(StringBuilder array, ReadOnlySpan<char> text, double value, int index, ref List<PreciseArrayEntry>? precise)
     {
         if (Math.Abs(value) > MaxNumberLiteral) { Limit("A constant array number exceeds the XLSX numeric literal bound."); }
-        array.Append(text);
+        if (!RequiresExactNumber(text, value)) { array.Append(text); return; }
+        var (high, low, exponent) = BinarySignificand(value);
+        (precise ??= []).Add(new(index, high, low, exponent));
+        array.Append('0');
     }
 }

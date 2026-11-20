@@ -85,7 +85,7 @@ internal sealed partial class OpenFormula
                 AppendToken(member, token);
             }
             var singleArea = end == start + 1 ? tokens[start].Area : null;
-            var isReferenceOrArray = singleArea is not null || end == start + 1 && tokens[start].Text.StartsWith('{');
+            var isReferenceOrArray = singleArea is not null || end == start + 1 && tokens[start].ConstantArray;
             samples.Add(new(member.ToString(), isReferenceOrArray) { Area = singleArea });
         }
         if (samples.Count == 1) { samples[0] = samples[0] with { Expression = StatisticData(argument, coerceText: false) }; }
@@ -96,7 +96,7 @@ internal sealed partial class OpenFormula
     {
         var argument = call.Arguments[0];
         var data = TokenText(argument);
-        var literal = TryFiniteNumber(Argument(call.Arguments[1]), out var value) && value is >= 0 and < 1;
+        var literal = TryNumericLiteral(call.Arguments[1], out var value) && value is >= 0 and < 1;
         List<StatisticSample>? stack = null;
         if (HasSampleUnion())
         {

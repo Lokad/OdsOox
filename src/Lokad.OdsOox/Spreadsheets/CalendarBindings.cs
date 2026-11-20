@@ -80,7 +80,7 @@ internal sealed partial class OpenFormula
                 declarations.AddRange(operand.Declarations);
                 expression.Append('(').Append(operand.Result).Append(')');
             }
-            else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.Numeric && FiniteNumber(token.Text)
+            else if (token.Text is "+" or "-" or "*" or "/" or "^" or "%" or "(" or ")" || token.NumericLiteral
                 || IsError(token.Text) || token.Area is { } area && IsSingleCell(area))
             { expression.Append(token.Text); }
             else { return null; }
@@ -159,7 +159,7 @@ internal sealed partial class OpenFormula
             }
             var text = token.Text;
             if (text is "(" or ")" or "%" or "+" or "-" or "*" or "/" or "^" or "&" or "=" or "<" or ">" or "<=" or ">=" or "<>"
-                or "TRUE(" or "FALSE(" or "NA(" || text.StartsWith('"') || IsError(text) || token.Numeric && FiniteNumber(text))
+                or "TRUE(" or "FALSE(" or "NA(" || text.StartsWith('"') || IsError(text) || token.NumericLiteral)
             { continue; }
             // Unresolved name geometry, reference operators and functions with
             // unqualified return shape keep the original array/lazy semantics.

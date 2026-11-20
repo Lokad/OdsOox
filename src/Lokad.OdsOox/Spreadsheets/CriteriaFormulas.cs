@@ -97,7 +97,7 @@ internal sealed partial class OpenFormula
         if (start == end) { Invalid(); }
         var text = string.Concat(tokens.GetRange(start, end - start).Select(t => t.Text));
         if (text is "TRUE()" or "FALSE()") { return Numeric(text == "TRUE()" ? "1" : "0", "="); }
-        if (FiniteNumber(text)) { return Numeric(text, "="); }
+        if (TryNumericLiteral(argument, out _)) { return Numeric(text, "="); }
         if (end != start + 1 || text.Length < 2 || text[0] != '"' || text[^1] != '"')
         { return UnsupportedReference("Criteria expressions require a literal number, logical value or string; dynamic criteria are omitted."); }
         text = text[1..^1].Replace("\"\"", "\"", StringComparison.Ordinal);
@@ -115,10 +115,11 @@ internal sealed partial class OpenFormula
             if (op is not ("=" or "<>")) { return UnsupportedReference("An empty ordered criterion has no implemented mapping."); }
             equal = "IFERROR(--(" + range + "=\"\"),0)";
         }
-        else if (FiniteNumber(text))
+        else if (TryFiniteNumber(text, out var number))
         {
-            if (op is not ("=" or "<>")) { return Numeric(text, op); }
-            equal = "(" + Numeric(text, "=") + "+" + TextPredicate(range, text) + ")";
+            var operand = RequiresExactNumber(text, number) ? ExpandNumber(number) : text;
+            if (op is not ("=" or "<>")) { return Numeric(operand, op); }
+            equal = "(" + Numeric(operand, "=") + "+" + TextPredicate(range, text) + ")";
         }
         else
         {

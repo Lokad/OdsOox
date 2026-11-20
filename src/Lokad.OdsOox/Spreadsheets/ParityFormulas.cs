@@ -1,5 +1,3 @@
-using System.Globalization;
-
 namespace Lokad.OdsOox;
 
 internal sealed partial class OpenFormula
@@ -63,9 +61,8 @@ internal sealed partial class OpenFormula
         bool PositiveIntegerLiteral((int Start, int End) argument)
         {
             var (start, end) = Unwrap(argument);
-            return end == start + 1 && tokens[start].Numeric
-                && double.TryParse(tokens[start].Text, NumberStyles.Float, CultureInfo.InvariantCulture, out var value)
-                && double.IsFinite(value) && value > 0 && value == Math.Truncate(value);
+            return end == start + 1 && tokens[start].TryNumericLiteral(out var value)
+                && value > 0 && value == Math.Truncate(value);
         }
     }
 }

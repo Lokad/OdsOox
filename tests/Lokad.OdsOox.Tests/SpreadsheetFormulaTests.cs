@@ -212,7 +212,9 @@ public sealed class SpreadsheetFormulaTests
         ["of:=MULTINOMIAL({1E308;1})", "numeric literal bound"],
         ["of:=AVERAGEA({-1E308;1})", "numeric literal bound"],
         ["of:=COM.MICROSOFT.NETWORKDAYS.INTL(61;62;1;{\"1E308\"})", "numeric literal bound"],
-        ["of:=" + string.Concat(Enumerable.Repeat("ABS(", 64)) + "1E308" + new string(')', 64), "64-function nesting bound"]
+        ["of:=" + string.Concat(Enumerable.Repeat("ABS(", 64)) + "1E308" + new string(')', 64), "64-function nesting bound"],
+        ["of:=" + string.Concat(Enumerable.Repeat("ABS(", 64)) + "4503599627370495.5" + new string(')', 64), "64-function nesting bound"],
+        ["of:=AVERAGEA({" + string.Join(';', Enumerable.Repeat("1.2345678912345678", 420)) + "})", "formula-length bound"]
     ];
 
     [Theory]

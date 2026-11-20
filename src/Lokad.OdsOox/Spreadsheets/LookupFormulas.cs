@@ -35,7 +35,7 @@ internal sealed partial class OpenFormula
         bool LiteralMode(int index, int fallback, out double value)
         {
             value = fallback;
-            return index >= count || Empty(index) || TryFiniteNumber(Argument(call.Arguments[index]), out value);
+            return index >= count || Empty(index) || TryNumericLiteral(call.Arguments[index], out value);
         }
 
         (int Rows, int Columns)? Extent(int index)
@@ -77,7 +77,7 @@ internal sealed partial class OpenFormula
         if (call.Arguments.Count != count)
         { return UnsupportedReference("Only an explicit exact-match lookup mode is implemented."); }
         var mode = Argument(call.Arguments[^1]);
-        if (mode != "FALSE()" && (!TryFiniteNumber(mode, out var modeNumber) || modeNumber != 0))
+        if (mode != "FALSE()" && (!TryNumericLiteral(call.Arguments[^1], out var modeNumber) || modeNumber != 0))
         { return UnsupportedReference("Only an explicit exact-match lookup mode is implemented."); }
         if (namedDefinition)
         { return UnsupportedReference("Array lookup expressions in named definitions have no implemented mapping."); }
@@ -96,7 +96,7 @@ internal sealed partial class OpenFormula
         var vector = match ? table : Vector();
         var key = Argument(call.Arguments[0]);
         string predicate; var predicateDepth = 2;
-        if (key is "TRUE()" or "FALSE()" || FiniteNumber(key))
+        if (key is "TRUE()" or "FALSE()" || TryNumericLiteral(call.Arguments[0], out _))
         {
             if (key is "TRUE()" or "FALSE()") { key = key == "TRUE()" ? "1" : "0"; }
             predicate = NumericPredicate(vector, key, "=");
@@ -122,7 +122,7 @@ internal sealed partial class OpenFormula
         var extent = horizontal ? bottom - top + 1 : right - left + 1;
         if (int.TryParse(index, NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture, out var ordinal) && ordinal >= 1 && ordinal <= extent)
         { return Select(index); }
-        var literal = TryFiniteNumber(index, out var number);
+        var literal = TryNumericLiteral(call.Arguments[2], out var number);
         if (literal && (number < 1 || Math.Floor(number) > extent))
         { return UnsupportedReference("A literal lookup result index is outside the table."); }
         var (indexStart, indexEnd) = Unwrap(call.Arguments[2]);

@@ -32,6 +32,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool usesSearch;
     private bool usesUnicodeCharacter;
     private bool usesNumberCodePoints;
+    private bool expandedNumbers;
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
@@ -56,6 +57,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         usesSearch = false;
         usesUnicodeCharacter = false;
         usesNumberCodePoints = false;
+        expandedNumbers = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         var recalculate = false;
@@ -210,7 +212,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     weekend ? ConstantArrayKind.Weekend : ConstantArrayKind.Holidays);
                 if (array is null) { return null; }
                 Add(array);
-                if (weekend) { tokens[^1] = tokens[^1] with { WeekendMask = true }; }
+                tokens[^1] = tokens[^1] with { WeekendMask = weekend, ConstantArray = !weekend };
                 operand = false;
                 continue;
             }
@@ -221,7 +223,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
-                Add(array); operand = false; continue;
+                Add(array);
+                tokens[^1] = tokens[^1] with { ConstantArray = true };
+                operand = false; continue;
             }
             if (c == '"')
             {
@@ -257,17 +261,18 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                     if (position == exponentStart) { Invalid(); }
                 }
                 if (position - start > 8192) { Limit("A numeric constant exceeds the XLSX formula-length bound."); }
-                var number = source[start..position];
+                var number = source.AsSpan(start, position - start);
                 if (!double.TryParse(number, NumberStyles.Float, CultureInfo.InvariantCulture, out var value) || !double.IsFinite(value))
                 {
                     Limit("A formula constant exceeds finite XLSX numeric precision.");
                 }
-                if (value > MaxNumberLiteral)
+                if (RequiresExactNumber(number, value))
                 {
-                    if (functions == 64) { Limit("A translated numeric constant exceeds the XLSX 64-function nesting bound."); }
-                    number = LargeNumberExpression(value);
+                    Add(ExpandNumber(value), null, numeric: true);
+                    tokens[^1] = tokens[^1] with { AuthoredNumber = value };
                 }
-                Add(number[0] == '.' ? "0" + number : number, null, numeric: true); operand = false; continue;
+                else { Add(number[0] == '.' ? string.Concat("0", number) : number.ToString(), null, numeric: true); }
+                operand = false; continue;
             }
             if (c == '[')
             {
@@ -359,7 +364,9 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
-        return new(output.ToString(), recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
+        var formula = output.ToString();
+        if (expandedNumbers) { CheckNesting(formula, "numeric constant"); }
+        return new(formula, recalculate, arrayFormula) { UsesNumberCodePoints = usesNumberCodePoints };
     }
 
     private string? Reference(string source, out FormulaArea? area, out bool explicitRange)
@@ -517,15 +524,6 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         && name.AsSpan().IndexOfAny("[]:*?/\\") < 0 && !name.Any(c => c < ' ');
     private static string QuoteSheet(string name) => "'" + name.Replace("'", "''", StringComparison.Ordinal) + "'";
 
-    private static string LargeNumberExpression(double value)
-    {
-        // Above the XLSX literal bound all finite doubles have exponent 1023.
-        // Build their exact significand from two integers small enough for Excel's literal parser.
-        const ulong leadingBit = 1UL << 52;
-        const ulong radix = 1UL << 26;
-        var significand = (BitConverter.DoubleToUInt64Bits(value) & (leadingBit - 1)) | leadingBit;
-        return FormattableString.Invariant($"(({significand / radix}*{radix}+{significand % radix})*POWER(2,971))");
-    }
     private void FinishArgument(Frame frame)
     {
         if (usesUnicodeCharacter && !frame.Union) { ComposeCharacterConcatenation(frame.Start); }
@@ -558,10 +556,20 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
     {
         public bool WeekendMask { get; init; }
+        public bool ConstantArray { get; init; }
         public bool ExplicitRange { get; init; }
+        public double? AuthoredNumber { get; init; }
         public bool UnionOperator { get; init; }
         public bool ReturnsText { get; init; }
         public LetProgram? GeneratedLet { get; init; }
+        public bool NumericLiteral => TryNumericLiteral(out _);
+
+        public bool TryNumericLiteral(out double value)
+        {
+            if (AuthoredNumber is { } authored) { value = authored; return true; }
+            value = 0;
+            return Numeric && TryFiniteNumber(Text, out value);
+        }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
     { public bool Function => Opening >= 0; }

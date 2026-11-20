@@ -1908,6 +1908,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "precise-formula-literals",
+    "family": "ods",
+    "source": "tests/fixtures/features/precise-formula-literals.ods.xml",
+    "expectations": "tests/fixtures/features/precise-formula-literals-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "formula-number-limits",
     "family": "ods",
     "source": "tests/fixtures/features/formula-number-limits.ods.xml",

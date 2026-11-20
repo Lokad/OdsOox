@@ -238,7 +238,7 @@ internal sealed partial class OpenFormula
     private string? CompileSubtotal(MappedCall call)
     {
         if (call.Arguments.Count < 2 || call.Arguments.Any(argument => argument.Start == argument.End)) { Invalid(); }
-        if (!TryFiniteNumber(Argument(call.Arguments[0]), out var code) || code != Math.Truncate(code)
+        if (!TryNumericLiteral(call.Arguments[0], out var code) || code != Math.Truncate(code)
             || code is not (>= 1 and <= 11 or >= 101 and <= 111))
         { return UnsupportedReference("SUBTOTAL requires a literal function code from 1–11 or 101–111."); }
 

@@ -30,7 +30,7 @@ internal sealed partial class OpenFormula
         }
         else
         {
-            if (MatchingSyntax == FormulaMatchSyntax.RegularExpression && !TryFiniteNumber(needle, out _))
+            if (MatchingSyntax == FormulaMatchSyntax.RegularExpression && !TryNumericLiteral(call.Arguments[0], out _))
             { return UnsupportedReference("SEARCH in regular-expression mode requires a literal pattern with a qualified mapping."); }
             const string pattern = "_xlpm.OdsOox.Search.needle";
             var native = MatchingSyntax == FormulaMatchSyntax.Wildcard ? pattern
