@@ -571,11 +571,23 @@ public static class ContentExpectations
             .ToDictionary(cell => (string?)cell.Attribute("r") ?? "", cell => cell.Element(s + "f")?.Value, StringComparer.Ordinal);
         foreach (var expected in intent.GetProperty("formulas").EnumerateObject())
         {
-            if (!formulas.Remove(expected.Name, out var formula) || !string.Equals(formula, expected.Value.GetString(), StringComparison.Ordinal))
+            if (!formulas.Remove(expected.Name, out var formula) || formula is null || !FormulaMatches(formula, expected.Value))
             { errors.Add(expected.Name + ": live formula differs."); }
         }
         foreach (var address in formulas.Keys) { errors.Add(address + ": unexpected live formula."); }
         return errors;
+
+        bool FormulaMatches(string formula, JsonElement expected)
+        {
+            if (expected.ValueKind == JsonValueKind.String) { return string.Equals(formula, expected.GetString(), StringComparison.Ordinal); }
+            try
+            {
+                var reader = new NativeArrayFormula(DecodeXstring(formula), name, false, false);
+                reader.Parse();
+                return ArrayCalculationExpectations.ReferencesMatch(reader, expected.GetProperty("ranges"));
+            }
+            catch (Exception error) when (error is FormatException or OverflowException) { return false; }
+        }
     }
 
     // Decode each ST_Xstring item once; patterns spanning runs and eight-digit names stay literal.

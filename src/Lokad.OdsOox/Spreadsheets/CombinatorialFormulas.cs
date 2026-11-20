@@ -43,16 +43,22 @@ internal sealed partial class OpenFormula
         var invalid = scope.Prefix + "invalid";
         var total = scope.Prefix + "total";
         var count = scope.Prefix + "count";
-        var index = scope.Prefix + "index";
         scope.Bind("invalid", outside);
         // COMBINA(n,k) counts selections from n+k-1. Guard the addition for an invalid k.
         scope.Bind("total", withRepetitions ? $"IF({invalid},0,{n}+({k}-1))" : n);
         scope.Bind("count", $"MIN({k},STANDARDIZE({total},{k},1))");
+        var factors = BindBinomialFactors(scope, total, count);
+        var atZero = withRepetitions ? $"IF({n}=0,0,1)" : "1";
+        return $"IF({invalid},#VALUE!,IF({k}=0,{atZero},{factors}))";
+    }
+
+    private static string BindBinomialFactors(LetScope scope, string total, string count)
+    {
+        var index = scope.Prefix + "index";
         // Symmetry makes the smallest product for count=515 equal to C(1030,515), which overflows.
         scope.Bind("index", $"_xlfn.SEQUENCE(MAX(1,MIN({count},514)))");
-        var atZero = withRepetitions ? $"IF({n}=0,0,1)" : "1";
         // SUMPRODUCT supplies array evaluation for the ratios in a scalar worksheet formula.
-        return $"IF({invalid},#VALUE!,IF({k}=0,{atZero},IF({count}=0,1,IF({count}>=515,#NUM!,SUMPRODUCT(PRODUCT(({total}-{count}+{index})/{index}))))))";
+        return $"IF({count}=0,1,IF({count}>=515,#NUM!,SUMPRODUCT(PRODUCT(({total}-{count}+{index})/{index}))))";
     }
 
     private static string BindApproximateNonnegativeFloor(LetScope scope, string stem, string value, string boundary)

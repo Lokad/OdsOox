@@ -82,6 +82,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         _ when IsMappedTrigonometricFunction(call.Name) => CompileTrigonometric(call),
                         _ when IsFactorial(call.Name) => CompileFactorial(call),
                         _ when IsCombinatorialFunction(call.Name) => CompileCombinatorialFunction(call),
+                        "MULTINOMIAL" => CompileMultinomial(call),
                         "SEARCH" => CompileSearch(call),
                         "TIME" => CompileTime(call),
                         "SUBTOTAL" => CompileSubtotal(call),
@@ -165,6 +166,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 {
                     if (consumer is { Name: "ERROR.TYPE" })
                     { return Unsupported("ERROR.TYPE requires a scalar argument; reference unions have no qualified mapping."); }
+                    if (consumer is { Name: "MULTINOMIAL" })
+                    { return Unsupported("MULTINOMIAL requires separate number sequences. Reference unions are omitted."); }
                     if (IsForecastPoint(consumer)) { return Unsupported("A forecast point requires a scalar value; reference unions are omitted."); }
                     if (consumer is { } businessDay && IsBusinessDayFunction(businessDay.Name))
                     { return Unsupported(businessDay.Name + " has no qualified mapping for reference unions; this formula is omitted."); }
@@ -196,7 +199,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
             if (c == '{' && InnermostMappedCall() is { } statistic
                 && (IsMean(statistic.Name) || IsPairedSquare(statistic.Name) || IncludesTextAndLogicals(statistic.Name) || IsStatisticDataArgument(statistic)
-                    && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")))
+                    && (IsQuantile(statistic.Name) || IsRank(statistic.Name) || IsPercentRank(statistic.Name) || statistic.Name == "TRIMMEAN")
+                    || statistic.Name == "MULTINOMIAL"))
             {
                 var array = ReadConstantArray(source, ref position, statistic.Name, ConstantArrayKind.Statistic);
                 if (array is null) { return null; }
@@ -259,9 +263,12 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 }
                 if (position == source.Length || quote) { Invalid(); }
                 if (position - start > 8192) { Limit("A reference exceeds the XLSX formula-length bound."); }
-                var reference = Reference(source[start..position++], out var area);
+                var reference = Reference(source[start..position++], out var area, out var explicitRange);
                 if (reference is null) { return null; }
-                Add(reference, area, numeric: false); operand = false; continue;
+                Add(reference, area, numeric: false);
+                if (explicitRange && InnermostMappedCall()?.Name == "MULTINOMIAL")
+                { tokens[^1] = tokens[^1] with { ExplicitRange = true }; }
+                operand = false; continue;
             }
             if (c == '#')
             {
@@ -295,7 +302,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
                 var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
-                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup || IsBitwiseOperation(function) || IsMappedScalarMath(function);
+                    or TextJoin or Concat or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL" || IsBitwiseOperation(function) || IsMappedScalarMath(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -330,9 +337,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         return new(output.ToString(), recalculate, arrayFormula);
     }
 
-    private string? Reference(string source, out FormulaArea? area)
+    private string? Reference(string source, out FormulaArea? area, out bool explicitRange)
     {
         area = null;
+        explicitRange = false;
         if (source == "#REF!") { return source; }
         var split = -1;
         var quoted = false;
@@ -351,6 +359,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             }
         }
         if (quoted) { Invalid(); }
+        explicitRange = split >= 0;
         var first = Endpoint(split < 0 ? source : source[..split]);
         var last = split < 0 ? first : Endpoint(source[(split + 1)..]);
         if (first is null || last is null) { return null; }
@@ -512,6 +521,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private readonly record struct Token(string Text, bool Before, bool After, bool Numeric, int GroupEnd, FormulaArea? Area)
     {
         public bool WeekendMask { get; init; }
+        public bool ExplicitRange { get; init; }
         public bool UnionOperator { get; init; }
         public LetProgram? GeneratedLet { get; init; }
     }

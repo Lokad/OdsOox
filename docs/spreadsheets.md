@@ -262,7 +262,7 @@ they are not copy/fill operations that rewrite addresses. The converter never ev
 | Paired statistics | CORREL, PEARSON, COVAR, SLOPE, INTERCEPT, RSQ, FORECAST, STEYX, SUMX2MY2, SUMX2PY2, SUMXMY2 |
 | Arithmetic | ABS, SQRT, POWER, MOD, INT, TRUNC, ROUND, ROUNDUP, ROUNDDOWN, SIGN, EXP, LN, LOG, LOG10 |
 | Angles | SIN, COS, TAN, ASIN, ACOS, ATAN, ATAN2, ACOT, PI, DEGREES, RADIANS |
-| Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, PERMUT, PERMUTATIONA |
+| Combinatorics | FACT, FACTDOUBLE, COMBIN, COMBINA, MULTINOMIAL, PERMUT, PERMUTATIONA |
 | Hyperbolic | SINH, COSH, TANH, ASINH, ACOSH, ATANH, ACOTH, COTH, SECH, CSCH |
 | Logic/types | AND, OR, NOT, TRUE, FALSE, IF, IFS, SWITCH, IFERROR, IFNA, ERROR.TYPE, ISERROR, ISERR, ISNA, ISNUMBER, ISTEXT, ISLOGICAL, ISBLANK, ISNONTEXT, ISFORMULA, ISREF, N, T, NA |
 | Text/references | LEN, LEFT, RIGHT, MID, LOWER, UPPER, TRIM, CONCATENATE, EXACT, REPLACE, REPT, SUBSTITUTE, FIND, SEARCH, UNICODE, ROW, COLUMN, ROWS, COLUMNS, INDEX, CHOOSE |
@@ -306,6 +306,11 @@ Zero selections return one. Recalculation requires a `LET`-capable consumer.
 `COMBIN`, `COMBINA` and `PERMUT` use the same scalar rounding. Calc rejects selecting more
 items than supplied, including for `COMBINA`. `COMBINA(0;0)` returns zero. Recalculation
 requires a consumer with `LET` and `SEQUENCE`.
+
+`MULTINOMIAL` keeps scalar operands, rectangular ranges and constant arrays live. It preserves
+Calc's first-operand signed 32-bit coercion and later-operand rounding. Recalculation requires
+Excel with `LAMBDA`, `REDUCE`, `HSTACK` and `SEQUENCE`. Explicit reference unions and
+three-dimensional ranges require loss permission.
 
 Hyperbolic functions take one scalar argument. `COTH`, `SECH` and `CSCH` use reciprocal
 `TANH`, `COSH` and `SINH`, respectively, in a `LET`-capable consumer. `COTH` and `CSCH`

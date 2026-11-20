@@ -51,8 +51,7 @@ public static class ArrayCalculationExpectations
                 var expression = reader.Parse();
                 if (reader.References.Any(a => !data.Any(d => Covers(d, a))))
                 { errors.Add(address + ": calculation references data outside authored regions."); continue; }
-                var expected = result.GetProperty("ranges").EnumerateArray().Select(Area).Select(Normalize).ToHashSet();
-                if (!expected.SetEquals(reader.References.Select(Normalize)))
+                if (!ReferencesMatch(reader, result.GetProperty("ranges")))
                 { errors.Add(address + ": live operand ranges differ."); continue; }
                 AssertValue(reader.Calculate(expression, (area, row, column) => Value(area.Sheet, area.Top + row, area.Left + column), ContainsFormula),
                     result, address);
@@ -116,6 +115,10 @@ public static class ArrayCalculationExpectations
         static string Target(string part, XElement link)
             => Uri.UnescapeDataString(new Uri(new Uri("https://package.invalid/" + part), (string?)link.Attribute("Target") ?? "").AbsolutePath.TrimStart('/'));
     }
+
+    internal static bool ReferencesMatch(NativeArrayFormula reader, JsonElement ranges)
+        => ranges.EnumerateArray().Select(Area).Select(Normalize).ToHashSet()
+            .SetEquals(reader.References.Select(Normalize));
 
     private static FormulaScalar Scalar(JsonElement value)
     {

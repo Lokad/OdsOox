@@ -19,7 +19,8 @@ internal sealed partial class OpenFormula
 
     private bool InLetComposition() => frames.Exists(frame => frame.Mapped is { } call
         && (call.Name is "DATE" or "DAYS360" or "EDATE" or "EOMONTH" || IsBusinessDayFunction(call.Name)
-            || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name) || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name)));
+            || call.Name == "MULTINOMIAL" || IsBitwiseOperation(call.Name) || UsesHyperbolicBindings(call.Name)
+            || IsFactorial(call.Name) || IsCombinatorialFunction(call.Name)));
 
     private bool CompactCalendarBindings(MappedCall call)
         => UsesCompactBindings(call.Name) || frames.Exists(frame => frame.Mapped is { } parent && UsesCompactBindings(parent.Name));
@@ -184,6 +185,8 @@ internal sealed partial class OpenFormula
                 var output = new StringBuilder(LetOpen);
                 List<LetDeclaration>? declarations = nested ? [] : null;
                 var count = bindings.Count;
+                var emitted = 0;
+                var scopes = 1;
                 foreach (var binding in bindings)
                 {
                     var value = binding.Expression;
@@ -196,12 +199,19 @@ internal sealed partial class OpenFormula
                     Append(new(Prefix + binding.Name, value));
                 }
                 call.GeneratedLet = declarations is null ? null : new(declarations, result);
-                return output.Append(result).Append(')').ToString();
+                return output.Append(result).Append(')', scopes).ToString();
 
                 void Append(LetDeclaration declaration)
                 {
+                    if (emitted == MaxLetBindings)
+                    {
+                        output.Append(LetOpen);
+                        scopes++;
+                        emitted = 0;
+                    }
                     output.Append(declaration.Name).Append(',').Append(declaration.Value).Append(',');
                     declarations?.Add(declaration);
+                    emitted++;
                 }
             }
         }

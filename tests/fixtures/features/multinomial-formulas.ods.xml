@@ -1,0 +1,79 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Counts">
+      <table:table-column table:number-columns-repeated="4"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A1];[.B1])" office:value-type="float" office:value="99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="170"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A2];[.B2])" office:value-type="float" office:value="14706"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="1e12"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A3];[.B3])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="515"/>
+        <table:table-cell office:value-type="float" office:value="515"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A4];[.B4])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="3"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A5:.B5];4)" office:value-type="float" office:value="15"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL(4;[.A5:.B5])" office:value-type="float" office:value="1260"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="boolean" office:boolean-value="true"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A6:.B6];4)" office:value-type="float" office:value="105"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="string" office:string-value="3"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A7:.A7];[.B7])" office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A7];[.B7])" office:value-type="float" office:value="10"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A8];[.B8])"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A8:.B8])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-.25"/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A9];[.B9])" office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.B9];[.A9])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell table:formula="of:=FACT(IF([.A10]&gt;2;MULTINOMIAL([.A10];[.B10]);1))" office:value-type="float" office:value="24"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="5"/>
+        <table:table-cell office:value-type="float" office:value="3"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A11];;[.B11])" office:value-type="float" office:value="56"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4"/>
+        <table:table-cell/>
+        <table:table-cell table:formula='of:=MULTINOMIAL([.A12];{1;"3"|1;2})' office:value-type="float" office:value="138600"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell table:formula="of:=MULTINOMIAL([.A13];[.B13])" office:value-type="float" office:value="1"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

@@ -25,6 +25,10 @@ internal static class NativeDocumentMutation
         });
 
     public static Task CheckSpreadsheetFormulaMutation(SemanticFeatureFixture fixture, string address, string token, string replacement, string changed)
+        => CheckSpreadsheetFormulaMutation(fixture, address, token, replacement, changed, changed == "content" ? "calculations" : "content");
+
+    public static Task CheckSpreadsheetFormulaMutation(SemanticFeatureFixture fixture, string address, string token, string replacement,
+        string changed, string unchanged)
         => fixture.WithCopyAsync((path, expected) =>
         {
             using (var zip = ZipFile.Open(path, ZipArchiveMode.Update))
@@ -40,7 +44,7 @@ internal static class NativeDocumentMutation
             }
             Assert.Empty(TargetValidation.Validate(path));
             Assert.NotEmpty(ContentExpectations.Check(path, expected, changed));
-            Assert.Empty(ContentExpectations.Check(path, expected, changed == "content" ? "calculations" : "content"));
+            Assert.Empty(ContentExpectations.Check(path, expected, unchanged));
         });
 
     // Keep canonical parts intact so an oracle must follow the redirected live relationship.

@@ -1831,6 +1831,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "multinomial-formulas",
+    "family": "ods",
+    "source": "tests/fixtures/features/multinomial-formulas.ods.xml",
+    "expectations": "tests/fixtures/features/multinomial-formulas-expectations.json",
+    "intents": ["content", "bindings"]
+  },
+  {
     "name": "combination-permutation-formulas",
     "family": "ods",
     "source": "tests/fixtures/features/combination-permutation-formulas.ods.xml",

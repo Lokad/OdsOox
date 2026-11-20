@@ -38,9 +38,11 @@ internal sealed partial class OpenFormula
         var text = scope.Prefix + stem + "txt";
         scope.Bind(stem + "raw", Argument(argument), GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument));
         scope.Bind(stem + "txt", $"IF(ISTEXT({raw}),TRIM({raw}),{raw})");
-        scope.Bind(stem + "val", $"IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{text}*1))");
+        scope.Bind(stem + "val", CoerceCalcScalarText(text));
         return scope.Prefix + stem + "val";
     }
+
+    private static string CoerceCalcScalarText(string text) => $"IF({text}=\"TRUE\",1,IF({text}=\"FALSE\",0,{text}*1))";
 
     private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
     {
