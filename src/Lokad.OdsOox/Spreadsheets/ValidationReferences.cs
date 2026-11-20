@@ -77,6 +77,16 @@ internal sealed partial class SpreadsheetValidations
     private static bool IsBracketedValidationReference(ReadOnlySpan<char> value)
         => value.Length >= 2 && value[0] == '[' && value[^1] == ']' && value[1..^1].IndexOfAny('[', ']') < 0;
 
+    private static bool IsLocalValidationCell(ReadOnlySpan<char> value)
+        => value.StartsWith("[.", StringComparison.Ordinal) && IsBracketedValidationReference(value)
+            && value[2..^1].IndexOfAny(':', '#') < 0;
+
+    private OpenFormula.LocalValidationOffset? ReadLocalValidationCell(ReadOnlySpan<char> value, string? basis)
+    {
+        Bound(value.Length, 8192, "A validation source reference exceeds the native formula bound.");
+        return formulas.ReadLocalValidationOffset(value[1..^1].ToString(), basis);
+    }
+
     private void CompileExpression(ReferencedValidationSource reference, string source, string basis)
     {
         var sourceLength = source.Length;
@@ -140,6 +150,7 @@ internal sealed partial class SpreadsheetValidations
         => operand switch
         {
             InlineValidationOperand inline => inline.Value,
+            LocalValidationOperand local => local.Offset.Formula(caller),
             ClockValidationOperand clock => clock.Clock + clock.Operator + clock.Offset.Formula(caller),
             ReferencedValidationOperand reference => SourceFormula(reference.Source),
             _ => throw new InvalidOperationException("Unknown validation operand.")
@@ -239,15 +250,17 @@ internal sealed partial class OpenFormula
         var valid = ReadValidationBase(source, out var parsed); sheet = parsed?.Sheet; return valid;
     }
 
-    public LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis)
+    public LocalValidationOffset? ReadLocalValidationOffset(string source, string? basis, out string? baseSheet)
     {
+        baseSheet = null;
         if (!ReadValidationBase(basis, out var origin) || Endpoint(source) is not { } endpoint) { return null; }
+        baseSheet = origin?.Sheet;
         if (endpoint.Shape != 0) { return UnsupportedOffset(); }
         return new(endpoint.FixedRow ? endpoint.Row : endpoint.Row - (origin?.Row ?? 1),
             endpoint.FixedColumn ? endpoint.Column : endpoint.Column - (origin?.Column ?? 1), endpoint.FixedRow, endpoint.FixedColumn);
 
         LocalValidationOffset? UnsupportedOffset()
-        { context.Unsupported("A date validation clock offset must identify one cell."); return null; }
+        { context.Unsupported("A local validation operand must identify one cell."); return null; }
     }
 
     public string? ValidationSelfReference(string basis)

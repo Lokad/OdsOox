@@ -917,7 +917,8 @@ base sheet with live caller coordinates. Undefined names/sheets remain unresolve
 fail in either mode. Relative sheet displacement and areas spanning sheets are unsupported.
 
 Either comparison bound can use a bracketed single cell or supported name under the same base/
-caller rules. Whole/decimal/time/text-length bounds also accept supported scalar OpenFormula
+caller rules. Unqualified single-cell bounds use inline worksheet references. Whole/decimal/time/
+text-length bounds also accept supported scalar OpenFormula
 expressions, including composition, `TIME` and `DATE`; nested separators and quoted punctuation
 survive. Under the default epoch, date bounds accept `TODAY()` or `NOW()` with an optional day
 offset from a literal, single cell or supported name. Relative offsets follow each validated cell.

@@ -44,8 +44,9 @@ internal sealed class SheetValidations(SpreadsheetValidations definitions, IMemo
             var blankOnly = condition.Type == "none" && !rule.AllowEmpty;
             var type = blankOnly ? "custom" : condition.Type;
             var typed = type is not ("none" or "list" or "custom");
-            var namedBound = condition.First is ReferencedValidationOperand || condition.Second is ReferencedValidationOperand;
-            var explicitBlank = typed && (!rule.AllowEmpty || namedBound);
+            var referencedBound = condition.First is ReferencedValidationOperand or LocalValidationOperand
+                || condition.Second is ReferencedValidationOperand or LocalValidationOperand;
+            var explicitBlank = typed && (!rule.AllowEmpty || referencedBound);
             var blankBound = !rule.AllowEmpty ? "NA()" : condition.Operator switch
             { "notEqual" or "lessThan" or "notBetween" => "1", "greaterThan" => "-1", _ => "0" };
             var cell = XlsxWriter.Address(range.FirstColumn, range.FirstRow);

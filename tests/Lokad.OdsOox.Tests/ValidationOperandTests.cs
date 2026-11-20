@@ -16,8 +16,9 @@ public sealed class ValidationOperandTests
         await SpreadsheetCommentTests.Check(input, zip =>
         {
             var s = SpreadsheetPrintTests.S; var rule = Assert.Single(SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation"));
-            Assert.Equal(kind, (string?)rule.Attribute("type")); var operand = ValidationTestFormula.Name(rule.Element(s + "formula1")?.Value ?? "");
-            Assert.False(string.IsNullOrEmpty(operand)); Assert.Equal(operand, (string?)Assert.Single(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName")).Attribute("name"));
+            Assert.Equal(kind, (string?)rule.Attribute("type"));
+            Assert.Equal("INDEX($A$1:$XFD$1048576,ROW(A1),COLUMN(A1))", ValidationTestFormula.Body(rule.Element(s + "formula1")?.Value ?? ""));
+            Assert.Empty(SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName"));
         });
     }
 
@@ -33,8 +34,8 @@ public sealed class ValidationOperandTests
             var s = SpreadsheetPrintTests.S; var rules = SpreadsheetPrintTests.Sheet(zip).Descendants(s + "dataValidation").ToArray();
             Assert.Equal(["decimal", "list"], rules.Select(n => (string?)n.Attribute("type")));
             var sources = SpreadsheetFormulaTests.Read(zip, "xl/workbook.xml").Descendants(s + "definedName").ToDictionary(n => (string?)n.Attribute("name") ?? "");
-            Assert.Equal(2, sources.Count);
-            Assert.Equal("!$B$2", sources[ValidationTestFormula.Name(rules[0].Element(s + "formula1")?.Value ?? "")].Value);
+            Assert.Single(sources);
+            Assert.Equal("$B$2", ValidationTestFormula.Body(rules[0].Element(s + "formula1")?.Value ?? ""));
             Assert.Equal("!$C$2:$C$3", sources[ValidationTestFormula.Name(rules[1].Element(s + "formula1")?.Value ?? "")].Value);
         });
     }
@@ -70,14 +71,14 @@ public sealed class ValidationOperandTests
     [InlineData(true, true)]
     public async Task BothOperandDefinitionsRefundEveryRefusedOrCanceledAdmission(bool deferred, bool cancel)
     {
-        using var input = Source("[.$B$2]", deferred);
+        using var input = Source("[$Entry.$B$2]", deferred);
         await ConversionAdmissionAssertions.SweepAsync(input.ToArray(), SpreadsheetConversionTests.Convert, cancel, 8 * 1024 * 1024);
     }
 
     [Fact]
     public async Task BothOperandsStayOwnedAcrossHeldCanceledNameWrites()
     {
-        using var input = Source("[.$B$2]", true); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "xl/workbook.xml", PartWritePoint.AfterHeader);
+        using var input = Source("[$Entry.$B$2]", true); using var backing = new MemoryStream(); using var output = new ZipPartGateStream(backing, "xl/workbook.xml", PartWritePoint.AfterHeader);
         using var budget = new TrackingBudget(8 * 1024 * 1024); using var cancellation = new CancellationTokenSource();
         var conversion = SpreadsheetConversionTests.Convert(input, output, budget, new SpreadsheetConversionTests.DiagnosticSink(), cancellation.Token);
         await Task.WhenAny(conversion, output.Entered.Task).WaitAsync(TimeSpan.FromSeconds(30)); if (conversion.IsCompleted) { await conversion; }
@@ -180,7 +181,7 @@ public sealed class ValidationOperandTests
 
     private static MemoryStream Source(string operand, bool deferred)
         => SpreadsheetStyleTests.Package("", "", "<table:content-validations>" + SpreadsheetValidationTests.Rule(
-            "of:cell-content-is-decimal-number() and cell-content-is-between(" + operand + ",[.$B$3])", deferred ? "" : "table:base-cell-address=\"$Entry.$A$1\"", "")
+            "of:cell-content-is-decimal-number() and cell-content-is-between(" + operand + ",[$Entry.$B$3])", deferred ? "" : "table:base-cell-address=\"$Entry.$A$1\"", "")
             + "</table:content-validations>" + SpreadsheetValidationTests.Table("<table:table-row>" + SpreadsheetValidationTests.Cell + "</table:table-row>"));
 }
 
@@ -218,8 +219,8 @@ public sealed class ValidationOperandIntentTests(ValidationOperandIntentFixture 
                     case "snapshot": pair.Element(s + "formula1")?.SetValue("10"); break;
                     case "second-snapshot": pair.Element(s + "formula2")?.SetValue("20"); break;
                     case "caller-offset":
-                        var operand = ValidationTestFormula.Name(Rule("H16:H17").Element(s + "formula1")?.Value ?? "");
-                        book.Descendants(s + "definedName").Single(n => (string?)n.Attribute("name") == operand).Value = "$B$2"; break;
+                        var operand = Assert.IsType<XElement>(Rule("H16:H17").Element(s + "formula1"));
+                        operand.Value = ValidationTestFormula.WithBody(operand.Value, "$B$2"); break;
                     case "name-scope": Rule("H23").Element(s + "formula1")?.SetValue("Shadow"); break;
                     case "literal": Rule("H10").Element(s + "formula1")?.SetValue("1"); break;
                     case "binding": pair.SetAttributeValue("sqref", "G8"); break;

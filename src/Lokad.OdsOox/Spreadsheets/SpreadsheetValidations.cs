@@ -5,6 +5,7 @@ namespace Lokad.OdsOox;
 
 internal abstract record ValidationOperand;
 internal sealed record InlineValidationOperand(string Value) : ValidationOperand;
+internal sealed record LocalValidationOperand(OpenFormula.LocalValidationOffset Offset) : ValidationOperand;
 internal sealed record ClockValidationOperand(string Clock, char Operator, OpenFormula.LocalValidationOffset Offset) : ValidationOperand;
 internal sealed record ReferencedValidationOperand(ValidationSource Source) : ValidationOperand;
 internal sealed record ValidationCondition(string Type, string Operator, ValidationOperand? First, ValidationOperand? Second);
@@ -172,6 +173,11 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                 Bound(value.Length, 255, "A validation operand exceeds the native formula bound.");
                 return new InlineValidationOperand(value.ToString());
             }
+            if (IsLocalValidationCell(value))
+            {
+                var local = ReadLocalValidationCell(value, basis);
+                return local is { } cell ? new LocalValidationOperand(cell) : null;
+            }
             var kind = type == "date" ? ValidationFormulaKind.CellReference : ValidationFormulaKind.ScalarExpression;
             if (type == "date" && TryClockDateOffset(value, out var clock, out var sign, out var offset))
             {
@@ -183,9 +189,9 @@ internal sealed partial class SpreadsheetValidations(SpreadsheetFormulas formula
                     return new InlineValidationOperand(expression);
                 }
                 var bracketed = IsBracketedValidationReference(offset);
-                if (bracketed && offset.StartsWith("[.", StringComparison.Ordinal) && offset[2..^1].IndexOfAny(':', '#') < 0)
+                if (IsLocalValidationCell(offset))
                 {
-                    var local = formulas.ReadLocalValidationOffset(offset[1..^1].ToString(), basis);
+                    var local = ReadLocalValidationCell(offset, basis);
                     if (local is not { } cell) { return null; }
                     var expression = formulas.CompileInlineValidationFormula(clock.ToString());
                     return expression is not null ? new ClockValidationOperand(expression, sign, cell) : null;
