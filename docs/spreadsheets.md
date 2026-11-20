@@ -104,8 +104,10 @@ Decimal/group separators and AM/PM captions can follow the editor's regional set
 Omitted decimal precision uses native General, whose display can
 differ from the source editor's default. Other locales, automatic ordering, engineering intervals,
 conditional/colored formats and implicit currency symbols require diagnosed fallback.
-Limits: 30 digit/decimal positions, seven fractional
-second digits, 255 format-code characters and 250 custom codes.
+Number formats support 30 digit or decimal positions, seven fractional second digits,
+255 characters per code and 200 distinct custom codes per workbook. The workbook limit
+uses the lower end of Excel's documented range across language versions.
+[Excel number formats](https://support.microsoft.com/en-us/excel/get-started/available-number-formats-in-excel)
 
 Fraction number styles retain fixed denominators 1–32,768 or explicit variable maxima 9, 99, 999,
 up to 30 all-nine digits. Numerator/denominator alignment, integer padding and grouping remain

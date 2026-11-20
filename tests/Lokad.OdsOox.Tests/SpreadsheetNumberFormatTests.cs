@@ -219,6 +219,67 @@ public sealed class SpreadsheetNumberFormatTests
         Assert.Equal(0, budget.Current);
     }
 
+    [Fact]
+    public async Task SharedPicturesAndUnusedDefinitionsDoNotUseCustomFormatSlots()
+    {
+        const int capacity = 200;
+        var definitions = CustomNumberStyles(capacity + 1, """
+            <number:number-style style:name="Shared"><number:number number:min-integer-digits="1" number:decimal-places="2"/><number:text> ID1</number:text></number:number-style>
+            <style:style style:name="Bold" style:family="table-cell" style:data-style-name="Shared">
+              <style:text-properties fo:font-weight="bold"/>
+            </style:style>
+            """);
+        await WithOutput("", definitions, Table(CustomNumberCells(capacity) + """
+            <table:table-cell office:value-type="float" office:value="2.5" table:style-name="Bold"/>
+            <table:table-cell office:value-type="float" office:value="3.75"/>
+            """), zip =>
+        {
+            var expected = Enumerable.Range(1, capacity).Select(i => $"0.00\" ID{i}\"").ToArray();
+            var codes = Read(zip, "xl/styles.xml").Descendants(Main + "numFmt");
+            Assert.Equal(expected, codes.Select(code => code.Attribute("formatCode")?.Value));
+            var cells = Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c").ToArray();
+            Assert.Equal(capacity + 2, cells.Length);
+            Assert.Equal(expected[0], Code(zip, cells[0]));
+            Assert.Equal(expected[^1], Code(zip, cells[capacity - 1]));
+            Assert.Equal(expected[0], Code(zip, cells[capacity]));
+            Assert.NotEqual(cells[0].Attribute("s")?.Value, cells[capacity].Attribute("s")?.Value);
+            Assert.Equal("2.5", cells[capacity].Element(Main + "v")?.Value);
+            Assert.Equal("General", Code(zip, cells[^1]));
+        });
+    }
+
+    [Theory]
+    [InlineData(UnsupportedContentHandling.Strict)]
+    [InlineData(UnsupportedContentHandling.AllowLossy)]
+    public async Task DistinctCustomFormatLimitIsWorkbookWide(UnsupportedContentHandling policy)
+    {
+        using var input = SpreadsheetStyleTests.Package("", CustomNumberStyles(201, ""), Table(CustomNumberCells(200)) + """
+            <table:table table:name="Other"><table:table-row>
+              <table:table-cell office:value-type="float" office:value="1.25" table:style-name="C201"/>
+            </table:table-row></table:table>
+            """);
+        using var output = new MemoryStream();
+        using var budget = new TrackingBudget(16 * 1024 * 1024);
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var error = await Assert.ThrowsAsync<ConversionException>(() => SpreadsheetConverter.ConvertAsync(input, output, new(policy), budget, sink, CancellationToken.None));
+        Assert.Equal(ConversionFailure.UnsupportedInput, error.Failure);
+        Assert.Equal(ConversionDiagnosticCode.FormatLimit, error.Diagnostic.Code);
+        Assert.Equal(error.Diagnostic, Assert.Single(sink.Diagnostics));
+        Assert.Equal(0, budget.Current);
+    }
+
+    private static string CustomNumberStyles(int count, string extraStyles)
+    {
+        var styles = string.Concat(Enumerable.Range(1, count).Select(i => $"""
+            <number:number-style style:name="N{i}"><number:number number:min-integer-digits="1" number:decimal-places="2"/><number:text> ID{i}</number:text></number:number-style>
+            <style:style style:name="C{i}" style:family="table-cell" style:data-style-name="N{i}"/>
+            """));
+        return "<office:automatic-styles>" + styles + extraStyles + "</office:automatic-styles>";
+    }
+
+    private static string CustomNumberCells(int count) => string.Concat(Enumerable.Range(1, count).Select(i =>
+        $"""<table:table-cell office:value-type="float" office:value="1.25" table:style-name="C{i}"/>"""));
+
     private static string Table(string cells) => "<table:table table:name=\"Formats\"><table:table-row>" + cells + "</table:table-row></table:table>";
     private static XDocument Read(ZipArchive zip, string name) => SpreadsheetConversionTests.ReadXml(zip, name);
     private static XElement Cell(ZipArchive zip) => Assert.Single(Read(zip, "xl/worksheets/sheet1.xml").Descendants(Main + "c"));

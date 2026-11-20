@@ -7,6 +7,8 @@ internal readonly record struct NumberFormatSpec(int Id, NumberFormatKind Kind, 
 
 internal sealed class SpreadsheetNumberFormats : IDisposable
 {
+    // Excel's custom format capacity varies by language version.
+    private const int MaxCustomFormats = 200;
     private readonly ConversionContext context;
     private readonly IMemoryReservation reservation;
     private readonly Dictionary<NumberStyleKey, (string Code, NumberFormatKind Kind, bool UsesMinguoEra)> definitions = [];
@@ -60,10 +62,15 @@ internal sealed class SpreadsheetNumberFormats : IDisposable
         if (code == "General") { return new(0, kind, usesMinguoEra); }
         if (!ids.TryGetValue(code, out var id))
         {
-            if (code.Length > 255 || codes.Count >= 250)
+            if (code.Length > 255)
             {
                 context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
-                    "The workbook exceeds the supported 255-character or 250-custom-number-format bound.");
+                    "A number format exceeds the supported 255-character bound.");
+            }
+            if (codes.Count >= MaxCustomFormats)
+            {
+                context.Fail(ConversionFailure.UnsupportedInput, ConversionDiagnosticCode.FormatLimit,
+                    $"The workbook exceeds the supported limit of {MaxCustomFormats} distinct custom number formats.");
             }
             Admit(code.Length);
             id = codes.Count + 164;
