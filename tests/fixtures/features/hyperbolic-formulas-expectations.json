@@ -69,13 +69,43 @@
         "C21": {"type": "missing-cache", "value": ""},
         "A22": {"type": "number", "value": "0.999999999999"},
         "B22": {"type": "blank", "value": ""},
-        "C22": {"type": "number", "value": "14.162095209226402"}
+        "C22": {"type": "number", "value": "14.162095209226402"},
+        "A23": {"type": "number", "value": "0"},
+        "B23": {"type": "blank", "value": ""},
+        "C23": {"type": "number", "value": "1.0"},
+        "A24": {"type": "number", "value": "710"},
+        "B24": {"type": "blank", "value": ""},
+        "C24": {"type": "number", "value": "8.95257245135026e-309"},
+        "A25": {"type": "number", "value": "0"},
+        "B25": {"type": "blank", "value": ""},
+        "C25": {"type": "missing-cache", "value": ""},
+        "A26": {"type": "number", "value": "-710"},
+        "B26": {"type": "blank", "value": ""},
+        "C26": {"type": "number", "value": "-8.95257245135026e-309"},
+        "A27": {"type": "number", "value": "2"},
+        "B27": {"type": "blank", "value": ""},
+        "C27": {"type": "number", "value": "0.5493061443340549"},
+        "A28": {"type": "number", "value": "0.75"},
+        "B28": {"type": "blank", "value": ""},
+        "C28": {"type": "number", "value": "0.75"},
+        "A29": {"type": "number", "value": "0.5"},
+        "B29": {"type": "number", "value": "0.5"},
+        "C29": {"type": "number", "value": "0.5330164034750434"},
+        "A30": {"type": "number", "value": "0.5"},
+        "B30": {"type": "blank", "value": ""},
+        "C30": {"type": "number", "value": "0.8534984959520304"},
+        "A31": {"type": "missing-cache", "value": ""},
+        "B31": {"type": "blank", "value": ""},
+        "C31": {"type": "missing-cache", "value": ""},
+        "A32": {"type": "missing-cache", "value": ""},
+        "B32": {"type": "blank", "value": ""},
+        "C32": {"type": "missing-cache", "value": ""}
       }
     },
     "calculations": {
       "sheet": "Hyperbolic",
       "calculations": {
-        "data": [{"sheet": "Hyperbolic", "bounds": [1, 1, 22, 2]}],
+        "data": [{"sheet": "Hyperbolic", "bounds": [1, 1, 32, 2]}],
         "maxUlps": 4,
         "cases": [
           {"cell": "C1", "type": "number", "value": "0.82231673193583", "ranges": [{"sheet": "Hyperbolic", "bounds": [1, 1, 1, 1]}], "probes": [{"type": "number", "value": "0.0", "changes": [{"sheet": "Hyperbolic", "cell": "A1", "type": "number", "value": "0"}]}, {"type": "number", "value": "-0.82231673193583", "changes": [{"sheet": "Hyperbolic", "cell": "A1", "type": "number", "value": "-0.75"}]}]},
@@ -99,7 +129,17 @@
           {"cell": "C19", "type": "error", "value": "#DIV/0!", "ranges": []},
           {"cell": "C20", "type": "number", "value": "1.1169973830808555e+308", "ranges": [{"sheet": "Hyperbolic", "bounds": [20, 1, 20, 1]}], "probes": [{"type": "number", "value": "6.774931596573164e+307", "changes": [{"sheet": "Hyperbolic", "cell": "A20", "type": "number", "value": "709.5"}]}]},
           {"cell": "C21", "type": "error", "value": "#NUM!", "ranges": [{"sheet": "Hyperbolic", "bounds": [21, 1, 21, 1]}], "probes": [{"type": "number", "value": "1.1169973830808555e+308", "changes": [{"sheet": "Hyperbolic", "cell": "A21", "type": "number", "value": "710"}]}]},
-          {"cell": "C22", "type": "number", "value": "14.162095209226402", "ranges": [{"sheet": "Hyperbolic", "bounds": [22, 1, 22, 1]}], "probes": [{"type": "number", "value": "0.12565721414045306", "changes": [{"sheet": "Hyperbolic", "cell": "A22", "type": "number", "value": "0.125"}]}]}
+          {"cell": "C22", "type": "number", "value": "14.162095209226402", "ranges": [{"sheet": "Hyperbolic", "bounds": [22, 1, 22, 1]}], "probes": [{"type": "number", "value": "0.12565721414045306", "changes": [{"sheet": "Hyperbolic", "cell": "A22", "type": "number", "value": "0.125"}]}]},
+          {"cell": "C23", "type": "number", "value": "1.0", "ranges": [{"sheet": "Hyperbolic", "bounds": [23, 1, 23, 1]}], "probes": [{"type": "number", "value": "0", "changes": [{"sheet": "Hyperbolic", "cell": "A23", "type": "number", "value": "1e+155"}]}, {"type": "number", "value": "8.95257245135026e-309", "changes": [{"sheet": "Hyperbolic", "cell": "A23", "type": "number", "value": "710"}]}, {"type": "number", "value": "0.1630712319299778", "changes": [{"sheet": "Hyperbolic", "cell": "A23", "type": "string", "value": "2.5"}]}, {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Hyperbolic", "cell": "A23", "type": "string", "value": "word"}]}]},
+          {"cell": "C24", "type": "number", "value": "8.95257245135026e-309", "ranges": [{"sheet": "Hyperbolic", "bounds": [24, 1, 24, 1]}], "probes": [{"type": "number", "value": "0", "changes": [{"sheet": "Hyperbolic", "cell": "A24", "type": "number", "value": "711"}]}, {"type": "number", "value": "1.4760296628025164e-308", "changes": [{"sheet": "Hyperbolic", "cell": "A24", "type": "number", "value": "709.5"}]}, {"type": "number", "value": "0", "changes": [{"sheet": "Hyperbolic", "cell": "A24", "type": "number", "value": "1e+155"}]}]},
+          {"cell": "C25", "type": "error", "value": "#NUM!", "ranges": [{"sheet": "Hyperbolic", "bounds": [25, 1, 25, 1]}], "probes": [{"type": "number", "value": "1e+155", "changes": [{"sheet": "Hyperbolic", "cell": "A25", "type": "number", "value": "1e-155"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A25", "type": "number", "value": "5e-309"}]}, {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Hyperbolic", "cell": "A25", "type": "string", "value": "word"}]}]},
+          {"cell": "C26", "type": "number", "value": "-8.95257245135026e-309", "ranges": [{"sheet": "Hyperbolic", "bounds": [26, 1, 26, 1]}], "probes": [{"type": "number", "value": "-0.0", "changes": [{"sheet": "Hyperbolic", "cell": "A26", "type": "number", "value": "-711"}]}, {"type": "number", "value": "8.95257245135026e-309", "changes": [{"sheet": "Hyperbolic", "cell": "A26", "type": "number", "value": "710"}]}]},
+          {"cell": "C27", "type": "number", "value": "0.5493061443340549", "ranges": [{"sheet": "Hyperbolic", "bounds": [27, 1, 27, 1]}], "probes": [{"type": "number", "value": "-0.5493061443340549", "changes": [{"sheet": "Hyperbolic", "cell": "A27", "type": "number", "value": "-2"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A27", "type": "number", "value": "1"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A27", "type": "number", "value": "-1"}]}, {"type": "number", "value": "0.0", "changes": [{"sheet": "Hyperbolic", "cell": "A27", "type": "number", "value": "1e+155"}]}]},
+          {"cell": "C28", "type": "number", "value": "0.75", "ranges": [{"sheet": "Hyperbolic", "bounds": [28, 1, 28, 1]}], "probes": [{"type": "number", "value": "-0.75", "changes": [{"sheet": "Hyperbolic", "cell": "A28", "type": "number", "value": "-0.75"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A28", "type": "number", "value": "0"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A28", "type": "number", "value": "1e+155"}]}]},
+          {"cell": "C29", "type": "number", "value": "0.5330164034750434", "ranges": [{"sheet": "Hyperbolic", "bounds": [29, 1, 29, 1]}, {"sheet": "Hyperbolic", "bounds": [29, 2, 29, 2]}], "probes": [{"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A29", "type": "number", "value": "711"}, {"sheet": "Hyperbolic", "cell": "B29", "type": "number", "value": "0"}]}, {"type": "number", "value": "-0.7365087753790048", "changes": [{"sheet": "Hyperbolic", "cell": "B29", "type": "number", "value": "-2"}]}]},
+          {"cell": "C30", "type": "number", "value": "0.8534984959520304", "ranges": [{"sheet": "Hyperbolic", "bounds": [30, 1, 30, 1]}], "probes": [{"type": "number", "value": "0.8534984959520304", "changes": [{"sheet": "Hyperbolic", "cell": "A30", "type": "number", "value": "-0.5"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A30", "type": "number", "value": "2"}]}, {"type": "error", "value": "#NUM!", "changes": [{"sheet": "Hyperbolic", "cell": "A30", "type": "number", "value": "0"}]}]},
+          {"cell": "C31", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Hyperbolic", "bounds": [31, 1, 31, 1]}], "probes": [{"type": "number", "value": "0.2658022288340797", "changes": [{"sheet": "Hyperbolic", "cell": "A31", "type": "number", "value": "2"}]}]},
+          {"cell": "C32", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Hyperbolic", "bounds": [32, 1, 32, 1]}], "probes": [{"type": "number", "value": "0.27572056477178325", "changes": [{"sheet": "Hyperbolic", "cell": "A32", "type": "number", "value": "2"}]}]}
         ]
       }
     }

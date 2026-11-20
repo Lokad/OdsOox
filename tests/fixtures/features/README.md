@@ -47,7 +47,7 @@ Names below use the suffix `.ods.xml`.
 | error-fallback | Live IFNA selection, other errors, blank versus empty text, and saved caches |
 | text-join | Live rectangular TEXTJOIN inputs, cycling delimiters, empty handling, errors and saved text |
 | concat-formulas | Live CONCAT ranges in row order, omitted operands, wide calls and independent cached text |
-| hyperbolic-formulas | Live scalar hyperbolic functions, inverse domains, COTH zero and magnitude handling, and independent caches |
+| hyperbolic-formulas | Live scalar hyperbolic functions, inverse domains, reciprocal zero and magnitude handling, and independent caches |
 | unicode | First code points of live scalar text, normalization-sensitive input and saved caches |
 | reference-predicates | Live reference identity and formula-presence checks, including equal-value edits |
 | error-type | Standard error classes, live operand edits and separately checked saved values |

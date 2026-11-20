@@ -116,6 +116,56 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=ATANH([.A22])" office:value-type="float" office:value="14.162095209226402"/>
       </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SECH([.A23])" office:value-type="float" office:value="1.0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="710"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SECH([.A24])" office:value-type="float" office:value="8.95257245135026e-309"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=CSCH([.A25])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="-710"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=CSCH([.A26])" office:value-type="float" office:value="-8.95257245135026e-309"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="2"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ACOTH([.A27])" office:value-type="float" office:value="0.5493061443340549"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.75"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=ACOTH(COTH([.A28]))" office:value-type="float" office:value="0.75"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+        <table:table-cell table:formula="of:=CSCH(SECH([.A29])+[.B29])" office:value-type="float" office:value="0.5330164034750434"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0.5"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SECH(ACOTH(CSCH([.A30])))" office:value-type="float" office:value="0.8534984959520304"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=SECH([.A31])"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=CSCH([.A32])"/>
+      </table:table-row>
     </table:table>
   </office:spreadsheet></office:body>
 </office:document-content>

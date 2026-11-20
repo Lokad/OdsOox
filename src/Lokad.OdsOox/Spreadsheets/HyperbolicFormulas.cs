@@ -3,7 +3,9 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private static bool IsHyperbolicFunction(string name)
-        => name is "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH" or "COTH";
+        => name is "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH" or "ACOTH" || UsesHyperbolicBindings(name);
+
+    private static bool UsesHyperbolicBindings(string name) => name is "COTH" or "SECH" or "CSCH";
 
     private bool InHyperbolicArgument()
         => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped is { } call && IsHyperbolicFunction(call.Name));
@@ -14,28 +16,44 @@ internal sealed partial class OpenFormula
         if (!ScalarArguments(call)) { return null; }
         var argument = call.Arguments[0];
         var text = Argument(argument);
-        var coth = call.Name == "COTH";
+        var reciprocal = UsesHyperbolicBindings(call.Name);
         var nested = InLetComposition();
-        var operand = coth || nested ? GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument) : null;
-        if (!coth)
+        var operand = reciprocal || nested ? GeneratedLetOperand(argument) ?? GeneratedLetArithmetic(argument) : null;
+        if (!reciprocal)
         {
+            var name = call.Name == "ACOTH" ? "_xlfn.ACOTH" : call.Name;
             if (operand is { } value)
             {
                 // Carry the generated bindings through a scalar native function.
-                call.GeneratedLet = new(value.Program.Declarations, $"{call.Name}({value.Result})");
+                call.GeneratedLet = new(value.Program.Declarations, $"{name}({value.Result})");
             }
-            return $"{call.Name}({text})";
+            return $"{name}({text})";
         }
 
-        // Excel's COTH caps the input magnitude. Reciprocal TANH preserves
-        // the source result at large magnitudes and uses a numeric error at zero.
-        var scope = new LetScope(CalendarPrefix(call, "_xlpm.coth.", nested), nested);
+        // The native reciprocal functions cap the input magnitude.
+        var prefix = "_xlpm." + call.Name.ToLowerInvariant() + ".";
+        var scope = new LetScope(CalendarPrefix(call, prefix, nested), nested);
         scope.Bind("x", Numeric(text), operand is { } generated
             ? new LetOperand(new(generated.Program.Declarations, Numeric(generated.Result)), false) : null);
         var x = scope.Prefix + "x";
-        var expression = scope.Finish(call, $"IF({x}=0,#NUM!,1/TANH({x}))");
+        var result = call.Name switch
+        {
+            "COTH" => $"IF({x}=0,#NUM!,1/TANH({x}))",
+            "SECH" => $"IF(ISERROR({x}),{x},IFERROR(1/COSH({x}),0))",
+            _ => Cosecant()
+        };
+        var expression = scope.Finish(call, result);
         CheckNesting(expression, call.Name);
         return expression;
+
+        string Cosecant()
+        {
+            var denominator = scope.Prefix + "s";
+            scope.Bind("s", $"SINH({x})");
+            // A finite argument can overflow SINH at large magnitudes. Keep
+            // division overflow at tiny magnitudes and errors in the input.
+            return $"IF(ISERROR({x}),{x},IF({x}=0,#NUM!,IF(ISERROR({denominator}),SIGN({x})*0,1/{denominator})))";
+        }
 
         static string Numeric(string expression) => $"({expression})*1";
     }

@@ -848,7 +848,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 return text.Length > 0 && Rune.TryGetRuneAt(text, 0, out var first)
                     ? FormulaScalar.Numeric(first.Value) : FormulaScalar.Failure("#VALUE!");
             }
-            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH")
+            if (call.Name is "SQRT" or "LOG10" or "LN" or "EXP" or "SINH" or "COSH" or "TANH" or "ASINH" or "ACOSH" or "ATANH" or "_XLFN.ACOTH")
             {
                 if (argument.Error is not null) { return argument; }
                 if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
@@ -863,6 +863,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     "ASINH" => Math.Asinh(number),
                     "ACOSH" => Math.Acosh(number),
                     "ATANH" => Math.Atanh(number),
+                    "_XLFN.ACOTH" => Math.Abs(number) > 1 ? 0.5 * Math.Log((number + 1) / (number - 1)) : double.NaN,
                     _ => Math.Exp(number)
                 };
                 return double.IsFinite(result) ? FormulaScalar.Numeric(result) : FormulaScalar.Failure("#NUM!");
