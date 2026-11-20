@@ -1901,6 +1901,13 @@
     "intents": ["content", "calculations"]
   },
   {
+    "name": "unichar",
+    "family": "ods",
+    "source": "tests/fixtures/features/unichar.ods.xml",
+    "expectations": "tests/fixtures/features/unichar-expectations.json",
+    "intents": ["content", "calculations"]
+  },
+  {
     "name": "conditional-branches",
     "family": "ods",
     "source": "tests/fixtures/features/conditional-branches.ods.xml",

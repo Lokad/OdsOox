@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+    xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0"
+    xmlns:of="urn:oasis:names:tc:opendocument:xmlns:of:1.2" office:version="1.3">
+  <office:body><office:spreadsheet>
+    <table:table table:name="Characters">
+      <table:table-column table:number-columns-repeated="2"/>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="65.999"/>
+        <table:table-cell table:formula="of:=UNICHAR([.A1])" office:value-type="string" office:string-value="cached"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=UNICODE(UNICHAR([.A2]))" office:value-type="float" office:value="0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="55296"/>
+        <table:table-cell table:formula="of:=UNICODE(UNICHAR([.A3])&amp;UNICHAR(56320))" office:value-type="float" office:value="65536"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="56320"/>
+        <table:table-cell table:formula="of:=UNICODE(UNICHAR(55296)&amp;UNICHAR([.A4]))" office:value-type="float" office:value="65536"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="65535"/>
+        <table:table-cell table:formula="of:=CLEAN(UNICHAR([.A5]))" office:value-type="string" office:string-value=""/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell/>
+        <table:table-cell table:formula="of:=UNICODE(UNICHAR(INDEX([.A6:.A7];1;1)))" office:value-type="float" office:value="0"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="128512"/>
+        <table:table-cell table:formula='of:=SEARCH("tail";UNICHAR([.A7])&amp;"tail")' office:value-type="float" office:value="2"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell table:formula="of:=NA()"/>
+        <table:table-cell table:formula="of:=UNICODE(UNICHAR([.A8]))"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="55296"/>
+        <table:table-cell table:formula="of:=UNICHAR([.A9])&amp;(UNICHAR(56320))" office:value-type="string" office:string-value="𐀀"/>
+      </table:table-row>
+    </table:table>
+  </office:spreadsheet></office:body>
+</office:document-content>

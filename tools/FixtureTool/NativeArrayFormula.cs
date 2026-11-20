@@ -849,9 +849,13 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             {
                 var args = call.Arguments.Select(argument => Evaluate(argument, row, column)).ToArray();
                 foreach (var item in args) { if (item.Error is not null) { return item; } }
+                if (call.Name == "_XLFN.REGEXREPLACE" && args.Length == 3 && args[0].Text == "x" && args[1].Text == "x"
+                    && args[2].Text is { } replacement && replacement.StartsWith(@"\x{", StringComparison.Ordinal) && replacement.EndsWith('}')
+                    && int.TryParse(replacement.AsSpan(3, replacement.Length - 4), NumberStyles.AllowHexSpecifier, CultureInfo.InvariantCulture, out var scalar))
+                { return Rune.IsValid(scalar) ? FormulaScalar.String(char.ConvertFromUtf32(scalar)) : FormulaScalar.Failure("#VALUE!"); }
                 if (args.Length != (call.Name == "_XLFN.REGEXREPLACE" ? 3 : 4)
                     || args[1].Text != @"[\p{Cc}\p{Cn}]" || args[2].Text != "" || args.Length == 4 && args[3].Text != "g")
-                { throw new FormatException("The fixture reader qualifies only the Unicode cleaning replacement."); }
+                { throw new FormatException("Unsupported regex replacement in the fixture reader."); }
                 var output = new StringBuilder();
                 foreach (var rune in Text(args[0]).EnumerateRunes())
                 {
@@ -869,7 +873,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 { throw new FormatException("Unsupported numeric text format in the fixture reader."); }
                 return FormulaScalar.String(number.ToString(format.Text, CultureInfo.InvariantCulture));
             }
-            if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "FIND" or "SEARCH" or "SUBSTITUTE")
+            if (call.Name is "LEN" or "TRIM" or "LEFT" or "MID" or "MIDB" or "FIND" or "SEARCH" or "SUBSTITUTE")
             {
                 var arguments = call.Arguments.Select(a => Evaluate(a, row, column)).ToArray();
                 foreach (var item in arguments) { if (item.Error is not null) { return item; } }
@@ -878,7 +882,7 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                 if (call.Name == "TRIM" && arguments.Length == 1) { return FormulaScalar.String(string.Join(" ", text.Split(' ', StringSplitOptions.RemoveEmptyEntries))); }
                 if (call.Name == "LEFT" && arguments.Length == 2 && Number(arguments[1], out var take) && take >= 0)
                 { return FormulaScalar.String(text[..(int)Math.Min(Math.Truncate(take), text.Length)]); }
-                if (call.Name == "MID" && arguments.Length == 3 && Number(arguments[1], out var first) && first >= 1 && Number(arguments[2], out var count) && count >= 0)
+                if (call.Name is "MID" or "MIDB" && arguments.Length == 3 && Number(arguments[1], out var first) && first >= 1 && Number(arguments[2], out var count) && count >= 0)
                 {
                     var start = (int)Math.Min(Math.Truncate(first) - 1, text.Length);
                     return FormulaScalar.String(text.Substring(start, (int)Math.Min(Math.Truncate(count), text.Length - start)));
@@ -928,6 +932,24 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
                     : FormulaScalar.String(operand.Text ?? "");
             }
             var argument = Evaluate(call.Arguments[0], row, column);
+            if (call.Name == "DEC2HEX")
+            {
+                if (argument.Error is not null) { return argument; }
+                if (!Number(argument, out var number)) { return FormulaScalar.Failure("#VALUE!"); }
+                var integer = Math.Truncate(number);
+                if (integer < -549755813888 || integer > 549755813887) { return FormulaScalar.Failure("#NUM!"); }
+                return FormulaScalar.String(((long)integer & 0xffffffffffL).ToString("X", CultureInfo.InvariantCulture));
+            }
+            if (call.Name == "_XLFN.UNICHAR")
+            {
+                if (argument.Error is not null) { return argument; }
+                if (!Number(argument, out var number) || number < 1 || number >= 0x110000) { return FormulaScalar.Failure("#VALUE!"); }
+                var code = (int)number;
+                // Exercise the emitted Excel fallback as well as the ordinary native path.
+                if (!Rune.IsValid(code) || code is >= 0xfdd0 and <= 0xfdef || (code & 0xffff) >= 0xfffe)
+                { return FormulaScalar.Failure("#N/A"); }
+                return FormulaScalar.String(char.ConvertFromUtf32(code));
+            }
             if (call.Name is "FACT" or "FACTDOUBLE")
             {
                 if (argument.Error is not null) { return argument; }
@@ -1356,6 +1378,9 @@ internal sealed class NativeArrayFormula(string source, string sheet, bool date1
             var name = Word(); if (Take("!")) { target = name; } else { position = saved; }
         }
         if (!Coordinate(out var row, out var column)) { position = saved; return false; }
+        // A coordinate-shaped prefix is not a reference in a name such as DEC2HEX.
+        if (position < source.Length && (char.IsAsciiLetterOrDigit(source[position]) || source[position] is '_' or '.'))
+        { position = saved; return false; }
         // A function such as LOG10 also has the spelling of an A1 coordinate.
         if (Take("(")) { position = saved; return false; }
         var bottom = row; var right = column;

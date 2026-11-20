@@ -26,6 +26,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private int mappedFunctions;
     private bool arrayFormula;
     private bool usesSearch;
+    private bool usesUnicodeCharacter;
     private bool namedDefinition;
     private string? baseAddress;
     private ReferenceEnd? nameBase;
@@ -48,6 +49,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         mappedFunctions = 0;
         arrayFormula = false;
         usesSearch = false;
+        usesUnicodeCharacter = false;
         namedDefinition = definition; baseAddress = baseCellAddress; nameBase = null;
         if (namespaceUri != Namespace) { return Unsupported("The formula namespace has no implemented translation."); }
         var recalculate = false;
@@ -69,8 +71,8 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 if (frames.Count == 1) { Invalid(); }
                 var frame = frames[^1];
                 if (operand && (tokens.Count != frame.Start || !frame.Function)) { Invalid(); }
-                if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 FinishArgument(frame);
+                if (!frame.Function) { tokens[frame.Start - 1] = tokens[frame.Start - 1] with { GroupEnd = tokens.Count }; }
                 frames.RemoveAt(frames.Count - 1);
                 if (frame.Function) { functions--; }
                 if (frame.Mapped is { } call)
@@ -100,6 +102,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                         "IF" => CompileComposedIf(call),
                         "IFNA" => CompileNativeScalar(call, 2, "_xlfn.IFNA"),
                         "UNICODE" => CompileNativeScalar(call, 1, "_xlfn.UNICODE"),
+                        "UNICHAR" => CompileUnicodeCharacter(call),
                         "CLEAN" => CompileClean(call),
                         "ERROR.TYPE" or "N" or "T" => CompileNativeScalar(call, 1, call.Name),
                         "ISFORMULA" or "ISREF" => CompileReferencePredicate(call),
@@ -311,10 +314,10 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
                 var aggregate = IsAggregate(function);
                 var dateTime = IsDateTimeFunction(function);
                 var subtotal = function == "SUBTOTAL";
-                var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || parent.Name == "CLEAN");
-                var mappedNative = function is "IFNA" or "UNICODE" or "CLEAN" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
+                var scalarIndex = function == "INDEX" && InnermostMappedCall() is { } parent && (IsParityFunction(parent.Name) || IsMappedTextFunction(parent.Name));
+                var mappedNative = function is "IFNA" or "UNICODE" or "ERROR.TYPE" or "N" or "T" or "ISFORMULA" or "ISREF"
                     or TextJoin or Concat or Ifs or Switch or XMatch or XLookup or "MULTINOMIAL"
-                    || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarMath(function);
+                    || scalarIndex || IsBitwiseOperation(function) || IsMappedScalarFunction(function);
                 var matching = IsCriteriaFunction(function) || function is "MATCH" or "VLOOKUP" or "HLOOKUP" or "SEARCH";
                 if (!FunctionNames.Contains(function) && !aggregate && !dateTime && !subtotal && !mappedNative && !matching)
                 { return Unsupported("Unsupported formula function: " + identifier[..Math.Min(64, identifier.Length)] + "."); }
@@ -343,6 +346,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
             operand = false;
         }
         if (operand || frames.Count != 1) { Invalid(); }
+        if (usesUnicodeCharacter) { ComposeCharacterConcatenation(0); }
         var output = new StringBuilder(characters);
         foreach (var token in tokens) { AppendToken(output, token); }
         NeedsUnicodeTextPositions |= usesSearch;
@@ -515,6 +519,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     }
     private void FinishArgument(Frame frame)
     {
+        if (usesUnicodeCharacter && !frame.Union) { ComposeCharacterConcatenation(frame.Start); }
         if (frame.Mapped is { } call)
         {
             if (!IsSequenceAggregate(call.Name) && !IsMultipleCriteria(call.Name)
@@ -545,6 +550,7 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
         public bool WeekendMask { get; init; }
         public bool ExplicitRange { get; init; }
         public bool UnionOperator { get; init; }
+        public bool GeneratedCharacter { get; init; }
         public LetProgram? GeneratedLet { get; init; }
     }
     private readonly record struct Frame(int Opening, int Start, int Separators, bool Union, MappedCall? Mapped)
@@ -575,13 +581,14 @@ internal sealed partial class OpenFormula(SheetNames sheets, SpreadsheetFilters 
     private bool InSearchArgument() => mappedFunctions != 0 && frames.Any(static frame => frame.Mapped?.Name == "SEARCH");
     private static bool IsMappedScalarMath(string name) => IsMappedTrigonometricFunction(name) || IsFactorial(name)
         || IsCombinatorialFunction(name) || IsStepComparison(name) || IsParityFunction(name);
-    private static bool IsMappedScalarFunction(string name) => name == "CLEAN" || IsMappedScalarMath(name);
+    private static bool IsMappedTextFunction(string name) => name is "CLEAN" or "UNICHAR";
+    private static bool IsMappedScalarFunction(string name) => IsMappedTextFunction(name) || IsMappedScalarMath(name);
     private string? ScalarFunctionRequirement()
     {
         if (mappedFunctions == 0 || frames.FindLast(static frame => frame.Mapped is { } call && IsMappedScalarFunction(call.Name)).Mapped is not { } consumer)
         { return null; }
         if (IsCombinatorialFunction(consumer.Name) || IsStepComparison(consumer.Name)) { return consumer.Name + " requires scalar arguments."; }
-        return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) || consumer.Name == "CLEAN" ? consumer.Name + " requires a scalar argument."
+        return IsFactorial(consumer.Name) || IsParityFunction(consumer.Name) || IsMappedTextFunction(consumer.Name) ? consumer.Name + " requires a scalar argument."
             : "These trigonometric functions require scalar arguments.";
     }
 

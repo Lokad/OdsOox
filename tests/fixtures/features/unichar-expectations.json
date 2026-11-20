@@ -1,0 +1,80 @@
+{
+  "spreadsheets": {
+    "content": {
+      "sheet": "Characters",
+      "sheetCount": 1,
+      "cells": {
+        "A1": {"type": "number", "value": "65.999"},
+        "B1": {"type": "string", "value": "cached"},
+        "A2": {"type": "number", "value": "0"},
+        "B2": {"type": "number", "value": "0"},
+        "A3": {"type": "number", "value": "55296"},
+        "B3": {"type": "number", "value": "65536"},
+        "A4": {"type": "number", "value": "56320"},
+        "B4": {"type": "number", "value": "65536"},
+        "A5": {"type": "number", "value": "65535"},
+        "B5": {"type": "string", "value": ""},
+        "A6": {"type": "blank", "value": ""},
+        "B6": {"type": "number", "value": "0"},
+        "A7": {"type": "number", "value": "128512"},
+        "B7": {"type": "number", "value": "2"},
+        "A8": {"type": "missing-cache", "value": ""},
+        "B8": {"type": "missing-cache", "value": ""},
+        "A9": {"type": "number", "value": "55296"},
+        "B9": {"type": "string", "value": "\ud800\udc00"}
+      }
+    },
+    "calculations": {
+      "sheet": "Characters",
+      "calculations": {
+        "data": [{"sheet": "Characters", "bounds": [1, 1, 9, 1]}],
+        "cases": [
+          {"cell": "B1", "type": "string", "value": "A", "ranges": [{"sheet": "Characters", "bounds": [1, 1, 1, 1]}], "probes": [
+            {"type": "string", "value": "Z", "changes": [{"sheet": "Characters", "cell": "A1", "type": "number", "value": "90.25"}]},
+            {"type": "string", "value": "B", "changes": [{"sheet": "Characters", "cell": "A1", "type": "string", "value": " 66 "}]},
+            {"type": "string", "value": "A", "changes": [{"sheet": "Characters", "cell": "A1", "type": "string", "value": "6.5E1"}]}
+          ]},
+          {"cell": "B2", "type": "number", "value": "0", "ranges": [{"sheet": "Characters", "bounds": [2, 1, 2, 1]}], "probes": [
+            {"type": "number", "value": "0", "changes": [{"sheet": "Characters", "cell": "A2", "type": "number", "value": "-0.25"}]},
+            {"type": "number", "value": "1114111", "changes": [{"sheet": "Characters", "cell": "A2", "type": "number", "value": "1114111.999"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A2", "type": "number", "value": "1114112"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A2", "type": "number", "value": "-1"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A2", "type": "string", "value": ""}]},
+            {"type": "number", "value": "0", "changes": [{"sheet": "Characters", "cell": "A2", "type": "string", "value": "False"}]},
+            {"type": "number", "value": "1", "changes": [{"sheet": "Characters", "cell": "A2", "type": "boolean", "value": "true"}]}
+          ]},
+          {"cell": "B3", "type": "number", "value": "65536", "ranges": [{"sheet": "Characters", "bounds": [3, 1, 3, 1]}], "probes": [
+            {"type": "number", "value": "1113088", "changes": [{"sheet": "Characters", "cell": "A3", "type": "number", "value": "56319"}]},
+            {"type": "number", "value": "66560", "changes": [{"sheet": "Characters", "cell": "A3", "type": "number", "value": "55297"}]}
+          ]},
+          {"cell": "B4", "type": "number", "value": "65536", "ranges": [{"sheet": "Characters", "bounds": [4, 1, 4, 1]}], "probes": [
+            {"type": "number", "value": "66559", "changes": [{"sheet": "Characters", "cell": "A4", "type": "number", "value": "57343"}]},
+            {"type": "number", "value": "65537", "changes": [{"sheet": "Characters", "cell": "A4", "type": "number", "value": "56321"}]}
+          ]},
+          {"cell": "B5", "type": "string", "value": "", "ranges": [{"sheet": "Characters", "bounds": [5, 1, 5, 1]}], "probes": [
+            {"type": "string", "value": "A", "changes": [{"sheet": "Characters", "cell": "A5", "type": "number", "value": "65"}]},
+            {"type": "string", "value": "", "changes": [{"sheet": "Characters", "cell": "A5", "type": "number", "value": "0"}]},
+            {"type": "string", "value": "", "changes": [{"sheet": "Characters", "cell": "A5", "type": "number", "value": "9"}]}
+          ]},
+          {"cell": "B6", "type": "number", "value": "0", "ranges": [{"sheet": "Characters", "bounds": [6, 1, 7, 1]}], "probes": [
+            {"type": "number", "value": "64976", "changes": [{"sheet": "Characters", "cell": "A6", "type": "number", "value": "64976"}]},
+            {"type": "number", "value": "65534", "changes": [{"sheet": "Characters", "cell": "A6", "type": "number", "value": "65534"}]},
+            {"type": "number", "value": "131070", "changes": [{"sheet": "Characters", "cell": "A6", "type": "number", "value": "131070"}]}
+          ]},
+          {"cell": "B7", "type": "number", "value": "2", "ranges": [{"sheet": "Characters", "bounds": [7, 1, 7, 1]}], "probes": [
+            {"type": "number", "value": "2", "changes": [{"sheet": "Characters", "cell": "A7", "type": "number", "value": "65"}]},
+            {"type": "number", "value": "2", "changes": [{"sheet": "Characters", "cell": "A7", "type": "number", "value": "128522"}]}
+          ]},
+          {"cell": "B8", "type": "error", "value": "#N/A", "ranges": [{"sheet": "Characters", "bounds": [8, 1, 8, 1]}], "probes": [
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A8", "type": "string", "value": "unknown"}]},
+            {"type": "number", "value": "0", "changes": [{"sheet": "Characters", "cell": "A8", "type": "blank", "value": ""}]}
+          ]},
+          {"cell": "B9", "type": "string", "value": "\ud800\udc00", "ranges": [{"sheet": "Characters", "bounds": [9, 1, 9, 1]}], "probes": [
+            {"type": "string", "value": "\ud801\udc00", "changes": [{"sheet": "Characters", "cell": "A9", "type": "number", "value": "55297"}]},
+            {"type": "error", "value": "#VALUE!", "changes": [{"sheet": "Characters", "cell": "A9", "type": "number", "value": "-1"}]}
+          ]}
+        ]
+      }
+    }
+  }
+}

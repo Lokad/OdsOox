@@ -122,7 +122,8 @@ internal sealed partial class OpenFormula
         { characters -= tokens[index].Text.Length + (tokens[index].Before ? 1 : 0) + (tokens[index].After ? 1 : 0); }
         tokens.RemoveRange(opening, tokens.Count - opening);
         Add(expression, null, IsDateTimeFunction(call.Name) || IsBitwiseOperation(call.Name) || IsMappedScalarMath(call.Name) || call.Name == "MULTINOMIAL");
-        if (call.GeneratedLet is not null) { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet }; }
+        if (call.GeneratedLet is not null)
+        { tokens[^1] = tokens[^1] with { GeneratedLet = call.GeneratedLet, GeneratedCharacter = call.Name == "UNICHAR" }; }
     }
 
     private string Argument((int Start, int End) argument) => TokenText(Unwrap(argument));
