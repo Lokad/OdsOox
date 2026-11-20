@@ -1,3 +1,6 @@
+using System.IO.Compression;
+using System.Xml.Linq;
+
 namespace Lokad.OdsOox.Tests;
 
 public sealed class DirectedRoundingFormulaFixture() : SemanticFeatureFixture("directed-rounding-formulas.ods.xml",
@@ -13,4 +16,18 @@ public sealed class DirectedRoundingFormulaIntentTests(DirectedRoundingFormulaFi
     [InlineData("D1", "-99", "-12", "content")]
     public Task PreserveLiveDirectionsAndIndependentSavedValues(string cell, string token, string replacement, string changed)
         => NativeDocumentMutation.CheckSpreadsheetFormulaMutation(fixture, cell, token, replacement, changed);
+
+    [Fact]
+    public void WritesAnExactIntegralBoundaryForEachRoundingFunction()
+    {
+        using var output = new MemoryStream(fixture.CopyOutput(), writable: false);
+        using var archive = new ZipArchive(output, ZipArchiveMode.Read);
+        var sheet = SpreadsheetConversionTests.ReadXml(archive, "xl/worksheets/sheet1.xml");
+        var s = SpreadsheetPrintTests.S;
+        string[] boundaryCells = ["D8", "E8", "F8", "G8"];
+        var formulas = sheet.Descendants(s + "c").Where(cell => boundaryCells.Contains((string?)cell.Attribute("r")))
+            .Select(cell => Assert.IsType<XElement>(cell.Element(s + "f")).Value).ToArray();
+        Assert.Equal(boundaryCells.Length, formulas.Length);
+        Assert.All(formulas, formula => Assert.Contains("POWER(2,52)", formula, StringComparison.Ordinal));
+    }
 }

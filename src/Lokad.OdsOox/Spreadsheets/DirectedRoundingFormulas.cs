@@ -28,17 +28,16 @@ internal sealed partial class OpenFormula
         var ratio = prefix + "ratio";
         var approximated = prefix + "apx";
         var bounded = prefix + "bound";
-        const string integralLimit = "4503599627370496"; // 2^52
         scope.Bind("ratio", $"IF({significance}=0,0,ABS({number}/{significance}))");
         var decimalRatio = BindRoundingApproximation(scope, "a", ratio);
         // Preserve positive ratios close to zero. The approximation's scale is bounded at 0.1.
         scope.Bind("apx", $"IF({ratio}<0.1,{ratio},{decimalRatio})");
-        scope.Bind("bound", $"MIN({approximated},{integralLimit})");
+        scope.Bind("bound", $"MIN({approximated},{Binary64IntegralLimit})");
         var floor = BindNonnegativeFloor(scope, "", bounded);
         var reverse = legacy ? $"AND({number}<0,{significance}>0)" : $"AND({number}<0,{mode}=0)";
         var awayFromZero = ceiling ? $"NOT({reverse})" : reverse;
         var increment = $"IF(AND({awayFromZero},SIGN(STANDARDIZE({bounded},{floor},1))>0),1,0)";
-        var units = $"IF(SIGN(STANDARDIZE({approximated},{integralLimit},1))>=0,{approximated},{floor}+{increment})";
+        var units = $"IF(SIGN(STANDARDIZE({approximated},{Binary64IntegralLimit},1))>=0,{approximated},{floor}+{increment})";
         var result = $"IFERROR({units}*ABS({significance})*SIGN({number}),#NUM!)";
         if (openFormula && rawStep is not null)
         { result = $"IF(SIGN({number})<>SIGN({significance}),#VALUE!,{result})"; }

@@ -3,6 +3,8 @@ namespace Lokad.OdsOox;
 internal sealed partial class OpenFormula
 {
     private const string DecimalApproximationLimit = "2199023255552"; // 2^41
+    // Excel can truncate an exact 16-digit decimal formula literal at load time.
+    private const string Binary64IntegralLimit = "POWER(2,52)";
 
     private static string BindNonnegativeFloor(LetScope scope, string stem, string magnitude)
     {

@@ -15,9 +15,9 @@
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="3.0000000000000013"/>
         <table:table-cell office:value-type="float" office:value="1"/>
-        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell office:value-type="float" office:value="2199023255552.0005"/>
         <table:table-cell table:formula="of:=CEILING([.A2];[.B2])" office:value-type="float" office:value="-99"/>
-        <table:table-cell table:formula="of:=CEILING(2199023255552.0005)" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=CEILING([.C2])" office:value-type="float" office:value="-99"/>
       </table:table-row>
       <table:table-row>
         <table:table-cell office:value-type="float" office:value="9.999999999999995"/>
@@ -64,6 +64,15 @@
         <table:table-cell/>
         <table:table-cell table:formula="of:=CEILING([.A7];[.B7];[.C7])" office:value-type="float" office:value="-99"/>
         <table:table-cell table:formula='of:=FLOOR("";2)' office:value-type="float" office:value="-99"/>
+      </table:table-row>
+      <table:table-row>
+        <table:table-cell office:value-type="float" office:value="4503599627370495.5"/>
+        <table:table-cell office:value-type="float" office:value="1"/>
+        <table:table-cell office:value-type="float" office:value="0"/>
+        <table:table-cell table:formula="of:=CEILING([.A8];[.B8])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=FLOOR([.A8];[.B8])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=QUOTIENT([.A8];[.B8])" office:value-type="float" office:value="-99"/>
+        <table:table-cell table:formula="of:=MROUND([.A8];[.B8])" office:value-type="float" office:value="-99"/>
       </table:table-row>
     </table:table>
   </office:spreadsheet></office:body>

@@ -22,7 +22,6 @@ internal sealed partial class OpenFormula
         var magnitude = prefix + "mag";
         var bounded = prefix + "bounded";
         var rounded = prefix + "rounded";
-        const string integralLimit = "4503599627370496"; // 2^52
         scope.Bind("ratio", $"IF({divisor}=0,0,{value}/{divisor})");
         scope.Bind("mag", $"ABS({quotient})");
         var approximated = BindRoundingApproximation(scope, "a", magnitude);
@@ -35,9 +34,9 @@ internal sealed partial class OpenFormula
             scope.Bind("shifted", $"{approximated}+0.5");
             floorInput = BindRoundingApproximation(scope, "b", shifted);
         }
-        scope.Bind("bounded", $"MIN({floorInput},{integralLimit})");
+        scope.Bind("bounded", $"MIN({floorInput},{Binary64IntegralLimit})");
         var floor = BindNonnegativeFloor(scope, "final", bounded);
-        scope.Bind("rounded", $"IF(SIGN(STANDARDIZE({approximated},{integralLimit},1))>=0,{approximated},{floor})");
+        scope.Bind("rounded", $"IF(SIGN(STANDARDIZE({approximated},{Binary64IntegralLimit},1))>=0,{approximated},{floor})");
 
         var zeroDivisor = roundToMultiple ? "0" : "#VALUE!";
         var signed = $"{rounded}*SIGN({quotient})";
