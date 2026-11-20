@@ -35,6 +35,7 @@ sets. Policies that need document-level switches share one linked native DOCX se
 | `GutterAtTop` | Place declared page gutters at the top; omitted widths stay zero |
 | `PrinterIndependentLayout` | `disabled` uses printer metrics; `high-resolution` uses device-independent layout |
 | `TabsRelativeToIndent` | Legacy custom-tab origin when no ODF paragraph-default origin is declared |
+| `AlignTabStopPosition` | `true` uses native Word tab layout in centered and right-aligned paragraphs. `false` requires loss permission. |
 | `IsKernAsianPunctuation` | Permit punctuation kerning when run kerning is enabled |
 | `CharacterCompressionType` | 0: none; 1: punctuation; 2: punctuation and Japanese Kana |
 | `CollapseEmptyCellPara` | `true` uses native collapsing of empty trailing cell paragraphs immediately after nested content; `false` requires loss permission |

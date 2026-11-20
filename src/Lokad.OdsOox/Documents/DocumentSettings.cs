@@ -27,7 +27,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         | Property.PageStartSpacing | Property.ViewArea | Property.Database | Property.ApplyUserData | Property.RedlineProtectionKey
         | Property.SaveVersionOnClose | Property.ProtectBookmarks | Property.ProtectFields | Property.RevisionRoot | Property.RevisionSession
         | Property.FormerLineSpacing | Property.ShrinkFirstLine | Property.LegacySmallCaps
-        | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing)) != Property.None;
+        | Property.TableCellParagraphSpacing | Property.TableCellLineSpacing | Property.AlignTabStopPosition)) != Property.None;
 
     public async Task ReadAsync(OdfPackage package)
     {
@@ -107,6 +107,7 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                     (Group.Configuration, "PrinterIndependentLayout") => Property.PrinterLayout,
                     (Group.Configuration, "GutterAtTop") => Property.GutterAtTop,
                     (Group.Configuration, "TabsRelativeToIndent") => Property.RelativeTabs,
+                    (Group.Configuration, "AlignTabStopPosition") => Property.AlignTabStopPosition,
                     (Group.Configuration, "IsKernAsianPunctuation") => Property.PunctuationKerning,
                     (Group.Configuration, "CharacterCompressionType") => Property.Compression,
                     (Group.Configuration, "EmbedFonts") => Property.EmbedFonts,
@@ -242,6 +243,9 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
                         break;
                     case Property.GutterAtTop: gutterAtTop = value; break;
                     case Property.RelativeTabs: TabsRelativeToIndent = value; break;
+                    case Property.AlignTabStopPosition:
+                        if (!value) { context.Unsupported("AlignTabStopPosition=false uses Writer's tab alignment in centered and right-aligned paragraphs. Native Word tab alignment is retained."); }
+                        break;
                     case Property.PunctuationKerning: punctuationKerning = value; break;
                     case Property.ShowChanges: showChanges = value; break;
                     case Property.EmbedFonts: embedFonts = value; break;
@@ -390,5 +394,5 @@ internal sealed class DocumentSettings(IMemoryBudget budget, ConversionContext c
         ApplyUserData = 1 << 28, RedlineProtectionKey = 1 << 29, SaveVersionOnClose = 1 << 30,
         ProtectBookmarks = 1UL << 31, ProtectFields = 1UL << 32, RevisionRoot = 1UL << 33, RevisionSession = 1UL << 34,
         FormerLineSpacing = 1UL << 35, ShrinkFirstLine = 1UL << 36, LegacySmallCaps = 1UL << 37,
-        TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39 }
+        TableCellParagraphSpacing = 1UL << 38, TableCellLineSpacing = 1UL << 39, AlignTabStopPosition = 1UL << 40 }
 }

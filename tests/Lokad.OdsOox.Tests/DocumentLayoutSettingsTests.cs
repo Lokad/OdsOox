@@ -65,6 +65,59 @@ public sealed class DocumentLayoutSettingsTests
     }
 
     [Theory]
+    [InlineData("true", "end")]
+    [InlineData(" &#x9;1 ", "center")]
+    public async Task WordCompatibleTabAlignmentRetainsEditableParagraphs(string value, string alignment)
+    {
+        const string body = "<text:p text:style-name=\"Tabbed\">before<text:tab/>after</text:p>";
+        var styles = $"""
+            <style:style style:name="Tabbed" style:family="paragraph">
+              <style:paragraph-properties fo:text-align="{alignment}"><style:tab-stops>
+                <style:tab-stop style:position="2in" style:type="left"/>
+              </style:tab-stops></style:paragraph-properties>
+            </style:style>
+            """;
+        using var baseline = TextDocumentConversionTests.Package(body, styles, "");
+        using var input = TextDocumentConversionTests.Package(body, styles, "");
+        DocumentSettingsTests.AddSettings(input, Group(Item("AlignTabStopPosition", "boolean", value)));
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink);
+        Assert.Empty(sink.Diagnostics);
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+        await Inspect(result, path =>
+        {
+            using var zip = ZipFile.OpenRead(path);
+            var w = TextDocumentConversionTests.W;
+            var document = TextDocumentConversionTests.Read(zip, "word/document.xml");
+            Assert.Single(document.Descendants(w + "r").Elements(w + "tab"));
+            var styleId = (string?)Assert.Single(document.Descendants(w + "pStyle")).Attribute(w + "val");
+            Assert.NotNull(styleId);
+            var style = Assert.Single(TextDocumentConversionTests.Read(zip, "word/styles.xml").Descendants(w + "style"),
+                s => (string?)s.Attribute(w + "styleId") == styleId);
+            Assert.Equal(alignment, (string?)Assert.Single(style.Descendants(w + "jc")).Attribute(w + "val"));
+            Assert.Equal("2880", (string?)Assert.Single(style.Descendants(w + "tabs").Elements(w + "tab")).Attribute(w + "pos"));
+        });
+    }
+
+    [Fact]
+    public async Task WriterSpecificTabAlignmentRequiresLossPermission()
+    {
+        using var input = Source("AlignTabStopPosition", "boolean", "false");
+        var sink = new SpreadsheetConversionTests.DiagnosticSink();
+        var failure = await Assert.ThrowsAsync<ConversionException>(() => DocumentSettingsTests.Convert(input, UnsupportedContentHandling.Strict, sink));
+        Assert.Equal(ConversionFailure.UnsupportedContent, failure.Failure);
+        Assert.Equal("settings.xml", failure.Diagnostic.Part);
+        Assert.Contains("AlignTabStopPosition=false", Assert.Single(sink.Diagnostics).Message);
+
+        input.Position = 0;
+        var warnings = new SpreadsheetConversionTests.DiagnosticSink();
+        var result = await DocumentSettingsTests.Convert(input, UnsupportedContentHandling.AllowLossy, warnings);
+        Assert.Contains("AlignTabStopPosition=false", Assert.Single(warnings.Diagnostics).Message);
+        using var baseline = Source("AlignTabStopPosition", "boolean", "true");
+        Assert.Equal(await TextDocumentConversionTests.ConvertBytes(baseline), result);
+    }
+
+    [Theory]
     [InlineData("false", "true")]
     [InlineData(" &#x9;0 ", " 1&#xA; ")]
     public async Task WordCompatibleLineSpacingRetainsTheAuthoredProportion(string former, string firstLine)
@@ -231,6 +284,8 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("AddParaTableSpacing", "short", "1")]
     [InlineData("AddParaTableSpacingAtStart", "string", "true")]
     [InlineData("AddParaTableSpacingAtStart", "boolean", "on")]
+    [InlineData("AlignTabStopPosition", "string", "true")]
+    [InlineData("AlignTabStopPosition", "boolean", "on")]
     [InlineData("UseFormerLineSpacing", "string", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "on")]
     [InlineData("AddParaSpacingToTableCells", "short", "1")]
@@ -245,6 +300,7 @@ public sealed class DocumentLayoutSettingsTests
     [InlineData("BalanceSpacesAndIdeographicSpaces", "boolean", "true")]
     [InlineData("AddParaTableSpacing", "boolean", "false")]
     [InlineData("AddParaTableSpacingAtStart", "boolean", "true")]
+    [InlineData("AlignTabStopPosition", "boolean", "true")]
     [InlineData("UseFormerLineSpacing", "boolean", "false")]
     [InlineData("SmallCapsPercentage66", "boolean", "false")]
     [InlineData("PropLineSpacingShrinksFirstLine", "boolean", "true")]
